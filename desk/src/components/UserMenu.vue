@@ -11,7 +11,15 @@
             : 'w-full px-2 hover:bg-surface-gray-3'
         "
       >
+<<<<<<< HEAD
         <BrandLogo />
+=======
+        <Brand :logo="config.brandLogo" size="lg" class="shrink-0">
+          <template #fallback>
+            <HDLogo class="size-8 shrink-0 rounded-4" />
+          </template>
+        </Brand>
+>>>>>>> a06eca5 (fix(sidebar): keep the brand logo square when the sidebar is collapsed (#4116))
         <div
           class="flex flex-1 flex-col text-start duration-300 ease-in-out overflow-hidden rtl:items-start pe-2"
           :class="
