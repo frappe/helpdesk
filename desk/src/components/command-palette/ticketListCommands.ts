@@ -32,7 +32,6 @@ export function ticketListCommands(): Command[] {
       group: GROUP.list,
       weight: CONTEXT_WEIGHT,
       icon: LucideCircleDot,
-      // No "f" hint: that key opens the whole filter popover, not this row.
       keywords: statusKeywords(),
       children: () => statusFilterChildren(),
     },

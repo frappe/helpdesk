@@ -53,7 +53,6 @@ export function ticketCommands(ticketId: string): Command[] {
       group: GROUP.ticket,
       weight: CONTEXT_WEIGHT,
       icon: LucideCircleDot,
-      hint: "S",
       // No option names: the flat "Set status: Open" rows own those terms.
       keywords: "state",
       children: () => statusChildren(ticketId),
@@ -64,7 +63,6 @@ export function ticketCommands(ticketId: string): Command[] {
       group: GROUP.ticket,
       weight: CONTEXT_WEIGHT,
       icon: LucideFlag,
-      hint: "P",
       keywords: "level",
       children: () => priorityChildren(ticketId),
     },
@@ -74,7 +72,6 @@ export function ticketCommands(ticketId: string): Command[] {
       group: GROUP.ticket,
       weight: CONTEXT_WEIGHT,
       icon: LucideUserPlus,
-      hint: "A",
       keywords: "agent owner assignee",
       children: () => agentChildren(ticketId),
     },
@@ -85,7 +82,6 @@ export function ticketCommands(ticketId: string): Command[] {
       group: GROUP.ticket,
       weight: CONTEXT_WEIGHT,
       icon: LucideUsers,
-      hint: "Shift+T",
       keywords: "group agent_group escalation escalate",
       children: () => teamChildren(ticketId),
     },
@@ -95,7 +91,6 @@ export function ticketCommands(ticketId: string): Command[] {
       group: GROUP.ticket,
       weight: CONTEXT_WEIGHT,
       icon: LucideShapes,
-      hint: "T",
       children: () => ticketTypeChildren(ticketId),
     },
     {
@@ -104,7 +99,6 @@ export function ticketCommands(ticketId: string): Command[] {
       group: GROUP.ticket,
       weight: CONTEXT_WEIGHT,
       icon: LucideTags,
-      hint: "G",
       keywords: "add remove label categorise",
       children: () => tagChildren(ticketId),
     },
@@ -114,7 +108,6 @@ export function ticketCommands(ticketId: string): Command[] {
       group: GROUP.ticket,
       weight: CONTEXT_WEIGHT,
       icon: CommentIcon,
-      hint: "C",
       keywords: "note internal",
       perform: () => toggleCommentBox(),
     },
@@ -124,7 +117,6 @@ export function ticketCommands(ticketId: string): Command[] {
       group: GROUP.ticket,
       weight: CONTEXT_WEIGHT,
       icon: EmailIcon,
-      hint: "R",
       keywords: "email respond",
       perform: () => toggleEmailBox(),
     },
@@ -138,7 +130,6 @@ export function ticketCommands(ticketId: string): Command[] {
       group: GROUP.ticket,
       weight: CONTEXT_WEIGHT,
       icon: LucideCopy,
-      hint: "Mod+.",
       perform: () =>
         copyToClipboard(ticketId, __("Ticket #{0} copied", [ticketId])),
     },
@@ -148,7 +139,6 @@ export function ticketCommands(ticketId: string): Command[] {
       group: GROUP.ticket,
       weight: CONTEXT_WEIGHT,
       icon: LucideLink,
-      hint: "Mod+Shift+.",
       perform: () =>
         copyToClipboard(window.location.href, __("Ticket URL copied")),
     },
@@ -209,7 +199,6 @@ function navigationCommands(): Command[] {
       group: GROUP.ticket,
       weight: CONTEXT_WEIGHT,
       icon: LucideArrowRight,
-      hint: "Shift+>",
       perform: () => goToNextTicket(),
     });
   }
@@ -221,7 +210,6 @@ function navigationCommands(): Command[] {
       group: GROUP.ticket,
       weight: CONTEXT_WEIGHT,
       icon: LucideArrowLeft,
-      hint: "Shift+<",
       perform: () => goToPreviousTicket(),
     });
   }

@@ -19,7 +19,6 @@ interface Command {
   iconProps?: Record<string, unknown>   // props for data-driven icons
   subtitle?: string        // muted right-aligned text
   keywords?: string        // matched at a scoring penalty
-  hint?: string            // combo string, e.g. "Mod+."
   weight?: number          // multiplies fuzzy score; <1 sinks a row
   dotClass?: string        // leading colour dot (status rows)
   rank?: number            // fixed score, bypasses the scorer
@@ -36,11 +35,6 @@ A command either drills in (`children`) or acts (`perform`); `run()` picks based
 on which is present. `keepOpen` is the third path, for toggle rows (tags): the
 tick flips before the write returns and flips back if it throws; on success the
 palette pops back to the parent level instead of closing.
-
-**Only set `hint` when the key reaches the same end result as the row** — not when
-it reaches it the same way. Hinted keys are *page* shortcuts and are inert while
-the palette is open, which is what stops `s`/`p`/`a` firing as you type. The chip
-teaches the key for next time; it is not an accelerator for this dialog.
 
 ## Ranking
 
