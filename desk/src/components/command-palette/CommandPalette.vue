@@ -34,7 +34,7 @@
         <Button
           v-if="stepLabel"
           variant="ghost"
-          class="shrink-0"
+          class="-ms-2 shrink-0"
           :label="stepLabel"
           :icon-right="LucideChevronRight"
           @mousedown.prevent
@@ -63,9 +63,7 @@
 
     <CommandPaletteEmpty>{{ emptyMessage }}</CommandPaletteEmpty>
 
-    <div
-      class="mt-2 flex items-center justify-between border-t border-outline-gray-1 px-2.5 py-2 text-xs text-ink-gray-6 dark:border-outline-gray-2"
-    >
+    <CommandPaletteFooter class="mt-2 justify-between text-xs">
       <div class="flex items-center gap-4">
         <div class="flex items-center gap-1">
           <ShortcutKey keys="↓ ↑" />
@@ -81,10 +79,10 @@
         </div>
       </div>
       <div class="flex items-center gap-1">
-        <ShortcutKey :keys="`${metaIcon} K`" />
+        <ShortcutKey :keys="`${metaIcon}K`" />
         <span class="ms-1">{{ __("to open") }}</span>
       </div>
-    </div>
+    </CommandPaletteFooter>
   </CommandPalette>
 </template>
 
@@ -95,6 +93,7 @@ import { Badge, Button, Spinner, useKeyboardShortcut } from "frappe-ui";
 import {
   CommandPalette,
   CommandPaletteEmpty,
+  CommandPaletteFooter,
   CommandPaletteGroup,
   CommandPaletteInput,
   CommandPaletteList,
