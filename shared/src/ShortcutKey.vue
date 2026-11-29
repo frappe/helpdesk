@@ -3,11 +3,11 @@
     <kbd
       v-for="(key, index) in keyList"
       :key="index"
-      class="flex items-center justify-center rounded-1 bg-surface-gray-2 font-sans"
+      class="flex items-center justify-center rounded-1 bg-surface-gray-2 font-sans text-ink-gray-5"
       :class="
         size === 'sm'
-          ? 'h-4 min-w-4 px-1 text-[10px] font-medium text-ink-gray-7'
-          : 'h-5 min-w-5 px-1 text-sm text-ink-gray-5'
+          ? 'h-4 min-w-4 px-1 text-[10px] font-medium'
+          : 'h-5 min-w-5 px-1 text-sm'
       "
     >
       {{ key }}
