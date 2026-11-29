@@ -1,54 +1,61 @@
 <template>
-  <Tabs
-    :modelValue="activeTab"
-    @update:modelValue="changeTabTo"
-    class="flex flex-1 flex-col overflow-hidden"
+  <div
+    ref="panelRef"
+    class="relative flex min-h-0 flex-1 flex-col"
+    :style="{ '--composer-reserve': `${composerReserve}px` }"
   >
-    <!-- the row carries the underline so it runs beneath the actions too -->
-    <div
-      class="flex shrink-0 items-center gap-2 border-b border-outline-gray-1 px-5"
+    <Tabs
+      :modelValue="activeTab"
+      @update:modelValue="changeTabTo"
+      class="flex flex-1 flex-col overflow-hidden"
     >
-      <TabList size="md" class="flex-1 !border-b-0 py-1.5">
-        <TabTrigger
-          v-for="tab in tabs"
-          :key="tab.value"
-          :value="tab.value"
-          :label="tab.label"
-          :icon-left="tab.iconLeft"
+      <!-- the row carries the underline so it runs beneath the actions too -->
+      <div
+        class="flex shrink-0 items-center gap-2 border-b border-outline-gray-1 px-5"
+      >
+        <TabList size="md" class="flex-1 !border-b-0 py-1.5">
+          <TabTrigger
+            v-for="tab in tabs"
+            :key="tab.value"
+            :value="tab.value"
+            :label="tab.label"
+            :icon-left="tab.iconLeft"
+          />
+        </TabList>
+        <TicketCallActions v-if="activeTab === 'call'" />
+      </div>
+      <TabPanel
+        v-for="tab in tabs"
+        :key="tab.value"
+        :value="tab.value"
+        class="min-h-0 flex-1 flex-col overflow-auto data-[state=active]:flex"
+      >
+        <TicketAnalyticsTab v-if="tab.value === 'analytics'" />
+        <TicketTimeline
+          v-else
+          :ticket-id="String(ticket.doc?.name)"
+          :tab="tab.value"
+          :tab-label="tab.label"
+          @email:reply="(e) => communicationAreaRef?.replyToEmail(e)"
         />
-      </TabList>
-      <TicketCallActions v-if="activeTab === 'call'" />
-    </div>
-    <TabPanel
-      v-for="tab in tabs"
-      :key="tab.value"
-      :value="tab.value"
-      class="min-h-0 flex-1 flex-col overflow-auto data-[state=active]:flex"
-    >
-      <TicketAnalyticsTab v-if="tab.value === 'analytics'" />
-      <TicketTimeline
-        v-else
-        :ticket-id="String(ticket.doc?.name)"
-        :tab="tab.value"
-        :tab-label="tab.label"
-        @email:reply="(e) => communicationAreaRef?.replyToEmail(e)"
+      </TabPanel>
+    </Tabs>
+    <!-- The composer floats over the thread instead of taking a row in it, so
+         opening or resizing it never reflows the timeline. -->
+    <div ref="composerRef" class="absolute inset-x-0 bottom-0 z-10">
+      <CommunicationArea
+        ref="communicationAreaRef"
+        :ticketId="String(ticket.doc?.name)"
+        :to-emails="[ticket.doc?.raised_by]"
+        :key="ticket.doc?.name"
+        @update="reloadTicketFeed(String(ticket.doc?.name))"
       />
-    </TabPanel>
-  </Tabs>
-  <!-- Comm Area -->
-  <CommunicationArea
-    ref="communicationAreaRef"
-    :ticketId="String(ticket.doc?.name)"
-    :to-emails="[ticket.doc?.raised_by]"
-    :cc-emails="[]"
-    :bcc-emails="[]"
-    :key="ticket.doc?.name"
-    @update="reloadTicketFeed(String(ticket.doc?.name))"
-  />
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
-import CommunicationArea from "@/components/CommunicationArea.vue";
+import CommunicationArea from "@/components/communication-area/CommunicationArea.vue";
 import {
   ActivityIcon,
   CommentIcon,
@@ -62,9 +69,10 @@ import { reloadTicketFeed } from "@/composables/useTicket";
 import { useTelephonyStore } from "@/stores/telephony";
 import { __ } from "@/translation";
 import { TabObject, TicketSymbol } from "@/types";
+import { useElementSize } from "@vueuse/core";
 import { TabList, TabPanel, TabTrigger, Tabs } from "frappe-ui";
 import { storeToRefs } from "pinia";
-import { computed, ComputedRef, inject, ref } from "vue";
+import { computed, ComputedRef, inject, ref, useTemplateRef, watch } from "vue";
 import LucideChartNoAxesColumn from "~icons/lucide/chart-no-axes-column";
 import TicketTimeline from "./timeline/TicketTimeline.vue";
 
@@ -73,6 +81,31 @@ const ticket = inject(TicketSymbol)!;
 const communicationAreaRef = ref<InstanceType<typeof CommunicationArea> | null>(
   null
 );
+const panelRef = useTemplateRef<HTMLElement>("panelRef");
+const composerRef = useTemplateRef<HTMLElement>("composerRef");
+const { height: composerHeight } = useElementSize(composerRef);
+
+const composerReserve = ref(0);
+watch(
+  [composerHeight, () => communicationAreaRef.value?.isResizing],
+  ([height, resizing]) => {
+    if (!resizing) composerReserve.value = height as number;
+  },
+  { immediate: true }
+);
+
+watch(
+  composerReserve,
+  (height, previous) => {
+    if (!previous) return;
+    const scroller = panelRef.value?.querySelector<HTMLElement>(
+      "[role='tabpanel'][data-state='active'] .activity-timeline"
+    );
+    if (scroller) scroller.scrollTop -= height - previous;
+  },
+  { flush: "post" }
+);
+
 const telephonyStore = useTelephonyStore();
 const { isCallingEnabled } = storeToRefs(telephonyStore);
 

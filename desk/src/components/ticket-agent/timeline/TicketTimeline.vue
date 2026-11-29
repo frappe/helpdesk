@@ -9,7 +9,7 @@
     <TimelineContainer ref="timelineContainer">
       <ActivityTimeline
         ref="timelineRef"
-        class="px-5 pb-6"
+        class="px-5 pb-[calc(1.5rem+var(--composer-reserve,0px))]"
         :class="pinnedComments.length ? 'scroll-pt-14 pt-14' : 'pt-5'"
         :activities="filtered"
         :loading="_loading"
@@ -142,7 +142,7 @@ import { useAuthStore } from "@/stores/auth";
 import { globalStore } from "@/stores/globalStore";
 import { useUserStore } from "@/stores/user";
 import { __ } from "@/translation";
-import { TicketSymbol } from "@/types";
+import { ReplyPayload, TicketSymbol } from "@/types";
 import { copyActivityLink } from "@/utils";
 import { plainTextToHtml } from "@helpdesk/shared/utils";
 import {
@@ -179,7 +179,9 @@ const props = defineProps<{
   tab: string;
   tabLabel: string;
 }>();
-const emit = defineEmits<{ "email:reply": [payload: object] }>();
+const emit = defineEmits<{
+  "email:reply": [payload: ReplyPayload];
+}>();
 
 const route = useRoute();
 const router = useRouter();
@@ -356,11 +358,20 @@ function isSelf(email: string): boolean {
   );
 }
 
+// pass the sender name along, the composer then needs no lookup to label the chip
+function senderAddress(activity: EmailActivity) {
+  const { sender } = activity.data;
+  const name = activity.author?.fullname;
+  return name && name !== sender ? `${name} <${sender}>` : sender;
+}
+
 function reply(activity: EmailActivity) {
   const { sender, content } = activity.data;
   emit("email:reply", {
     content,
-    to: isSelf(sender) ? activity.data.to : sender,
+    to: isSelf(sender)
+      ? splitRecipients(activity.data.to, [])
+      : [senderAddress(activity)],
   });
 }
 
@@ -373,7 +384,7 @@ function replyAll(activity: EmailActivity) {
   const isSender = isSelf(sender);
   emit("email:reply", {
     content,
-    to: isSender ? filteredTo.join(", ") : sender,
+    to: isSender ? filteredTo : [senderAddress(activity)],
     cc: isSender ? filteredCc : [...filteredTo, ...filteredCc],
     bcc: filteredBcc,
   });
