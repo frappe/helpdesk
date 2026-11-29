@@ -33,6 +33,7 @@ import {
 import LucideAlignLeft from "~icons/lucide/align-left";
 import LucideEllipsis from "~icons/lucide/ellipsis";
 import LucideHeading from "~icons/lucide/heading";
+import { runInEditor } from "./runInEditor";
 
 /** The formatting an agent rarely needs, kept one menu away from the toolbar. */
 const props = defineProps<{ editor: TiptapEditor }>();
@@ -41,7 +42,7 @@ function option(item: CommandMenuItem) {
   return {
     label: __(item.label),
     icon: item.icon,
-    onClick: () => item.action(props.editor),
+    onClick: () => runInEditor(props.editor, item.action),
   };
 }
 

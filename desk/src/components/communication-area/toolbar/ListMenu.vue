@@ -25,6 +25,7 @@ import { BulletList, OrderedList, type TiptapEditor } from "frappe-ui/editor";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import LucideList from "~icons/lucide/list";
 import LucideListOrdered from "~icons/lucide/list-ordered";
+import { runInEditor } from "./runInEditor";
 
 /** Bulleted and numbered lists behind one button whose icon follows the active list. */
 const props = defineProps<{ editor: TiptapEditor }>();
@@ -47,12 +48,12 @@ const options = computed(() => [
   {
     label: __("Bulleted list"),
     icon: LucideList,
-    onClick: () => BulletList.action(props.editor),
+    onClick: () => runInEditor(props.editor, BulletList.action),
   },
   {
     label: __("Numbered list"),
     icon: LucideListOrdered,
-    onClick: () => OrderedList.action(props.editor),
+    onClick: () => runInEditor(props.editor, OrderedList.action),
   },
 ]);
 </script>
