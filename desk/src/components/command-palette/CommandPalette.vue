@@ -8,8 +8,6 @@
     @update:query="onQueryChange"
     @select="onSelect"
   >
-    <RekaBridge />
-
     <div v-if="context" class="px-4.5 pt-3">
       <Badge class="max-w-[30%]">
         <span class="shrink-0 text-ink-gray-7">{{ context.label }}</span>
@@ -100,8 +98,7 @@ import {
   type CommandPaletteSelectEvent,
   type CommandPaletteValue,
 } from "frappe-ui/experimental";
-import { injectDialogRootContext, injectListboxRootContext } from "reka-ui";
-import { computed, defineComponent, watch } from "vue";
+import { computed, watch } from "vue";
 
 import ShortcutKey from "@helpdesk/shared/ShortcutKey.vue";
 import LucideChevronRight from "~icons/lucide/chevron-right";
@@ -126,35 +123,6 @@ import {
 } from "./useCommandPalette";
 
 const { metaIcon } = useDevice();
-
-let commandRan = false;
-
-// Reka state fui hides: keep a row highlighted, skip opener refocus after a run.
-const RekaBridge = defineComponent({
-  setup() {
-    const listbox = injectListboxRootContext();
-    const dialog = injectDialogRootContext();
-    watch(
-      groups,
-      () => {
-        if (!listbox.highlightedElement.value?.isConnected)
-          listbox.highlightFirstItem();
-      },
-      { flush: "post" }
-    );
-    watch(listbox.highlightedElement, (element, previous) => {
-      if (element || !previous || !isOpen.value) return;
-      if (groups.value.some((group) => group.items.length))
-        listbox.highlightFirstItem();
-    });
-    watch(isOpen, (open) => {
-      if (open) return;
-      if (commandRan) dialog.triggerElement.value = undefined;
-      commandRan = false;
-    });
-    return () => null;
-  },
-});
 
 const stepLabel = computed(() => (depth.value ? breadcrumb.value.at(-1) : ""));
 
@@ -183,7 +151,6 @@ function onSelect(
   event.preventDefault();
   const command = value as Command;
   run(command);
-  commandRan = !isOpen.value;
 }
 
 function onKeydown(event: KeyboardEvent, active: CommandPaletteValue) {
