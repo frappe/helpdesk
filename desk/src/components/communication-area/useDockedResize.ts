@@ -7,6 +7,9 @@ const MIN_BODY_HEIGHT = 80;
 const COLLAPSE_HEIGHT = 0;
 // max height from top upto which it panel can be dragged
 const THREAD_PEEK = 64;
+// with the wrapper's 12px bottom padding this matches the 60px pill row, so the swap doesn't move the thread
+const PILL_HEIGHT = 48;
+const COLLAPSE_MS = 220;
 
 // dragging the docked title bar sets the message area height, 0 means natural
 export function useDockedResize(options: {
@@ -14,9 +17,8 @@ export function useDockedResize(options: {
   column: Ref<HTMLElement | null>;
   root: Ref<HTMLElement | null>;
   onCollapse: () => void;
-  onReopen: () => void;
 }) {
-  const { windowMode, column, root, onCollapse, onReopen } = options;
+  const { windowMode, column, root, onCollapse } = options;
   const dockedHeight = useStorage("helpdesk-composer-height", 0);
   const { height: viewportHeight } = useWindowSize();
 
@@ -28,7 +30,8 @@ export function useDockedResize(options: {
   );
 
   function clampBodyHeight(value: number) {
-    const floor = resizing.value ? COLLAPSE_HEIGHT : MIN_BODY_HEIGHT;
+    const floor =
+      resizing.value || collapsing.value ? COLLAPSE_HEIGHT : MIN_BODY_HEIGHT;
     return Math.min(
       Math.max(value, floor),
       Math.round(viewportHeight.value * 0.7)
@@ -40,11 +43,60 @@ export function useDockedResize(options: {
     startY: number;
     startHeight: number;
     minY: number;
-    collapsed: boolean;
   } | null>(null);
+  const collapsing = ref(false);
   const isResizing = computed(() => resizing.value !== null);
   // A pointer released outside the window must not count as an outside click.
   const justResized = ref(false);
+
+  function animatedWindow() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+    return (
+      root.value?.querySelector<HTMLElement>(".ticket-composer-window") ?? null
+    );
+  }
+
+  /** Shrinks the docked window from its current height into the pill, then closes it. */
+  async function shrinkToPill() {
+    const win = animatedWindow();
+    if (collapsing.value) return;
+    if (!win) return onCollapse();
+    collapsing.value = true;
+    win.style.overflow = "hidden";
+    const from = win.getBoundingClientRect().height;
+    await win
+      .animate([{ height: `${from}px` }, { height: `${PILL_HEIGHT}px` }], {
+        duration: COLLAPSE_MS,
+        easing: "cubic-bezier(0.4, 0, 0.2, 1)",
+        fill: "forwards",
+      })
+      .finished.catch(() => {});
+    onCollapse();
+    win.getAnimations().forEach((animation) => animation.cancel());
+    win.style.overflow = "";
+    collapsing.value = false;
+  }
+
+  /** Grows the just-opened docked window out of the pill to its full height. */
+  function growFromPill() {
+    const win = animatedWindow();
+    const to = win?.getBoundingClientRect().height;
+    if (!win || !to) return;
+    win.style.overflow = "hidden";
+    win
+      .animate([{ height: `${PILL_HEIGHT}px` }, { height: `${to}px` }], {
+        duration: COLLAPSE_MS,
+        easing: "cubic-bezier(0.2, 0, 0, 1)",
+      })
+      .finished.catch(() => {})
+      .then(() => (win.style.overflow = ""));
+  }
+
+  /** Drag-collapse: the stored height comes back so reopening starts where the drag began. */
+  async function collapseTo(height: number) {
+    await shrinkToPill();
+    dockedHeight.value = clampBodyHeight(height);
+  }
 
   function startDockedResize(event: PointerEvent) {
     const grabbed = event.currentTarget as HTMLElement;
@@ -53,7 +105,6 @@ export function useDockedResize(options: {
       startHeight: currentBodyHeight(),
       //max height upto which panel can be dragged
       minY: threadTop() + (event.clientY - grabbed.getBoundingClientRect().top),
-      collapsed: false,
     };
 
     try {
@@ -83,34 +134,29 @@ export function useDockedResize(options: {
 
   useEventListener(window, "pointermove", (event: PointerEvent) => {
     if (!resizing.value) return;
-    const { startY, startHeight, minY, collapsed } = resizing.value;
+    const { startY, startHeight, minY } = resizing.value;
     const next = startHeight + (startY - Math.max(event.clientY, minY));
-    if (next <= COLLAPSE_HEIGHT) {
-      if (!collapsed) {
-        resizing.value.collapsed = true;
-        dockedHeight.value = clampBodyHeight(startHeight);
-        onCollapse();
-      }
+    if (next > COLLAPSE_HEIGHT) {
+      dockedHeight.value = clampBodyHeight(next);
       return;
     }
-    if (collapsed) {
-      resizing.value.collapsed = false;
-      onReopen();
-    }
-    dockedHeight.value = clampBodyHeight(next);
+    // dragged shut: the drag ends here and the window animates the rest
+    endDrag();
+    collapseTo(startHeight);
   });
   useEventListener(window, "pointerup", stopDockedResize);
   useEventListener(window, "pointercancel", stopDockedResize);
 
   function stopDockedResize() {
     if (!resizing.value) return;
-    const { startHeight, collapsed } = resizing.value;
-    const squeezed = !collapsed && dockedHeight.value < MIN_BODY_HEIGHT;
+    const { startHeight } = resizing.value;
+    const squeezed = dockedHeight.value < MIN_BODY_HEIGHT;
+    endDrag();
+    if (squeezed) collapseTo(startHeight);
+  }
+
+  function endDrag() {
     resizing.value = null;
-    if (squeezed) {
-      dockedHeight.value = clampBodyHeight(startHeight);
-      onCollapse();
-    }
     justResized.value = true;
     // The click event fires after pointerup; lift the guard a task later.
     setTimeout(() => (justResized.value = false), 0);
@@ -123,5 +169,7 @@ export function useDockedResize(options: {
     justResized,
     startDockedResize,
     resizeDockedBy,
+    shrinkToPill,
+    growFromPill,
   };
 }
