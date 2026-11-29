@@ -19,7 +19,7 @@ export default defineConfig(async ({ mode }) => {
   const config = {
     plugins: [
       frappeui({
-        frappeProxy: true,
+        frappeProxy: { port: 8082 }, // TEMP: local preview
         lucideIcons: true,
         jinjaBootData: true,
         buildConfig: {
