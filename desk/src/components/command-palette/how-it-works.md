@@ -13,7 +13,7 @@ All paths are under `desk/src/components/command-palette/`.
 |---|---|
 | `useCommandPalette.ts` | The engine. All state, ranking, `run()`, server search. |
 | `CommandPalette.vue` | The dialog: `frappe-ui/experimental`'s `CommandPalette` with `:filterable="false"`. Renders `groups`, adds Esc/Backspace/→ layering, calls `run()`. |
-| `CommandPaletteRow.vue` | One row: icon, title, tick. |
+| `CommandPaletteRow.vue` | One row: icon, title, tick, hint. |
 | `paletteTypes.ts` | The `Command` interface + shared constants. Exists to break import cycles. |
 | `commands.ts` | Global root commands (nav, create, account, recents, `#123` jump). |
 | `ticketCommands.ts` | Commands scoped to the open ticket (status, priority, assign…). |

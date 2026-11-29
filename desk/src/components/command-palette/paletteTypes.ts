@@ -11,6 +11,8 @@ export interface Command {
   iconProps?: Record<string, unknown>;
   subtitle?: string;
   keywords?: string;
+  /** Combo string rendered by ShortcutKey, e.g. "Mod+." */
+  hint?: string;
   /** Multiplies the fuzzy score; <1 sinks a row once the user types. */
   weight?: number;
   /** Tailwind class for the leading colour dot (status/priority rows). */
