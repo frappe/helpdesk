@@ -144,7 +144,7 @@
                 :search-recipients="searchRecipients"
                 :upload-function="uploadFile"
                 :extensions="helpdeskExtensions"
-                :toolbar="composerToolbar"
+                :toolbar="compactToolbar"
                 :placeholder="__('Hi John, we are looking into this issue.')"
                 :submit-label="emailSubmitLabel"
                 :submitting="sendMail.loading || mediaUploading"
@@ -189,7 +189,7 @@
                 :mentions="mentionOptions"
                 :upload-function="uploadFile"
                 :extensions="helpdeskExtensions"
-                :toolbar="composerToolbar"
+                :toolbar="compactToolbar"
                 :placeholder="__('@John could you please look into this?')"
                 :submit-label="commentSubmitLabel"
                 :submitting="sendComment.loading || mediaUploading"
@@ -259,6 +259,7 @@ import type {
 import {
   CommentComposer,
   EmailComposer,
+  compactToolbar,
 } from "@framework/ui/components/Composer/index.ts";
 import { addPendingActivity } from "@framework/ui/ActivityTimeline";
 import { useShortcut } from "@helpdesk/shared/shortcuts";
@@ -284,7 +285,6 @@ import {
   toRecipientList,
 } from "./recipients";
 import PopOutIcon from "./PopOutIcon.vue";
-import { composerToolbar } from "./toolbar";
 import { useDockedResize } from "./useDockedResize";
 import { useModeTransition } from "./useModeTransition";
 
