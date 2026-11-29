@@ -4,6 +4,7 @@ import {
   addComment,
   comments,
   composer,
+  openComposer,
   openTicket,
   postComment,
   setHelpdeskSetting,
@@ -33,15 +34,19 @@ test("email reply with cc and an attachment is sent and stored", async ({ page, 
   const fileName = `note-${uid()}.txt`;
   await openTicket(page, ticket.name);
 
-  await page.getByRole("button", { name: "Reply", exact: true }).click();
+  await openComposer(page, "Email");
   // type before picking the Cc: the picker refocuses its input 200ms after a
   // pick, which would swallow the last keystrokes meant for the editor
   await composer(page).click();
   await composer(page).pressSequentially("We are on it");
-  await page.getByRole("button", { name: "Cc", exact: true }).click();
-  await page.getByRole("combobox", { expanded: true }).fill("cc-person@example.com");
+  await page.getByRole("button", { name: "CC", exact: true }).click();
+  // the CC row's recipient box follows the To box
+  const cc = page.locator(".ticket-composer-window").getByRole("combobox").nth(1);
+  await cc.fill("cc-person@example.com");
   await page.getByRole("option", { name: /cc-person@example.com/ }).click();
-  await page.locator("input[type=file]").setInputFiles({
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Attach file" }).locator("visible=true").click();
+  await (await chooser).setFiles({
     name: fileName,
     mimeType: "text/plain",
     // unique bytes, or Frappe hands back an older file with the same hash
@@ -82,7 +87,7 @@ test("reply editor inserts a table from the slash menu and uploads a pasted imag
   ticket,
 }) => {
   await openTicket(page, ticket.name);
-  await page.getByRole("button", { name: "Reply", exact: true }).click();
+  await openComposer(page, "Email");
   const editor = composer(page);
 
   await editor.click();
@@ -166,7 +171,7 @@ test("an @mention notifies the agent and the notification opens the comment", as
 }) => {
   const note = `Need eyes ${uid()}`;
   await openTicket(page, ticket.name);
-  await page.getByRole("button", { name: "Comment", exact: true }).click();
+  await openComposer(page, "Comment");
   await composer(page).click();
   await composer(page).pressSequentially("@Bel");
   await page.getByRole("button", { name: "Bela E2E" }).click();

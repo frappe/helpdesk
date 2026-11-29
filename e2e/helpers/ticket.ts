@@ -7,14 +7,23 @@ export async function openTicket(page: Page, name: string, hash = "") {
   await expect(page.getByRole("tab", { name: "Activity" })).toBeVisible();
 }
 
-/** The composer's editor; the last one on the page is the open reply or comment box. */
+/** The open reply or comment box: the last visible editor on the page. */
 export function composer(page: Page) {
-  return page.locator(".ProseMirror[contenteditable=true]").last();
+  return page.locator(".ProseMirror[contenteditable=true]").locator("visible=true").last();
+}
+
+/** Open the composer from its pill on the email or comment channel. */
+export async function openComposer(page: Page, channel: "Email" | "Comment") {
+  await page.getByRole("button", { name: /Send a reply/ }).click();
+  await page
+    .locator(".ticket-composer-window")
+    .getByRole("radio", { name: channel, exact: true })
+    .click();
 }
 
 /** Post a comment through the composer and wait for the server to store it. */
 export async function postComment(page: Page, text: string) {
-  await page.getByRole("button", { name: "Comment", exact: true }).click();
+  await openComposer(page, "Comment");
   await composer(page).click();
   await composer(page).pressSequentially(text);
   const saved = page.waitForResponse(
