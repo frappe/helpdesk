@@ -28,7 +28,7 @@
           @click.stop="openFloatingComposer"
         >
           <template #icon>
-            <LucideMaximize2
+            <PopOutIcon
               class="size-4 text-ink-gray-5 group-hover:text-ink-gray-8"
             />
           </template>
@@ -57,13 +57,14 @@
           ? ''
           : 'transition-[opacity,transform] duration-100 ease-out motion-reduce:transition-none'
       "
-      :enter-from-class="isResizing ? '' : 'translate-y-1 opacity-0'"
+      :enter-from-class="isResizing ? '' : 'opacity-0'"
       @leave="(_, done) => done()"
     >
       <div v-show="windowOpen" class="px-4 pb-3">
         <FloatingWindow
           v-model:mode="windowMode"
           class="ticket-composer-window group/composer"
+          :data-composer="ticketId"
           :class="{ 'composer-resized': dockedHeight > 0 }"
         >
           <!-- header area having switcher and actions left and right respectively -->
@@ -103,12 +104,7 @@
                   @click="mode === 'floating' ? dock() : float()"
                 >
                   <template #icon>
-                    <component
-                      :is="
-                        mode === 'floating' ? LucideMinimize2 : LucideMaximize2
-                      "
-                      class="size-4"
-                    />
+                    <PopOutIcon :dock="mode === 'floating'" class="size-4" />
                   </template>
                 </Button>
                 <Button
@@ -131,7 +127,7 @@
             @keydown.esc.capture="onEscape"
           >
             <div
-              class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col px-[9px] py-2"
+              class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col px-[9px] pt-2 -mb-1"
               :class="showEmailBox ? '' : 'invisible'"
             >
               <EmailComposer
@@ -148,6 +144,7 @@
                 :search-recipients="searchRecipients"
                 :upload-function="uploadFile"
                 :extensions="helpdeskExtensions"
+                :toolbar="composerToolbar"
                 :placeholder="__('Hi John, we are looking into this issue.')"
                 :submit-label="emailSubmitLabel"
                 :submitting="sendMail.loading || mediaUploading"
@@ -169,14 +166,6 @@
                   >
                     <template #icon><ZapIcon class="size-4" /></template>
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    :icon="ClearFormatting.icon"
-                    :label="__('Clear formatting')"
-                    :tooltip="__('Clear formatting')"
-                    @click="clearFormatting(emailComposerRef?.editor)"
-                  />
                 </template>
                 <!-- Saved reply actions, applied once the reply is sent -->
                 <template #footer>
@@ -190,7 +179,7 @@
               </EmailComposer>
             </div>
             <div
-              class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col px-[9px] py-2"
+              class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col px-[9px] pt-2 -mb-1"
               :class="showCommentBox ? '' : 'invisible'"
             >
               <CommentComposer
@@ -200,6 +189,7 @@
                 :mentions="mentionOptions"
                 :upload-function="uploadFile"
                 :extensions="helpdeskExtensions"
+                :toolbar="composerToolbar"
                 :placeholder="__('@John could you please look into this?')"
                 :submit-label="commentSubmitLabel"
                 :submitting="sendComment.loading || mediaUploading"
@@ -210,16 +200,6 @@
               >
                 <template #attachments="{ attachments, remove }">
                   <AttachmentList :attachments="attachments" @remove="remove" />
-                </template>
-                <template #actions>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    :icon="ClearFormatting.icon"
-                    :label="__('Clear formatting')"
-                    :tooltip="__('Clear formatting')"
-                    @click="clearFormatting(commentComposerRef?.editor)"
-                  />
                 </template>
               </CommentComposer>
             </div>
@@ -244,10 +224,7 @@ import {
 } from "@/components";
 import { createDialog } from "@/components/dialogs";
 import { CommentIcon } from "@/components/icons";
-import {
-  ClearFormatting,
-  helpdeskExtensions,
-} from "@/components/editor/config";
+import { helpdeskExtensions } from "@/components/editor/config";
 import SavedReplyActions from "@/components/SavedReplyActions/SavedReplyActions.vue";
 import { useDevice } from "@/composables";
 import { useTyping } from "@/composables/realtime";
@@ -299,8 +276,6 @@ import {
   watch,
 } from "vue";
 import LucideMail from "~icons/lucide/mail";
-import LucideMaximize2 from "~icons/lucide/maximize-2";
-import LucideMinimize2 from "~icons/lucide/minimize-2";
 import LucideX from "~icons/lucide/x";
 import ZapIcon from "~icons/lucide/zap";
 import {
@@ -308,7 +283,10 @@ import {
   searchRecipients,
   toRecipientList,
 } from "./recipients";
+import PopOutIcon from "./PopOutIcon.vue";
+import { composerToolbar } from "./toolbar";
 import { useDockedResize } from "./useDockedResize";
+import { useModeTransition } from "./useModeTransition";
 
 const props = withDefaults(
   defineProps<{
@@ -408,6 +386,15 @@ const windowOpen = computed(() => showEmailBox.value || showCommentBox.value);
 const windowMode = ref<WindowMode>("docked");
 const lastWindowMode = ref<WindowMode>("docked");
 
+useModeTransition(
+  windowMode,
+  () =>
+    document.querySelector<HTMLElement>(
+      `.ticket-composer-window[data-composer="${props.ticketId}"]`
+    ),
+  () => pillRef.value
+);
+
 // preserve last state while reopening
 watch(windowOpen, (open) => {
   if (!open) {
@@ -416,6 +403,7 @@ watch(windowOpen, (open) => {
     return;
   }
   windowMode.value = isMobileView.value ? "docked" : lastWindowMode.value;
+  if (windowMode.value === "docked") nextTick(growFromPill);
 });
 
 // if mobile view switch to docked
@@ -441,8 +429,9 @@ function onEscape(event: KeyboardEvent) {
 }
 
 // hand focus to the pill, an open recipient list only closes once focus moves away
-function collapseToPill() {
-  closeComposer();
+async function collapseToPill() {
+  if (windowMode.value === "docked") await shrinkToPill();
+  else closeComposer();
   nextTick(() => pillRef.value?.focus());
 }
 
@@ -540,12 +529,13 @@ const {
   justResized,
   startDockedResize,
   resizeDockedBy,
+  shrinkToPill,
+  growFromPill,
 } = useDockedResize({
   windowMode,
   column: columnRef,
   root: rootRef,
   onCollapse: closeComposer,
-  onReopen: openComposer,
 });
 
 // ─── Sender identities ────────────────────────────────────────
@@ -584,14 +574,6 @@ watch(
 const to = ref<Recipient[]>([]);
 const cc = ref<Recipient[]>([]);
 const bcc = ref<Recipient[]>([]);
-
-// ─── Extensions ───────────────────────────────────────────────
-
-function clearFormatting(
-  editor?: Parameters<typeof ClearFormatting.action>[0]
-) {
-  if (editor) ClearFormatting.action(editor);
-}
 
 // ─── Attachments ──────────────────────────────────────────────
 const { isUploading: mediaUploading, track, dropUnused } = useUploadTracker();
@@ -894,7 +876,7 @@ onClickOutside(
     if (windowMode.value !== "docked") return;
     if (justResized.value) return;
     if (isIgnored(event)) return;
-    closeComposer();
+    shrinkToPill();
   },
   {
     ignore: IGNORED_SELECTORS,
@@ -924,21 +906,12 @@ defineExpose({
   replyToEmail,
   toggleEmailBox,
   toggleCommentBox,
-  // the panel behind holds the thread still while this is true
-  isResizing,
 });
 </script>
 
 <style>
 .ticket-composer-window[data-state="docked"] {
-  background-color: color-mix(
-    in srgb,
-    var(--surface-elevation-2) 75%,
-    transparent
-  );
-  backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
-  border: 1px solid color-mix(in srgb, var(--outline-gray-3) 70%, transparent);
+  border: 1px solid var(--outline-gray-2);
 }
 
 .ticket-composer-window[data-state="floating"] .composer-body {

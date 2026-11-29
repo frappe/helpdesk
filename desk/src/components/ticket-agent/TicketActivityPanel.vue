@@ -72,7 +72,16 @@ import { TabObject, TicketSymbol } from "@/types";
 import { useElementSize } from "@vueuse/core";
 import { TabList, TabPanel, TabTrigger, Tabs } from "frappe-ui";
 import { storeToRefs } from "pinia";
-import { computed, ComputedRef, inject, ref, useTemplateRef, watch } from "vue";
+import {
+  computed,
+  ComputedRef,
+  inject,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  useTemplateRef,
+  watch,
+} from "vue";
 import LucideChartNoAxesColumn from "~icons/lucide/chart-no-axes-column";
 import TicketTimeline from "./timeline/TicketTimeline.vue";
 
@@ -83,28 +92,47 @@ const communicationAreaRef = ref<InstanceType<typeof CommunicationArea> | null>(
 );
 const panelRef = useTemplateRef<HTMLElement>("panelRef");
 const composerRef = useTemplateRef<HTMLElement>("composerRef");
+// the thread keeps room under its last row for the composer; the room eases
+// toward the composer's height so a jump (popping out, docking) slides instead
 const { height: composerHeight } = useElementSize(composerRef);
-
 const composerReserve = ref(0);
-watch(
-  [composerHeight, () => communicationAreaRef.value?.isResizing],
-  ([height, resizing]) => {
-    if (!resizing) composerReserve.value = height as number;
-  },
-  { immediate: true }
-);
+let easing = 0;
+watch(composerHeight, (target) => {
+  cancelAnimationFrame(easing);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!composerReserve.value || reduced) {
+    composerReserve.value = target;
+    return;
+  }
+  // whole pixels, so the scroll correction (which the browser rounds) keeps up exactly
+  const step = () => {
+    const goal = Math.round(composerHeight.value);
+    const gap = goal - composerReserve.value;
+    composerReserve.value =
+      Math.abs(gap) <= 1
+        ? goal
+        : composerReserve.value + (Math.round(gap * 0.3) || Math.sign(gap));
+    if (composerReserve.value !== goal) {
+      easing = requestAnimationFrame(step);
+    }
+  };
+  easing = requestAnimationFrame(step);
+});
+onBeforeUnmount(() => cancelAnimationFrame(easing));
 
-watch(
-  composerReserve,
-  (height, previous) => {
-    if (!previous) return;
-    const scroller = panelRef.value?.querySelector<HTMLElement>(
-      "[role='tabpanel'][data-state='active'] .activity-timeline"
-    );
-    if (scroller) scroller.scrollTop -= height - previous;
-  },
-  { flush: "post" }
-);
+// Hold the thread still when the reserve changes. The browser may already clamp
+// the scroll, so correct by how far the rows actually moved, not by the delta.
+watch(composerReserve, async (_, previous) => {
+  if (!previous) return;
+  const scroller = panelRef.value?.querySelector<HTMLElement>(
+    "[role='tabpanel'][data-state='active'] .activity-timeline"
+  );
+  const anchor = scroller?.firstElementChild;
+  if (!scroller || !anchor) return;
+  const before = anchor.getBoundingClientRect().top;
+  await nextTick();
+  scroller.scrollTop += anchor.getBoundingClientRect().top - before;
+});
 
 const telephonyStore = useTelephonyStore();
 const { isCallingEnabled } = storeToRefs(telephonyStore);
