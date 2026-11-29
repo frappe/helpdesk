@@ -41,6 +41,7 @@
           {{ command.subtitle }}
         </span>
         <LucideCheck v-if="command.checked" class="size-4 text-ink-gray-7" />
+        <ShortcutKey v-if="command.hint" :keys="shortcutKeys" />
         <LucideChevronRight
           v-if="command.children"
           class="size-4 text-ink-gray-5"
@@ -51,6 +52,8 @@
 </template>
 
 <script setup lang="ts">
+import { useDevice } from "@/composables";
+import ShortcutKey from "@helpdesk/shared/ShortcutKey.vue";
 import { Avatar } from "frappe-ui";
 import { CommandPaletteItem } from "frappe-ui/experimental";
 import { computed } from "vue";
@@ -68,8 +71,17 @@ const runs = computed(() =>
     : [{ text: props.command.title, match: false }]
 );
 
+const { metaIcon } = useDevice();
+
+const shortcutKeys = computed(() =>
+  (props.command.hint ?? "")
+    .split("+")
+    .map((key) => (key.toLowerCase() === "mod" ? metaIcon : key))
+    .join(" ")
+);
+
 const hasSuffix = computed(() => {
-  const { subtitle, checked, children } = props.command;
-  return Boolean(subtitle || checked || children);
+  const { subtitle, checked, hint, children } = props.command;
+  return Boolean(subtitle || checked || hint || children);
 });
 </script>
