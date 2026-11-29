@@ -41,7 +41,7 @@
           {{ command.subtitle }}
         </span>
         <LucideCheck v-if="command.checked" class="size-4 text-ink-gray-7" />
-        <ShortcutKey v-if="command.hint" :keys="shortcutKeys" />
+        <ShortcutKey v-if="command.hint" :keys="shortcutKeys" size="sm" />
         <LucideChevronRight
           v-if="command.children"
           class="size-4 text-ink-gray-5"
