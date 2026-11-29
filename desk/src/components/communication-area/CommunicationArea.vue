@@ -858,6 +858,11 @@ const IGNORED_SELECTORS = [
   '[role="menu"]',
   ".dialog-overlay",
   "[data-reka-popper-content-wrapper]",
+  // the editor's table and selection menus are teleported to the body
+  '[data-slot="table-menu"]',
+  '[data-slot="table-size-picker"]',
+  '[data-slot="bubble-menu"]',
+  '[data-slot="floating-menu"]',
   // Grammarly suggestions appear outside the box, allow them to stop collapsing.
   "grammarly-extension",
   "grammarly-popups",
