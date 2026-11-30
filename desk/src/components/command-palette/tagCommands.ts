@@ -1,10 +1,9 @@
 import { useTags, type Tag } from "@/composables/useTags";
+import { colorToken } from "@framework/ui/Tag";
 import { reloadTicketFeed, useTicket } from "@/composables/useTicket";
 import { __ } from "@/translation";
 import { call, toast } from "frappe-ui";
 import type { Command } from "./paletteTypes";
-
-import LucideTags from "~icons/lucide/tags";
 
 /** Toggle list: applied tags ticked; Enter flips one and pops back a level. */
 export async function tagChildren(ticketId: string): Promise<Command[]> {
@@ -16,7 +15,7 @@ export async function tagChildren(ticketId: string): Promise<Command[]> {
     id: `tag-${tag.name}`,
     title: tag.name,
     group: "Tags",
-    icon: LucideTags,
+    dotClass: colorToken(tag.color),
     checked: applied.has(tag.name),
     keepOpen: true,
     perform: () => toggleTag(ticketId, tag),
@@ -41,7 +40,7 @@ async function toggleTag(ticketId: string, tag: Tag): Promise<void> {
     const userTags = await call("helpdesk.api.tags.update_tags", {
       doctype: "HD Ticket",
       name: ticketId,
-      added: applied ? [] : [{ name: tag.name, color: tag.color || "Gray" }],
+      added: applied ? [] : [{ name: tag.name }],
       removed: applied ? [tag.name] : [],
     });
     const { ticket } = useTicket(ticketId);

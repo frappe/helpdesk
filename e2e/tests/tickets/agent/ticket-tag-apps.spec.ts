@@ -50,7 +50,12 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
     page.on("pageerror", (error) => errors.push(error.message));
     await page.setViewportSize(viewport);
     await openTicket(page, ticket.name);
-    await expect(page.getByText(/added tags? /)).toHaveCount(0);
+    await page.getByRole("tab", { name: "Activity" }).click();
+    // each Tag comment draws a tag row; the Info check above rules out the old log row
+    const tagRows = page.locator("span", { has: page.locator('[data-slot="tag"]') });
+    for (const tag of [fresh, deskMade]) {
+      await expect(tagRows.filter({ hasText: /added tag/ }).filter({ hasText: tag }).first()).toBeVisible();
+    }
     expect(errors).toEqual([]);
   });
 }
