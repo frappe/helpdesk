@@ -13,6 +13,7 @@ from frappe.desk.form.assign_to import get as get_assignees
 from frappe.email.email_body import get_message_id
 from frappe.model.document import Document
 from frappe.permissions import add_permission, update_permission_property
+from frappe.query_builder.functions import Max
 from frappe.utils import (
     add_to_date,
     cint,
@@ -24,7 +25,7 @@ from frappe.utils import (
 from frappe.utils.html_utils import sanitize_html
 from pypika.functions import Count
 from pypika.queries import Query
-from pypika.terms import Criterion
+from pypika.terms import Criterion, ExistsCriterion
 
 from helpdesk.consts import SERVER_COMPUTED_FIELDS, TICKET_INTERNAL_FIELD_PERMLEVEL
 from helpdesk.helpdesk.doctype.hd_customer.hd_customer import is_customer_manager
@@ -1709,44 +1710,40 @@ def close_tickets_after_n_days():
     # the DB server runs in a different timezone (e.g. UTC) than the Frappe system.
     inactivity_cutoff = add_to_date(now_datetime(), days=-days_threshold)
 
+    Ticket = frappe.qb.DocType("HD Ticket")
+    Communication = frappe.qb.DocType("Communication")
+    latest_comm = (
+        frappe.qb.from_(Communication)
+        .select(
+            Communication.reference_name,
+            Max(Communication.communication_date).as_("last_communication_date"),
+        )
+        .where(Communication.reference_doctype == "HD Ticket")
+        .groupby(Communication.reference_name)
+    )
+    query = (
+        frappe.qb.from_(Ticket)
+        .join(latest_comm)
+        .on(Ticket.name == latest_comm.reference_name)
+        .select(Ticket.name)
+        .where(Ticket.status == status)
+        .where(latest_comm.last_communication_date < inactivity_cutoff)
+    )
+
     # the save below skips validate, so the open-tasks guard is applied here
-    open_tasks_condition = ""
     if not frappe.db.get_single_value(
         "HD Settings", "allow_resolution_with_open_tasks"
     ):
-        open_tasks_condition = """AND NOT EXISTS (
-                    SELECT 1 FROM `tabHD Ticket Task` task
-                    WHERE task.ticket = t.name
-                    AND task.status NOT IN %(closed_task_statuses)s
-                )"""
-
-    tickets_to_close = (
-        frappe.db.sql(
-            """
-                SELECT t.name
-                FROM `tabHD Ticket` t
-                INNER JOIN (
-                    SELECT reference_name, MAX(communication_date) as last_communication_date
-                    FROM `tabCommunication`
-                    WHERE reference_doctype = 'HD Ticket'
-                    GROUP BY reference_name
-                ) latest_comm ON t.name = latest_comm.reference_name
-                WHERE t.status = %(status)s
-                AND latest_comm.last_communication_date < %(inactivity_cutoff)s
-                {open_tasks_condition}
-            """.format(
-                open_tasks_condition=open_tasks_condition
-            ),
-            {
-                "inactivity_cutoff": inactivity_cutoff,
-                "status": status,
-                "closed_task_statuses": CLOSED_STATUSES,
-            },
-            pluck="name",
+        Task = frappe.qb.DocType("HD Ticket Task")
+        open_tasks = (
+            frappe.qb.from_(Task)
+            .select(Task.name)
+            .where(Task.ticket == Ticket.name)
+            .where(Task.status.notin(CLOSED_STATUSES))
         )
-        or []
-    )
-    tickets_to_close = list(set(tickets_to_close))
+        query = query.where(ExistsCriterion(open_tasks).negate())
+
+    tickets_to_close = list(set(query.run(pluck="name")))
 
     # cant do set_value because SLA will not be applied as setting directly to db and doc is not running.
     for ticket in tickets_to_close:
