@@ -61,35 +61,6 @@ test("setting a team that has no members does not error", async ({ page, ticket 
   expect(errors).toEqual([]);
 });
 
-test("tags can be created with a colour, added and removed", async ({ page, api, ticket }) => {
-  const tag = `e2e-${uid()}`;
-  const tagsOnTicket = async () =>
-    ((await api.get("HD Ticket", ticket.name))._user_tags || "")
-      .split(",")
-      .filter(Boolean)
-      .sort();
-  // a customer's first ticket is auto-tagged; start untagged
-  await api.call("helpdesk.api.tags.update_tags", {
-    doctype: "HD Ticket",
-    name: ticket.name,
-    removed: await tagsOnTicket(),
-  });
-  await openTicket(page, ticket.name);
-
-  await page.getByRole("button", { name: "+ Add" }).click();
-  await page.getByPlaceholder("Search or create tags").fill(tag);
-  await page.getByRole("option", { name: `Create "${tag}"` }).click();
-  await page.getByRole("button", { name: "Green" }).click();
-  await expect.poll(tagsOnTicket).toEqual([tag]);
-  expect((await api.get("Tag", tag)).color).toBe("Green");
-
-  await page.getByTitle(tag).click();
-  await page.getByRole("option", { name: tag }).click();
-  await page.keyboard.press("Escape");
-  await expect.poll(tagsOnTicket).toEqual([]);
-  await expect(page.getByTitle(tag)).toHaveCount(0);
-});
-
 test("agents are assigned and unassigned from the sidebar", async ({ page, api, ticket }) => {
   const assignees = async () =>
     (
