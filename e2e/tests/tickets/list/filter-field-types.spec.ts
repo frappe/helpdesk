@@ -52,6 +52,15 @@ const type =
       .fill(text(context));
   };
 
+// Link values come from a server search, so type to bring the option into the list.
+const searchAndPick =
+  (label: (context: Context) => string) =>
+  async (context: Context) => {
+    const popover = context.list.filterPopover();
+    await popover.getByPlaceholder("Search...").fill(label(context));
+    await popover.getByRole("option", { name: label(context), exact: true }).click();
+  };
+
 const stars = (count: number) => async ({ list }: Context) => {
   await list.filterPopover().getByRole("radio", { name: `${count} of 5` }).click();
 };
@@ -210,6 +219,13 @@ const cases: FilterCase[] = [
     shown: ["b"],
     hidden: ["a", "c"],
   },
+  {
+    field: "Tags",
+    setup: helpdeskTagB,
+    enter: searchAndPick(({ id }) => `e2e-hd-${id}`),
+    shown: ["b"],
+    hidden: ["a", "c"],
+  },
 ];
 
 for (const filterCase of cases) {
@@ -262,6 +278,15 @@ async function tagB({ api, id, names }: Context) {
     tag: `e2e-${id}`,
     dt: "HD Ticket",
     dn: names.b,
+  });
+}
+
+// A tag made in helpdesk gets a Tag App row, which the Tags value search filters on.
+async function helpdeskTagB({ api, id, names }: Context) {
+  await api.call("helpdesk.api.tags.update_tags", {
+    doctype: "HD Ticket",
+    name: names.b,
+    added: [{ name: `e2e-hd-${id}` }],
   });
 }
 
