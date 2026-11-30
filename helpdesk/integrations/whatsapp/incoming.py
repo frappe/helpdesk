@@ -24,7 +24,13 @@ SUBJECT_LENGTH = 140
 
 def before_insert(doc: Document, method: str | None = None) -> None:
     """File an inbound message from WhatsApp onto its sender's ticket, on accounts that create tickets."""
-    if doc.direction == "Incoming" and creates_tickets(doc.whatsapp_account):
+    if (
+        doc.direction == "Incoming"
+        and creates_tickets(doc.whatsapp_account)
+        and not frappe.get_cached_doc("WA Account", doc.whatsapp_account).get(
+            "disabled"
+        )
+    ):
         with as_administrator():
             IncomingMessage(doc).route()
     if doc.reference_doctype == "HD Ticket":

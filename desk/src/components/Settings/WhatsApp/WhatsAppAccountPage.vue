@@ -5,14 +5,17 @@
     :dirty="isDirty && !account.isNew"
   >
     <template v-if="loaded" #header-actions>
-      <Button
-        :label="account.isNew ? __('Create') : __('Save')"
-        :loading="account.saving"
-        :disabled="!isDirty && !account.isNew"
-        theme="gray"
-        variant="solid"
-        @click="save"
-      />
+      <div class="flex items-center gap-4">
+        <AccountEnabledSwitch v-if="!account.isNew" :controller="account" />
+        <Button
+          :label="account.isNew ? __('Create') : __('Save')"
+          :loading="account.saving"
+          :disabled="!isDirty && !account.isNew"
+          theme="gray"
+          variant="solid"
+          @click="save"
+        />
+      </div>
     </template>
     <template #content>
       <div
@@ -53,7 +56,12 @@
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
 import { __ } from "@/translation";
-import { AccountForm, useAccount, useAppendToggle } from "@whatsapp/ui";
+import {
+  AccountEnabledSwitch,
+  AccountForm,
+  useAccount,
+  useAppendToggle,
+} from "@whatsapp/ui";
 import { Alert, Button, Checkbox, LoadingIndicator, toast } from "frappe-ui";
 import { computed } from "vue";
 import { useUnsavedGuard } from "./useUnsavedGuard";

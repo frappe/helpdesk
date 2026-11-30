@@ -19,6 +19,7 @@
         :loading="whatsapp.messages.loading"
         :error="whatsapp.messages.error"
         :can-reply="whatsapp.canReply"
+        :window-open="whatsapp.windowOpen"
         :sender-name="whatsapp.contactName || __('Contact')"
         :you-label="__('You')"
         :reacted-by-label="__('Reacted by')"
