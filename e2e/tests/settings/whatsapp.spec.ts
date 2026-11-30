@@ -73,8 +73,8 @@ for (const viewport of [{ width: 1440, height: 900 }, PHONE]) {
       await expect(enabled).toBeChecked();
 
       await enabled.click();
-      const confirm = page.getByRole("dialog", { name: "Disable this account?" });
-      await expect(confirm.getByText("Nothing can be sent from this number.")).toBeVisible();
+      const confirm = page.getByRole("dialog", { name: "Pause this number" });
+      await expect(confirm.getByText("You won't be able to send messages from this number.")).toBeVisible();
       await shoot(page, "wa-account-disable-confirm");
       await confirm.getByRole("button", { name: "Cancel" }).click();
       await expect(enabled).toBeChecked();
