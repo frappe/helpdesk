@@ -529,12 +529,10 @@ class HDTicket(Document, CustomerEditController):
         assign({"assign_to": [agent], "doctype": "HD Ticket", "name": self.name})
 
     def add_tag(self, tag: str, color: str = "Gray"):
-        """Tag this ticket, claiming the Tag master for helpdesk.
+        """Tag this ticket and add helpdesk to the Tag's apps.
 
-        Overrides ``Document.add_tag``, which links the tag but leaves the
-        master without app/color, so it never lists in the tag picker.
-        ``remove_tag`` needs no override: core's already ignores a tag that
-        is not applied.
+        Core ``Document.add_tag`` passes no app, so the tag would not list in
+        the helpdesk picker.
         """
         from helpdesk.api.tags import apply_tag
 

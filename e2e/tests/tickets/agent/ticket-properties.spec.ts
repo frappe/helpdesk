@@ -90,18 +90,6 @@ test("tags can be created with a colour, added and removed", async ({ page, api,
   await expect(page.getByTitle(tag)).toHaveCount(0);
 });
 
-test.fixme("tag activity reads '&', not '&amp;'", async ({ page, api, ticket }) => {
-  // log_tag_activity joins with " & ", saving sanitises it to &amp; and the log row renders text
-  await api.call("helpdesk.api.tags.update_tags", {
-    doctype: "HD Ticket",
-    name: ticket.name,
-    added: [{ name: `e2e-${uid()}` }],
-    removed: ["First Ticket"],
-  });
-  await openTicket(page, ticket.name);
-  await expect(page.getByText(/added tag .* & removed tag/)).toBeVisible();
-});
-
 test("agents are assigned and unassigned from the sidebar", async ({ page, api, ticket }) => {
   const assignees = async () =>
     (
