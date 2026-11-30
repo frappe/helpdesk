@@ -12,6 +12,7 @@ from helpdesk.helpdesk.doctype.hd_ticket.hd_ticket import close_tickets_after_n_
 from helpdesk.helpdesk.doctype.hd_ticket_task.exceptions import (
     OpenSubtasksError,
     OpenTasksError,
+    ResolvedTicketError,
 )
 from helpdesk.helpdesk.doctype.hd_ticket_task.hd_ticket_task import has_permission
 from helpdesk.test_utils import (
@@ -20,6 +21,7 @@ from helpdesk.test_utils import (
     make_team,
     make_ticket,
     make_ticket_task,
+    resolve_ticket,
     set_ticket_status_and_communication_date,
 )
 
@@ -155,15 +157,57 @@ class TestHDTicketTask(IntegrationTestCase):
         )
 
     def test_guard_skips_moves_within_the_resolved_category(self) -> None:
-        self.ticket.reload()
-        self.ticket.status = "Resolved"
-        self.ticket.save()
         make_ticket_task(self.ticket.name)
+        resolve_ticket(self.ticket)
         self.ticket.reload()
         self.ticket.status = "Closed"
         self.ticket.save()
         self.assertEqual(
             frappe.db.get_value("HD Ticket", self.ticket.name, "status"), "Closed"
+        )
+
+    def test_resolved_ticket_blocks_new_tasks(self) -> None:
+        resolve_ticket(self.ticket)
+        with self.assertRaises(ResolvedTicketError):
+            make_ticket_task(self.ticket.name)
+
+    def test_resolved_ticket_blocks_task_changes(self) -> None:
+        task = make_ticket_task(self.ticket.name)
+        resolve_ticket(self.ticket)
+        task.reload()
+        task.status = "Done"
+        with self.assertRaises(ResolvedTicketError):
+            task.save()
+
+    def test_resolved_ticket_blocks_task_deletion(self) -> None:
+        task = make_ticket_task(self.ticket.name)
+        resolve_ticket(self.ticket)
+        with self.assertRaises(ResolvedTicketError):
+            frappe.delete_doc("HD Ticket Task", task.name)
+        self.assertTrue(frappe.db.exists("HD Ticket Task", task.name))
+
+    def test_reopened_ticket_unlocks_tasks(self) -> None:
+        task = make_ticket_task(self.ticket.name)
+        resolve_ticket(self.ticket)
+        self.ticket.reload()
+        self.ticket.status = "Open"
+        self.ticket.save()
+        task.reload()
+        task.status = "Done"
+        task.save()
+        self.assertEqual(
+            frappe.db.get_value("HD Ticket Task", task.name, "status"), "Done"
+        )
+
+    def test_deleting_a_resolved_ticket_deletes_its_tasks(self) -> None:
+        parent = make_ticket_task(self.ticket.name)
+        child = make_ticket_task(self.ticket.name, parent_task=parent.name)
+        resolve_ticket(self.ticket)
+        frappe.delete_doc("HD Ticket", self.ticket.name)
+        self.assertFalse(
+            frappe.db.exists(
+                "HD Ticket Task", {"name": ["in", [parent.name, child.name]]}
+            )
         )
 
     def test_merge_moves_tasks_to_the_target(self) -> None:

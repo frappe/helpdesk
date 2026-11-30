@@ -1234,3 +1234,11 @@ def make_ticket_task(ticket: str, title: str = "Test Task", **fields: Any) -> Do
     return frappe.get_doc(
         {"doctype": "HD Ticket Task", "ticket": ticket, "title": title, **fields}
     ).insert()
+
+
+def resolve_ticket(ticket: Document) -> None:
+    """Move `ticket` to Resolved, skipping the open-tasks guard so it works with open tasks."""
+    ticket.reload()
+    ticket.status = "Resolved"
+    ticket.flags.ignore_task_check = True
+    ticket.save()

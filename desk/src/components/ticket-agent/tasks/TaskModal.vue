@@ -1,7 +1,7 @@
 <template>
   <Dialog
     v-model:open="open"
-    :title="task ? __('Edit task') : __('New task')"
+    :title="readOnly ? __('Task') : task ? __('Edit task') : __('New task')"
     :message="__('On #{0} {1}', [ticketId, ticketSubject])"
     size="xl"
   >
@@ -13,6 +13,7 @@
           :label="__('Title')"
           :placeholder="__('What needs to be done?')"
           :required="true"
+          :disabled="readOnly"
           maxlength="140"
         />
         <Textarea
@@ -20,29 +21,34 @@
           :label="__('Description')"
           :placeholder="__('Add details for the assignee')"
           :rows="3"
+          :disabled="readOnly"
         />
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Select
             v-model="draft.status"
             :label="__('Status')"
             :options="statusOptions"
+            :disabled="readOnly"
           />
           <Combobox
             v-model="draft.assigned_to"
             :label="__('Assigned to')"
             :options="agentOptions"
             :placeholder="__('Search agents')"
+            :disabled="readOnly"
             open-on-focus
           />
           <DateTimePicker
             v-model="draft.due_date"
             :label="__('Due date')"
             :placeholder="__('Select date and time')"
+            :disabled="readOnly"
           />
           <Select
             v-model="draft.priority"
             :label="__('Priority')"
             :options="priorityOptions"
+            :disabled="readOnly"
           />
         </div>
         <div class="flex flex-col gap-1.5">
@@ -51,6 +57,7 @@
             :label="__('Parent task')"
             :options="parentOptions"
             :placeholder="__('Search tasks on this ticket')"
+            :disabled="readOnly"
             open-on-focus
           />
           <span class="text-p-sm text-ink-gray-5">{{ parentHint }}</span>
@@ -77,7 +84,7 @@
     <template #actions>
       <div class="flex items-center gap-2">
         <Button
-          v-if="task"
+          v-if="task && !readOnly"
           variant="ghost"
           theme="red"
           :label="__('Delete')"
@@ -85,8 +92,12 @@
           @click="confirmingDelete = true"
         />
         <div class="flex-1" />
-        <Button :label="__('Cancel')" @click="open = false" />
         <Button
+          :label="readOnly ? __('Close') : __('Cancel')"
+          @click="open = false"
+        />
+        <Button
+          v-if="!readOnly"
           variant="solid"
           :label="task ? __('Update') : __('Create')"
           :disabled="!draft.title.trim()"
@@ -134,6 +145,8 @@ const props = defineProps<{
   /** Parent preselected for a new task ("Add subtask"). */
   defaultParent?: string | null;
   tasks: TicketTask[];
+  /** Shows the task without letting it be changed, as on a resolved ticket. */
+  readOnly?: boolean;
 }>();
 
 const emit = defineEmits<{

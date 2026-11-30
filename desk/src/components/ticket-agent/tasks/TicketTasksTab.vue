@@ -19,7 +19,7 @@
         )
       }}</span>
       <Button
-        v-if="canAddTasks"
+        v-if="canEditTasks"
         class="mt-1"
         variant="solid"
         :label="__('Add the first task')"
@@ -43,12 +43,20 @@
           :label="__('Show completed')"
         />
         <Button
-          v-if="canAddTasks"
+          v-if="canEditTasks"
           variant="solid"
           :label="__('New task')"
           icon-left="lucide-plus"
           @click="openNew()"
         />
+      </div>
+
+      <div
+        v-if="!canEditTasks"
+        class="mx-5 mb-3 flex items-center gap-2 rounded-lg bg-surface-gray-2 p-3 text-p-sm text-ink-gray-7"
+      >
+        <LucideLock class="size-4 shrink-0 text-ink-gray-6" />
+        {{ __("This ticket is resolved. Reopen it to change its tasks.") }}
       </div>
 
       <!-- tree -->
@@ -58,7 +66,7 @@
           :nodes="visibleTasks"
           node-key="name"
           guides="lines"
-          draggable
+          :draggable="canEditTasks"
           :move="canMove"
           @drag-end="onDragEnd"
         >
@@ -67,6 +75,7 @@
               <Checkbox
                 size="sm"
                 :model-value="isTaskClosed(asTask(node))"
+                :disabled="!canEditTasks"
                 :aria-label="
                   isTaskClosed(asTask(node))
                     ? __('Mark as not done')
@@ -75,7 +84,7 @@
                 @click.stop
                 @update:model-value="toggleDone(asTask(node))"
               />
-              <Dropdown :options="statusMenu(asTask(node))">
+              <Dropdown v-if="canEditTasks" :options="statusMenu(asTask(node))">
                 <button
                   type="button"
                   class="flex size-6 items-center justify-center rounded hover:bg-surface-gray-3"
@@ -86,6 +95,13 @@
                   <TaskStatusIcon :status="asTask(node).status" />
                 </button>
               </Dropdown>
+              <span
+                v-else
+                class="flex size-6 items-center justify-center"
+                :title="__(asTask(node).status)"
+              >
+                <TaskStatusIcon :status="asTask(node).status" />
+              </span>
             </span>
           </template>
 
@@ -155,7 +171,11 @@
                 />
               </Tooltip>
               <span v-else class="w-5" />
-              <Dropdown :options="actionsMenu(asTask(node))" align="end">
+              <Dropdown
+                v-if="canEditTasks"
+                :options="actionsMenu(asTask(node))"
+                align="end"
+              >
                 <Button
                   variant="ghost"
                   size="sm"
@@ -167,7 +187,7 @@
           </template>
         </Tree>
         <Button
-          v-if="canAddTasks"
+          v-if="canEditTasks"
           class="mt-1"
           variant="ghost"
           :label="__('Add task')"
@@ -184,6 +204,7 @@
       :task="editingTask"
       :default-parent="defaultParent"
       :tasks="tasks.tasks.data || []"
+      :read-only="!canEditTasks"
       @saved="tasks.reload()"
       @complete-with-subtasks="askCompleteAll"
     />
@@ -219,6 +240,7 @@ import {
   TicketTasksSymbol,
 } from "@/composables/useTicketTasks";
 import { globalStore } from "@/stores/globalStore";
+import { useTicketStatusStore } from "@/stores/ticketStatus";
 import { useUserStore } from "@/stores/user";
 import { __ } from "@/translation";
 import { TicketSymbol } from "@/types";
@@ -239,6 +261,7 @@ import {
 import { computed, h, inject, ref, watch } from "vue";
 import LucideCalendar from "~icons/lucide/calendar";
 import LucideListChecks from "~icons/lucide/list-checks";
+import LucideLock from "~icons/lucide/lock";
 import LucideSignal from "~icons/lucide/signal";
 import LucideSignalHigh from "~icons/lucide/signal-high";
 import LucideSignalLow from "~icons/lucide/signal-low";
@@ -250,12 +273,15 @@ import TaskStatusIcon from "./TaskStatusIcon.vue";
 const ticket = inject(TicketSymbol)!;
 const tasks = inject(TicketTasksSymbol)!;
 const userStore = useUserStore();
+const ticketStatusStore = useTicketStatusStore();
 const { $dialog } = globalStore();
 
 const ticketId = computed(() => String(ticket.value.doc?.name));
-// a resolved ticket takes no new tasks
-const canAddTasks = computed(
-  () => ticket.value.doc?.status_category !== "Resolved"
+// a resolved ticket's tasks are read-only, as the server enforces
+const canEditTasks = computed(
+  () =>
+    ticketStatusStore.getStatus(ticket.value.doc?.status)?.category !==
+    "Resolved"
 );
 const total = computed(() => tasks.total.value);
 const done = computed(() => tasks.done.value);
@@ -377,7 +403,7 @@ function statusMenu(task: TicketTask) {
 
 function actionsMenu(task: TicketTask) {
   const options: any[] = [];
-  if (canAddTasks.value && task.depth < MAX_TASK_DEPTH) {
+  if (task.depth < MAX_TASK_DEPTH) {
     options.push({
       label: __("Add subtask"),
       icon: "lucide-plus",

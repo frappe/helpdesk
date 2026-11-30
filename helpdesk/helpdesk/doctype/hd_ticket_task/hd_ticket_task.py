@@ -13,7 +13,7 @@ from frappe.utils import cint, now_datetime
 
 from helpdesk.utils import get_doc_room, is_admin, is_agent, publish_event
 
-from .exceptions import OpenSubtasksError
+from .exceptions import OpenSubtasksError, ResolvedTicketError
 
 # depth of the deepest allowed task: 0 = root, so three levels in all
 MAX_DEPTH = 2
@@ -30,6 +30,7 @@ class HDTicketTask(Document):
         self.reset_ticket_tasks()
 
     def validate(self) -> None:
+        self.validate_ticket_not_resolved()
         self.validate_parent()
         self.validate_assignee()
         self.validate_completion()
@@ -45,6 +46,7 @@ class HDTicketTask(Document):
         self.publish_update()
 
     def on_trash(self) -> None:
+        self.validate_ticket_not_resolved()
         self.reset_ticket_tasks()
         self.log_deletion()
         self.delete_subtasks()
@@ -53,6 +55,23 @@ class HDTicketTask(Document):
 
     def reset_ticket_tasks(self) -> None:
         self.flags.ticket_tasks = None
+
+    def validate_ticket_not_resolved(self) -> None:
+        """A resolved ticket's tasks are frozen; reopening the ticket unlocks them."""
+        if self.flags.ignore_ticket_lock:
+            return
+        # from the status: the ticket's stored status_category can be stale
+        status = frappe.db.get_value("HD Ticket", self.ticket, "status")
+        if (
+            frappe.get_cached_value("HD Ticket Status", status, "category")
+            != "Resolved"
+        ):
+            return
+        frappe.throw(
+            _("Reopen ticket #{0} to change its tasks.").format(self.ticket),
+            ResolvedTicketError,
+            title=_("Ticket is resolved"),
+        )
 
     def get_ticket_tasks(self) -> dict[str, frappe._dict]:
         """Every task on this ticket as stored, keyed by name; read once per save."""
@@ -253,6 +272,8 @@ class HDTicketTask(Document):
     def delete_subtasks(self) -> None:
         for child in self.get_children_map().get(str(self.name), []):
             doc = frappe.get_doc("HD Ticket Task", child.name)
+            # subtasks go with their parent, also when the ticket itself is deleted
+            doc.flags.ignore_ticket_lock = self.flags.ignore_ticket_lock
             doc.flags.skip_activity = True
             doc.flags.skip_publish = True
             doc.delete(ignore_permissions=True)
@@ -309,6 +330,8 @@ def delete_ticket_tasks(ticket: str) -> None:
     )
     for name in roots:
         doc = frappe.get_doc("HD Ticket Task", name)
+        # the ticket is being deleted, so its tasks go whatever its status
+        doc.flags.ignore_ticket_lock = True
         doc.flags.skip_activity = True
         doc.flags.skip_publish = True
         doc.delete(ignore_permissions=True)
