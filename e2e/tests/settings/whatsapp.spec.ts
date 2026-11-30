@@ -73,7 +73,7 @@ for (const viewport of [{ width: 1440, height: 900 }, PHONE]) {
       await expect(enabled).toBeChecked();
 
       await enabled.click();
-      const confirm = page.getByRole("dialog", { name: "Pause this number" });
+      const confirm = page.getByRole("dialog", { name: "Disable WhatsApp account" });
       await expect(confirm.getByText("You won't be able to send messages from this number.")).toBeVisible();
       await shoot(page, "wa-account-disable-confirm");
       await confirm.getByRole("button", { name: "Cancel" }).click();
