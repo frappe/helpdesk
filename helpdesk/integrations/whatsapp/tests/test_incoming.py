@@ -324,6 +324,13 @@ class TestWhatsAppIncoming(IncomingTestCase):
         )
         self.assertFalse(message.reference_doctype)
 
+    def test_a_disabled_account_stores_the_message_but_opens_no_ticket(self) -> None:
+        message = self.receive(
+            "Order status?", account=make_whatsapp_account(disabled=1)
+        )
+        self.assertTrue(frappe.db.exists("WA Message", message.name))
+        self.assertFalse(message.reference_doctype)
+
     def test_a_meta_failure_on_the_prompt_still_stores_the_message(self) -> None:
         self.close(self.ticket_of(self.receive("First problem")))
         with patch(META_REQUEST, side_effect=Exception("Meta is down")):

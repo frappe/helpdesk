@@ -53,6 +53,17 @@ for (const viewport of [{ width: 1440, height: 900 }, PHONE]) {
       for (const name of accounts) await api.delete("WA Account", name).catch(() => {});
     });
 
+    test("a disabled account shows a gray Disabled badge in the list", async ({ page, api }) => {
+      await api.update("WA Account", accounts[0], { disabled: 1 });
+      await page.goto("/helpdesk/tickets");
+      const dialog = await openSettings(page, "WhatsApp");
+      await openTab(dialog, "Accounts");
+      const row = accountRow(dialog, accounts[0]);
+      await expect(row.getByText("Disabled", { exact: true })).toBeVisible();
+      await expect(row.getByText("Active", { exact: true })).toHaveCount(0);
+      await shoot(page, "wa-settings-list-disabled");
+    });
+
     test("an admin creates, edits and defaults an account and copies the webhook URL", async ({ page, api }) => {
       await page.goto("/helpdesk/tickets");
       const dialog = await openSettings(page, "WhatsApp");

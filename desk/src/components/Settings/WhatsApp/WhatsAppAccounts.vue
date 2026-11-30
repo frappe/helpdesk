@@ -30,8 +30,10 @@
               </span>
               <Badge
                 variant="subtle"
-                :theme="STATUS_THEME[account.status] || 'gray'"
-                :label="__(account.status)"
+                :theme="
+                  account.disabled ? 'gray' : STATUS_THEME[account.status]
+                "
+                :label="account.disabled ? __('Disabled') : __(account.status)"
               />
               <Badge
                 v-if="isDefault(account)"
@@ -88,7 +90,8 @@ interface Account {
   name: string;
   account_name: string;
   phone_id: string | null;
-  status: "Active" | "Inactive" | "Disconnected";
+  status: "Active" | "Disconnected";
+  disabled: 0 | 1;
 }
 
 const STATUS_THEME: Record<string, "green" | "red"> = {
@@ -101,7 +104,7 @@ const emit = defineEmits<{ open: [name: string] }>();
 
 const accounts = createListResource({
   doctype: "WA Account",
-  fields: ["name", "account_name", "phone_id", "status"],
+  fields: ["name", "account_name", "phone_id", "status", "disabled"],
   orderBy: "creation asc",
   pageLength: 99,
   auto: true,
