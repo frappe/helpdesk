@@ -13,12 +13,10 @@
     :theme="content.theme"
     :title="content.title"
     :description="content.description"
-    :dismissible="content.dismissible"
     :action="{
       label: content.actionLabel,
       onClick: choosePlan,
     }"
-    @dismiss="dismiss('trial')"
   />
 </template>
 
@@ -37,14 +35,14 @@ import {
 import { computed } from "vue";
 
 type TrialCardContent = Required<
-  Pick<SidebarCardProps, "theme" | "title" | "description" | "dismissible">
+  Pick<SidebarCardProps, "theme" | "title" | "description">
 > & { actionLabel: string };
 
 defineProps<{ isSidebarCollapsed?: boolean }>();
 
 const URGENT_DAYS = 3;
 
-const { banner, dismiss } = useBanners();
+const { banner } = useBanners();
 
 function choosePlan() {
   capture("upgrade_plan_from_trial_banner");
@@ -67,7 +65,6 @@ function trialCardContent(trial: BillingTrial): TrialCardContent {
           ])
         : __("Choose a plan to keep using your site."),
       actionLabel: __("Choose a plan"),
-      dismissible: false,
     };
   }
   if (trial.held) {
@@ -78,7 +75,6 @@ function trialCardContent(trial: BillingTrial): TrialCardContent {
         "Raise the limit or choose a smaller plan to end your trial."
       ),
       actionLabel: __("Manage billing"),
-      dismissible: true,
     };
   }
   return {
@@ -86,7 +82,6 @@ function trialCardContent(trial: BillingTrial): TrialCardContent {
     title: endsInTitle(trial.days_left),
     description: __("Choose a plan to keep your site after the trial."),
     actionLabel: __("Choose a plan"),
-    dismissible: true,
   };
 }
 

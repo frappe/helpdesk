@@ -13,9 +13,7 @@ except ImportError:  # a Frappe without Cloud Settings
 TRIAL_CACHE_SECONDS = 6 * 60 * 60
 # A failed read retries sooner, so a site whose trial ended is not left without the card
 TRIAL_RETRY_SECONDS = 5 * 60
-TRIAL_DISMISS_SECONDS = 24 * 60 * 60
 TRIAL_CACHE_KEY = "helpdesk:trial"
-TRIAL_DISMISSED_KEY = "helpdesk:trial-dismissed"
 
 
 def get_boot_context() -> dict:
@@ -26,7 +24,7 @@ def get_boot_context() -> dict:
 
 
 def get_trial() -> dict | None:
-    """The site's open trial, unless this user dismissed it. A failed read keeps the last one."""
+    """The site's open trial. A failed read keeps the last one."""
     if not cloud_settings or not cloud_settings.is_cloud_settings_enabled():
         return None
 
@@ -35,11 +33,7 @@ def get_trial() -> dict | None:
         cached = _read_trial(cached["trial"])
         frappe.cache.set_value(TRIAL_CACHE_KEY, cached)
 
-    trial = cached["trial"]
-    # An ended trial cannot be dismissed
-    if trial and trial.get("state") != "Ended" and is_trial_dismissed():
-        return None
-    return trial
+    return cached["trial"]
 
 
 def _read_trial(last_trial: dict | None) -> dict:
@@ -54,22 +48,8 @@ def _read_trial(last_trial: dict | None) -> dict:
 
 
 def forget_trial() -> None:
-    """Read the trial again on the next request, e.g. after the user changed the plan."""
-    frappe.cache.delete_value(TRIAL_CACHE_KEY)
-
-
-def dismiss_trial() -> None:
-    frappe.cache.set_value(
-        TRIAL_DISMISSED_KEY,
-        1,
-        user=frappe.session.user,
-        expires_in_sec=TRIAL_DISMISS_SECONDS,
-    )
-
-
-def is_trial_dismissed() -> bool:
-    return bool(
-        frappe.cache.get_value(
-            TRIAL_DISMISSED_KEY, user=frappe.session.user, expires=True
-        )
-    )
+    """Read the trial again on the next request, e.g. after the user changed the plan.
+    The cached trial stays, so a failed read still shows the last one."""
+    cached = frappe.cache.get_value(TRIAL_CACHE_KEY)
+    if cached:
+        frappe.cache.set_value(TRIAL_CACHE_KEY, {**cached, "refresh_at": 0})
