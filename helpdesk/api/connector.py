@@ -50,10 +50,6 @@ def ensure_gateway_client():
         "skip_authorization": 0,
     }
     if frappe.db.exists("OAuth Client", CLIENT_ID):
-        frappe.get_doc("OAuth Client", CLIENT_ID).update(values).save(
-            ignore_permissions=True
-        )
+        frappe.get_doc("OAuth Client", CLIENT_ID).update(values).save()
     else:
-        frappe.get_doc({"doctype": "OAuth Client", **values}).insert(
-            ignore_permissions=True, set_name=CLIENT_ID
-        )
+        frappe.get_doc({"doctype": "OAuth Client", **values}).insert(set_name=CLIENT_ID)
