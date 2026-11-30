@@ -15,6 +15,7 @@
 </template>
 
 <script setup lang="ts">
+import { useTags, type Tag } from "@/composables/useTags";
 import { reloadTicketFeed } from "@/composables/useTicket";
 import { capture } from "@/telemetry";
 import { TicketSymbol } from "@/types";
@@ -35,5 +36,11 @@ function onChange(tags: string[]) {
   if (tags.some((tag) => !before.has(tag))) capture("ticket_tag_applied");
   ticket.value.doc._user_tags = tags.join(",");
   reloadTicketFeed(ticket.value.doc.name);
+
+  // The shared list feeds the saved reply tag chip; a tag made here is not in it yet.
+  const { tagListResource } = useTags();
+  const known = tagListResource.data as Tag[] | undefined;
+  if (known && tags.some((tag) => !known.some((r) => r.name === tag)))
+    tagListResource.reload();
 }
 </script>
