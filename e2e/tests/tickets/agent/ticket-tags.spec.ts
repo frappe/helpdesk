@@ -48,10 +48,11 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
     await page.getByRole("option", { name: existing, exact: true }).click();
     await search.fill(created);
     await page.getByRole("option", { name: `Create "${created}"` }).click();
-    await page.getByRole("button", { name: "Green" }).click();
+    // Purple is the last colour, so on a phone it is off screen unless the list scrolls
+    await page.getByRole("button", { name: "Purple" }).click();
 
     await expect.poll(() => tagsOn(api, ticket.name)).toEqual([existing, created].sort());
-    expect((await api.get("Tag", created)).color).toBe("Green");
+    expect((await api.get("Tag", created)).color).toBe("Purple");
     expect((await api.get("Tag", created)).apps.map((row: { app_name: string }) => row.app_name)).toEqual([
       "helpdesk",
     ]);
@@ -60,7 +61,7 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
     await expect(picker.getByTitle(created)).toBeVisible();
     await expect(picker.getByTitle(existing)).toBeVisible();
     await expect(picker.getByTitle(created).locator("xpath=preceding-sibling::span")).toHaveClass(
-      /bg-surface-green-6/
+      /bg-surface-purple-6/
     );
 
     await picker.getByTitle(created).click();
@@ -75,7 +76,7 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
     const removed = rows.filter({ hasText: /removed tag/ }).filter({ hasText: created });
     await expect(removed).toBeVisible();
     await expect(removed.getByTitle(created).locator("xpath=preceding-sibling::span")).toHaveClass(
-      /bg-surface-green-6/
+      /bg-surface-purple-6/
     );
   });
 }
