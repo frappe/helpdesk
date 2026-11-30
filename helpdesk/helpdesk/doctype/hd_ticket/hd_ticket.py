@@ -458,7 +458,7 @@ class HDTicket(Document, CustomerEditController):
             _("Ticket must be resolved with a feedback"), frappe.ValidationError
         )
 
-    def validate_open_tasks(self):
+    def validate_open_tasks(self) -> None:
         """Block entry into a Resolved-category status while tasks are open, unless
         HD Settings allows it; customers closing from the portal are never blocked."""
         if self.is_new() or self.flags.ignore_task_check:
@@ -497,7 +497,7 @@ class HDTicket(Document, CustomerEditController):
         if not before or before.status == self.status:
             return False
 
-        def category(status):
+        def category(status: str) -> str | None:
             return frappe.get_cached_value("HD Ticket Status", status, "category")
 
         return (
@@ -505,7 +505,7 @@ class HDTicket(Document, CustomerEditController):
             and category(before.status) != "Resolved"
         )
 
-    def delete_tasks(self):
+    def delete_tasks(self) -> None:
         delete_ticket_tasks(self.name)
 
     def generate_key(self):

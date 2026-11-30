@@ -23,35 +23,35 @@ READ_PTYPES = ("read", "select", "report", "export", "print")
 
 
 class HDTicketTask(Document):
-    def before_insert(self):
+    def before_insert(self) -> None:
         self.set_default_position()
 
-    def before_validate(self):
+    def before_validate(self) -> None:
         self.reset_ticket_tasks()
 
-    def validate(self):
+    def validate(self) -> None:
         self.validate_parent()
         self.validate_assignee()
         self.validate_completion()
         self.set_completion_stamps()
 
-    def after_insert(self):
+    def after_insert(self) -> None:
         self.log_activity(_("added task “{0}”").format(self.title))
 
-    def on_update(self):
+    def on_update(self) -> None:
         self.sync_assignment()
         self.update_descendant_depths()
         self.log_status_change()
         self.publish_update()
 
-    def on_trash(self):
+    def on_trash(self) -> None:
         self.reset_ticket_tasks()
         self.log_deletion()
         self.delete_subtasks()
         clear_assignments(self.doctype, self.name, ignore_permissions=True)
         self.publish_update()
 
-    def reset_ticket_tasks(self):
+    def reset_ticket_tasks(self) -> None:
         self.flags.ticket_tasks = None
 
     def get_ticket_tasks(self) -> dict[str, frappe._dict]:
@@ -66,14 +66,14 @@ class HDTicketTask(Document):
             self.flags.ticket_tasks = {str(r.name): r for r in rows}
         return self.flags.ticket_tasks
 
-    def get_children_map(self) -> dict[str, list]:
+    def get_children_map(self) -> dict[str, list[frappe._dict]]:
         children = defaultdict(list)
         for task in self.get_ticket_tasks().values():
             if task.parent_task:
                 children[str(task.parent_task)].append(task)
         return children
 
-    def get_descendants(self) -> list:
+    def get_descendants(self) -> list[frappe._dict]:
         if self.is_new():
             return []
         children = self.get_children_map()
@@ -94,7 +94,7 @@ class HDTicketTask(Document):
 
         return 0 if self.is_new() else height(str(self.name))
 
-    def set_default_position(self):
+    def set_default_position(self) -> None:
         if self.position:
             return
         siblings = [
@@ -104,7 +104,7 @@ class HDTicketTask(Document):
         ]
         self.position = max(siblings, default=0) + 1
 
-    def validate_parent(self):
+    def validate_parent(self) -> None:
         if not self.parent_task:
             self.depth = 0
         else:
@@ -118,7 +118,7 @@ class HDTicketTask(Document):
                 title=_("Too deep"),
             )
 
-    def get_parent_row(self):
+    def get_parent_row(self) -> frappe._dict:
         parent = self.get_ticket_tasks().get(str(self.parent_task))
         if parent:
             return parent
@@ -126,7 +126,7 @@ class HDTicketTask(Document):
             frappe.throw(_("The parent task must belong to the same ticket."))
         frappe.throw(_("Parent task {0} not found.").format(self.parent_task))
 
-    def validate_no_cycle(self, parent):
+    def validate_no_cycle(self, parent: frappe._dict) -> None:
         if self.is_new():
             return
         tasks = self.get_ticket_tasks()
@@ -137,14 +137,14 @@ class HDTicketTask(Document):
             node = tasks.get(str(node.parent_task)) if node.parent_task else None
             hops += 1
 
-    def validate_assignee(self):
+    def validate_assignee(self) -> None:
         if not self.assigned_to or not self.has_value_changed("assigned_to"):
             return
         if not frappe.db.exists("HD Agent", {"user": self.assigned_to, "is_active": 1}):
             frappe.throw(_("{0} is not an active agent.").format(self.assigned_to))
         self.validate_assignee_team()
 
-    def validate_assignee_team(self):
+    def validate_assignee_team(self) -> None:
         settings = frappe.get_cached_doc("HD Settings")
         if not (
             settings.restrict_tickets_by_agent_group and settings.assign_within_team
@@ -160,7 +160,7 @@ class HDTicketTask(Document):
                 )
             )
 
-    def validate_completion(self):
+    def validate_completion(self) -> None:
         if self.status != "Done" or not self.has_value_changed("status"):
             return
         open_subtasks = [
@@ -175,7 +175,7 @@ class HDTicketTask(Document):
                 title=_("Open subtasks"),
             )
 
-    def set_completion_stamps(self):
+    def set_completion_stamps(self) -> None:
         if self.status != "Done":
             self.completed_on = None
             self.completed_by = None
@@ -183,7 +183,7 @@ class HDTicketTask(Document):
             self.completed_on = now_datetime()
             self.completed_by = frappe.session.user
 
-    def sync_assignment(self):
+    def sync_assignment(self) -> None:
         if not self.has_value_changed("assigned_to"):
             return
         before = self.get_doc_before_save()
@@ -200,7 +200,7 @@ class HDTicketTask(Document):
                 ignore_permissions=True,
             )
 
-    def cancel_todo(self, user: str):
+    def cancel_todo(self, user: str) -> None:
         # not assign_to.remove: it also blanks our `assigned_to` field
         todo = frappe.db.get_value(
             "ToDo",
@@ -217,7 +217,7 @@ class HDTicketTask(Document):
         todo.status = "Cancelled"
         todo.save(ignore_permissions=True)
 
-    def update_descendant_depths(self):
+    def update_descendant_depths(self) -> None:
         before = self.get_doc_before_save()
         shift = cint(self.depth) - cint(before.depth) if before else 0
         if not shift:
@@ -231,7 +231,7 @@ class HDTicketTask(Document):
                 update_modified=False,
             )
 
-    def log_status_change(self):
+    def log_status_change(self) -> None:
         before = self.get_doc_before_save()
         if not before or before.status == self.status:
             return
@@ -242,7 +242,7 @@ class HDTicketTask(Document):
         elif before.status in CLOSED_STATUSES:
             self.log_activity(_("reopened task “{0}”").format(self.title))
 
-    def log_deletion(self):
+    def log_deletion(self) -> None:
         count = len(self.get_descendants())
         if count:
             message = _("deleted task “{0}” and {1} subtasks").format(self.title, count)
@@ -250,19 +250,19 @@ class HDTicketTask(Document):
             message = _("deleted task “{0}”").format(self.title)
         self.log_activity(message)
 
-    def delete_subtasks(self):
+    def delete_subtasks(self) -> None:
         for child in self.get_children_map().get(str(self.name), []):
             doc = frappe.get_doc("HD Ticket Task", child.name)
             doc.flags.skip_activity = True
             doc.flags.skip_publish = True
             doc.delete(ignore_permissions=True)
 
-    def log_activity(self, message: str):
+    def log_activity(self, message: str) -> None:
         if self.flags.skip_activity:
             return
         log_ticket_activity(self.ticket, message)
 
-    def publish_update(self):
+    def publish_update(self) -> None:
         if self.flags.skip_publish:
             return
         publish_event(
@@ -272,13 +272,13 @@ class HDTicketTask(Document):
         )
 
 
-def on_doctype_update():
+def on_doctype_update() -> None:
     frappe.db.add_index("HD Ticket Task", ["ticket", "status"])
     frappe.db.add_index("HD Ticket Task", ["ticket", "parent_task", "position"])
     frappe.db.add_index("HD Ticket Task", ["assigned_to", "status"])
 
 
-def log_ticket_activity(ticket: str, message: str):
+def log_ticket_activity(ticket: str, message: str) -> None:
     """An Info comment on the ticket, shown in its Activity timeline."""
     frappe.get_doc(
         {
@@ -301,7 +301,7 @@ def get_open_tasks(ticket: str) -> list[dict]:
     )
 
 
-def delete_ticket_tasks(ticket: str):
+def delete_ticket_tasks(ticket: str) -> None:
     roots = frappe.get_all(
         "HD Ticket Task",
         filters={"ticket": ticket, "parent_task": ["is", "not set"]},
@@ -314,7 +314,7 @@ def delete_ticket_tasks(ticket: str):
         doc.delete(ignore_permissions=True)
 
 
-def move_tasks_to_ticket(source: str, target: str):
+def move_tasks_to_ticket(source: str, target: str) -> None:
     """Move every task of `source` to `target`, its roots after the target's own."""
     Task = frappe.qb.DocType("HD Ticket Task")
     is_root = Task.parent_task.isnull() | (Task.parent_task == "")
@@ -334,7 +334,7 @@ def move_tasks_to_ticket(source: str, target: str):
     frappe.qb.update(Task).set(Task.ticket, target).where(Task.ticket == source).run()
 
 
-def has_permission(doc, ptype: str = "read", user: str | None = None) -> bool:
+def has_permission(doc: Document, ptype: str = "read", user: str | None = None) -> bool:
     """Tasks follow their ticket: read on the ticket to read, write to change."""
     user = user or frappe.session.user
     if is_admin(user):

@@ -4,6 +4,7 @@ from frappe.utils import cint
 from helpdesk.helpdesk.doctype.hd_ticket_task.hd_ticket_task import (
     CLOSED_STATUSES,
     TASKS_UPDATE_EVENT,
+    HDTicketTask,
     get_open_tasks,
 )
 from helpdesk.utils import agent_only, get_doc_room, publish_event
@@ -178,11 +179,11 @@ def cancel_open_tasks(ticket: str | int) -> dict:
     return {"canceled": len(open_tasks)}
 
 
-def check_ticket_access(ticket: str, ptype: str = "write"):
+def check_ticket_access(ticket: str, ptype: str = "write") -> None:
     frappe.has_permission("HD Ticket", ptype, doc=ticket, throw=True)
 
 
-def get_task(name: str | int):
+def get_task(name: str | int) -> HDTicketTask:
     task = frappe.get_doc("HD Ticket Task", name)
     check_ticket_access(task.ticket)
     return task
@@ -217,7 +218,9 @@ def count_descendants(node: dict) -> tuple[int, int]:
     return total, open_count
 
 
-def get_siblings(ticket: str, parent_task: str | None, exclude: str | None = None):
+def get_siblings(
+    ticket: str, parent_task: str | None, exclude: str | None = None
+) -> list[frappe._dict]:
     filters = {
         "ticket": ticket,
         "parent_task": parent_task if parent_task else ["is", "not set"],
@@ -233,7 +236,7 @@ def get_siblings(ticket: str, parent_task: str | None, exclude: str | None = Non
     )
 
 
-def position_at(siblings: list, index: int) -> float:
+def position_at(siblings: list[frappe._dict], index: int) -> float:
     """A position that puts a task at `index` among `siblings` (ordered by position)."""
     index = max(0, min(index, len(siblings)))
     before = siblings[index - 1].position if index > 0 else None
@@ -250,7 +253,7 @@ def position_at(siblings: list, index: int) -> float:
     return (before + after) / 2
 
 
-def renumber(siblings: list):
+def renumber(siblings: list[frappe._dict]) -> None:
     for i, sibling in enumerate(siblings, start=1):
         sibling.position = i
         frappe.db.set_value(
