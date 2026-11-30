@@ -52,6 +52,13 @@ from helpdesk.utils import (
 )
 
 from ..hd_service_level_agreement.utils import get_sla
+from ..hd_ticket_task.exceptions import OpenTasksError
+from ..hd_ticket_task.hd_ticket_task import (
+    CLOSED_STATUSES,
+    delete_ticket_tasks,
+    get_open_tasks,
+    log_ticket_activity,
+)
 from .customer_edit_controller import CustomerEditController
 from .ticket_origin import resolve_ticket_origin
 
@@ -98,6 +105,7 @@ class HDTicket(Document, CustomerEditController):
     def on_trash(self):
         # resolve customers before the row is gone
         self.notify_customers()
+        self.delete_tasks()
 
     def autoname(self):
         return self.name
@@ -130,6 +138,7 @@ class HDTicket(Document, CustomerEditController):
 
     def validate(self):
         self.validate_feedback()
+        self.validate_open_tasks()
 
     def before_save(self):
         self.set_resolution_date()
@@ -448,6 +457,56 @@ class HDTicket(Document, CustomerEditController):
         frappe.throw(
             _("Ticket must be resolved with a feedback"), frappe.ValidationError
         )
+
+    def validate_open_tasks(self):
+        """Block entry into a Resolved-category status while tasks are open, unless
+        HD Settings allows it; customers closing from the portal are never blocked."""
+        if self.is_new() or self.flags.ignore_task_check:
+            return
+        if not self.is_entering_resolved_category():
+            return
+        open_tasks = get_open_tasks(self.name)
+        if not open_tasks:
+            return
+        if not is_agent():
+            log_ticket_activity(
+                self.name,
+                _("closed the ticket with {0} open tasks").format(len(open_tasks)),
+            )
+            return
+        if frappe.db.get_single_value(
+            "HD Settings", "allow_resolution_with_open_tasks"
+        ):
+            log_ticket_activity(
+                self.name,
+                _("resolved the ticket with {0} open tasks").format(len(open_tasks)),
+            )
+            return
+        titles = ", ".join(f"“{task.title}”" for task in open_tasks[:3])
+        frappe.throw(
+            _("Close or cancel its {0} open tasks before resolving: {1}").format(
+                len(open_tasks), titles
+            ),
+            OpenTasksError,
+            title=_("Ticket has open tasks"),
+        )
+
+    def is_entering_resolved_category(self) -> bool:
+        # from the statuses: set_status_category keeps a stale status_category
+        before = self.get_doc_before_save()
+        if not before or before.status == self.status:
+            return False
+
+        def category(status):
+            return frappe.get_cached_value("HD Ticket Status", status, "category")
+
+        return (
+            category(self.status) == "Resolved"
+            and category(before.status) != "Resolved"
+        )
+
+    def delete_tasks(self):
+        delete_ticket_tasks(self.name)
 
     def generate_key(self):
         self.key = uuid.uuid4()
@@ -1529,7 +1588,7 @@ def _agent_has_permission(doc, user: str) -> bool:
         try:
             if user in json.loads(doc._assign):
                 return True
-        except ValueError, TypeError:
+        except (ValueError, TypeError):
             return False
 
     teams = get_agents_team(user)
@@ -1650,6 +1709,17 @@ def close_tickets_after_n_days():
     # the DB server runs in a different timezone (e.g. UTC) than the Frappe system.
     inactivity_cutoff = add_to_date(now_datetime(), days=-days_threshold)
 
+    # the save below skips validate, so the open-tasks guard is applied here
+    open_tasks_condition = ""
+    if not frappe.db.get_single_value(
+        "HD Settings", "allow_resolution_with_open_tasks"
+    ):
+        open_tasks_condition = """AND NOT EXISTS (
+                    SELECT 1 FROM `tabHD Ticket Task` task
+                    WHERE task.ticket = t.name
+                    AND task.status NOT IN %(closed_task_statuses)s
+                )"""
+
     tickets_to_close = (
         frappe.db.sql(
             """
@@ -1663,8 +1733,15 @@ def close_tickets_after_n_days():
                 ) latest_comm ON t.name = latest_comm.reference_name
                 WHERE t.status = %(status)s
                 AND latest_comm.last_communication_date < %(inactivity_cutoff)s
-            """,
-            {"inactivity_cutoff": inactivity_cutoff, "status": status},
+                {open_tasks_condition}
+            """.format(
+                open_tasks_condition=open_tasks_condition
+            ),
+            {
+                "inactivity_cutoff": inactivity_cutoff,
+                "status": status,
+                "closed_task_statuses": CLOSED_STATUSES,
+            },
             pluck="name",
         )
         or []

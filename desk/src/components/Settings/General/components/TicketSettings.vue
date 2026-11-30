@@ -28,6 +28,29 @@
         </div>
         <Switch v-model="settingsData.enableCommentReactions" />
       </div>
+      <div class="flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-6">
+          <div class="flex flex-col gap-1">
+            <span class="text-base-medium text-ink-gray-8">{{
+              __("Allow resolving tickets with open tasks")
+            }}</span>
+            <span class="text-p-sm text-ink-gray-6">{{
+              __(
+                "Agents can resolve or close a ticket while some of its tasks are not done. They will be asked to confirm."
+              )
+            }}</span>
+          </div>
+          <Switch v-model="settingsData.allowResolutionWithOpenTasks" />
+        </div>
+        <div class="flex gap-2.5 rounded-lg bg-surface-gray-1 p-3">
+          <LucideInfo class="mt-0.5 size-4 shrink-0 text-ink-gray-6" />
+          <span class="text-p-sm text-ink-gray-7">{{
+            __(
+              "When this is off, a ticket cannot move to a status in the Resolved category, such as Resolved or Closed, until every task is done or canceled."
+            )
+          }}</span>
+        </div>
+      </div>
       <div>
         <div class="flex items-center justify-between">
           <div class="flex flex-col gap-1">

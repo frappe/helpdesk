@@ -1226,3 +1226,10 @@ def get_number_cards(agent: str, from_date: str, to_date: str) -> dict[str, dict
     filters = frappe._dict(from_date=from_date, to_date=to_date, agent=agent)
     cards = HelpdeskDashboard(filters).get_number_card_data()
     return {card["title"]: card for card in cards}
+
+
+def make_ticket_task(ticket: str, title: str = "Test Task", **fields):
+    """Create an HD Ticket Task on `ticket`; `fields` sets any other task field."""
+    return frappe.get_doc(
+        {"doctype": "HD Ticket Task", "ticket": ticket, "title": title, **fields}
+    ).insert()

@@ -1,0 +1,224 @@
+# Copyright (c) 2026, Frappe Technologies and Contributors
+# See license.txt
+
+import frappe
+from frappe.tests import IntegrationTestCase, change_settings
+from frappe.utils import add_to_date, now_datetime
+
+from helpdesk.api.task import complete_task, get_tasks, move_task
+from helpdesk.helpdesk.doctype.hd_ticket.api import merge_ticket
+from helpdesk.helpdesk.doctype.hd_ticket.hd_ticket import close_tickets_after_n_days
+from helpdesk.helpdesk.doctype.hd_ticket_task.exceptions import (
+    OpenSubtasksError,
+    OpenTasksError,
+)
+from helpdesk.helpdesk.doctype.hd_ticket_task.hd_ticket_task import has_permission
+from helpdesk.test_utils import (
+    create_agent,
+    make_agent,
+    make_team,
+    make_ticket,
+    make_ticket_task,
+    set_ticket_status_and_communication_date,
+)
+
+TASK_AGENT = "task-agent@example.com"
+
+
+class TestHDTicketTask(IntegrationTestCase):
+    def setUp(self):
+        self.ticket = make_ticket(subject="Ticket with tasks")
+
+    def test_parent_from_another_ticket_is_rejected(self):
+        other = make_ticket(subject="Another ticket")
+        foreign_parent = make_ticket_task(other.name, "Foreign parent")
+        with self.assertRaises(frappe.ValidationError):
+            make_ticket_task(self.ticket.name, parent_task=foreign_parent.name)
+
+    def test_cycle_is_rejected(self):
+        parent = make_ticket_task(self.ticket.name, "Parent")
+        child = make_ticket_task(self.ticket.name, "Child", parent_task=parent.name)
+        parent.parent_task = child.name
+        with self.assertRaises(frappe.ValidationError):
+            parent.save()
+
+    def test_depth_is_limited_to_three_levels(self):
+        root = make_ticket_task(self.ticket.name, "Root")
+        child = make_ticket_task(self.ticket.name, "Child", parent_task=root.name)
+        grandchild = make_ticket_task(
+            self.ticket.name, "Grandchild", parent_task=child.name
+        )
+        self.assertEqual(grandchild.depth, 2)
+        with self.assertRaises(frappe.ValidationError):
+            make_ticket_task(self.ticket.name, "Too deep", parent_task=grandchild.name)
+
+    def test_moving_a_subtree_respects_the_depth_limit(self):
+        target_root = make_ticket_task(self.ticket.name, "Target root")
+        target = make_ticket_task(
+            self.ticket.name, "Target", parent_task=target_root.name
+        )
+        moved = make_ticket_task(self.ticket.name, "Moved")
+        make_ticket_task(self.ticket.name, "Moved child", parent_task=moved.name)
+        with self.assertRaises(frappe.ValidationError):
+            move_task(moved.name, new_parent=target.name)
+
+    def test_move_updates_descendant_depths_and_order(self):
+        first = make_ticket_task(self.ticket.name, "First")
+        second = make_ticket_task(self.ticket.name, "Second")
+        child = make_ticket_task(self.ticket.name, "Child", parent_task=second.name)
+
+        move_task(second.name, new_parent=first.name, index=0)
+        self.assertEqual(frappe.db.get_value("HD Ticket Task", child.name, "depth"), 2)
+
+        third = make_ticket_task(self.ticket.name, "Third")
+        move_task(third.name, new_parent=None, index=0)
+        roots = [t["title"] for t in get_tasks(self.ticket.name)]
+        self.assertEqual(roots, ["Third", "First"])
+
+    def test_completion_is_stamped_and_cleared(self):
+        task = make_ticket_task(self.ticket.name)
+        task.status = "Done"
+        task.save()
+        self.assertTrue(task.completed_on)
+        self.assertEqual(task.completed_by, frappe.session.user)
+
+        task.status = "Open"
+        task.save()
+        self.assertIsNone(task.completed_on)
+        self.assertIsNone(task.completed_by)
+
+    def test_parent_cannot_be_done_with_open_subtasks(self):
+        parent = make_ticket_task(self.ticket.name, "Parent")
+        child = make_ticket_task(self.ticket.name, "Child", parent_task=parent.name)
+        parent.status = "Done"
+        with self.assertRaises(OpenSubtasksError):
+            parent.save()
+
+        complete_task(parent.name, include_subtasks=1)
+        self.assertEqual(
+            frappe.db.get_value("HD Ticket Task", child.name, "status"), "Done"
+        )
+        self.assertEqual(
+            frappe.db.get_value("HD Ticket Task", parent.name, "status"), "Done"
+        )
+
+    def test_assignment_follows_the_assignee(self):
+        first = make_agent(TASK_AGENT, "Task Agent")
+        second = make_agent("task-agent-2@example.com", "Task Agent 2")
+        task = make_ticket_task(self.ticket.name, assigned_to=first)
+        self.assertEqual(self.open_todo_users(task), [first])
+
+        task.reload()
+        task.assigned_to = second
+        task.save()
+        self.assertEqual(self.open_todo_users(task), [second])
+
+    def test_assignee_must_be_an_active_agent(self):
+        with self.assertRaises(frappe.ValidationError):
+            make_ticket_task(self.ticket.name, assigned_to="Guest")
+
+    def test_deleting_a_task_deletes_its_subtasks(self):
+        parent = make_ticket_task(self.ticket.name, "Parent")
+        child = make_ticket_task(self.ticket.name, "Child", parent_task=parent.name)
+        parent.delete()
+        self.assertFalse(frappe.db.exists("HD Ticket Task", child.name))
+
+    def test_deleting_the_ticket_deletes_its_tasks(self):
+        task = make_ticket_task(self.ticket.name)
+        frappe.delete_doc("HD Ticket", self.ticket.name)
+        self.assertFalse(frappe.db.exists("HD Ticket Task", task.name))
+
+    def test_guard_blocks_resolving_with_open_tasks(self):
+        make_ticket_task(self.ticket.name)
+        self.ticket.reload()
+        self.ticket.status = "Resolved"
+        with self.assertRaises(OpenTasksError):
+            self.ticket.save()
+
+    def test_guard_passes_when_tasks_are_closed(self):
+        make_ticket_task(self.ticket.name, status="Done")
+        make_ticket_task(self.ticket.name, status="Canceled")
+        self.ticket.reload()
+        self.ticket.status = "Resolved"
+        self.ticket.save()
+        self.assertEqual(self.ticket.status_category, "Resolved")
+
+    @change_settings("HD Settings", {"allow_resolution_with_open_tasks": 1})
+    def test_guard_passes_when_the_setting_allows_it(self):
+        make_ticket_task(self.ticket.name)
+        self.ticket.reload()
+        self.ticket.status = "Resolved"
+        self.ticket.save()
+        self.assertEqual(
+            frappe.db.get_value("HD Ticket", self.ticket.name, "status"), "Resolved"
+        )
+
+    def test_guard_skips_moves_within_the_resolved_category(self):
+        self.ticket.reload()
+        self.ticket.status = "Resolved"
+        self.ticket.save()
+        make_ticket_task(self.ticket.name)
+        self.ticket.reload()
+        self.ticket.status = "Closed"
+        self.ticket.save()
+        self.assertEqual(
+            frappe.db.get_value("HD Ticket", self.ticket.name, "status"), "Closed"
+        )
+
+    def test_merge_moves_tasks_to_the_target(self):
+        target = make_ticket(subject="Merge target")
+        task = make_ticket_task(self.ticket.name)
+        merge_ticket(source=self.ticket.name, target=target.name)
+        self.assertEqual(
+            frappe.db.get_value("HD Ticket Task", task.name, "ticket"), target.name
+        )
+
+    def test_auto_close_skips_tickets_with_open_tasks(self):
+        days = 5
+        stale = add_to_date(now_datetime(), days=-(days + 1))
+        with_tasks = self.ticket
+        without_tasks = make_ticket(subject="No tasks")
+        make_ticket_task(with_tasks.name)
+        for name in (with_tasks.name, without_tasks.name):
+            set_ticket_status_and_communication_date(name, "Replied", stale)
+
+        settings = {
+            "auto_close_tickets": 1,
+            "auto_close_status": "Replied",
+            "auto_close_after_days": days,
+        }
+        with change_settings("HD Settings", settings):
+            close_tickets_after_n_days()
+
+        status = lambda name: frappe.db.get_value(
+            "HD Ticket", name, "status"
+        )  # noqa: E731
+        self.assertEqual(status(with_tasks.name), "Replied")
+        self.assertEqual(status(without_tasks.name), "Closed")
+
+    @change_settings(
+        "HD Settings",
+        {
+            "restrict_tickets_by_agent_group": 1,
+            "do_not_restrict_tickets_without_an_agent_group": 0,
+        },
+    )
+    def test_agent_outside_the_team_cannot_read_tasks(self):
+        outsider = create_agent("task-outsider@example.com").name
+        member = create_agent(TASK_AGENT).name
+        team = make_team("Task Team", members=[member])
+        ticket = make_ticket(subject="Team ticket", agent_group=team.name)
+        task = make_ticket_task(ticket.name)
+        self.assertFalse(has_permission(task, "read", user=outsider))
+        self.assertTrue(has_permission(task, "read", user=member))
+
+    def open_todo_users(self, task) -> list[str]:
+        return frappe.get_all(
+            "ToDo",
+            filters={
+                "reference_type": "HD Ticket Task",
+                "reference_name": str(task.name),
+                "status": "Open",
+            },
+            pluck="allocated_to",
+        )

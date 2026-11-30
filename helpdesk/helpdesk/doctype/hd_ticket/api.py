@@ -14,6 +14,7 @@ from helpdesk.api.doc import handle_at_me_support
 from helpdesk.helpdesk.doctype.hd_form_script.hd_form_script import get_form_script
 from helpdesk.helpdesk.doctype.hd_settings.helpers import get_rendered_banner_msg
 from helpdesk.helpdesk.doctype.hd_ticket.ticket_origin import TICKET_ORIGIN_FIELDS
+from helpdesk.helpdesk.doctype.hd_ticket_task.hd_ticket_task import move_tasks_to_ticket
 from helpdesk.ticket_fields import TicketFields
 from helpdesk.utils import agent_only, is_agent, parse_call_logs
 
@@ -309,6 +310,9 @@ def merge_ticket(source: str, target: str):
         pluck="name",
     )
     duplicate_list_retain_timestamp("File", source_attachments, target, controller)
+
+    # before closing the source, so the open-tasks guard sees none left on it
+    move_tasks_to_ticket(source, target)
 
     doc = frappe.get_doc("HD Ticket", source)
 
