@@ -10,6 +10,7 @@ export const MessageInput = Empty;
 export const TemplateContent = Empty;
 export const TemplateButtons = Empty;
 export const AccountForm = Empty;
+export const AccountEnabledSwitch = Empty;
 export const AppendActionsTable = Empty;
 export const TemplateForm = Empty;
 export const TemplatePreview = Empty;

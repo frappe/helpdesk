@@ -64,6 +64,31 @@ for (const viewport of [{ width: 1440, height: 900 }, PHONE]) {
       await shoot(page, "wa-settings-list-disabled");
     });
 
+    test("an admin disables an account from the Enabled switch after a confirmation", async ({ page, api }) => {
+      await page.goto("/helpdesk/tickets");
+      const dialog = await openSettings(page, "WhatsApp");
+      await openTab(dialog, "Accounts");
+      await accountRow(dialog, accounts[0]).getByRole("button", { name: accounts[0] }).click();
+      const enabled = dialog.getByRole("switch", { name: "Enabled" });
+      await expect(enabled).toBeChecked();
+
+      await enabled.click();
+      const confirm = page.getByRole("dialog", { name: "Disable this account?" });
+      await expect(confirm.getByText("Nothing can be sent from this number.")).toBeVisible();
+      await shoot(page, "wa-account-disable-confirm");
+      await confirm.getByRole("button", { name: "Cancel" }).click();
+      await expect(enabled).toBeChecked();
+
+      await enabled.click();
+      await confirm.getByRole("button", { name: "Disable" }).click();
+      await expect(enabled).not.toBeChecked();
+      await expect(dialog.getByTestId("whatsapp-account-disabled")).toBeVisible();
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page.getByText("Account updated")).toBeVisible();
+      await expect.poll(async () => (await api.get("WA Account", accounts[0])).disabled).toBe(1);
+      await shoot(page, "wa-account-disabled");
+    });
+
     test("an admin creates, edits and defaults an account and copies the webhook URL", async ({ page, api }) => {
       await page.goto("/helpdesk/tickets");
       const dialog = await openSettings(page, "WhatsApp");
