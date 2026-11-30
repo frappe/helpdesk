@@ -432,10 +432,22 @@ test("the command palette inserts a saved reply into the WhatsApp composer", asy
   await expect(page.getByText("Could not open the reply box")).toHaveCount(0);
 });
 
-test("after the reply window closes only a template can be sent", async ({ page, api }) => {
-  const { ticket } = await seedTicket(api);
+test("after the reply window closes only a template can be sent", async ({ page, api, apiAs }) => {
+  const { ticket, first } = await seedTicket(api);
+  const { ticket: other } = await seedTicket(api, "Another order");
+  await agentSends(apiAs, ticket, first.to, `Moved to #${other}`);
   await page.clock.setFixedTime(Date.now() + 25 * 60 * 60 * 1000);
   await openWhatsApp(page, ticket);
+
+  // Meta takes only templates now, so a bubble offers no Reply or React; host actions stay
+  const incoming = bubble(page, "Hi, my order");
+  await incoming.locator("[data-direction] > div").first().hover();
+  await expect(incoming.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
+  await expect(incoming.getByRole("button", { name: "React", exact: true })).toHaveCount(0);
+  const moved = bubble(page, "Moved to");
+  await moved.locator("[data-direction] > div").first().hover();
+  await expect(moved.getByRole("link", { name: `Open ticket #${other}` })).toBeVisible();
+  await expect(moved.getByRole("button", { name: "React", exact: true })).toHaveCount(0);
 
   const templateOnly = composer(page).getByTestId("whatsapp-template-only");
   await expect(templateOnly).toContainText("The 24-hour reply window has closed.");
