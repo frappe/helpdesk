@@ -24,11 +24,15 @@ add_to_apps_screen = [
 
 get_site_info = "helpdesk.activation.get_site_info"
 
-after_install = "helpdesk.setup.install.after_install"
+after_install = [
+    "helpdesk.setup.install.after_install",
+    "helpdesk.api.connector.ensure_gateway_client",
+]
 before_uninstall = "helpdesk.setup.install.before_uninstall"
 after_migrate = [
     "helpdesk.search.build_index_in_background",
     "helpdesk.search.download_corpus",
+    "helpdesk.api.connector.ensure_gateway_client",
 ]
 
 
