@@ -61,7 +61,7 @@ class TestConnector(IntegrationTestCase):
                 "email": "mcp-customer@example.test",
                 "first_name": "Customer",
             }
-        ).insert(ignore_permissions=True)
+        ).insert()
         self.assertEqual(customer.user_type, "Website User")
         frappe.local.form_dict = frappe._dict()
 
