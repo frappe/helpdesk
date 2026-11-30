@@ -171,7 +171,10 @@ export function toConditions(
   );
 }
 
-export function useLinkSearch(doctype: string, filters?: Record<string, any>) {
+export function useLinkSearch(
+  doctype: string,
+  filters?: Record<string, any> | any[][]
+) {
   const results = createResource({
     url: "frappe.desk.search.search_link",
     method: "POST",
