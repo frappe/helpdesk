@@ -71,12 +71,11 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
     await expect(picker.getByTitle(created)).toHaveCount(0);
 
     if (phone) await page.getByRole("tab", { name: "Activity" }).click();
-    // one author's adds and removes fold into one plain-text row; colours stay on the chips
+    // one author's changes fold into one plain-text row; the created tag was added and removed, so it nets out
     const rows = page.locator("span", { has: page.locator('[data-slot="tag"]') });
-    const row = rows.filter({ hasText: /added tags/ }).filter({ hasText: created });
-    await expect(row).toHaveText(
-      new RegExp(`added tags (${existing}, ${created}|${created}, ${existing})\\s+& removed tag ${created}$`)
-    );
+    const row = rows.filter({ hasText: existing });
+    await expect(row).toHaveText(new RegExp(`added tag ${existing}$`));
+    await expect(rows.filter({ hasText: created })).toHaveCount(0);
     await expect(row.locator('[class*="bg-surface-"]')).toHaveCount(0);
   });
 
