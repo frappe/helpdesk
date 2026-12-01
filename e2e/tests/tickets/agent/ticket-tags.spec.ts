@@ -111,6 +111,82 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
     }
     if (phone) await watcher.getByRole("tab", { name: "Activity" }).click();
     const rows = watcher.locator("span", { has: watcher.locator('[data-slot="tag"]') });
-    await expect(rows.filter({ hasText: /added tag/ }).filter({ hasText: tag })).toBeVisible();
+    // the live row names the actor, who has no other row in this feed yet
+    await expect(rows.filter({ hasText: /added tag/ }).filter({ hasText: tag })).toHaveText(
+      new RegExp(`^Arjun E2E\\s+added tag ${tag}$`)
+    );
+  });
+
+  test(`a tag read that answers after a newer save does not bring back old chips (${size})`, async ({
+    page,
+    api,
+    ticket,
+  }) => {
+    const [first, second] = [`e2e-x-${uid()}`, `e2e-y-${uid()}`];
+    for (const name of [first, second])
+      await api.insert("Tag", { name, color: "Teal", apps: [{ app_name: "helpdesk" }] });
+    await api.call("helpdesk.api.tags.update_tags", {
+      doctype: "HD Ticket",
+      name: ticket.name,
+      added: [{ name: first }],
+      removed: await tagsOn(api, ticket.name),
+    });
+
+    // Once the first save's doc_update is in, drop later ones: no newer read may start.
+    // No websocket, so every socket event comes through the long-polling route below.
+    let blockDocUpdates = false;
+    await page.routeWebSocket(/\/socket\.io\//, (ws) => ws.close());
+    await page.route(/\/socket\.io\/.*transport=polling/, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      try {
+        const response = await route.fetch({ timeout: 0 });
+        const packets = (await response.text())
+          .split("\x1e")
+          .filter((packet) => !(blockDocUpdates && packet.includes('"doc_update"')));
+        // "6" is the engine.io no-op packet: a poll answer may not be empty
+        await route.fulfill({ response, body: packets.join("\x1e") || "6" });
+      } catch {
+        // the page closed during a long poll
+      }
+    });
+    // Tag reads answer at once on the server but reach the page only on release.
+    let holdReads = false;
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/method/frappe.client.get_value", async (route) => {
+      if (!holdReads || !route.request().postData()?.includes("_user_tags")) return route.continue();
+      const response = await route.fetch();
+      await released;
+      await route.fulfill({ response });
+    });
+
+    await page.setViewportSize(viewport);
+    const picker = await openSidebar(page, ticket.name, phone);
+    await expect(picker.getByTitle(first)).toBeVisible();
+
+    holdReads = true;
+    const staleRead = page.waitForRequest(
+      (request) => request.url().includes("get_value") && !!request.postData()?.includes("_user_tags")
+    );
+    await picker.getByTitle(first).click();
+    await page.getByRole("option", { name: first, exact: true }).click();
+    await page.keyboard.press("Escape");
+    await staleRead;
+    blockDocUpdates = true;
+
+    if (phone) await picker.getByRole("button", { name: "+ Add" }).click();
+    else await page.keyboard.press("g");
+    await page.getByPlaceholder("Search or create tags").fill(second);
+    await page.getByRole("option", { name: second, exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect.poll(() => tagsOn(api, ticket.name)).toEqual([second]);
+    await expect(picker.getByTitle(second)).toBeVisible();
+
+    const answered = page.waitForResponse((response) => response.url().includes("get_value"));
+    release();
+    await answered;
+    // a stale read would drop the chip on its next render; give it that time
+    await page.waitForTimeout(500);
+    await expect(picker.getByTitle(second)).toBeVisible();
   });
 }

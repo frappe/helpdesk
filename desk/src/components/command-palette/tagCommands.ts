@@ -1,6 +1,10 @@
 import { useTags, type Tag } from "@/composables/useTags";
 import { colorToken } from "@framework/ui/Tag";
-import { reloadTicketFeed, useTicket } from "@/composables/useTicket";
+import {
+  reloadTicketFeed,
+  setTicketTags,
+  useTicket,
+} from "@/composables/useTicket";
 import { __ } from "@/translation";
 import { call, toast } from "frappe-ui";
 import type { Command } from "./paletteTypes";
@@ -43,9 +47,8 @@ async function toggleTag(ticketId: string, tag: Tag): Promise<void> {
       added: applied ? [] : [{ name: tag.name }],
       removed: applied ? [tag.name] : [],
     });
-    const { ticket } = useTicket(ticketId);
     // The response carries the new _user_tags: one round trip, no doc reload.
-    if (ticket.doc) ticket.doc._user_tags = userTags;
+    setTicketTags(ticketId, userTags);
     reloadTicketFeed(ticketId);
   } catch (error: any) {
     toast.error(error?.messages?.join(", ") || __("Failed to update tags"));
