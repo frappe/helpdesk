@@ -149,8 +149,10 @@ export function useComposerSend(options: {
 
     const emails = (list: Recipient[]) => list.map((r) => r.email);
     pendingEmail?.drop();
-    pendingEmail = addPendingRow("email", payload.from || authStore.userId, {
-      sender: payload.from || authStore.userId,
+    const sender =
+      payload.from || (getUser(authStore.userId)?.email ?? authStore.userId);
+    pendingEmail = addPendingRow("email", sender, {
+      sender,
       to: emails(to).join(", "),
       cc: emails(cc).join(", "),
       bcc: emails(bcc).join(", "),
