@@ -274,9 +274,7 @@ def log_ticket_activity(ticket: str, message: str) -> None:
 def is_ticket_resolved(ticket: str) -> bool:
     # from the status: the ticket's stored status_category can be stale
     status = frappe.db.get_value("HD Ticket", ticket, "status")
-    return (
-        frappe.get_cached_value("HD Ticket Status", status, "category") == "Resolved"
-    )
+    return frappe.get_cached_value("HD Ticket Status", status, "category") == "Resolved"
 
 
 def get_depth(task: frappe._dict, tasks: dict[str, frappe._dict]) -> int:
