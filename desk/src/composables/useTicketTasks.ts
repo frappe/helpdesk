@@ -57,8 +57,6 @@ export const TASK_PRIORITIES: TaskPriority[] = [
   "High",
   "Urgent",
 ];
-// depth of the deepest task: three levels in all, as the server enforces
-export const MAX_TASK_DEPTH = 2;
 const TASKS_UPDATE_EVENT = "helpdesk:ticket-tasks-update";
 
 export function isTaskClosed(task: { status: TaskStatus }) {
@@ -74,12 +72,6 @@ export function isTaskOverdue(task: {
     !isTaskClosed(task) &&
     new Date(task.due_date.replace(" ", "T")) < new Date()
   );
-}
-
-/** Levels below a task: 0 for a leaf. */
-export function taskHeight(task: TicketTask): number {
-  if (!task.children?.length) return 0;
-  return 1 + Math.max(...task.children.map(taskHeight));
 }
 
 export function flattenTasks(tasks: TicketTask[]): TicketTask[] {

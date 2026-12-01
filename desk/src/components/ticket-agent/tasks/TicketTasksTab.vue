@@ -1,6 +1,5 @@
 <template>
   <div class="flex flex-1 flex-col">
-    <!-- empty state -->
     <div
       v-if="!total && !tasks.tasks.loading"
       class="flex flex-1 flex-col items-center justify-center gap-3 p-8"
@@ -29,7 +28,6 @@
     </div>
 
     <template v-else>
-      <!-- toolbar -->
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
         <div class="flex min-w-40 flex-1 items-center gap-3">
           <Progress :value="percentDone" size="sm" class="max-w-48 flex-1" />
@@ -59,7 +57,6 @@
         {{ __("This ticket is resolved. Reopen it to change its tasks.") }}
       </div>
 
-      <!-- tree -->
       <div class="px-3 pb-4">
         <Tree
           v-model:expanded="expanded"
@@ -67,7 +64,6 @@
           node-key="name"
           guides="lines"
           :draggable="canEditTasks"
-          :move="canMove"
           @drag-end="onDragEnd"
         >
           <template #item-prefix="{ node }">
@@ -107,20 +103,26 @@
 
           <template #item-label="{ node }">
             <span class="flex min-w-0 items-center gap-2">
-              <button
-                type="button"
-                class="truncate text-left text-base"
-                :class="
-                  isTaskClosed(asTask(node))
-                    ? 'text-ink-gray-5 line-through'
-                    : asTask(node).depth === 0
-                    ? 'font-medium text-ink-gray-8'
-                    : 'text-ink-gray-8'
-                "
-                @click.stop="openEdit(asTask(node))"
+              <Tooltip
+                :text="asTask(node).title"
+                :disabled="!truncatedTitles.has(String(node.name))"
               >
-                {{ asTask(node).title }}
-              </button>
+                <button
+                  type="button"
+                  class="truncate text-left text-base"
+                  :class="
+                    isTaskClosed(asTask(node))
+                      ? 'text-ink-gray-5 line-through'
+                      : asTask(node).depth === 0
+                      ? 'font-medium text-ink-gray-8'
+                      : 'text-ink-gray-8'
+                  "
+                  @mouseenter="checkTruncated($event, asTask(node))"
+                  @click.stop="openEdit(asTask(node))"
+                >
+                  {{ asTask(node).title }}
+                </button>
+              </Tooltip>
               <Badge
                 v-if="asTask(node).descendants"
                 :label="`${
@@ -231,9 +233,7 @@ import {
   flattenTasks,
   isTaskClosed,
   isTaskOverdue,
-  MAX_TASK_DEPTH,
   TASK_STATUSES,
-  taskHeight,
   TaskPriority,
   TaskStatus,
   TicketTask,
@@ -255,10 +255,9 @@ import {
   Tooltip,
   Tree,
   type DropInfo,
-  type MoveContext,
   type TreeNode,
 } from "frappe-ui";
-import { computed, h, inject, ref, watch } from "vue";
+import { computed, h, inject, reactive, ref, watch } from "vue";
 import LucideCalendar from "~icons/lucide/calendar";
 import LucideListChecks from "~icons/lucide/list-checks";
 import LucideLock from "~icons/lucide/lock";
@@ -291,6 +290,14 @@ const percentDone = computed(() =>
 const showCompleted = ref(true);
 
 const asTask = (node: TreeNode) => node as unknown as TicketTask;
+
+// titles cut off at their current width, so only those get a tooltip
+const truncatedTitles = reactive(new Set<string>());
+function checkTruncated(event: MouseEvent, task: TicketTask) {
+  const el = event.currentTarget as HTMLElement;
+  if (el.scrollWidth > el.clientWidth) truncatedTitles.add(String(task.name));
+  else truncatedTitles.delete(String(task.name));
+}
 
 // a closed task stays visible while it still has open subtasks
 function filterVisible(list: TicketTask[]): TicketTask[] {
@@ -337,7 +344,6 @@ function formatDue(task: TicketTask) {
   });
 }
 
-// dialogs
 const showModal = ref(false);
 const editingTask = ref<TicketTask | null>(null);
 const defaultParent = ref<string | null>(null);
@@ -378,7 +384,6 @@ async function completeAll() {
   tasks.reload();
 }
 
-// row actions
 async function setStatus(task: TicketTask, status: TaskStatus) {
   if (task.status === status) return;
   if (status === "Done" && task.open_descendants > 0) {
@@ -402,19 +407,18 @@ function statusMenu(task: TicketTask) {
 }
 
 function actionsMenu(task: TicketTask) {
-  const options: any[] = [];
-  if (task.depth < MAX_TASK_DEPTH) {
-    options.push({
+  const options = [
+    {
       label: __("Add subtask"),
       icon: "lucide-plus",
       onClick: () => openNew(task),
-    });
-  }
-  options.push({
-    label: __("Edit"),
-    icon: "lucide-pencil",
-    onClick: () => openEdit(task),
-  });
+    },
+    {
+      label: __("Edit"),
+      icon: "lucide-pencil",
+      onClick: () => openEdit(task),
+    },
+  ];
   return [
     { group: __("Actions"), hideLabel: true, options },
     {
@@ -461,12 +465,6 @@ function confirmDelete(task: TicketTask) {
       },
     ],
   });
-}
-
-// drag and drop
-function canMove({ node, target, position }: MoveContext) {
-  const newDepth = asTask(target).depth + (position === "inside" ? 1 : 0);
-  return newDepth + taskHeight(asTask(node)) <= MAX_TASK_DEPTH;
 }
 
 function childrenOf(parent: string | null, list: TicketTask[]) {

@@ -37,7 +37,18 @@
             :placeholder="__('Search agents')"
             :disabled="readOnly"
             open-on-focus
-          />
+          >
+            <template #prefix="{ selectedOption }">
+              <UserAvatar
+                v-if="selectedOption"
+                :name="String(selectedOption.value)"
+                size="sm"
+              />
+            </template>
+            <template #item-prefix="{ item }">
+              <UserAvatar :name="String(item.value)" size="sm" />
+            </template>
+          </Combobox>
           <DateTimePicker
             v-model="draft.due_date"
             :label="__('Due date')"
@@ -51,17 +62,24 @@
             :disabled="readOnly"
           />
         </div>
-        <div class="flex flex-col gap-1.5">
-          <Combobox
-            v-model="draft.parent_task"
-            :label="__('Parent task')"
-            :options="parentOptions"
-            :placeholder="__('Search tasks on this ticket')"
-            :disabled="readOnly"
-            open-on-focus
-          />
-          <span class="text-p-sm text-ink-gray-5">{{ parentHint }}</span>
-        </div>
+        <Combobox
+          v-model="draft.parent_task"
+          :label="__('Parent task')"
+          :options="parentOptions"
+          :placeholder="__('Search tasks on this ticket')"
+          :disabled="readOnly"
+          open-on-focus
+        >
+          <!-- the panel grows to its widest row; capping the label keeps it to the field -->
+          <template #item-label="{ item }">
+            <span
+              class="block max-w-[calc(var(--reka-combobox-trigger-width)-4rem)] truncate"
+              :title="item.label"
+            >
+              {{ item.label }}
+            </span>
+          </template>
+        </Combobox>
       </form>
       <div
         v-if="confirmingDelete"
@@ -113,15 +131,14 @@
 import {
   callTaskApi,
   isTaskClosed,
-  MAX_TASK_DEPTH,
   TASK_PRIORITIES,
   TASK_STATUSES,
-  taskHeight,
   TaskPriority,
   TaskStatus,
   TicketTask,
   flattenTasks,
 } from "@/composables/useTicketTasks";
+import UserAvatar from "@/components/UserAvatar.vue";
 import { useAgentStore } from "@/stores/agent";
 import { __ } from "@/translation";
 import {
@@ -215,38 +232,11 @@ const ownSubtree = computed(() => {
   );
 });
 
-const parentOptions = computed(() => {
-  const height = props.task ? taskHeight(props.task) : 0;
-  const byName = new Map(
-    flattenTasks(props.tasks).map((t) => [String(t.name), t])
-  );
-  const eligible = flattenTasks(props.tasks).filter(
-    (t) =>
-      !ownSubtree.value.has(String(t.name)) &&
-      t.depth + 1 + height <= MAX_TASK_DEPTH
-  );
-  return [
-    {
-      label: __("None (top-level task)"),
-      value: NO_PARENT,
-      description: __("Adds the task at the top level"),
-    },
-    ...eligible.map((t) => ({
-      label: t.title,
-      value: String(t.name),
-      description: t.parent_task
-        ? __("Subtask of {0}", [byName.get(String(t.parent_task))?.title])
-        : __("Top-level task"),
-    })),
-  ];
-});
-
-const parentHint = computed(() =>
-  props.task?.children?.length
-    ? __(
-        "This task has subtasks, so it can only sit where they still fit three levels deep."
-      )
-    : __("Only tasks on this ticket, up to two levels deep, are listed.")
+// no parent (top level) is an empty field, not an option
+const parentOptions = computed(() =>
+  flattenTasks(props.tasks)
+    .filter((t) => !ownSubtree.value.has(String(t.name)))
+    .map((t) => ({ label: t.title, value: String(t.name) }))
 );
 
 const deleteMessage = computed(() => {
