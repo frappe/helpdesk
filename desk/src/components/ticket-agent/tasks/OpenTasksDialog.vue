@@ -82,11 +82,11 @@ const props = defineProps<{
 
 const open = defineModel<boolean>({ default: false });
 const userStore = useUserStore();
-const checked = ref(false);
+const checked = ref(true);
 const loading = ref(false);
 
 watch(open, (value) => {
-  if (value) checked.value = false;
+  if (value) checked.value = true;
 });
 
 function indentOf(task: OpenTask) {
