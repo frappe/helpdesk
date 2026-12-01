@@ -295,9 +295,10 @@ const props = withDefaults(
   defineProps<{
     ticketId: string;
     doctype?: string;
-    toEmails?: (string | undefined)[];
+    // the default recipient of a reply
+    raisedBy?: string;
   }>(),
-  { doctype: "HD Ticket", toEmails: () => [] }
+  { doctype: "HD Ticket" }
 );
 
 const emit = defineEmits(["update"]);
@@ -719,7 +720,7 @@ const sendMail = createResource({
 });
 
 function resetRecipients() {
-  to.value = toRecipientList(props.toEmails);
+  to.value = toRecipientList([props.raisedBy]);
   cc.value = [];
   bcc.value = [];
   nameRecipients(to);
