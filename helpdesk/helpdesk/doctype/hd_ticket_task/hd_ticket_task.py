@@ -9,14 +9,12 @@ from frappe.desk.form.assign_to import _add as add_assignment
 from frappe.desk.form.assign_to import clear as clear_assignments
 from frappe.model.document import Document
 from frappe.query_builder.functions import Max
-from frappe.utils import cint, now_datetime
+from frappe.utils import now_datetime
 
 from helpdesk.utils import get_doc_room, is_admin, is_agent, publish_event
 
 from .exceptions import OpenSubtasksError, ResolvedTicketError
 
-# depth of the deepest allowed task: 0 = root, so three levels in all
-MAX_DEPTH = 2
 CLOSED_STATUSES = ("Done", "Canceled")
 TASKS_UPDATE_EVENT = "helpdesk:ticket-tasks-update"
 READ_PTYPES = ("read", "select", "report", "export", "print")
@@ -41,7 +39,6 @@ class HDTicketTask(Document):
 
     def on_update(self) -> None:
         self.sync_assignment()
-        self.update_descendant_depths()
         self.log_status_change()
         self.publish_update()
 
@@ -58,14 +55,7 @@ class HDTicketTask(Document):
 
     def validate_ticket_not_resolved(self) -> None:
         """A resolved ticket's tasks are frozen; reopening the ticket unlocks them."""
-        if self.flags.ignore_ticket_lock:
-            return
-        # from the status: the ticket's stored status_category can be stale
-        status = frappe.db.get_value("HD Ticket", self.ticket, "status")
-        if (
-            frappe.get_cached_value("HD Ticket Status", status, "category")
-            != "Resolved"
-        ):
+        if self.flags.ignore_ticket_lock or not is_ticket_resolved(self.ticket):
             return
         frappe.throw(
             _("Reopen ticket #{0} to change its tasks.").format(self.ticket),
@@ -80,7 +70,7 @@ class HDTicketTask(Document):
             rows = frappe.get_all(
                 "HD Ticket Task",
                 filters={"ticket": self.ticket},
-                fields=["name", "title", "parent_task", "status", "depth", "position"],
+                fields=["name", "title", "parent_task", "status", "position"],
             )
             self.flags.ticket_tasks = {str(r.name): r for r in rows}
         return self.flags.ticket_tasks
@@ -93,6 +83,7 @@ class HDTicketTask(Document):
         return children
 
     def get_descendants(self) -> list[frappe._dict]:
+        """Every task below this one, each listed before its own subtasks."""
         if self.is_new():
             return []
         children = self.get_children_map()
@@ -103,39 +94,21 @@ class HDTicketTask(Document):
             stack.extend(children.get(str(task.name), []))
         return result
 
-    def get_subtree_height(self) -> int:
-        """Levels below this task: 0 for a leaf."""
-        children = self.get_children_map()
-
-        def height(name: str) -> int:
-            kids = children.get(name, [])
-            return 1 + max(height(str(k.name)) for k in kids) if kids else 0
-
-        return 0 if self.is_new() else height(str(self.name))
-
     def set_default_position(self) -> None:
-        if self.position:
+        # a computed position can be 0 or below, so a flag marks it as set
+        if self.flags.keep_position or self.position:
             return
         siblings = [
             t.position
             for t in self.get_ticket_tasks().values()
-            if (t.parent_task or None) == (self.parent_task or None)
+            # stored links are strings; a parent passed in can be an int
+            if str(t.parent_task or "") == str(self.parent_task or "")
         ]
         self.position = max(siblings, default=0) + 1
 
     def validate_parent(self) -> None:
-        if not self.parent_task:
-            self.depth = 0
-        else:
-            parent = self.get_parent_row()
-            self.validate_no_cycle(parent)
-            self.depth = cint(parent.depth) + 1
-
-        if self.depth + self.get_subtree_height() > MAX_DEPTH:
-            frappe.throw(
-                _("Tasks can be nested at most {0} levels deep.").format(MAX_DEPTH + 1),
-                title=_("Too deep"),
-            )
+        if self.parent_task:
+            self.validate_no_cycle(self.get_parent_row())
 
     def get_parent_row(self) -> frappe._dict:
         parent = self.get_ticket_tasks().get(str(self.parent_task))
@@ -236,20 +209,6 @@ class HDTicketTask(Document):
         todo.status = "Cancelled"
         todo.save(ignore_permissions=True)
 
-    def update_descendant_depths(self) -> None:
-        before = self.get_doc_before_save()
-        shift = cint(self.depth) - cint(before.depth) if before else 0
-        if not shift:
-            return
-        for task in self.get_descendants():
-            frappe.db.set_value(
-                "HD Ticket Task",
-                task.name,
-                "depth",
-                cint(task.depth) + shift,
-                update_modified=False,
-            )
-
     def log_status_change(self) -> None:
         before = self.get_doc_before_save()
         if not before or before.status == self.status:
@@ -312,14 +271,51 @@ def log_ticket_activity(ticket: str, message: str) -> None:
     ).insert(ignore_permissions=True)
 
 
-def get_open_tasks(ticket: str) -> list[dict]:
-    # callers check access to `ticket` themselves
-    return frappe.get_all(
-        "HD Ticket Task",
-        filters={"ticket": ticket, "status": ["not in", CLOSED_STATUSES]},
-        fields=["name", "title", "status", "assigned_to", "due_date", "depth"],
-        order_by="depth asc, position asc",
+def is_ticket_resolved(ticket: str) -> bool:
+    # from the status: the ticket's stored status_category can be stale
+    status = frappe.db.get_value("HD Ticket", ticket, "status")
+    return (
+        frappe.get_cached_value("HD Ticket Status", status, "category") == "Resolved"
     )
+
+
+def get_depth(task: frappe._dict, tasks: dict[str, frappe._dict]) -> int:
+    """Levels above `task` (0 for a root), from the ticket's tasks keyed by name."""
+    depth = 0
+    while task.parent_task and (task := tasks.get(str(task.parent_task))):
+        depth += 1
+        if depth > len(tasks):
+            break  # a cycle; validate_no_cycle rejects saving one
+    return depth
+
+
+def get_open_tasks(ticket: str) -> list[dict]:
+    """Open tasks with their `depth`, shallowest first, then by position."""
+    # callers check access to `ticket` themselves
+    rows = frappe.get_all(
+        "HD Ticket Task",
+        filters={"ticket": ticket},
+        fields=[
+            "name",
+            "title",
+            "status",
+            "assigned_to",
+            "due_date",
+            "parent_task",
+            "position",
+        ],
+    )
+    tasks = {str(r.name): r for r in rows}
+    open_tasks = []
+    for row in rows:
+        if row.status in CLOSED_STATUSES:
+            continue
+        row.depth = get_depth(row, tasks)
+        open_tasks.append(row)
+    open_tasks.sort(key=lambda t: (t.depth, t.position))
+    for row in open_tasks:
+        del row["parent_task"], row["position"]
+    return open_tasks
 
 
 def delete_ticket_tasks(ticket: str) -> None:
@@ -355,6 +351,12 @@ def move_tasks_to_ticket(source: str, target: str) -> None:
         .run()
     )
     frappe.qb.update(Task).set(Task.ticket, target).where(Task.ticket == source).run()
+    for ticket in (source, target):
+        publish_event(
+            TASKS_UPDATE_EVENT,
+            room=get_doc_room("HD Ticket", ticket),
+            data={"ticket_id": ticket},
+        )
 
 
 def has_permission(doc: Document, ptype: str = "read", user: str | None = None) -> bool:

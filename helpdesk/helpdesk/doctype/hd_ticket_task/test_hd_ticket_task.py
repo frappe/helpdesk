@@ -6,7 +6,13 @@ from frappe.model.document import Document
 from frappe.tests import IntegrationTestCase, change_settings
 from frappe.utils import add_to_date, now_datetime
 
-from helpdesk.api.task import complete_task, get_tasks, move_task
+from helpdesk.api.task import (
+    cancel_open_tasks_and_set_status,
+    complete_task,
+    create_task,
+    get_tasks,
+    move_task,
+)
 from helpdesk.helpdesk.doctype.hd_ticket.api import merge_ticket
 from helpdesk.helpdesk.doctype.hd_ticket.hd_ticket import close_tickets_after_n_days
 from helpdesk.helpdesk.doctype.hd_ticket_task.exceptions import (
@@ -45,38 +51,55 @@ class TestHDTicketTask(IntegrationTestCase):
         with self.assertRaises(frappe.ValidationError):
             parent.save()
 
-    def test_depth_is_limited_to_three_levels(self) -> None:
-        root = make_ticket_task(self.ticket.name, "Root")
-        child = make_ticket_task(self.ticket.name, "Child", parent_task=root.name)
-        grandchild = make_ticket_task(
-            self.ticket.name, "Grandchild", parent_task=child.name
-        )
-        self.assertEqual(grandchild.depth, 2)
-        with self.assertRaises(frappe.ValidationError):
-            make_ticket_task(self.ticket.name, "Too deep", parent_task=grandchild.name)
+    def test_tasks_nest_without_a_depth_limit(self) -> None:
+        parent = make_ticket_task(self.ticket.name, "Level 1")
+        for level in range(2, 6):
+            parent = make_ticket_task(
+                self.ticket.name, f"Level {level}", parent_task=parent.name
+            )
+        node = get_tasks(self.ticket.name)[0]
+        while node["children"]:
+            node = node["children"][0]
+        self.assertEqual((node["title"], node["depth"]), ("Level 5", 4))
 
-    def test_moving_a_subtree_respects_the_depth_limit(self) -> None:
+    def test_moving_a_subtree_under_a_deep_task(self) -> None:
         target_root = make_ticket_task(self.ticket.name, "Target root")
         target = make_ticket_task(
             self.ticket.name, "Target", parent_task=target_root.name
         )
         moved = make_ticket_task(self.ticket.name, "Moved")
         make_ticket_task(self.ticket.name, "Moved child", parent_task=moved.name)
-        with self.assertRaises(frappe.ValidationError):
-            move_task(moved.name, new_parent=target.name)
+        move_task(moved.name, new_parent=target.name)
+        node = get_tasks(self.ticket.name)[0]["children"][0]["children"][0]
+        self.assertEqual(node["children"][0]["depth"], 3)
 
-    def test_move_updates_descendant_depths_and_order(self) -> None:
+    def test_move_updates_subtree_depths_and_order(self) -> None:
         first = make_ticket_task(self.ticket.name, "First")
         second = make_ticket_task(self.ticket.name, "Second")
         child = make_ticket_task(self.ticket.name, "Child", parent_task=second.name)
 
         move_task(second.name, new_parent=first.name, index=0)
-        self.assertEqual(frappe.db.get_value("HD Ticket Task", child.name, "depth"), 2)
+        moved = get_tasks(self.ticket.name)[0]["children"][0]
+        self.assertEqual(moved["children"][0]["name"], child.name)
+        self.assertEqual(moved["children"][0]["depth"], 2)
 
         third = make_ticket_task(self.ticket.name, "Third")
         move_task(third.name, new_parent=None, index=0)
         roots = [t["title"] for t in get_tasks(self.ticket.name)]
         self.assertEqual(roots, ["Third", "First"])
+
+    def test_new_subtask_goes_after_its_siblings(self) -> None:
+        parent = make_ticket_task(self.ticket.name, "Parent")
+        first = make_ticket_task(self.ticket.name, "First", parent_task=parent.name)
+        second = make_ticket_task(self.ticket.name, "Second", parent_task=parent.name)
+        self.assertGreater(second.position, first.position)
+
+    def test_create_after_keeps_a_zero_position(self) -> None:
+        first = make_ticket_task(self.ticket.name, "First", position=-1)
+        make_ticket_task(self.ticket.name, "Last", position=1)
+        create_task(self.ticket.name, {"title": "Middle"}, after=first.name)
+        roots = [t["title"] for t in get_tasks(self.ticket.name)]
+        self.assertEqual(roots, ["First", "Middle", "Last"])
 
     def test_completion_is_stamped_and_cleared(self) -> None:
         task = make_ticket_task(self.ticket.name)
@@ -131,6 +154,7 @@ class TestHDTicketTask(IntegrationTestCase):
         frappe.delete_doc("HD Ticket", self.ticket.name)
         self.assertFalse(frappe.db.exists("HD Ticket Task", task.name))
 
+    @change_settings("HD Settings", {"allow_resolution_with_open_tasks": 0})
     def test_guard_blocks_resolving_with_open_tasks(self) -> None:
         make_ticket_task(self.ticket.name)
         self.ticket.reload()
@@ -218,6 +242,27 @@ class TestHDTicketTask(IntegrationTestCase):
             frappe.db.get_value("HD Ticket Task", task.name, "ticket"), target.name
         )
 
+    def test_merge_into_a_resolved_ticket_with_open_tasks_is_rejected(self) -> None:
+        target = make_ticket(subject="Resolved target")
+        resolve_ticket(target)
+        task = make_ticket_task(self.ticket.name)
+        with self.assertRaises(frappe.ValidationError):
+            merge_ticket(source=self.ticket.name, target=target.name)
+        self.assertEqual(
+            frappe.db.get_value("HD Ticket Task", task.name, "ticket"),
+            self.ticket.name,
+        )
+
+    def test_cancel_open_tasks_and_set_status(self) -> None:
+        task = make_ticket_task(self.ticket.name)
+        cancel_open_tasks_and_set_status(self.ticket.name, "Resolved")
+        self.assertEqual(
+            frappe.db.get_value("HD Ticket Task", task.name, "status"), "Canceled"
+        )
+        self.assertEqual(
+            frappe.db.get_value("HD Ticket", self.ticket.name, "status"), "Resolved"
+        )
+
     def test_auto_close_skips_tickets_with_open_tasks(self) -> None:
         days = 5
         stale = add_to_date(now_datetime(), days=-(days + 1))
@@ -228,6 +273,7 @@ class TestHDTicketTask(IntegrationTestCase):
             set_ticket_status_and_communication_date(name, "Replied", stale)
 
         settings = {
+            "allow_resolution_with_open_tasks": 0,
             "auto_close_tickets": 1,
             "auto_close_status": "Replied",
             "auto_close_after_days": days,

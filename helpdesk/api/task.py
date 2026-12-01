@@ -28,7 +28,6 @@ TASK_FIELDS = [
     "due_date",
     "parent_task",
     "position",
-    "depth",
     "completed_on",
     "completed_by",
 ]
@@ -39,14 +38,14 @@ MIN_POSITION_GAP = 1e-6
 @frappe.whitelist()
 @agent_only
 def get_tasks(ticket: str | int) -> list[dict]:
-    """The ticket's tasks as a tree; each node carries its `children` and counts of
-    its subtasks (`descendants`, `open_descendants`)."""
+    """The ticket's tasks as a tree; each node carries its `children`, its `depth`
+    and counts of its subtasks (`descendants`, `open_descendants`)."""
     check_ticket_access(ticket, "read")
     rows = frappe.get_list(
         "HD Ticket Task",
         filters={"ticket": ticket},
         fields=TASK_FIELDS,
-        order_by="depth asc, position asc",
+        order_by="position asc",
         limit_page_length=0,
     )
     return build_tree(rows)
@@ -94,6 +93,7 @@ def create_task(
             len(siblings),
         )
         task.position = position_at(siblings, index)
+        task.flags.keep_position = True
     task.insert()
     return task.as_dict()
 
@@ -139,7 +139,7 @@ def complete_task(name: str | int, include_subtasks: bool | int = False) -> dict
         open_subtasks = [
             t for t in task.get_descendants() if t.status not in CLOSED_STATUSES
         ]
-        for row in sorted(open_subtasks, key=lambda t: -cint(t.depth)):
+        for row in reversed(open_subtasks):
             subtask = frappe.get_doc("HD Ticket Task", row.name)
             subtask.status = "Done"
             subtask.flags.skip_publish = True
@@ -161,15 +161,19 @@ def delete_task(name: str | int) -> dict:
 
 @frappe.whitelist()
 @agent_only
-def cancel_open_tasks(ticket: str | int) -> dict:
-    """Cancel every open task on the ticket, used when resolving it anyway."""
+def cancel_open_tasks_and_set_status(ticket: str | int, status: str) -> dict:
+    """Cancel every open task on the ticket, then set its `status`; used when
+    resolving it anyway. One request, so if the status fails the tasks stay open."""
     check_ticket_access(ticket)
     open_tasks = get_open_tasks(ticket)
-    for row in sorted(open_tasks, key=lambda t: -cint(t.depth)):
+    for row in open_tasks:
         task = frappe.get_doc("HD Ticket Task", row.name)
         task.status = "Canceled"
         task.flags.skip_publish = True
         task.save()
+    doc = frappe.get_doc("HD Ticket", ticket)
+    doc.status = status
+    doc.save()
     if open_tasks:
         publish_event(
             TASKS_UPDATE_EVENT,
@@ -195,7 +199,7 @@ def clean_fields(fields: dict | str) -> dict:
 
 
 def build_tree(rows: list[dict]) -> list[dict]:
-    """Nest rows already ordered by depth, then position."""
+    """Nest rows already ordered by position."""
     by_name, roots = {}, []
     for row in rows:
         row["children"] = []
@@ -208,10 +212,12 @@ def build_tree(rows: list[dict]) -> list[dict]:
     return roots
 
 
-def count_descendants(node: dict) -> tuple[int, int]:
+def count_descendants(node: dict, depth: int = 0) -> tuple[int, int]:
+    """Set `depth` and the subtask counts on `node` and every task below it."""
+    node["depth"] = depth
     total = open_count = 0
     for child in node["children"]:
-        child_total, child_open = count_descendants(child)
+        child_total, child_open = count_descendants(child, depth + 1)
         total += 1 + child_total
         open_count += (child.status not in CLOSED_STATUSES) + child_open
     node["descendants"], node["open_descendants"] = total, open_count

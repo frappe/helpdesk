@@ -39,6 +39,7 @@
 </template>
 
 <script setup lang="ts">
+import { reloadTicket } from "@/composables/useTicket";
 import {
   callTaskApi,
   getTaskSummary,
@@ -55,7 +56,6 @@ import OpenTasksDialog from "./OpenTasksDialog.vue";
 const props = defineProps<{
   ticketId: string | number;
   currentStatus: string;
-  /** Saves the new status on the ticket. */
   submitStatus: (status: string) => void;
   /** Whether a Tasks tab exists to send the agent to. */
   canViewTasks?: boolean;
@@ -88,11 +88,17 @@ async function changeStatus(status: HDTicketStatus) {
 
 async function resolveAnyway(cancelTasks: boolean) {
   if (cancelTasks) {
-    await callTaskApi("cancel_open_tasks", { ticket: props.ticketId });
+    // one request, so a failed status save leaves the tasks open
+    await callTaskApi("cancel_open_tasks_and_set_status", {
+      ticket: props.ticketId,
+      status: pendingStatus.value,
+    });
     // don't wait on the realtime event to show our own change
+    reloadTicket(String(props.ticketId));
     reloadTicketTasks(props.ticketId);
+  } else {
+    props.submitStatus(pendingStatus.value);
   }
-  props.submitStatus(pendingStatus.value);
   showDialog.value = false;
 }
 

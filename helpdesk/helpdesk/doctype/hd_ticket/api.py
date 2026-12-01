@@ -14,7 +14,11 @@ from helpdesk.api.doc import handle_at_me_support
 from helpdesk.helpdesk.doctype.hd_form_script.hd_form_script import get_form_script
 from helpdesk.helpdesk.doctype.hd_settings.helpers import get_rendered_banner_msg
 from helpdesk.helpdesk.doctype.hd_ticket.ticket_origin import TICKET_ORIGIN_FIELDS
-from helpdesk.helpdesk.doctype.hd_ticket_task.hd_ticket_task import move_tasks_to_ticket
+from helpdesk.helpdesk.doctype.hd_ticket_task.hd_ticket_task import (
+    get_open_tasks,
+    is_ticket_resolved,
+    move_tasks_to_ticket,
+)
 from helpdesk.ticket_fields import TicketFields
 from helpdesk.utils import agent_only, is_agent, parse_call_logs
 
@@ -285,6 +289,14 @@ def merge_ticket(source: str, target: str):
         frappe.throw(_("Ticket #{0} is already merged").format(source))
     for name in (source, target):
         frappe.has_permission("HD Ticket", "write", doc=name, throw=True)
+    # a resolved ticket's tasks are locked, so open tasks moved there would be stuck
+    if is_ticket_resolved(target) and get_open_tasks(source):
+        frappe.throw(
+            _("Reopen ticket #{0} first: #{1} has open tasks to move to it.").format(
+                target, source
+            ),
+            title=_("Ticket is resolved"),
+        )
 
     controller = get_controller("HD Ticket")
 
