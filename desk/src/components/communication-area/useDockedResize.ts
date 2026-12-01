@@ -103,8 +103,12 @@ export function useDockedResize(options: {
     resizing.value = {
       startY: event.clientY,
       startHeight: currentBodyHeight(),
-      //max height upto which panel can be dragged
-      minY: threadTop() + (event.clientY - grabbed.getBoundingClientRect().top),
+      // highest point the handle can be dragged to; CC/BCC rows can already
+      // have grown the panel past it, and the drag must not snap it back
+      minY: Math.min(
+        threadTop() + (event.clientY - grabbed.getBoundingClientRect().top),
+        event.clientY
+      ),
     };
 
     try {
