@@ -246,7 +246,7 @@ import { useAuthStore } from "@/stores/auth";
 import { useUserStore } from "@/stores/user";
 import { capture } from "@/telemetry";
 import { __ } from "@/translation";
-import { RenderedSavedReply, ReplyPayload } from "@/types";
+import { RenderedSavedReply, ReplyPayload, TicketSymbol } from "@/types";
 import {
   htmlToText,
   isContentEmpty,
@@ -273,6 +273,7 @@ import { useOnboarding } from "@framework/ui";
 import { storeToRefs } from "pinia";
 import {
   computed,
+  inject,
   nextTick,
   onBeforeUnmount,
   onMounted,
@@ -291,12 +292,12 @@ import PopOutIcon from "./PopOutIcon.vue";
 import { useDockedResize } from "./useDockedResize";
 import { useModeTransition } from "./useModeTransition";
 
+const ticket = inject(TicketSymbol)!;
+
 const props = withDefaults(
   defineProps<{
     ticketId: string;
     doctype?: string;
-    // the default recipient of a reply
-    raisedBy?: string;
   }>(),
   { doctype: "HD Ticket" }
 );
@@ -720,7 +721,7 @@ const sendMail = createResource({
 });
 
 function resetRecipients() {
-  to.value = toRecipientList([props.raisedBy]);
+  to.value = toRecipientList([ticket.value.doc?.raised_by]);
   cc.value = [];
   bcc.value = [];
   nameRecipients(to);
