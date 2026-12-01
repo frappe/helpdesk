@@ -15,7 +15,6 @@ from helpdesk.api.dashboard import HelpdeskDashboard
 from helpdesk.api.settings.field_dependency import create_update_field_dependency
 from helpdesk.consts import DEFAULT_SLA, DEFAULT_TICKET_TEMPLATE
 from helpdesk.integrations.erpnext.utils import create_customer_field
-from helpdesk.integrations.frappe_cloud import TRIAL_DISMISSED_KEY, forget_trial
 from helpdesk.utils import CUSTOMER_PORTAL_ROOT, get_customers, is_frappe_version
 
 if is_frappe_version("16", above=True):
@@ -1164,10 +1163,19 @@ def fake_cloud_settings(trial: dict | None) -> MagicMock:
     return cloud_settings
 
 
-def clear_trial_cache(user: str) -> None:
-    """Forget the cached trial and `user`'s dismissal; redis is not rolled back between tests."""
-    forget_trial()
-    frappe.cache.delete_value(TRIAL_DISMISSED_KEY, user=user)
+def as_v2_site():
+    """Site config that makes `is_v2_site()` true, as a Frappe Cloud v2 bench writes it."""
+    return patch.dict(
+        frappe.local.conf,
+        {"pilot_endpoint": "https://pilot.example.com", "pilot_auth_token": "test"},
+    )
+
+
+def as_non_v2_site():
+    """Site config without pilot credentials, so `is_v2_site()` is false."""
+    return patch.dict(
+        frappe.local.conf, {"pilot_endpoint": None, "pilot_auth_token": None}
+    )
 
 
 def dismiss_banner_as(user: str, banner: str) -> MagicMock:
