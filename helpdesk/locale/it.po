@@ -1091,7 +1091,7 @@ msgstr "Cc:"
 
 #: desk/src/components/Settings/General/components/LogoUpload.vue:40
 msgid "Change"
-msgstr "Monete"
+msgstr "Cambia"
 
 #: desk/src/components/Settings/Profile/Profile.vue:154
 #: desk/src/components/Settings/Profile/components/ChangePasswordModal.vue:2
@@ -1477,7 +1477,7 @@ msgstr "Paese"
 #: desk/src/pages/knowledge-base/KnowledgeBaseAgent.vue:12
 #: desk/src/pages/knowledge-base/NewArticle.vue:29
 msgid "Create"
-msgstr "Creare"
+msgstr "Crea"
 
 #: desk/src/components/layouts/Sidebar.vue:537
 #: desk/src/components/layouts/Sidebar.vue:543
@@ -1913,7 +1913,7 @@ msgstr "Dominio"
 
 #: desk/src/components/ticket/ExportModal.vue:32
 msgid "Download"
-msgstr "Scaricamento"
+msgstr "Scarica"
 
 #. Option for the 'Status' (Select) field in DocType 'HD Article'
 #: desk/src/pages/knowledge-base/KnowledgeBaseAgent.vue:447
@@ -2355,7 +2355,7 @@ msgstr "Feedback"
 #: helpdesk/helpdesk/doctype/hd_email_feedback/hd_email_feedback.json
 #: helpdesk/helpdesk/web_form/email_feedback/email_feedback.json
 msgid "Feedback "
-msgstr "Riscontri "
+msgstr "Feedback "
 
 #. Label of the feedback_extra (Long Text) field in DocType 'HD Ticket'
 #: helpdesk/helpdesk/doctype/hd_ticket/hd_ticket.json
@@ -2846,7 +2846,7 @@ msgstr "Qui i tuoi giorni di riposo settimanali sono precompilati in base alle s
 
 #: desk/src/pages/home/Home.vue:79
 msgid "Hey"
-msgstr "EHI"
+msgstr "Ciao"
 
 #: desk/src/components/HistoryBox.vue:10
 msgid "Hide "
@@ -4482,7 +4482,7 @@ msgstr "Reazioni"
 #. Label of the read (Check) field in DocType 'HD Notification'
 #: helpdesk/helpdesk/doctype/hd_notification/hd_notification.json
 msgid "Read"
-msgstr "Leggere"
+msgstr "Letto"
 
 #: desk/src/pages/home/components/PendingTickets.vue:41
 msgid "Reason"
@@ -4588,7 +4588,7 @@ msgstr "Rimuovi principale"
 #: desk/src/components/ticket-agent/TicketSubjectModal.vue:21
 #: desk/src/pages/ticket/MobileTicketAgent.vue:132
 msgid "Rename"
-msgstr "Rinominare"
+msgstr "Rinomina"
 
 #: desk/src/components/ticket-agent/TicketSubjectModal.vue:24
 msgid "Rename (Ctrl + ⏎)"
@@ -5465,7 +5465,7 @@ msgstr "Stato del ticket quando viene creato nel sistema."
 #: helpdesk/helpdesk/report/ticket_search_analysis/ticket_search_analysis.py:30
 #: helpdesk/helpdesk/web_form/tickets/tickets.json
 msgid "Subject"
-msgstr "Soggetto"
+msgstr "Oggetto"
 
 #. Label of the subject_weight (Int) field in DocType 'HD Settings'
 #: helpdesk/helpdesk/doctype/hd_settings/hd_settings.json
@@ -5633,7 +5633,7 @@ msgstr "Verde Acqua"
 #: helpdesk/helpdesk/doctype/hd_ticket/hd_ticket.json
 #: helpdesk/helpdesk/workspace/helpdesk/helpdesk.json
 msgid "Team"
-msgstr "Squadra"
+msgstr "Team"
 
 #: desk/src/components/Settings/Teams/NewTeam.vue:29
 msgid "Team Name"
@@ -5706,7 +5706,7 @@ msgstr "Raccontaci di più"
 #. Label of the template (Link) field in DocType 'HD Ticket'
 #: helpdesk/helpdesk/doctype/hd_ticket/hd_ticket.json
 msgid "Template"
-msgstr "Modelli"
+msgstr "Modello"
 
 #. Label of the template_name (Data) field in DocType 'HD Ticket Template'
 #: helpdesk/helpdesk/doctype/hd_ticket_template/hd_ticket_template.json
@@ -5986,7 +5986,7 @@ msgstr "Ticket non trovato per la chiave fornita."
 
 #: desk/src/pages/ticket/TicketCustomer.vue:164
 msgid "Ticket not found."
-msgstr "Biglietto non trovato."
+msgstr "Ticket non trovato."
 
 #. Label of the raised_outside_working_hours (Check) field in DocType 'HD
 #. Ticket'
@@ -6700,7 +6700,7 @@ msgstr "sinonimo"
 
 #: desk/src/pages/home/components/PendingTickets.vue:158
 msgid "ticket"
-msgstr "biglietto"
+msgstr "ticket"
 
 #: desk/src/components/erpnext-integration/ERPNextIntegrationSettings.vue:68
 msgid "to enable this integration."
