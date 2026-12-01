@@ -52,3 +52,15 @@ class TestPermission(FrappeTestCase):
                 "send_welcome_email": 0,
             }
         ).insert(ignore_permissions=True)
+<<<<<<< HEAD
+=======
+
+    def test_customer_sees_the_helpdesk_app(self):
+        # its route, /helpdesk, redirects a customer to the portal
+        user = self._get_or_create_user(self.customer_user)
+        user.add_roles("HD Customer", "HD Customer Manager")
+
+        frappe.set_user(self.customer_user)
+
+        self.assertTrue(has_app_permission())
+>>>>>>> ce04397 (fix(permission): show the Helpdesk app to customer roles)
