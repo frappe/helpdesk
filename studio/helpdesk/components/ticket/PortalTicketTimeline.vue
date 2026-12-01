@@ -138,11 +138,11 @@ watch(
   (current, previous) => {
     if (!previous.length) return;
     const before = new Map(previous);
-    changedTitles.value = new Set(
-      current
-        .filter(([title, state]) => before.get(title) !== state)
-        .map(([title]) => title),
-    );
+    const changed = current
+      .filter(([title, state]) => before.get(title) !== state)
+      .map(([title]) => title);
+    // A refetch with no change must not clear a step mid-animation.
+    if (changed.length) changedTitles.value = new Set(changed);
   },
 );
 </script>
