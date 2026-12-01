@@ -1986,7 +1986,7 @@ msgstr "L'integrazione ERPNext è abilitata"
 
 #: desk/src/components/erpnext-integration/ERPNextIntegrationSettings.vue:66
 msgid "ERPNext app"
-msgstr "App ERPNext"
+msgstr "app ERPNext"
 
 #: helpdesk/integrations/erpnext/api.py:47
 msgid "ERPNext integration is not enabled"
@@ -6603,7 +6603,7 @@ msgstr "eliminato"
 
 #: desk/src/components/ticket/TicketSplitModal.vue:7
 msgid "emails/ comments"
-msgstr "e-mail/commenti"
+msgstr "i commenti e le e-mail"
 
 #: desk/src/pages/home/components/RecentFeedback.vue:473
 msgid "excellent"
