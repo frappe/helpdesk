@@ -1,13 +1,12 @@
 <template>
   <!-- No steps yet: a closed ticket waits on its close history. -->
   <PortalSkeleton v-if="!steps.length" variant="timeline-steps" :count="5" />
-  <!-- A new key remounts the steps to replay the fill. -->
-  <div v-else :key="run" class="flex flex-col">
+  <div v-else class="flex flex-col">
     <div
       v-for="(step, index) in steps"
       :key="step.title"
       class="group relative grid grid-cols-[16px_minmax(0,1fr)] gap-3"
-      :style="{ '--step': index }"
+      :class="{ 'timeline-live': changedTitles.has(step.title) }"
     >
       <!-- Unpositioned so the hover area and line size to the row. -->
       <div class="flex justify-center">
@@ -18,7 +17,9 @@
           side="left"
         >
           <span :class="[HOVER_AREA, 'mt-1']">
+            <!-- Keyed by state so a second live change replays the pop. -->
             <span
+              :key="step.state"
               aria-hidden="true"
               :class="[
                 'timeline-dot',
@@ -32,11 +33,19 @@
         </Tooltip>
         <span
           v-if="index < steps.length - 1"
-          :class="['timeline-line', LINE_BASE, LINE[steps[index + 1].state]]"
+          :key="steps[index + 1].state"
+          :class="[
+            LINE_BASE,
+            LINE[steps[index + 1].state],
+            { 'timeline-line': changedTitles.has(steps[index + 1].title) },
+          ]"
         />
       </div>
       <!-- Fixed 56px steps so the dots sit evenly. -->
-      <div class="timeline-text min-h-14 min-w-0 group-last:min-h-0">
+      <div
+        :key="step.state"
+        class="timeline-text min-h-14 min-w-0 group-last:min-h-0"
+      >
         <div class="text-base-medium" :class="TITLE_CLASSES[step.state]">
           {{ step.title }}
         </div>
@@ -55,7 +64,7 @@
 </template>
 
 <script setup lang="ts">
-import { inject, ref, watch, type Ref } from "vue";
+import { ref, watch } from "vue";
 import { Tooltip } from "frappe-ui";
 import PortalSkeleton from "@app/components/ui/PortalSkeleton.vue";
 
@@ -118,29 +127,37 @@ const LINE: Record<MilestoneState, string> = {
   skipped: DASHED_OWED,
 };
 
-withDefaults(defineProps<{ steps?: TimelineStep[] }>(), {
+const props = withDefaults(defineProps<{ steps?: TimelineStep[] }>(), {
   steps: () => [],
 });
 
-const sectionOpen = inject<Ref<boolean>>("portalSectionOpen", ref(true));
-const run = ref(0);
-watch(sectionOpen, (open) => open && run.value++);
+// Steps whose state changed after the first load; only these animate.
+const changedTitles = ref(new Set<string>());
+watch(
+  () => props.steps.map((step) => [step.title, step.state] as const),
+  (current, previous) => {
+    if (!previous.length) return;
+    const before = new Map(previous);
+    changedTitles.value = new Set(
+      current
+        .filter(([title, state]) => before.get(title) !== state)
+        .map(([title]) => title),
+    );
+  },
+);
 </script>
 
 <style scoped>
 @media (prefers-reduced-motion: no-preference) {
-  .timeline-dot {
-    animation: timeline-pop 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-    animation-delay: calc(var(--step) * 160ms);
+  .timeline-live .timeline-dot {
+    animation: timeline-pop 220ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms both;
   }
-  .timeline-text {
-    animation: timeline-fade 220ms ease-out both;
-    animation-delay: calc(var(--step) * 160ms);
+  .timeline-live .timeline-text {
+    animation: timeline-fade 220ms ease-out 120ms both;
   }
   .timeline-line {
     transform-origin: top;
     animation: timeline-draw 120ms linear both;
-    animation-delay: calc(var(--step) * 160ms + 40ms);
   }
 }
 
