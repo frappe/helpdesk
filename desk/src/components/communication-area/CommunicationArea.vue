@@ -21,6 +21,7 @@
         </span>
         <TypingIndicator :ticketId="ticketId" />
         <Button
+          v-if="!isMobileView"
           variant="ghost"
           class="group hover:bg-transparent active:bg-transparent"
           :label="__('Expand')"
