@@ -1,0 +1,153 @@
+import { showCommentBox, showEmailBox } from "@/pages/ticket/modalStates";
+import { onClickOutside, useStorage } from "@vueuse/core";
+import type { WindowMode } from "frappe-ui/experimental";
+import { computed, nextTick, ref, watch, type Ref } from "vue";
+import { useDockedResize } from "./useDockedResize";
+import { useModeTransition } from "./useModeTransition";
+
+const WINDOW_STORAGE_KEY = "composerWindow";
+
+// Overlays and controls that live outside the composer but belong to it.
+const IGNORED_SELECTORS = [
+  ".activity-timeline",
+  ".tippy-content",
+  ".PopoverContent",
+  '[role="dialog"]',
+  '[role="presentation"]',
+  '[role="menu"]',
+  ".dialog-overlay",
+  "[data-reka-popper-content-wrapper]",
+  // the editor's table and selection menus are teleported to the body
+  '[data-slot="table-menu"]',
+  '[data-slot="table-size-picker"]',
+  '[data-slot="bubble-menu"]',
+  '[data-slot="floating-menu"]',
+  // Grammarly suggestions appear outside the box, allow them to stop collapsing.
+  "grammarly-extension",
+  "grammarly-popups",
+  "[data-grammarly-part]",
+];
+
+/**
+ * Whether the composer window is open, docked or floating, and how it moves
+ * between those: remembered across reloads, docked on mobile, collapsed to the
+ * pill on Escape or an outside click.
+ */
+export function useComposerWindow(options: {
+  ticketId: string;
+  isMobileView: Readonly<Ref<boolean>>;
+  pill: Ref<HTMLElement | null>;
+  root: Ref<HTMLElement | null>;
+  column: Ref<HTMLElement | null>;
+}) {
+  const { ticketId, isMobileView, pill, root, column } = options;
+
+  const windowOpen = computed(() => showEmailBox.value || showCommentBox.value);
+  const windowMode = ref<WindowMode>("docked");
+  const lastWindowMode = useStorage<WindowMode>("composerWindowMode", "docked");
+
+  // a closed composer must not restore as floating
+  const savedWindow = localStorage.getItem(WINDOW_STORAGE_KEY);
+  if (savedWindow && !windowOpen.value) {
+    localStorage.setItem(
+      WINDOW_STORAGE_KEY,
+      JSON.stringify({ ...JSON.parse(savedWindow), mode: "docked" })
+    );
+  }
+  // remount so the tab indicator is measured unscaled
+  const tabsKey = ref(0);
+
+  const docked = useDockedResize({
+    windowMode,
+    column,
+    root,
+    onCollapse: closeComposer,
+  });
+
+  useModeTransition(
+    windowMode,
+    () =>
+      document.querySelector<HTMLElement>(
+        `.ticket-composer-window[data-composer="${ticketId}"]`
+      ),
+    () => pill.value,
+    () => tabsKey.value++
+  );
+
+  // preserve last state while reopening
+  watch(windowOpen, (open) => {
+    if (!open) {
+      lastWindowMode.value = windowMode.value;
+      windowMode.value = "docked";
+      return;
+    }
+    windowMode.value = isMobileView.value ? "docked" : lastWindowMode.value;
+    if (windowMode.value === "docked") nextTick(docked.growFromPill);
+  });
+
+  // if mobile view switch to docked
+  watch([isMobileView, windowMode], ([mobile, mode]) => {
+    if (mobile && mode !== "docked") {
+      windowMode.value = "docked";
+    }
+  });
+
+  function closeComposer() {
+    showEmailBox.value = false;
+    showCommentBox.value = false;
+  }
+
+  function popOut() {
+    lastWindowMode.value = "floating";
+    windowMode.value = "floating";
+  }
+
+  //handles unexpected closing in case a popover is open
+  function onEscape(event: KeyboardEvent) {
+    event.stopPropagation();
+    if (!document.querySelector("[data-slot='content'][data-state='open']")) {
+      collapseToPill();
+      return;
+    }
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  }
+
+  // hand focus to the pill, an open recipient list only closes once focus moves away
+  async function collapseToPill() {
+    if (windowMode.value === "docked") await docked.shrinkToPill();
+    else closeComposer();
+    nextTick(() => pill.value?.focus());
+  }
+
+  function isIgnored(event: Event): boolean {
+    const target = event.target as HTMLElement | null;
+    return Boolean(target?.closest?.(IGNORED_SELECTORS.join(", ")));
+  }
+
+  onClickOutside(
+    root,
+    (event) => {
+      // only the docked composer closes on outside clicks, a floating one sits outside the page flow
+      if (windowMode.value !== "docked") return;
+      if (docked.justResized.value) return;
+      if (isIgnored(event)) return;
+      docked.shrinkToPill();
+    },
+    { ignore: IGNORED_SELECTORS }
+  );
+
+  return {
+    WINDOW_STORAGE_KEY,
+    windowOpen,
+    windowMode,
+    tabsKey,
+    popOut,
+    onEscape,
+    collapseToPill,
+    dockedHeight: docked.dockedHeight,
+    dockedBodyStyle: docked.dockedBodyStyle,
+    isResizing: docked.isResizing,
+    startDockedResize: docked.startDockedResize,
+    resizeDockedBy: docked.resizeDockedBy,
+  };
+}
