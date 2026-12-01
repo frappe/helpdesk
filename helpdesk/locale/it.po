@@ -192,7 +192,7 @@ msgstr "Aggiungi e-mail"
 
 #: desk/src/components/view-controls/filter/Filter.vue:112
 msgid "Add Filter..."
-msgstr "Aggiungi Filtro..."
+msgstr "Aggiungi filtro..."
 
 #: desk/src/components/Settings/Holiday/HolidayView.vue:163
 msgid "Add Holiday"
@@ -349,7 +349,7 @@ msgstr "Dashboard agente"
 #: helpdesk/helpdesk/doctype/hd_ticket_status/hd_ticket_status.json
 #: helpdesk/helpdesk/doctype/hd_view/hd_view.json
 msgid "Agent Manager"
-msgstr "Responsabile Agente"
+msgstr "Agent Manager"
 
 #. Label of the agent_name (Data) field in DocType 'HD Agent'
 #: helpdesk/helpdesk/doctype/hd_agent/hd_agent.json
@@ -427,7 +427,7 @@ msgstr "Consenti agli utenti di reagire ai commenti con emoji"
 
 #: desk/src/components/Settings/General/components/TicketSettings.vue:26
 msgid "Allow users to react to comments with emojis."
-msgstr "Abilita gli utenti a reagire ai commenti con delle faccine."
+msgstr "Consenti agli utenti di reagire ai commenti con emoji."
 
 #. Option for the 'Color' (Select) field in DocType 'HD Agent Status'
 #. Option for the 'Color' (Select) field in DocType 'HD Ticket Status'
@@ -610,7 +610,7 @@ msgstr "Assegna a te stesso"
 #: helpdesk/helpdesk/report/ticket_analytics/ticket_analytics.js:62
 #: helpdesk/helpdesk/report/ticket_summary/ticket_summary.js:49
 msgid "Assigned To"
-msgstr "Assegnato A"
+msgstr "Assegnato a"
 
 #: desk/src/components/ticket-agent/AssignTo.vue:11
 msgid "Assignee"
@@ -757,7 +757,7 @@ msgstr "Chiudi automaticamente i ticket inattivi"
 #. Label of a Card Break in the Helpdesk Workspace
 #: helpdesk/helpdesk/workspace/helpdesk/helpdesk.json
 msgid "Automation"
-msgstr "Automazioni"
+msgstr "Automazione"
 
 #. Label of the availability (Link) field in DocType 'HD Agent'
 #: desk/src/components/Settings/Profile/Profile.vue:113
@@ -1096,7 +1096,7 @@ msgstr "Cambia"
 #: desk/src/components/Settings/Profile/Profile.vue:154
 #: desk/src/components/Settings/Profile/components/ChangePasswordModal.vue:2
 msgid "Change Password"
-msgstr "Cambia Password"
+msgstr "Cambia password"
 
 #: desk/src/components/Settings/Profile/Profile.vue:198
 msgid "Change Photo"
@@ -1189,7 +1189,7 @@ msgstr "Scegli chi riceve i ticket."
 
 #: desk/src/components/view-controls/SortBy.vue:160
 msgid "Clear Sort"
-msgstr "Cancella Ordinamento"
+msgstr "Cancella ordinamento"
 
 #. Label of the clear_table (Button) field in DocType 'HD Service Holiday List'
 #: helpdesk/helpdesk/doctype/hd_service_holiday_list/hd_service_holiday_list.json
@@ -1202,7 +1202,7 @@ msgstr "Cancella tutto"
 
 #: desk/src/components/view-controls/filter/FilterTrigger.vue:17
 msgid "Clear all Filter"
-msgstr "Cancella tutti i Filtri"
+msgstr "Cancella tutti i filtri"
 
 #: desk/src/pages/SearchAgent.vue:86
 msgid "Clear all filters"
@@ -1675,11 +1675,11 @@ msgstr "SLA predefinito"
 
 #: desk/src/components/Settings/EmailAccountCard.vue:56
 msgid "Default Sending"
-msgstr "Invio Predefinito"
+msgstr "Invio predefinito"
 
 #: desk/src/components/Settings/EmailAccountCard.vue:50
 msgid "Default Sending and Inbox"
-msgstr "Invio e Posta in Arrivo Predefiniti"
+msgstr "Invio e posta in arrivo predefiniti"
 
 #. Label of the default_ticket_status (Link) field in DocType 'HD Service Level
 #. Agreement'
@@ -1698,11 +1698,11 @@ msgstr "Azioni predefinite"
 
 #: desk/src/components/Settings/Telephony/Telephony.vue:45
 msgid "Default calling medium for logged in user"
-msgstr "Mezzo di chiamata predefinito per l'utente registrato"
+msgstr "Mezzo di chiamata predefinito per l'utente connesso"
 
 #: desk/src/components/Settings/Telephony/Telephony.vue:42
 msgid "Default medium"
-msgstr "Supporto predefinito"
+msgstr "Mezzo predefinito"
 
 #. Label of the default_priority (Link) field in DocType 'HD Settings'
 #: helpdesk/helpdesk/doctype/hd_settings/hd_settings.json
@@ -1856,7 +1856,7 @@ msgstr "Disabilita tutte le notifiche e-mail per il ticket, comprese creazione, 
 #: desk/src/components/ticket-agent/BulkReplyModal.vue:24
 #: desk/src/pages/knowledge-base/NewArticle.vue:27
 msgid "Discard"
-msgstr "Annulla"
+msgstr "Scarta"
 
 #: desk/src/pages/knowledge-base/NewArticle.vue:143
 msgid "Discard Article"
@@ -1899,7 +1899,7 @@ msgstr "Documentazione"
 #. Label of the document_type (Link) field in DocType 'HD Field Layout'
 #: helpdesk/helpdesk/doctype/hd_field_layout/hd_field_layout.json
 msgid "Document Type"
-msgstr "Tipo Documento"
+msgstr "Tipo di documento"
 
 #: desk/src/components/contact/EditContactDialog.vue:45
 msgid "Doe"
@@ -2042,7 +2042,7 @@ msgstr "Modifica il tuo account e-mail"
 #: desk/src/components/customer/NewCustomerDialog.vue:85
 #: desk/src/pages/SearchAgent.vue:184
 msgid "Email"
-msgstr "Email"
+msgstr "E-mail"
 
 #. Label of the email_account (Link) field in DocType 'HD Ticket'
 #. Label of a Link in the Helpdesk Workspace
@@ -2225,7 +2225,7 @@ msgstr "Errore durante l'elaborazione dell'e-mail all'indice {0}, messaggio: {1}
 
 #: helpdesk/overrides/email_account.py:142
 msgid "Error while connecting to email account {0}"
-msgstr "Errore durante la connessione all'account email {0}"
+msgstr "Errore durante la connessione all'account e-mail {0}"
 
 #: desk/src/components/ticket/ExportModal.vue:11
 #: desk/src/components/ticket/ExportModal.vue:19
@@ -2268,7 +2268,7 @@ msgstr "Tipo di esportazione"
 #: desk/src/pages/ticket/Tickets.vue:263 desk/src/pages/ticket/Tickets.vue:271
 #: helpdesk/helpdesk/doctype/hd_ticket/hd_ticket.json
 msgid "Failed"
-msgstr "Fallito"
+msgstr "Non riuscito"
 
 #: desk/src/components/customer/TicketStats.vue:39
 msgid "Failed SLAs"
@@ -2990,7 +2990,7 @@ msgstr "Immagine aggiornata con successo."
 
 #: desk/src/pages/call-logs/CallLogModal.vue:217
 msgid "In Progress"
-msgstr "In Corso"
+msgstr "In corso"
 
 #: desk/src/components/Settings/Agents.vue:126
 msgid "Inactive"
@@ -3103,7 +3103,7 @@ msgstr "Invita agenti"
 #: desk/src/components/contact/NewContactDialog.vue:100
 #: desk/src/pages/contact/Contact.vue:269
 msgid "Invite as User"
-msgstr "Invita come Utente"
+msgstr "Invita come utente"
 
 #: desk/src/components/Settings/InviteAgents.vue:11
 msgid "Invite by email"
@@ -3128,7 +3128,7 @@ msgstr "Invitato da"
 #. Label of the is_active (Check) field in DocType 'HD Agent'
 #: helpdesk/helpdesk/doctype/hd_agent/hd_agent.json
 msgid "Is Active"
-msgstr "È Attivo"
+msgstr "È attivo"
 
 #. Label of the is_customer_portal (Check) field in DocType 'HD View'
 #: helpdesk/helpdesk/doctype/hd_view/hd_view.json
@@ -3138,7 +3138,7 @@ msgstr "È portale clienti"
 #. Label of the is_default (Check) field in DocType 'HD View'
 #: helpdesk/helpdesk/doctype/hd_view/hd_view.json
 msgid "Is Default"
-msgstr "È Predefinito"
+msgstr "È predefinito"
 
 #. Label of the is_manager (Check) field in DocType 'HD Customer Member'
 #: helpdesk/helpdesk/doctype/hd_customer_member/hd_customer_member.json
@@ -3196,7 +3196,7 @@ msgstr "Chiave"
 
 #: desk/src/components/modals/ShortcutsModal.vue:2
 msgid "Keyboard Shortcuts"
-msgstr "Scorciatoie Tastiera"
+msgstr "Scorciatoie da tastiera"
 
 #. Label of the knowledge_base_section (Section Break) field in DocType 'HD
 #. Settings'
@@ -3228,7 +3228,7 @@ msgstr "Etichetta (vista cliente)"
 #. Option for the 'Type' (Select) field in DocType 'HD Field Layout'
 #: helpdesk/helpdesk/doctype/hd_field_layout/hd_field_layout.json
 msgid "Landing Page"
-msgstr "Pagina di Destinazione"
+msgstr "Pagina di destinazione"
 
 #: desk/src/components/Settings/Preferences/components/LanguageTimezoneSetting.vue:6
 msgid "Language"
@@ -3273,7 +3273,7 @@ msgstr "Ultimi 7 giorni"
 #: desk/src/pages/dashboard/Dashboard.vue:500
 #: desk/src/pages/dashboard/Dashboard.vue:502
 msgid "Last 90 Days"
-msgstr "Ultimi 90 Giorni"
+msgstr "Ultimi 90 giorni"
 
 #. Label of the last_agent_response (Datetime) field in DocType 'HD Ticket'
 #: helpdesk/helpdesk/doctype/hd_ticket/hd_ticket.json
@@ -3517,7 +3517,7 @@ msgstr "N. cellulare"
 
 #: desk/src/components/customer/NewCustomerDialog.vue:94
 msgid "Mobile Number"
-msgstr "Numero di Cellulare"
+msgstr "Numero di cellulare"
 
 #. Description of the 'Mobile No' (Data) field in DocType 'HD Customer'
 #: helpdesk/helpdesk/doctype/hd_customer/hd_customer.json
@@ -3659,7 +3659,7 @@ msgstr "Nome del nuovo elenco festività"
 
 #: desk/src/components/Settings/Profile/components/ChangePasswordModal.vue:8
 msgid "New Password"
-msgstr "Nuova Password"
+msgstr "Nuova password"
 
 #: desk/src/components/Settings/Sla/SlaPolicyView.vue:3
 msgid "New SLA Policy"
@@ -3708,7 +3708,7 @@ msgstr "Il nuovo titolo è obbligatorio"
 
 #: desk/src/components/Settings/General/General.vue:50
 msgid "New users will have to be manually registered by system managers."
-msgstr "I nuovi utenti dovranno essere registrati manualmente dai gestori del sistema."
+msgstr "I nuovi utenti dovranno essere registrati manualmente dagli amministratori di sistema."
 
 #: desk/src/components/modals/ShortcutsModal.vue:107
 msgid "Next ticket"
@@ -3806,7 +3806,7 @@ msgstr "Nessun cliente trovato per i filtri applicati. Prova a modificare o canc
 
 #: desk/src/components/Settings/EmailAccountList.vue:46
 msgid "No email account found"
-msgstr "Nessun account email trovato"
+msgstr "Nessun account e-mail trovato"
 
 #: desk/src/pages/home/components/RecentFeedback.vue:283
 msgid "No feedback"
@@ -3901,7 +3901,7 @@ msgstr "Nessun utente collegato al contatto {0}"
 
 #: helpdesk/api/ticket.py:76 helpdesk/utils.py:187
 msgid "Not Allowed"
-msgstr "Non Consentito"
+msgstr "Non consentito"
 
 #: desk/src/pages/home/components/PendingTickets.vue:69
 msgid "Not Assigned"
@@ -3909,11 +3909,11 @@ msgstr "Non assegnato"
 
 #: desk/src/pages/call-logs/CallLogModal.vue:10
 msgid "Not Saved"
-msgstr "Non Salvato"
+msgstr "Non salvato"
 
 #: desk/src/components/view-controls/filter/FilterValueEditor.vue:220
 msgid "Not Set"
-msgstr "Non Impostato"
+msgstr "Non impostato"
 
 #: helpdesk/helpdesk/report/ticket_analytics/ticket_analytics.py:250
 #: helpdesk/helpdesk/report/ticket_summary/ticket_summary.py:270
@@ -4115,7 +4115,7 @@ msgstr "In pausa"
 
 #: desk/src/pages/home/components/PendingTickets.vue:222
 msgid "Pending"
-msgstr "In Attesa"
+msgstr "In attesa"
 
 #: desk/src/components/Settings/InviteAgents.vue:42
 #: desk/src/components/customer/InviteContactDialog.vue:38
@@ -4320,7 +4320,7 @@ msgstr "Primario"
 #: desk/src/components/customer/NewCustomerDialog.vue:64
 #: helpdesk/helpdesk/doctype/hd_customer/hd_customer.json
 msgid "Primary Contact"
-msgstr "Contatto Primario"
+msgstr "Contatto principale"
 
 #: helpdesk/helpdesk/doctype/hd_customer/hd_customer.py:83
 msgid "Primary contact must be one of the listed contacts"
@@ -4614,11 +4614,11 @@ msgstr "Sostituisci immagine"
 #. Option in a Select field in the tickets Web Form
 #: helpdesk/helpdesk/web_form/tickets/tickets.json
 msgid "Replied"
-msgstr "Ha risposto"
+msgstr "Risposto"
 
 #: desk/src/components/EmailArea.vue:54
 msgid "Reply"
-msgstr "Risposta"
+msgstr "Rispondi"
 
 #: desk/src/components/EmailArea.vue:59
 msgid "Reply All"
@@ -4988,7 +4988,7 @@ msgstr "Cerca paese"
 
 #: desk/src/components/view-controls/filter/Filter.vue:112
 msgid "Search fields..."
-msgstr "Campi di ricerca..."
+msgstr "Cerca campi..."
 
 #: desk/src/components/command-palette/CP.vue:126
 msgid "Search for \"{0}\""
@@ -5020,7 +5020,7 @@ msgstr "Cerca ticket, e-mail, commenti, oppure #234 per aprire il ticket"
 
 #: desk/src/components/view-controls/filter/FilterValueEditor.vue:33
 msgid "Search..."
-msgstr "Ricerca..."
+msgstr "Cerca..."
 
 #: desk/src/pages/SearchAgent.vue:137
 msgid "Searched for:"
@@ -5246,7 +5246,7 @@ msgstr "Impostazioni aggiornate con successo."
 #. Label of the setup_section (Section Break) field in DocType 'HD Settings'
 #: helpdesk/helpdesk/doctype/hd_settings/hd_settings.json
 msgid "Setup"
-msgstr "Configurazioni"
+msgstr "Configurazione"
 
 #: desk/src/components/Settings/EmailAdd.vue:3
 msgid "Setup Email"
@@ -5304,7 +5304,7 @@ msgstr "Firma"
 #. Agreement'
 #: helpdesk/helpdesk/doctype/hd_service_level_agreement/hd_service_level_agreement.json
 msgid "Simple Python Expression, Example: doc.status == 'Open' and doc.ticket_type == 'Bug'"
-msgstr "Espressione Python semplice, esempio: doc.status == 'Aperto' e doc.ticket_type == 'Bug'"
+msgstr "Semplice espressione Python, ad esempio: doc.status == 'Open' and doc.ticket_type == 'Bug'"
 
 #. Label of the skip_email_workflow (Check) field in DocType 'HD Settings'
 #: helpdesk/helpdesk/doctype/hd_settings/hd_settings.json
@@ -5313,7 +5313,7 @@ msgstr "Salta il workflow e-mail"
 
 #: desk/src/components/Settings/General/components/WorkflowKnowledgebaseSettings.vue:26
 msgid "Skip email workflow"
-msgstr "Salta workflow email"
+msgstr "Salta workflow e-mail"
 
 #: desk/src/components/Settings/Assignment Rules/AssignmentRuleView.vue:617
 msgid "Some error occurred while renaming assignment rule"
@@ -5497,7 +5497,7 @@ msgstr "Domenica"
 
 #: desk/src/components/layouts/Sidebar.vue:366
 msgid "Support"
-msgstr "Post Vendita"
+msgstr "Supporto"
 
 #. Name of a report
 #: helpdesk/helpdesk/report/support_hour_distribution/support_hour_distribution.json
@@ -5513,7 +5513,7 @@ msgstr "Policy di supporto"
 #: helpdesk/helpdesk/doctype/hd_service_holiday_list/hd_service_holiday_list.json
 #: helpdesk/helpdesk/doctype/hd_ticket_type/hd_ticket_type.json
 msgid "Support Team"
-msgstr "Team Supporto"
+msgstr "Team di supporto"
 
 #: desk/src/components/Settings/Preferences/components/ThemeSwitcher.vue:11
 msgid "Switch between light, dark, or system theme"
@@ -5597,7 +5597,7 @@ msgstr "Sistema"
 #: helpdesk/helpdesk/doctype/hd_ticket_type/hd_ticket_type.json
 #: helpdesk/helpdesk/doctype/hd_view/hd_view.json
 msgid "System Manager"
-msgstr "Amministratore Sistema"
+msgstr "System Manager"
 
 #: helpdesk/helpdesk/doctype/hd_ticket_type/hd_ticket_type.py:12
 msgid "System types can not be deleted"
@@ -6443,7 +6443,7 @@ msgstr "Il giorno lavorativo {0} è stato ripetuto."
 #. Label of the workflow_tab (Tab Break) field in DocType 'HD Settings'
 #: helpdesk/helpdesk/doctype/hd_settings/hd_settings.json
 msgid "Workflow"
-msgstr "Flusso di lavoro"
+msgstr "Workflow"
 
 #: desk/src/components/Settings/General/components/WorkflowKnowledgebaseSettings.vue:4
 msgid "Workflow & Knowledge Base Settings"
@@ -6575,7 +6575,7 @@ msgstr "assegnatari"
 
 #: desk/src/pages/home/components/RecentFeedback.vue:477
 msgid "average"
-msgstr "media"
+msgstr "nella media"
 
 #: desk/src/components/Settings/EmailNotifications/Notification.vue:13
 msgid "back to email event list"
@@ -6607,7 +6607,7 @@ msgstr "e-mail/commenti"
 
 #: desk/src/pages/home/components/RecentFeedback.vue:473
 msgid "excellent"
-msgstr "eccellente"
+msgstr "eccellenti"
 
 #: desk/src/components/ticket/TicketSplitModal.vue:8
 msgid "from this email onwards will be moved to new ticket."
@@ -6654,7 +6654,7 @@ msgstr "in"
 
 #: desk/src/components/ticket-agent/AssignTo.vue:396
 msgid "just now"
-msgstr "proprio adesso"
+msgstr "adesso"
 
 #. Option for the 'Type' (Select) field in DocType 'HD View'
 #: helpdesk/helpdesk/doctype/hd_view/hd_view.json
