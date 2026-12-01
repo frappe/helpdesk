@@ -71,13 +71,13 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
     await expect(picker.getByTitle(created)).toHaveCount(0);
 
     if (phone) await page.getByRole("tab", { name: "Activity" }).click();
+    // one author's adds and removes fold into one plain-text row; colours stay on the chips
     const rows = page.locator("span", { has: page.locator('[data-slot="tag"]') });
-    await expect(rows.filter({ hasText: /added tags/ }).filter({ hasText: created })).toContainText(existing);
-    const removed = rows.filter({ hasText: /removed tag/ }).filter({ hasText: created });
-    await expect(removed).toBeVisible();
-    await expect(removed.getByTitle(created).locator("xpath=preceding-sibling::span")).toHaveClass(
-      /bg-surface-purple-6/
+    const row = rows.filter({ hasText: /added tags/ }).filter({ hasText: created });
+    await expect(row).toHaveText(
+      new RegExp(`added tags (${existing}, ${created}|${created}, ${existing})\\s+& removed tag ${created}$`)
     );
+    await expect(row.locator('[class*="bg-surface-"]')).toHaveCount(0);
   });
 
   test(`a tag that another agent adds shows on the open ticket with no reload (${size})`, async ({
@@ -101,6 +101,14 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
     await expect.poll(() => tagsOn(api, ticket.name)).toContain(tag);
 
     await expect(watched.getByTitle(tag)).toBeVisible();
+    if (!phone) {
+      // the palette reads the ticket doc, whose tags follow live changes; the tick is its only svg
+      await watcher.keyboard.press("Control+k");
+      await watcher.getByRole("combobox", { name: /Search commands/ }).fill("Tags");
+      await watcher.getByRole("option", { name: /^Tags/ }).click();
+      await expect(watcher.getByRole("option", { name: tag, exact: true }).locator("svg")).toHaveCount(1);
+      await watcher.keyboard.press("Escape");
+    }
     if (phone) await watcher.getByRole("tab", { name: "Activity" }).click();
     const rows = watcher.locator("span", { has: watcher.locator('[data-slot="tag"]') });
     await expect(rows.filter({ hasText: /added tag/ }).filter({ hasText: tag })).toBeVisible();

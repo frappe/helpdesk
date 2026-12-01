@@ -170,6 +170,19 @@ class TestTicketTags(FrappeTestCase):
             ),
             ("Administrator", "Administrator"),
         )
+        # the timeline orders rows by time: the tag row follows the first message
+        self.assertGreater(
+            frappe.db.get_value(
+                "Comment",
+                {"reference_name": first.name, "comment_type": "Tag"},
+                "creation",
+            ),
+            frappe.db.get_value(
+                "Communication",
+                {"reference_doctype": "HD Ticket", "reference_name": first.name},
+                "communication_date",
+            ),
+        )
         second = make_ticket("Second one", raised_by=requester)
 
         self.assertIn(
