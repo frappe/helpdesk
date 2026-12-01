@@ -262,6 +262,18 @@ class HDTicket(Document, CustomerEditController):
             return
 
         self.add_tag(FIRST_TICKET_TAG, FIRST_TICKET_TAG_COLOR)
+        # The system adds this tag, but its Tag comment took the session user (often the customer).
+        frappe.db.set_value(
+            "Comment",
+            {
+                "reference_doctype": self.doctype,
+                "reference_name": self.name,
+                "comment_type": "Tag",
+                "content": FIRST_TICKET_TAG,
+            },
+            {"owner": "Administrator", "comment_email": "Administrator"},
+            update_modified=False,
+        )
 
     def on_update(self):
         # flake8: noqa

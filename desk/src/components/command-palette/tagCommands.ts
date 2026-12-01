@@ -8,8 +8,8 @@ import type { Command } from "./paletteTypes";
 /** Toggle list: applied tags ticked; Enter flips one and pops back a level. */
 export async function tagChildren(ticketId: string): Promise<Command[]> {
   const { tagListResource } = useTags();
-  // Always refetch: tags can be created mid-session from the sidebar picker.
-  await tagListResource.reload();
+  // Always refetch both: another agent can tag the ticket, and only its picker reloads live.
+  await Promise.all([tagListResource.reload(), refreshTicketTags(ticketId)]);
   const applied = appliedTags(ticketId);
   return (tagListResource.data ?? []).map((tag: Tag) => ({
     id: `tag-${tag.name}`,
@@ -20,6 +20,16 @@ export async function tagChildren(ticketId: string): Promise<Command[]> {
     keepOpen: true,
     perform: () => toggleTag(ticketId, tag),
   }));
+}
+
+async function refreshTicketTags(ticketId: string): Promise<void> {
+  const { ticket } = useTicket(ticketId);
+  const row = await call("frappe.client.get_value", {
+    doctype: "HD Ticket",
+    fieldname: "_user_tags",
+    filters: ticketId,
+  });
+  if (ticket.doc) ticket.doc._user_tags = row?._user_tags ?? "";
 }
 
 /** `_user_tags` is a comma-joined column, sometimes with a leading comma. */
