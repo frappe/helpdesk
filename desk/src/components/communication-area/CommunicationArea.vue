@@ -289,6 +289,7 @@ import {
   toRecipientList,
 } from "./recipients";
 import PopOutIcon from "./PopOutIcon.vue";
+import { useComposerDrafts } from "./useComposerDrafts";
 import { useDockedResize } from "./useDockedResize";
 import { useModeTransition } from "./useModeTransition";
 
@@ -323,67 +324,20 @@ const savedReplyActionsRef = ref<InstanceType<typeof SavedReplyActions>>();
 
 // ─── Drafts & signature ──────────────────────────────────────
 // declared first, the channel table and the pill read these
-const cachedEmail = useStorage<string | null>(
-  "emailBoxContent" + props.ticketId,
-  null
-);
-const emailBody = ref<string>(cachedEmail.value ?? "");
-const quotedContent = useStorage<string | null>(
-  "quotedEmailBoxContent" + props.ticketId,
-  null
-);
-const emailSignature = ref<string | null>(null);
-const commentBody = useStorage<string | null>(
-  "commentBoxContent" + props.ticketId,
-  null
-);
-
-function isOnlySignature(content: string | null) {
-  if (!content || !emailSignature.value) return false;
-  return htmlToText(content) === htmlToText(emailSignature.value);
-}
-
-const hasTypedEmail = computed(
-  () => !isContentEmpty(emailBody.value) && !isOnlySignature(emailBody.value)
-);
-const hasEmailDraft = computed(
-  () => hasTypedEmail.value || !!quotedContent.value
-);
-const hasCommentDraft = computed(() => !isContentEmpty(commentBody.value));
-
 const userResource = getUserEmailInfo();
-
-watch(
-  () => userResource.data,
-  (data: { email_signature?: string } | null) => {
-    if (!data?.email_signature) return;
-    emailSignature.value = `<br>${data.email_signature}`;
-    if (isOnlySignature(cachedEmail.value)) {
-      cachedEmail.value = null;
-    }
-    if (isContentEmpty(emailBody.value) && !quotedContent.value) {
-      emailBody.value = emailSignature.value;
-    }
-  },
-  { immediate: true }
-);
-
-watch(emailBody, (value, oldValue) => {
-  // the signature fills an empty editor on load and on every reply, dont treat that as typing
-  if (value !== oldValue && hasTypedEmail.value) {
-    onUserType();
-  }
-
-  if (!value) {
-    savedReplyActionsRef.value?.clear();
-  }
-  cachedEmail.value = isOnlySignature(value) ? null : value || null;
-});
-
-watch(commentBody, (value, oldValue) => {
-  if (value !== oldValue && value) {
-    onUserType();
-  }
+const {
+  emailBody,
+  quotedContent,
+  commentBody,
+  emailSignature,
+  hasTypedEmail,
+  hasEmailDraft,
+  hasCommentDraft,
+} = useComposerDrafts({
+  ticketId: props.ticketId,
+  userResource,
+  onTyping: onUserType,
+  onEmailCleared: () => savedReplyActionsRef.value?.clear(),
 });
 
 // ─── Window state ─────────────────────────────────────────────
