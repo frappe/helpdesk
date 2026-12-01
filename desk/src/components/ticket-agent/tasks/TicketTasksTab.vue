@@ -67,23 +67,11 @@
           @drag-end="onDragEnd"
         >
           <template #item-prefix="{ node }">
-            <span class="flex items-center gap-2">
-              <Checkbox
-                size="sm"
-                :model-value="isTaskClosed(asTask(node))"
-                :disabled="!canEditTasks"
-                :aria-label="
-                  isTaskClosed(asTask(node))
-                    ? __('Mark as not done')
-                    : __('Mark as done')
-                "
-                @click.stop
-                @update:model-value="toggleDone(asTask(node))"
-              />
+            <span class="flex items-center">
               <Dropdown v-if="canEditTasks" :options="statusMenu(asTask(node))">
                 <button
                   type="button"
-                  class="flex size-6 items-center justify-center rounded hover:bg-surface-gray-3"
+                  class="flex size-6 items-center justify-center rounded-4 hover:bg-surface-gray-3"
                   :aria-label="__('Change status')"
                   :title="__(asTask(node).status)"
                   @click.stop
@@ -392,10 +380,6 @@ async function setStatus(task: TicketTask, status: TaskStatus) {
   }
   await callTaskApi("update_task", { name: task.name, fields: { status } });
   tasks.reload();
-}
-
-function toggleDone(task: TicketTask) {
-  setStatus(task, isTaskClosed(task) ? "Open" : "Done");
 }
 
 function statusMenu(task: TicketTask) {
