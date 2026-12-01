@@ -229,7 +229,6 @@ import { createDialog } from "@/components/dialogs";
 import { CommentIcon } from "@/components/icons";
 import { helpdeskExtensions } from "@/components/editor/config";
 import SavedReplyActions from "@/components/SavedReplyActions/SavedReplyActions.vue";
-import { useDevice } from "@/composables";
 import { useTyping } from "@/composables/realtime";
 import { useScreenSize } from "@/composables/screen";
 import { getUserEmailInfo } from "@/composables/useUserEmailInfo";
@@ -243,8 +242,6 @@ import {
 } from "@/pages/ticket/modalStates";
 import { useAgentStore } from "@/stores/agent";
 import { useAuthStore } from "@/stores/auth";
-import { useUserStore } from "@/stores/user";
-import { capture } from "@/telemetry";
 import { __ } from "@/translation";
 import { RenderedSavedReply, ReplyPayload, TicketSymbol } from "@/types";
 import {
@@ -254,8 +251,6 @@ import {
   uploadFunction,
 } from "@/utils";
 import type {
-  CommentPayload,
-  EmailPayload,
   MentionOption,
   Recipient,
 } from "@framework/ui/components/Composer/index.ts";
@@ -264,12 +259,10 @@ import {
   EmailComposer,
   compactToolbar,
 } from "@framework/ui/components/Composer/index.ts";
-import { addPendingActivity } from "@framework/ui/ActivityTimeline";
 import { useShortcut } from "@helpdesk/shared/shortcuts";
 import { useStorage } from "@vueuse/core";
-import { Avatar, TabButtons, createResource, dayjs, toast } from "frappe-ui";
+import { Avatar, TabButtons } from "frappe-ui";
 import { FloatingWindow } from "frappe-ui/experimental";
-import { useOnboarding } from "@framework/ui";
 import { storeToRefs } from "pinia";
 import {
   computed,
@@ -290,6 +283,7 @@ import {
 } from "./recipients";
 import PopOutIcon from "./PopOutIcon.vue";
 import { useComposerDrafts } from "./useComposerDrafts";
+import { useComposerSend } from "./useComposerSend";
 import { useComposerWindow } from "./useComposerWindow";
 
 const ticket = inject(TicketSymbol)!;
@@ -304,12 +298,8 @@ const props = withDefaults(
 
 const emit = defineEmits(["update"]);
 
-const { isMac } = useDevice();
 const { isMobileView } = useScreenSize();
-const { updateOnboardingStep } = useOnboarding("helpdesk") ?? {};
-const authStore = useAuthStore();
-const { isManager, userImage, userName } = authStore;
-const { getUser } = useUserStore();
+const { userImage, userName } = useAuthStore();
 const { onUserType, cleanup } = useTyping(props.ticketId);
 
 const rootRef = ref<HTMLElement | null>(null);
@@ -548,66 +538,34 @@ function replaceSavedReply(reply: RenderedSavedReply) {
   nextTick(() => emailComposerRef.value?.focus());
 }
 
-// ─── Email Helpers ───────────────────────────────────────────────
-// The sent row shows in the timeline at once; the hidden composer keeps the
-// draft until the write lands, so a failed send reopens it intact.
-let pendingEmail: ReturnType<typeof addPendingActivity> | null = null;
-let pendingComment: ReturnType<typeof addPendingActivity> | null = null;
-
-function addPendingRow(
-  type: "email" | "comment",
-  sender: string,
-  data: Record<string, unknown>
-) {
-  return addPendingActivity(props.doctype, props.ticketId, {
-    type,
-    timestamp: dayjs().format("YYYY-MM-DD HH:mm:ss"),
-    author: {
-      email: sender,
-      // the users list may still be a stub with a guessed name and no avatar
-      fullname: authStore.userName,
-      image:
-        sender === getUser(authStore.userId)?.email
-          ? authStore.userImage
-          : undefined,
-    },
-    data: { name: "", ...data },
-  });
-}
-
-/** run_doc_method answers with the whole body, since it always carries `docs`. */
-function resolvePending(
-  pending: ReturnType<typeof addPendingActivity> | null,
-  type: "email" | "comment",
-  res: { message?: string } | string
-) {
-  const name = typeof res === "string" ? res : res?.message;
-  // unkeyed, the pending row would outlive the real one
-  name ? pending?.resolve(`${type}:${name}`) : pending?.drop();
-}
-
-const sendMail = createResource({
-  url: "run_doc_method",
-  debounce: 300,
-  onSuccess: (res: { message?: string } | string) => {
-    resolvePending(pendingEmail, "email", res);
-    pendingEmail = null;
+// ─── Sending ──────────────────────────────────────────────────
+const {
+  sendMail,
+  sendComment,
+  emailSubmitLabel,
+  commentSubmitLabel,
+  onEmailSubmit,
+  onCommentSubmit,
+} = useComposerSend({
+  doctype: props.doctype,
+  ticketId: props.ticketId,
+  drafts: { emailBody, quotedContent, commentBody },
+  uploads: { isUploading: mediaUploading, dropUnused },
+  outgoingEmails,
+  onEmailSent: () => {
     savedReplyActionsRef.value?.submit();
     // reset() clears the to/cc/bcc models itself, so re-seed after it.
     emailComposerRef.value?.reset();
     resetRecipients();
     emailBody.value = emailSignature.value ?? "";
     emit("update");
-    if (isManager) {
-      updateOnboardingStep?.("reply_on_ticket");
-    }
   },
-  onError: () => {
-    toast.error(__("Could not send the reply"));
-    pendingEmail?.drop();
-    pendingEmail = null;
-    channel.value = "email";
+  onEmailFailed: () => (channel.value = "email"),
+  onCommentSent: () => {
+    commentComposerRef.value?.reset();
+    emit("update");
   },
+  onCommentFailed: () => (channel.value = "comment"),
 });
 
 function resetRecipients() {
@@ -644,112 +602,10 @@ function replyToEmail(data: ReplyPayload) {
   });
 }
 
-// ─── Comment Helpers ──────────────────────────────────────────────────
+// ─── Mentions ─────────────────────────────────────────────────
 const agentStore = useAgentStore();
 const { dropdown } = storeToRefs(agentStore);
 const mentionOptions = computed<MentionOption[]>(() => dropdown.value ?? []);
-
-const sendComment = createResource({
-  url: "run_doc_method",
-  onSuccess: (res: { message?: string } | string) => {
-    resolvePending(pendingComment, "comment", res);
-    pendingComment = null;
-    capture("comment_added");
-    commentComposerRef.value?.reset();
-    emit("update");
-    if (isManager) {
-      updateOnboardingStep?.("comment_on_ticket");
-    }
-  },
-  onError: () => {
-    toast.error(__("Could not add the comment"));
-    pendingComment?.drop();
-    pendingComment = null;
-    channel.value = "comment";
-  },
-});
-
-// ─── Sending ──────────────────────────────────────────────────
-// Short on mobile, shortcut hint on desktop, the progressive form while busy.
-function submitLabel(verb: string, busy: string, loading: boolean) {
-  if (loading) return busy;
-  if (isMobileView.value) return verb;
-  return isMac ? `${verb} (⌘ + ⏎)` : `${verb} (Ctrl + ⏎)`;
-}
-
-const emailSubmitLabel = computed(() =>
-  submitLabel(__("Send"), __("Sending"), sendMail.loading)
-);
-
-const commentSubmitLabel = computed(() =>
-  submitLabel(__("Comment"), __("Commenting"), sendComment.loading)
-);
-
-function onEmailSubmit(payload: EmailPayload) {
-  // the keyboard shortcut reaches here past the disabled button
-  if (sendMail.loading || mediaUploading.value) return;
-  const { to, cc, bcc } = payload;
-  if (!to.length && !cc.length && !bcc.length) {
-    toast.warning(
-      __(
-        "Email has no recipients. Please add at least one recipient (To, Cc, or Bcc) before sending."
-      )
-    );
-    return;
-  }
-
-  const emails = (list: Recipient[]) => list.map((r) => r.email);
-  pendingEmail?.drop();
-  pendingEmail = addPendingRow("email", payload.from || authStore.userId, {
-    sender: payload.from || authStore.userId,
-    to: emails(to).join(", "),
-    cc: emails(cc).join(", "),
-    bcc: emails(bcc).join(", "),
-    content: payload.body,
-    attachments: payload.attachments.map((file) => ({
-      file_url: file.file_url,
-      file_name: file.file_name,
-      is_private: file.is_private,
-    })),
-  });
-  dropUnused(`${payload.body}${commentBody.value ?? ""}`);
-  showEmailBox.value = false;
-
-  sendMail.submit({
-    dt: props.doctype,
-    dn: props.ticketId,
-    method: "reply_via_agent",
-    args: {
-      attachments: payload.attachments.map((file) => file.name),
-      from_email: outgoingEmails.value.find((e) => e.email_id === payload.from),
-      to: emails(to).join(","),
-      cc: emails(cc).join(","),
-      bcc: emails(bcc).join(","),
-      message: payload.body,
-    },
-  });
-}
-
-function onCommentSubmit(payload: CommentPayload) {
-  if (sendComment.loading || mediaUploading.value) return;
-  pendingComment = addPendingRow(
-    "comment",
-    getUser(authStore.userId)?.email ?? authStore.userId,
-    { content: payload.body, attachments: payload.attachments }
-  );
-  dropUnused(`${payload.body}${emailBody.value}${quotedContent.value ?? ""}`);
-  showCommentBox.value = false;
-
-  sendComment.submit({
-    dt: props.doctype,
-    dn: props.ticketId,
-    method: "new_comment",
-    args: {
-      content: payload.body,
-      attachments: payload.attachments,
-    },
-  });
-}
 
 // ─── Shortcuts ───────────────────────────────
 useShortcut("r", () => {
