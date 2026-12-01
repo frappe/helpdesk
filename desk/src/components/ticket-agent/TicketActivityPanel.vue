@@ -46,7 +46,6 @@
       <CommunicationArea
         ref="communicationAreaRef"
         :ticketId="String(ticket.doc?.name)"
-        :raised-by="ticket.doc?.raised_by"
         :key="ticket.doc?.name"
         @update="reloadTicketFeed(String(ticket.doc?.name))"
       />

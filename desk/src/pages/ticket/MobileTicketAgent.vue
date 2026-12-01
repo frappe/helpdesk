@@ -183,7 +183,6 @@
           <CommunicationArea
             ref="communicationAreaRef"
             :ticketId="ticket.doc?.name"
-            :raised-by="ticket.doc?.raised_by"
             :key="ticket.doc?.name"
             @update="
               () => {
