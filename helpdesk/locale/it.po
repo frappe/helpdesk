@@ -3209,7 +3209,7 @@ msgstr "Scorciatoie da tastiera"
 #: desk/src/pages/knowledge-base/NewArticle.vue:169
 #: helpdesk/helpdesk/doctype/hd_settings/hd_settings.json
 msgid "Knowledge Base"
-msgstr "Base di Conoscenza"
+msgstr "Knowledge base"
 
 #. Label of the label (Data) field in DocType 'HD Ticket Feedback Option'
 #. Label of the label_agent (Data) field in DocType 'HD Ticket Status'
@@ -4314,7 +4314,7 @@ msgstr "Ticket precedente"
 #: desk/src/components/customer/ContactCard.vue:31
 #: desk/src/components/customer/ContactCard.vue:36
 msgid "Primary"
-msgstr "Primario"
+msgstr "Principale"
 
 #. Label of the primary_contact (Link) field in DocType 'HD Customer'
 #: desk/src/components/customer/NewCustomerDialog.vue:64
