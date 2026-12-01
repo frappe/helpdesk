@@ -266,9 +266,9 @@ import {
 } from "@framework/ui/components/Composer/index.ts";
 import { addPendingActivity } from "@framework/ui/ActivityTimeline";
 import { useShortcut } from "@helpdesk/shared/shortcuts";
-import { onClickOutside, useStorage } from "@vueuse/core";
+import { useStorage } from "@vueuse/core";
 import { Avatar, TabButtons, createResource, dayjs, toast } from "frappe-ui";
-import { FloatingWindow, type WindowMode } from "frappe-ui/experimental";
+import { FloatingWindow } from "frappe-ui/experimental";
 import { useOnboarding } from "@framework/ui";
 import { storeToRefs } from "pinia";
 import {
@@ -290,8 +290,7 @@ import {
 } from "./recipients";
 import PopOutIcon from "./PopOutIcon.vue";
 import { useComposerDrafts } from "./useComposerDrafts";
-import { useDockedResize } from "./useDockedResize";
-import { useModeTransition } from "./useModeTransition";
+import { useComposerWindow } from "./useComposerWindow";
 
 const ticket = inject(TicketSymbol)!;
 
@@ -341,71 +340,26 @@ const {
 });
 
 // ─── Window state ─────────────────────────────────────────────
-const windowOpen = computed(() => showEmailBox.value || showCommentBox.value);
-const windowMode = ref<WindowMode>("docked");
-const lastWindowMode = useStorage<WindowMode>("composerWindowMode", "docked");
-
-// a closed composer must not restore as floating
-const WINDOW_STORAGE_KEY = "composerWindow";
-const savedWindow = localStorage.getItem(WINDOW_STORAGE_KEY);
-if (savedWindow && !windowOpen.value) {
-  localStorage.setItem(
-    WINDOW_STORAGE_KEY,
-    JSON.stringify({ ...JSON.parse(savedWindow), mode: "docked" })
-  );
-}
-// remount so the tab indicator is measured unscaled
-const tabsKey = ref(0);
-
-useModeTransition(
+const {
+  WINDOW_STORAGE_KEY,
+  windowOpen,
   windowMode,
-  () =>
-    document.querySelector<HTMLElement>(
-      `.ticket-composer-window[data-composer="${props.ticketId}"]`
-    ),
-  () => pillRef.value,
-  () => tabsKey.value++
-);
-
-// preserve last state while reopening
-watch(windowOpen, (open) => {
-  if (!open) {
-    lastWindowMode.value = windowMode.value;
-    windowMode.value = "docked";
-    return;
-  }
-  windowMode.value = isMobileView.value ? "docked" : lastWindowMode.value;
-  if (windowMode.value === "docked") nextTick(growFromPill);
+  tabsKey,
+  popOut,
+  onEscape,
+  collapseToPill,
+  dockedHeight,
+  dockedBodyStyle,
+  isResizing,
+  startDockedResize,
+  resizeDockedBy,
+} = useComposerWindow({
+  ticketId: props.ticketId,
+  isMobileView,
+  pill: pillRef,
+  root: rootRef,
+  column: columnRef,
 });
-
-// if mobile view switch to docked
-watch([isMobileView, windowMode], ([mobile, mode]) => {
-  if (mobile && mode !== "docked") {
-    windowMode.value = "docked";
-  }
-});
-
-function closeComposer() {
-  showEmailBox.value = false;
-  showCommentBox.value = false;
-}
-
-//handles unexpected closing in case a popover is open
-function onEscape(event: KeyboardEvent) {
-  event.stopPropagation();
-  if (!document.querySelector("[data-slot='content'][data-state='open']")) {
-    collapseToPill();
-    return;
-  }
-  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-}
-
-// hand focus to the pill, an open recipient list only closes once focus moves away
-async function collapseToPill() {
-  if (windowMode.value === "docked") await shrinkToPill();
-  else closeComposer();
-  nextTick(() => pillRef.value?.focus());
-}
 
 // ─── Channel & pill ───────────────────────────────────────────
 type Channel = "email" | "comment";
@@ -475,9 +429,8 @@ function openComposer() {
 
 // Pops straight out; an already open window keeps its channel.
 function openFloatingComposer() {
-  lastWindowMode.value = "floating";
   if (!windowOpen.value) openComposer();
-  windowMode.value = "floating";
+  popOut();
 }
 
 const minimizedLabel = computed(() => {
@@ -491,23 +444,6 @@ const minimizedLabel = computed(() => {
   if (sendMail.loading || sendComment.loading) return __("Sending…");
   const preview = draft ? htmlToText(draft).trim() : "";
   return preview || __("Send a reply");
-});
-
-// ─── Docked-height resize ─────────────────────────────────────
-const {
-  dockedHeight,
-  dockedBodyStyle,
-  isResizing,
-  justResized,
-  startDockedResize,
-  resizeDockedBy,
-  shrinkToPill,
-  growFromPill,
-} = useDockedResize({
-  windowMode,
-  column: columnRef,
-  root: rootRef,
-  onCollapse: closeComposer,
 });
 
 // ─── Sender identities ────────────────────────────────────────
@@ -825,46 +761,6 @@ useShortcut("c", () => {
 useShortcut("e", () => {
   openFloatingComposer();
 });
-
-// Overlays and controls that live outside the composer but belong to it.
-const IGNORED_SELECTORS = [
-  ".activity-timeline",
-  ".tippy-content",
-  ".PopoverContent",
-  '[role="dialog"]',
-  '[role="presentation"]',
-  '[role="menu"]',
-  ".dialog-overlay",
-  "[data-reka-popper-content-wrapper]",
-  // the editor's table and selection menus are teleported to the body
-  '[data-slot="table-menu"]',
-  '[data-slot="table-size-picker"]',
-  '[data-slot="bubble-menu"]',
-  '[data-slot="floating-menu"]',
-  // Grammarly suggestions appear outside the box, allow them to stop collapsing.
-  "grammarly-extension",
-  "grammarly-popups",
-  "[data-grammarly-part]",
-];
-
-function isIgnored(event: Event): boolean {
-  const target = event.target as HTMLElement | null;
-  return Boolean(target?.closest?.(IGNORED_SELECTORS.join(", ")));
-}
-
-onClickOutside(
-  rootRef,
-  (event) => {
-    // only the docked composer closes on outside clicks, a floating one sits outside the page flow
-    if (windowMode.value !== "docked") return;
-    if (justResized.value) return;
-    if (isIgnored(event)) return;
-    shrinkToPill();
-  },
-  {
-    ignore: IGNORED_SELECTORS,
-  }
-);
 
 onMounted(() => {
   // Published for the command palette, which opens the email box itself
