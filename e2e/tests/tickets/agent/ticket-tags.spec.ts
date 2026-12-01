@@ -79,4 +79,30 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
       /bg-surface-purple-6/
     );
   });
+
+  test(`a tag that another agent adds shows on the open ticket with no reload (${size})`, async ({
+    page,
+    pageAs,
+    api,
+    ticket,
+  }) => {
+    const tag = `e2e-live-${uid()}`;
+    await api.insert("Tag", { name: tag, color: "Teal", apps: [{ app_name: "helpdesk" }] });
+    const watcher = await pageAs("agent2");
+    await watcher.setViewportSize(viewport);
+    const watched = await openSidebar(watcher, ticket.name, phone);
+    await expect(watched).toBeVisible();
+
+    await openTicket(page, ticket.name);
+    await page.keyboard.press("g");
+    await page.getByPlaceholder("Search or create tags").fill(tag);
+    await page.getByRole("option", { name: tag, exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect.poll(() => tagsOn(api, ticket.name)).toContain(tag);
+
+    await expect(watched.getByTitle(tag)).toBeVisible();
+    if (phone) await watcher.getByRole("tab", { name: "Activity" }).click();
+    const rows = watcher.locator("span", { has: watcher.locator('[data-slot="tag"]') });
+    await expect(rows.filter({ hasText: /added tag/ }).filter({ hasText: tag })).toBeVisible();
+  });
 }

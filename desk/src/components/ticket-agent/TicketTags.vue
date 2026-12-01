@@ -29,8 +29,8 @@ const open = ref(false);
 
 useShortcut("g", () => (open.value = true));
 
-// The picker saves through frappe's API, which sends no doc_update or
-// telemetry, so the doc, the feed and the event are updated here.
+// The picker saves through frappe's API, which sends no telemetry and does not
+// touch this doc, so the doc, the feed and the event are updated here.
 function onChange(tags: string[]) {
   const before = new Set(parseTags(ticket.value.doc._user_tags));
   if (tags.some((tag) => !before.has(tag))) capture("ticket_tag_applied");

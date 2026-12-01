@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.desk.doctype.tag.tag import add_tag, get_tags_for_app
@@ -139,9 +141,35 @@ class TestTicketTags(FrappeTestCase):
             added=[{"name": "x,y"}],
         )
 
+    def test_update_tags_sends_one_doc_update(self):
+        ticket = make_ticket()
+        with patch("frappe.publish_realtime") as publish:
+            update_tags("HD Ticket", ticket.name, added=[{"name": "live-one"}])
+        ticket_updates = [
+            c
+            for c in publish.call_args_list
+            if c.args[0] == "doc_update" and c.kwargs.get("docname") == ticket.name
+        ]
+        self.assertEqual(len(ticket_updates), 1)
+
     def test_first_ticket_is_tagged(self):
         requester = "helpdesk-first-timer@example.com"
+        # the session user raises it, but the system is the author of the tag row
+        frappe.set_user(AGENT_EMAIL)
         first = make_ticket("First one", raised_by=requester)
+        frappe.set_user("Administrator")
+        self.assertEqual(
+            frappe.db.get_value(
+                "Comment",
+                {
+                    "reference_name": first.name,
+                    "comment_type": "Tag",
+                    "content": FIRST_TICKET_TAG,
+                },
+                ["owner", "comment_email"],
+            ),
+            ("Administrator", "Administrator"),
+        )
         second = make_ticket("Second one", raised_by=requester)
 
         self.assertIn(

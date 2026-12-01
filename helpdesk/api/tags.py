@@ -23,13 +23,10 @@ def update_tags(
     frappe.has_permission(doctype, "write", doc=name, throw=True)
 
     before = set(parse_tags(frappe.db.get_value(doctype, name, "_user_tags")))
+    # update_document_tags sends doc_update, so open ticket pages reload their tags
     user_tags = update_document_tags(doctype, name, "helpdesk", added, removed)
-    after = set(parse_tags(user_tags))
-    if doctype == "HD Ticket" and after != before:
-        if after - before:
-            capture_event("ticket_tag_applied")
-        # other agents on the ticket reload its tags
-        frappe.get_doc(doctype, name).notify_update()
+    if doctype == "HD Ticket" and set(parse_tags(user_tags)) - before:
+        capture_event("ticket_tag_applied")
     return user_tags
 
 
