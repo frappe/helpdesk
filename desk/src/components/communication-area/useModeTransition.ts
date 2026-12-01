@@ -8,11 +8,13 @@ const DURATION_MS = 260;
  * without remounting, so it is measured before and after the switch and
  * animated from the old box to the new one. Opening straight from the pill,
  * the window has no box yet, so it grows out of the pill instead.
+ * `onSettle` runs once the glide lands.
  */
 export function useModeTransition(
   windowMode: Readonly<Ref<WindowMode>>,
   getWindow: () => HTMLElement | null,
-  getPill: () => HTMLElement | null
+  getPill: () => HTMLElement | null,
+  onSettle: () => void
 ) {
   watch(windowMode, async (mode, previous) => {
     const win = getWindow();
@@ -25,7 +27,7 @@ export function useModeTransition(
     const to = visibleBox(win);
     if (!to) return;
 
-    win.animate(
+    const glide = win.animate(
       [
         {
           transformOrigin: "top left",
@@ -37,6 +39,7 @@ export function useModeTransition(
       ],
       { duration: DURATION_MS, easing: "cubic-bezier(0.2, 0, 0, 1)" }
     );
+    glide.finished.then(onSettle, () => {});
     // the scale stretches text while the box changes shape, so the contents
     // sit out the glide and fade back in as it lands
     for (const child of win.children) {

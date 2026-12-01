@@ -63,6 +63,7 @@
       <div v-show="windowOpen" class="px-4 pb-3">
         <FloatingWindow
           v-model:mode="windowMode"
+          :storage-key="WINDOW_STORAGE_KEY"
           class="ticket-composer-window group/composer"
           :data-composer="ticketId"
           :class="{ 'composer-resized': dockedHeight > 0 }"
@@ -87,6 +88,7 @@
                 <span class="h-1 w-10 rounded-full bg-surface-gray-4" />
               </div>
               <TabButtons
+                :key="tabsKey"
                 v-model="channel"
                 :options="channelOptions"
                 class="[&_[data-slot=tab-buttons]]:ring-1 [&_[data-slot=tab-buttons]]:ring-inset [&_[data-slot=tab-buttons]]:ring-outline-gray-2"
@@ -127,7 +129,7 @@
             @keydown.esc.capture="onEscape"
           >
             <div
-              class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col px-[9px] pt-2 -mb-1"
+              class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col px-[9px] pt-2"
               :class="showEmailBox ? '' : 'invisible'"
             >
               <EmailComposer
@@ -179,7 +181,7 @@
               </EmailComposer>
             </div>
             <div
-              class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col px-[9px] pt-2 -mb-1"
+              class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col px-[9px] pt-2"
               :class="showCommentBox ? '' : 'invisible'"
             >
               <CommentComposer
@@ -384,7 +386,19 @@ watch(commentBody, (value, oldValue) => {
 // ─── Window state ─────────────────────────────────────────────
 const windowOpen = computed(() => showEmailBox.value || showCommentBox.value);
 const windowMode = ref<WindowMode>("docked");
-const lastWindowMode = ref<WindowMode>("docked");
+const lastWindowMode = useStorage<WindowMode>("composerWindowMode", "docked");
+
+// a closed composer must not restore as floating
+const WINDOW_STORAGE_KEY = "composerWindow";
+const savedWindow = localStorage.getItem(WINDOW_STORAGE_KEY);
+if (savedWindow && !windowOpen.value) {
+  localStorage.setItem(
+    WINDOW_STORAGE_KEY,
+    JSON.stringify({ ...JSON.parse(savedWindow), mode: "docked" })
+  );
+}
+// remount so the tab indicator is measured unscaled
+const tabsKey = ref(0);
 
 useModeTransition(
   windowMode,
@@ -392,7 +406,8 @@ useModeTransition(
     document.querySelector<HTMLElement>(
       `.ticket-composer-window[data-composer="${props.ticketId}"]`
     ),
-  () => pillRef.value
+  () => pillRef.value,
+  () => tabsKey.value++
 );
 
 // preserve last state while reopening
@@ -923,6 +938,20 @@ defineExpose({
 <style>
 .ticket-composer-window[data-state="docked"] {
   border: 1px solid var(--outline-gray-2);
+}
+
+/* stretch the composer's full-width dividers across the column's 9px inset */
+.ticket-composer-window[data-state] .composer-body {
+  margin-inline: -9px;
+  padding-inline: calc(0.625rem + 9px);
+}
+
+.ticket-composer-window[data-state]
+  div:has(> .composer-body)
+  > div:first-child
+  > .border-b:last-child {
+  margin-left: calc(-0.625rem - 9px);
+  margin-right: calc(-0.25rem - 9px);
 }
 
 .ticket-composer-window[data-state="floating"] .composer-body {
