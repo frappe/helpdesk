@@ -189,7 +189,7 @@ test("the WhatsApp tab replaces Emails and shows the chat with delivery ticks", 
   await expect(direction(bubble(page, "courier"))).toHaveAttribute("data-direction", "Outgoing");
   await expect(bubble(page, "courier").locator(".lucide-check-check.text-ink-blue-5")).toBeVisible();
   const failedBubble = bubble(page, "order number");
-  await expect(failedBubble).toContainText("Re-engagement message");
+  await expect(failedBubble).toContainText("24-hour window closed");
   await expect(failedBubble.locator("strong, b")).toHaveText("order number");
   await expect(failedBubble.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
   await shoot(page, "thread");
