@@ -146,6 +146,14 @@ export async function reloadTicketTags(ticketId: string) {
     ticket.doc._user_tags = row?._user_tags ?? "";
 }
 
+/** Local tag writes go through here: a read already in flight is older and must not land. */
+export function setTicketTags(ticketId: string, userTags: string) {
+  const ticket = ticketMap[ticketId]?.ticket;
+  if (!ticket?.doc) return;
+  tagFetchSeq[ticketId] = (tagFetchSeq[ticketId] ?? 0) + 1;
+  ticket.doc._user_tags = userTags;
+}
+
 // Refresh a ticket that may have gone stale
 export function revalidateTicket(ticketId: string | number) {
   const ticketData = ticketMap[ticketId];

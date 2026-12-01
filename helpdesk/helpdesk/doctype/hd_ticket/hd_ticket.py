@@ -272,7 +272,11 @@ class HDTicket(Document, CustomerEditController):
                 "comment_type": "Tag",
                 "content": FIRST_TICKET_TAG,
             },
-            {"owner": "Administrator", "comment_email": "Administrator"},
+            {
+                "owner": "Administrator",
+                "comment_email": "Administrator",
+                "comment_by": frappe.utils.get_fullname("Administrator"),
+            },
             update_modified=False,
         )
 

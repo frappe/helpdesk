@@ -16,7 +16,7 @@
 
 <script setup lang="ts">
 import { useTags, type Tag } from "@/composables/useTags";
-import { reloadTicketFeed } from "@/composables/useTicket";
+import { reloadTicketFeed, setTicketTags } from "@/composables/useTicket";
 import { capture } from "@/telemetry";
 import { TicketSymbol } from "@/types";
 import { parseTags, TagPicker } from "@framework/ui/Tag";
@@ -34,7 +34,7 @@ useShortcut("g", () => (open.value = true));
 function onChange(tags: string[]) {
   const before = new Set(parseTags(ticket.value.doc._user_tags));
   if (tags.some((tag) => !before.has(tag))) capture("ticket_tag_applied");
-  ticket.value.doc._user_tags = tags.join(",");
+  setTicketTags(ticket.value.doc.name, tags.join(","));
   reloadTicketFeed(ticket.value.doc.name);
 
   // The shared list feeds the saved reply tag chip; a tag made here is not in it yet.
