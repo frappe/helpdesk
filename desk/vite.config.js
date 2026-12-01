@@ -159,6 +159,11 @@ export default defineConfig(async ({ mode }) => {
         "prosemirror-tables",
         // shared/ imports it from outside desk/
         "vuedraggable",
+        // @whatsapp/ui imports these from apps/whatsapp, which has no node_modules
+        "@vueuse/core",
+        "@codemirror/autocomplete",
+        "@codemirror/state",
+        "@codemirror/view",
       ],
     },
     optimizeDeps: {
