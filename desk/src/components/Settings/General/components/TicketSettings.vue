@@ -42,14 +42,14 @@
           </div>
           <Switch v-model="settingsData.allowResolutionWithOpenTasks" />
         </div>
-        <div class="flex gap-2.5 rounded-lg bg-surface-gray-1 p-3">
-          <LucideInfo class="mt-0.5 size-4 shrink-0 text-ink-gray-6" />
-          <span class="text-p-sm text-ink-gray-7">{{
+        <Alert
+          :title="__('When this setting is off')"
+          :description="
             __(
-              "When this is off, a ticket cannot move to a status in the Resolved category, such as Resolved or Closed, until every task is done or canceled."
+              'A ticket cannot move to a status in the Resolved category, such as Resolved or Closed, until every task is done or canceled.'
             )
-          }}</span>
-        </div>
+          "
+        />
       </div>
       <div>
         <div class="flex items-center justify-between">
@@ -286,6 +286,7 @@ import { useTicketStatusStore } from "@/stores/ticketStatus";
 import { HDSettingsSymbol } from "@/types";
 import { HDTicketStatus } from "@/types/doctypes";
 import {
+  Alert,
   Checkbox,
   createListResource,
   createResource,
