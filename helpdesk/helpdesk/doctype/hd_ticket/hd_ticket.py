@@ -13,6 +13,7 @@ from frappe.desk.form.assign_to import get as get_assignees
 from frappe.email.email_body import get_message_id
 from frappe.model.document import Document
 from frappe.permissions import add_permission, update_permission_property
+from frappe.query_builder.functions import Max
 from frappe.utils import (
     add_to_date,
     cint,
@@ -24,7 +25,7 @@ from frappe.utils import (
 from frappe.utils.html_utils import sanitize_html
 from pypika.functions import Count
 from pypika.queries import Query
-from pypika.terms import Criterion
+from pypika.terms import Criterion, ExistsCriterion
 
 from helpdesk.consts import SERVER_COMPUTED_FIELDS, TICKET_INTERNAL_FIELD_PERMLEVEL
 from helpdesk.helpdesk.doctype.hd_customer.hd_customer import is_customer_manager
@@ -52,6 +53,13 @@ from helpdesk.utils import (
 )
 
 from ..hd_service_level_agreement.utils import get_sla
+from ..hd_ticket_task.exceptions import OpenTasksError
+from ..hd_ticket_task.hd_ticket_task import (
+    CLOSED_STATUSES,
+    delete_ticket_tasks,
+    get_open_tasks,
+    log_ticket_activity,
+)
 from .customer_edit_controller import CustomerEditController
 from .ticket_origin import resolve_ticket_origin
 
@@ -98,6 +106,7 @@ class HDTicket(Document, CustomerEditController):
     def on_trash(self):
         # resolve customers before the row is gone
         self.notify_customers()
+        self.delete_tasks()
 
     def autoname(self):
         return self.name
@@ -130,6 +139,7 @@ class HDTicket(Document, CustomerEditController):
 
     def validate(self):
         self.validate_feedback()
+        self.validate_open_tasks()
 
     def before_save(self):
         self.set_resolution_date()
@@ -448,6 +458,56 @@ class HDTicket(Document, CustomerEditController):
         frappe.throw(
             _("Ticket must be resolved with a feedback"), frappe.ValidationError
         )
+
+    def validate_open_tasks(self) -> None:
+        """Block entry into a Resolved-category status while tasks are open, unless
+        HD Settings allows it; customers closing from the portal are never blocked."""
+        if self.is_new() or self.flags.ignore_task_check:
+            return
+        if not self.is_entering_resolved_category():
+            return
+        open_tasks = get_open_tasks(self.name)
+        if not open_tasks:
+            return
+        if not is_agent():
+            log_ticket_activity(
+                self.name,
+                _("closed the ticket with {0} open tasks").format(len(open_tasks)),
+            )
+            return
+        if frappe.db.get_single_value(
+            "HD Settings", "allow_resolution_with_open_tasks"
+        ):
+            log_ticket_activity(
+                self.name,
+                _("resolved the ticket with {0} open tasks").format(len(open_tasks)),
+            )
+            return
+        titles = ", ".join(f"“{task.title}”" for task in open_tasks[:3])
+        frappe.throw(
+            _("Close or cancel its {0} open tasks before resolving: {1}").format(
+                len(open_tasks), titles
+            ),
+            OpenTasksError,
+            title=_("Ticket has open tasks"),
+        )
+
+    def is_entering_resolved_category(self) -> bool:
+        # from the statuses: set_status_category keeps a stale status_category
+        before = self.get_doc_before_save()
+        if not before or before.status == self.status:
+            return False
+
+        def category(status: str) -> str | None:
+            return frappe.get_cached_value("HD Ticket Status", status, "category")
+
+        return (
+            category(self.status) == "Resolved"
+            and category(before.status) != "Resolved"
+        )
+
+    def delete_tasks(self) -> None:
+        delete_ticket_tasks(self.name)
 
     def generate_key(self):
         self.key = uuid.uuid4()
@@ -1529,7 +1589,7 @@ def _agent_has_permission(doc, user: str) -> bool:
         try:
             if user in json.loads(doc._assign):
                 return True
-        except ValueError, TypeError:
+        except (ValueError, TypeError):
             return False
 
     teams = get_agents_team(user)
@@ -1650,26 +1710,40 @@ def close_tickets_after_n_days():
     # the DB server runs in a different timezone (e.g. UTC) than the Frappe system.
     inactivity_cutoff = add_to_date(now_datetime(), days=-days_threshold)
 
-    tickets_to_close = (
-        frappe.db.sql(
-            """
-                SELECT t.name
-                FROM `tabHD Ticket` t
-                INNER JOIN (
-                    SELECT reference_name, MAX(communication_date) as last_communication_date
-                    FROM `tabCommunication`
-                    WHERE reference_doctype = 'HD Ticket'
-                    GROUP BY reference_name
-                ) latest_comm ON t.name = latest_comm.reference_name
-                WHERE t.status = %(status)s
-                AND latest_comm.last_communication_date < %(inactivity_cutoff)s
-            """,
-            {"inactivity_cutoff": inactivity_cutoff, "status": status},
-            pluck="name",
+    Ticket = frappe.qb.DocType("HD Ticket")
+    Communication = frappe.qb.DocType("Communication")
+    latest_comm = (
+        frappe.qb.from_(Communication)
+        .select(
+            Communication.reference_name,
+            Max(Communication.communication_date).as_("last_communication_date"),
         )
-        or []
+        .where(Communication.reference_doctype == "HD Ticket")
+        .groupby(Communication.reference_name)
     )
-    tickets_to_close = list(set(tickets_to_close))
+    query = (
+        frappe.qb.from_(Ticket)
+        .join(latest_comm)
+        .on(Ticket.name == latest_comm.reference_name)
+        .select(Ticket.name)
+        .where(Ticket.status == status)
+        .where(latest_comm.last_communication_date < inactivity_cutoff)
+    )
+
+    # the save below skips validate, so the open-tasks guard is applied here
+    if not frappe.db.get_single_value(
+        "HD Settings", "allow_resolution_with_open_tasks"
+    ):
+        Task = frappe.qb.DocType("HD Ticket Task")
+        open_tasks = (
+            frappe.qb.from_(Task)
+            .select(Task.name)
+            .where(Task.ticket == Ticket.name)
+            .where(Task.status.notin(CLOSED_STATUSES))
+        )
+        query = query.where(ExistsCriterion(open_tasks).negate())
+
+    tickets_to_close = list(set(query.run(pluck="name")))
 
     # cant do set_value because SLA will not be applied as setting directly to db and doc is not running.
     for ticket in tickets_to_close:

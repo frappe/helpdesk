@@ -238,6 +238,13 @@
       :name="contact.data?.name"
       @onUpdate="() => reloadTicket(props.ticketId)"
     />
+    <TicketResolveGuard
+      v-if="ticket.doc"
+      ref="resolveGuard"
+      :ticket-id="ticket.doc.name"
+      :current-status="ticket.doc.status"
+      :submit-status="(status) => ticket.setValue.submit({ status })"
+    />
   </div>
 </template>
 
@@ -266,6 +273,7 @@ import {
   PropType,
   provide,
   ref,
+  useTemplateRef,
   watch,
   watchEffect,
 } from "vue";
@@ -285,6 +293,7 @@ import TicketTimeline from "@/components/ticket-agent/timeline/TicketTimeline.vu
 // Lives in studio/ so Studio pages can use it as a block too.
 import CustomActions from "../../../../studio/helpdesk/components/header/CustomActions.vue";
 import AssignTo from "@/components/ticket-agent/AssignTo.vue";
+import TicketResolveGuard from "@/components/ticket-agent/tasks/TicketResolveGuard.vue";
 import SetContactPhoneModal from "@/components/ticket/SetContactPhoneModal.vue";
 import TicketSLA from "@/components/ticket-agent/TicketSLA.vue";
 import TicketAgentFields from "@/components/ticket/TicketAgentFields.vue";
@@ -486,6 +495,7 @@ provide("onCallEnded", () => reloadTicket(props.ticketId));
 const { isMobileView } = useScreenSize();
 
 const showSubjectDialog = ref(false);
+const resolveGuard = useTemplateRef("resolveGuard");
 
 const breadcrumbs = computed(() => {
   let items = [{ label: __("Tickets"), route: { name: "TicketsAgent" } }];
@@ -502,7 +512,7 @@ const dropdownOptions = computed(() =>
     .map((o: HDTicketStatus) => ({
       label: o.label_agent,
       value: o.label_agent,
-      onClick: () => ticket.value.setValue.submit({ status: o.label_agent }),
+      onClick: () => resolveGuard.value?.changeStatus(o),
       icon: () =>
         h(IndicatorIcon, {
           class: o.parsed_color,
