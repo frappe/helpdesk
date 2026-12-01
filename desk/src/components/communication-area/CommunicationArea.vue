@@ -66,7 +66,7 @@
           :storage-key="WINDOW_STORAGE_KEY"
           class="ticket-composer-window group/composer"
           :data-composer="ticketId"
-          :class="{ 'composer-resized': dockedHeight > 0 }"
+          :class="{ 'composer-resized': dockedHeight > 0 && !isMobileView }"
         >
           <!-- header area having switcher and actions left and right respectively -->
           <template #header="{ mode, dock, float }">
