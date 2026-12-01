@@ -3336,13 +3336,13 @@ msgstr "Layout"
 #: desk/src/components/Settings/Assignment Rules/AssignmentRuleView.vue:135
 #: desk/src/components/Settings/Assignment Rules/AssignmentRuleView.vue:212
 msgid "Learn about conditions"
-msgstr ""
+msgstr "Scopri le condizioni"
 
 #. Description of the 'Apply outside working hours' (Check) field in DocType
 #. 'HD Settings'
 #: helpdesk/helpdesk/doctype/hd_settings/hd_settings.json
 msgid "Let customers know they're raising a ticket outside working hours, and when they can expect a reply."
-msgstr ""
+msgstr "Avvisa i clienti che stanno aprendo un ticket fuori dall'orario di lavoro e quando possono aspettarsi una risposta."
 
 #. Option for the 'Apply To' (Select) field in DocType 'HD Form Script'
 #. Label of the list_tab (Tab Break) field in DocType 'HD View'
@@ -3361,12 +3361,12 @@ msgstr "Vista elenco"
 
 #: desk/src/components/CallArea.vue:72
 msgid "Listen"
-msgstr ""
+msgstr "Ascolta"
 
 #. Label of the load_default_columns (Check) field in DocType 'HD View'
 #: helpdesk/helpdesk/doctype/hd_view/hd_view.json
 msgid "Load Default Columns"
-msgstr ""
+msgstr "Carica colonne predefinite"
 
 #: desk/src/components/Settings/Agents.vue:174
 #: desk/src/components/Settings/Teams/TeamsList.vue:88
@@ -3381,7 +3381,7 @@ msgstr "Caricamento..."
 
 #: desk/src/components/ticket/ActivityHeader.vue:65
 msgid "Log a Call"
-msgstr ""
+msgstr "Registra una chiamata"
 
 #: desk/src/components/layouts/Sidebar.vue:344
 #: desk/src/components/layouts/Sidebar.vue:395
@@ -3404,55 +3404,55 @@ msgstr "Logo"
 #. Priority'
 #: helpdesk/helpdesk/doctype/hd_ticket_priority/hd_ticket_priority.json
 msgid "Lower the Integer value, higher is the priority of the issue"
-msgstr ""
+msgstr "Più basso è il valore intero, più alta è la priorità del problema"
 
 #: desk/src/pages/ticket/Tickets.vue:501
 msgid "Make Private"
-msgstr ""
+msgstr "Rendi privata"
 
 #: desk/src/pages/ticket/Tickets.vue:501
 msgid "Make Public"
-msgstr ""
+msgstr "Rendi pubblica"
 
 #: desk/src/components/ticket/ActivityHeader.vue:60
 msgid "Make a Call"
-msgstr ""
+msgstr "Effettua una chiamata"
 
 #: desk/src/components/Settings/General/components/TicketSettings.vue:10
 msgid "Make feedback mandatory"
-msgstr ""
+msgstr "Rendi obbligatorio il feedback"
 
 #: desk/src/pages/ticket/Tickets.vue:509
 msgid "Make view private"
-msgstr ""
+msgstr "Rendi privata la vista"
 
 #: desk/src/components/Settings/General/General.vue:2
 msgid "Manage general settings of your app."
-msgstr ""
+msgstr "Gestisci le impostazioni generali della tua app."
 
 #: desk/src/components/Settings/SavedReplies/SavedRepliesList.vue:5
 msgid "Manage pre-defined responses that can be used to respond to customer queries."
-msgstr ""
+msgstr "Gestisci le risposte predefinite che possono essere usate per rispondere alle richieste dei clienti."
 
 #: desk/src/components/Settings/Profile/Profile.vue:132
 msgid "Manage your account emails and email signature for communication."
-msgstr ""
+msgstr "Gestisci le e-mail del tuo account e la firma e-mail per le comunicazioni."
 
 #: desk/src/components/Settings/EmailAccountList.vue:5
 msgid "Manage your email accounts and configure incoming and outgoing settings."
-msgstr ""
+msgstr "Gestisci i tuoi account e-mail e configura le impostazioni di posta in entrata e in uscita."
 
 #: desk/src/components/Settings/Profile/UserEmailSettings.vue:25
 msgid "Manage your email signature."
-msgstr ""
+msgstr "Gestisci la tua firma e-mail."
 
 #: desk/src/components/Settings/Preferences/Preferences.vue:2
 msgid "Manage your personal preferences."
-msgstr ""
+msgstr "Gestisci le tue preferenze personali."
 
 #: desk/src/components/Settings/Profile/Profile.vue:4
 msgid "Manage your profile information."
-msgstr ""
+msgstr "Gestisci le informazioni del tuo profilo."
 
 #: desk/src/components/customer/ContactCard.vue:25
 msgid "Manager"
@@ -3465,7 +3465,7 @@ msgstr "Segna tutto come letto"
 
 #: desk/src/components/layouts/Sidebar.vue:608
 msgid "Masters"
-msgstr ""
+msgstr "Anagrafiche"
 
 #: desk/src/components/Settings/Teams/NewTeam.vue:38
 msgid "Members"
@@ -3473,26 +3473,26 @@ msgstr "Membri"
 
 #: desk/src/components/Settings/Teams/TeamEdit.vue:56
 msgid "Members ({0})"
-msgstr ""
+msgstr "Membri ({0})"
 
 #. Option for the 'Type' (Select) field in DocType 'HD Notification'
 #: helpdesk/helpdesk/doctype/hd_notification/hd_notification.json
 msgid "Mention"
-msgstr ""
+msgstr "Menzione"
 
 #: desk/src/pages/knowledge-base/KnowledgeBaseAgent.vue:158
 msgid "Merge"
-msgstr ""
+msgstr "Unisci"
 
 #: desk/src/components/ticket-agent/TicketHeader.vue:255
 #: desk/src/components/ticket/TicketAgentSidebar.vue:18
 msgid "Merge Ticket"
-msgstr ""
+msgstr "Unisci ticket"
 
 #. Label of the merged_with (Link) field in DocType 'HD Ticket'
 #: helpdesk/helpdesk/doctype/hd_ticket/hd_ticket.json
 msgid "Merged With"
-msgstr ""
+msgstr "Unito con"
 
 #. Label of the message (Text) field in DocType 'HD Notification'
 #. Label of the message (Text Editor) field in DocType 'HD Saved Reply'
@@ -3504,16 +3504,16 @@ msgstr "Messaggio"
 #. Label of the misc_tab (Tab Break) field in DocType 'HD Settings'
 #: helpdesk/helpdesk/doctype/hd_settings/hd_settings.json
 msgid "Misc"
-msgstr ""
+msgstr "Varie"
 
 #: desk/src/components/layouts/Sidebar.vue:640
 msgid "Mobile App Installation"
-msgstr ""
+msgstr "Installazione dell'app mobile"
 
 #. Label of the mobile_no (Data) field in DocType 'HD Customer'
 #: helpdesk/helpdesk/doctype/hd_customer/hd_customer.json
 msgid "Mobile No"
-msgstr ""
+msgstr "N. cellulare"
 
 #: desk/src/components/customer/NewCustomerDialog.vue:94
 msgid "Mobile Number"
@@ -3522,7 +3522,7 @@ msgstr "Numero di Cellulare"
 #. Description of the 'Mobile No' (Data) field in DocType 'HD Customer'
 #: helpdesk/helpdesk/doctype/hd_customer/hd_customer.json
 msgid "Mobile no. of the primary contact"
-msgstr ""
+msgstr "N. di cellulare del contatto principale"
 
 #. Option for the 'Workday' (Select) field in DocType 'HD Service Day'
 #. Option for the 'Weekly Off' (Select) field in DocType 'HD Service Holiday
@@ -3543,25 +3543,25 @@ msgstr "Sposta in"
 
 #: desk/src/pages/dashboard/Dashboard.vue:249
 msgid "My Dashboard"
-msgstr ""
+msgstr "La mia dashboard"
 
 #: desk/src/pages/dashboard/Dashboard.vue:302
 msgid "My Organization"
-msgstr ""
+msgstr "La mia azienda"
 
 #: desk/src/pages/dashboard/Dashboard.vue:307
 msgid "My Stats"
-msgstr ""
+msgstr "Le mie statistiche"
 
 #: desk/src/components/SavedRepliesSelectorModal.vue:175
 #: desk/src/components/Settings/SavedReplies/SavedRepliesList.vue:337
 msgid "My Team"
-msgstr ""
+msgstr "Il mio team"
 
 #: desk/src/pages/home/Home.vue:293
 #: desk/src/pages/home/components/AgentTicketsCard.vue:4
 msgid "My Tickets"
-msgstr ""
+msgstr "I miei ticket"
 
 #. Label of the category_name (Data) field in DocType 'HD Article Category'
 #. Label of the contact_name (Link) field in DocType 'HD Customer Member'
@@ -3586,30 +3586,30 @@ msgstr "Nome"
 #. Label of the name_weight (Int) field in DocType 'HD Settings'
 #: helpdesk/helpdesk/doctype/hd_settings/hd_settings.json
 msgid "Name Weight"
-msgstr ""
+msgstr "Peso del nome"
 
 #: desk/src/components/customer/NewCustomerDialog.vue:151
 msgid "Name is required"
-msgstr ""
+msgstr "Il nome è obbligatorio"
 
 #. Description of the 'Label (customer view)' (Data) field in DocType 'HD
 #. Ticket Status'
 #: helpdesk/helpdesk/doctype/hd_ticket_status/hd_ticket_status.json
 msgid "Name shown on the customer portal<br> (e.g., Replied → Awaiting Response)."
-msgstr ""
+msgstr "Nome mostrato nel portale clienti<br> (ad es. Risposto → In attesa di risposta)."
 
 #: desk/src/components/modals/ShortcutsModal.vue:105
 msgid "Navigation"
-msgstr ""
+msgstr "Navigazione"
 
 #: desk/src/components/contact/FeedbackList.vue:124
 msgid "Negative"
-msgstr ""
+msgstr "Negativo"
 
 #: desk/src/pages/home/components/RecentFeedback.vue:392
 #: desk/src/pages/home/components/RecentFeedback.vue:410
 msgid "Negative first"
-msgstr ""
+msgstr "Prima i negativi"
 
 #: desk/src/components/customer/ContactCard.vue:137
 msgid "Never"
@@ -3631,31 +3631,31 @@ msgstr "Nuovo"
 #: desk/src/pages/knowledge-base/NewArticle.vue:174
 #: desk/src/pages/knowledge-base/NewArticle.vue:181
 msgid "New Article"
-msgstr ""
+msgstr "Nuovo articolo"
 
 #: desk/src/components/Settings/Assignment Rules/AssignmentRuleView.vue:4
 msgid "New Assignment Rule"
-msgstr ""
+msgstr "Nuova regola di assegnazione"
 
 #: desk/src/components/Settings/Assignment Rules/AssignmentRuleListItem.vue:59
 msgid "New Assignment Rule Name"
-msgstr ""
+msgstr "Nome della nuova regola di assegnazione"
 
 #: desk/src/components/Settings/Holiday/HolidayView.vue:3
 msgid "New Business Holiday"
-msgstr ""
+msgstr "Nuova festività aziendale"
 
 #: desk/src/pages/call-logs/CallLogModal.vue:221
 msgid "New Call Log"
-msgstr ""
+msgstr "Nuovo registro chiamata"
 
 #: desk/src/components/Settings/FieldDependency/FieldDependency.vue:104
 msgid "New Field Dependency"
-msgstr ""
+msgstr "Nuova dipendenza tra campi"
 
 #: desk/src/components/Settings/Holiday/HolidayListItem.vue:36
 msgid "New Holiday List Name"
-msgstr ""
+msgstr "Nome del nuovo elenco festività"
 
 #: desk/src/components/Settings/Profile/components/ChangePasswordModal.vue:8
 msgid "New Password"
@@ -3663,48 +3663,48 @@ msgstr "Nuova Password"
 
 #: desk/src/components/Settings/Sla/SlaPolicyView.vue:3
 msgid "New SLA Policy"
-msgstr ""
+msgstr "Nuova policy SLA"
 
 #: desk/src/components/Settings/Sla/SlaPolicyListItem.vue:48
 msgid "New SLA Policy Name"
-msgstr ""
+msgstr "Nome della nuova policy SLA"
 
 #: desk/src/components/Settings/SavedReplies/SavedReplyView.vue:3
 msgid "New Saved Reply"
-msgstr ""
+msgstr "Nuova risposta salvata"
 
 #: desk/src/components/Settings/SavedReplies/SavedRepliesList.vue:184
 msgid "New Saved reply Name"
-msgstr ""
+msgstr "Nome della nuova risposta salvata"
 
 #: desk/src/pages/ticket/MobileTicketAgent.vue:141
 msgid "New Subject"
-msgstr ""
+msgstr "Nuovo oggetto"
 
 #: desk/src/components/Settings/Teams/NewTeam.vue:3
 msgid "New Team"
-msgstr ""
+msgstr "Nuovo team"
 
 #: desk/src/pages/ticket/TicketNew.vue:302
 #: desk/src/pages/ticket/TicketNew.vue:312
 msgid "New Ticket"
-msgstr ""
+msgstr "Nuovo ticket"
 
 #: desk/src/components/Settings/Teams/RenameTeamModal.vue:53
 msgid "New and old title cannot be same"
-msgstr ""
+msgstr "Il titolo nuovo e quello vecchio non possono essere uguali"
 
 #: desk/src/components/erpnext-integration/ERPNextIntegrationSettings.vue:86
 msgid "New and updated customers sync automatically between Helpdesk and ERPNext."
-msgstr ""
+msgstr "I clienti nuovi e aggiornati si sincronizzano automaticamente tra Helpdesk ed ERPNext."
 
 #: desk/src/components/Settings/NewTeamModal.vue:4
 msgid "New team"
-msgstr ""
+msgstr "Nuovo team"
 
 #: desk/src/components/Settings/Teams/RenameTeamModal.vue:51
 msgid "New title is required"
-msgstr ""
+msgstr "Il nuovo titolo è obbligatorio"
 
 #: desk/src/components/Settings/General/General.vue:50
 msgid "New users will have to be manually registered by system managers."
@@ -3712,69 +3712,69 @@ msgstr "I nuovi utenti dovranno essere registrati manualmente dai gestori del si
 
 #: desk/src/components/modals/ShortcutsModal.vue:107
 msgid "Next ticket"
-msgstr ""
+msgstr "Ticket successivo"
 
 #: desk/src/pages/call-logs/CallLogModal.vue:216
 msgid "No Answer"
-msgstr ""
+msgstr "Nessuna risposta"
 
 #: desk/src/components/ListViewBuilder.vue:345
 msgid "No Data Found"
-msgstr ""
+msgstr "Nessun dato trovato"
 
 #: helpdesk/helpdesk/doctype/hd_ticket/hd_ticket.py:514
 msgid "No Email Account found for {0}"
-msgstr ""
+msgstr "Nessun account e-mail trovato per {0}"
 
 #: helpdesk/api/agent.py:41
 msgid "No HD Agent record for current user"
-msgstr ""
+msgstr "Nessun record Agente HD per l'utente corrente"
 
 #: desk/src/components/Settings/Holiday/HolidayList.vue:20
 msgid "No Holiday list found"
-msgstr ""
+msgstr "Nessun elenco festività trovato"
 
 #: desk/src/components/Settings/Sla/SlaPolicyList.vue:20
 msgid "No SLA found"
-msgstr ""
+msgstr "Nessuno SLA trovato"
 
 #: helpdesk/api/dashboard.py:452
 msgid "No Team"
-msgstr ""
+msgstr "Nessun team"
 
 #: desk/src/components/customer/ContactCard.vue:115
 #: desk/src/components/customer/ContactCard.vue:144
 #: desk/src/components/customer/ContactCard.vue:148
 msgid "No active tickets"
-msgstr ""
+msgstr "Nessun ticket attivo"
 
 #: desk/src/pages/home/components/RecentFeedback.vue:206
 msgid "No additional comments"
-msgstr ""
+msgstr "Nessun commento aggiuntivo"
 
 #: desk/src/components/ticket-agent/AssignTo.vue:144
 msgid "No agents found"
-msgstr ""
+msgstr "Nessun agente trovato"
 
 #: desk/src/pages/knowledge-base/KnowledgeBaseAgent.vue:425
 msgid "No articles found for the applied filters. Try adjusting or clearing your filters."
-msgstr ""
+msgstr "Nessun articolo trovato per i filtri applicati. Prova a modificare o cancellare i filtri."
 
 #: desk/src/pages/knowledge-base/KnowledgeBaseAgent.vue:428
 msgid "No articles found in the following category."
-msgstr ""
+msgstr "Nessun articolo trovato nella seguente categoria."
 
 #: desk/src/components/Settings/Assignment Rules/AssignmentRulesListView.vue:20
 msgid "No assignment rule found"
-msgstr ""
+msgstr "Nessuna regola di assegnazione trovata"
 
 #: desk/src/pages/home/components/AvgTimeMetrics.vue:105
 msgid "No average metrics"
-msgstr ""
+msgstr "Nessuna metrica media"
 
 #: desk/src/components/knowledge-base/CategoryFolderContainer.vue:17
 msgid "No categories available"
-msgstr ""
+msgstr "Nessuna categoria disponibile"
 
 #: desk/src/components/Settings/EmailEdit.vue:344
 msgid "No changes made"
@@ -3782,27 +3782,27 @@ msgstr "Nessuna modifica apportata"
 
 #: desk/src/pages/home/Home.vue:88
 msgid "No charts added"
-msgstr ""
+msgstr "Nessun grafico aggiunto"
 
 #: desk/src/components/customer/CustomerContactTab.vue:29
 msgid "No contacts found"
-msgstr ""
+msgstr "Nessun contatto trovato"
 
 #: desk/src/pages/contact/Contacts.vue:66
 msgid "No contacts found for the applied filters. Try adjusting or clearing your filters."
-msgstr ""
+msgstr "Nessun contatto trovato per i filtri applicati. Prova a modificare o cancellare i filtri."
 
 #: helpdesk/helpdesk/doctype/hd_customer/hd_customer.py:247
 msgid "No contacts to add"
-msgstr ""
+msgstr "Nessun contatto da aggiungere"
 
 #: desk/src/components/frappe-ui/PhoneControl/PhoneControl.vue:114
 msgid "No country found"
-msgstr ""
+msgstr "Nessun paese trovato"
 
 #: desk/src/pages/customer/Customers.vue:69
 msgid "No customers found for the applied filters. Try adjusting or clearing your filters."
-msgstr ""
+msgstr "Nessun cliente trovato per i filtri applicati. Prova a modificare o cancellare i filtri."
 
 #: desk/src/components/Settings/EmailAccountList.vue:46
 msgid "No email account found"
@@ -3810,94 +3810,94 @@ msgstr "Nessun account email trovato"
 
 #: desk/src/pages/home/components/RecentFeedback.vue:283
 msgid "No feedback"
-msgstr ""
+msgstr "Nessun feedback"
 
 #: desk/src/components/contact/ContactFeedback.vue:16
 msgid "No feedback yet"
-msgstr ""
+msgstr "Ancora nessun feedback"
 
 #: desk/src/components/view-controls/filter/FilterFieldList.vue:55
 msgid "No fields found"
-msgstr ""
+msgstr "Nessun campo trovato"
 
 #: desk/src/components/Settings/Teams/TeamEdit.vue:94
 msgid "No members found"
-msgstr ""
+msgstr "Nessun membro trovato"
 
 #: desk/src/pages/MobileNotifications.vue:68
 msgid "No new notifications"
-msgstr ""
+msgstr "Nessuna nuova notifica"
 
 #: desk/src/pages/home/components/PendingTickets.vue:258
 msgid "No new tickets assigned to you in the last 7 days"
-msgstr ""
+msgstr "Nessun nuovo ticket assegnato a te negli ultimi 7 giorni"
 
 #: desk/src/components/ticket-agent/TicketNavigation.vue:25
 msgid "No next ticket"
-msgstr ""
+msgstr "Nessun ticket successivo"
 
 #: desk/src/components/ticket-agent/AssignTo.vue:33
 msgid "No one"
-msgstr ""
+msgstr "Nessuno"
 
 #: desk/src/pages/home/components/PendingTickets.vue:261
 msgid "No pending tickets"
-msgstr ""
+msgstr "Nessun ticket in sospeso"
 
 #: desk/src/components/ticket-agent/TicketNavigation.vue:10
 msgid "No previous ticket"
-msgstr ""
+msgstr "Nessun ticket precedente"
 
 #: desk/src/pages/home/components/PendingTickets.vue:94
 msgid "No reason"
-msgstr ""
+msgstr "Nessun motivo"
 
 #: desk/src/pages/home/components/PendingTickets.vue:257
 msgid "No recently assigned tickets"
-msgstr ""
+msgstr "Nessun ticket assegnato di recente"
 
 #: desk/src/components/view-controls/filter/FilterValueEditor.vue:83
 msgid "No results"
-msgstr ""
+msgstr "Nessun risultato"
 
 #: desk/src/components/EmailMultiSelect.vue:137
 #: desk/src/components/Settings/Assignment Rules/AssigneeSearch.vue:79
 msgid "No results found"
-msgstr ""
+msgstr "Nessun risultato trovato"
 
 #: desk/src/components/contact/FeedbackList.vue:28
 msgid "No reviews found"
-msgstr ""
+msgstr "Nessuna recensione trovata"
 
 #: desk/src/components/SavedRepliesSelectorModal.vue:113
 #: desk/src/components/Settings/SavedReplies/SavedRepliesList.vue:91
 msgid "No saved replies found"
-msgstr ""
+msgstr "Nessuna risposta salvata trovata"
 
 #: desk/src/components/customer/TicketsTab.vue:47
 #: desk/src/pages/ticket/Tickets.vue:192
 msgid "No tickets found"
-msgstr ""
+msgstr "Nessun ticket trovato"
 
 #: desk/src/pages/ticket/Tickets.vue:202
 msgid "No tickets found for the applied filters. Try adjusting or clearing your filters."
-msgstr ""
+msgstr "Nessun ticket trovato per i filtri applicati. Prova a modificare o cancellare i filtri."
 
 #: desk/src/pages/ticket/Tickets.vue:198
 msgid "No tickets found for this view. Try adjusting your filters or creating a new view."
-msgstr ""
+msgstr "Nessun ticket trovato per questa vista. Prova a modificare i filtri o a creare una nuova vista."
 
 #: desk/src/components/Settings/SavedReplies/components/PreviewDialog.vue:99
 msgid "No tickets found to preview."
-msgstr ""
+msgstr "Nessun ticket trovato da mostrare in anteprima."
 
 #: desk/src/components/ticket-agent/BulkReplyModal.vue:84
 msgid "No tickets selected"
-msgstr ""
+msgstr "Nessun ticket selezionato"
 
 #: helpdesk/helpdesk/doctype/hd_customer/hd_customer.py:166
 msgid "No user linked to contact {0}"
-msgstr ""
+msgstr "Nessun utente collegato al contatto {0}"
 
 #: helpdesk/api/ticket.py:76 helpdesk/utils.py:187
 msgid "Not Allowed"
@@ -3905,7 +3905,7 @@ msgstr "Non Consentito"
 
 #: desk/src/pages/home/components/PendingTickets.vue:69
 msgid "Not Assigned"
-msgstr ""
+msgstr "Non assegnato"
 
 #: desk/src/pages/call-logs/CallLogModal.vue:10
 msgid "Not Saved"
@@ -3919,11 +3919,11 @@ msgstr "Non Impostato"
 #: helpdesk/helpdesk/report/ticket_summary/ticket_summary.py:270
 #: helpdesk/helpdesk/report/ticket_summary/ticket_summary.py:363
 msgid "Not Specified"
-msgstr ""
+msgstr "Non specificato"
 
 #: desk/src/components/erpnext-integration/ERPNextIntegrationSettings.vue:14
 msgid "Not installed"
-msgstr ""
+msgstr "Non installato"
 
 #. Label of a Link in the Helpdesk Workspace
 #: helpdesk/helpdesk/workspace/helpdesk/helpdesk.json
@@ -3939,32 +3939,32 @@ msgstr "Notifiche"
 #: desk/src/components/Settings/Assignment Rules/AssignmentRuleView.vue:146
 #: desk/src/components/Settings/Assignment Rules/AssignmentRuleView.vue:227
 msgid "Old Condition"
-msgstr ""
+msgstr "Vecchia condizione"
 
 #: desk/src/components/Settings/Sla/SlaPolicyView.vue:88
 msgid "Old Conditions"
-msgstr ""
+msgstr "Vecchie condizioni"
 
 #. Label of the on_hold_since (Datetime) field in DocType 'HD Ticket'
 #: helpdesk/helpdesk/doctype/hd_ticket/hd_ticket.json
 msgid "On Hold Since"
-msgstr ""
+msgstr "In sospeso dal"
 
 #: desk/src/components/Settings/EmailNotifications/ShareFeedback.vue:20
 msgid "On ticket status"
-msgstr ""
+msgstr "Allo stato del ticket"
 
 #: helpdesk/api/ticket.py:75
 msgid "Only administrators can delete tickets."
-msgstr ""
+msgstr "Solo gli amministratori possono eliminare i ticket."
 
 #: helpdesk/helpdesk/doctype/hd_view/hd_view.py:29
 msgid "Only one default view is allowed per user for {0}"
-msgstr ""
+msgstr "È consentita una sola vista predefinita per utente per {0}"
 
 #: helpdesk/helpdesk/doctype/hd_ticket_status/hd_ticket_status.py:29
 msgid "Only the 'color' and 'order' fields of the 'Closed' status can be modified."
-msgstr ""
+msgstr "Dello stato 'Chiuso' si possono modificare solo i campi 'colore' e 'ordine'."
 
 #. Option for the 'Category' (Select) field in DocType 'HD Ticket Status'
 #. Option in a Select field in the tickets Web Form
@@ -3975,31 +3975,31 @@ msgstr "Apri"
 
 #: desk/src/components/modals/ShortcutsModal.vue:78
 msgid "Open command palette"
-msgstr ""
+msgstr "Apri la palette dei comandi"
 
 #: desk/src/components/modals/ShortcutsModal.vue:100
 msgid "Open comment box"
-msgstr ""
+msgstr "Apri la casella dei commenti"
 
 #: desk/src/components/contact/EditContactDialog.vue:147
 msgid "Open customer"
-msgstr ""
+msgstr "Apri cliente"
 
 #: desk/src/components/modals/ShortcutsModal.vue:81
 msgid "Open help"
-msgstr ""
+msgstr "Apri la guida"
 
 #: desk/src/components/Settings/EmailEdit.vue:37
 msgid "Open in Desk"
-msgstr ""
+msgstr "Apri in Desk"
 
 #: desk/src/components/modals/ShortcutsModal.vue:99
 msgid "Open reply box"
-msgstr ""
+msgstr "Apri la casella di risposta"
 
 #: desk/src/components/modals/ShortcutsModal.vue:79
 msgid "Open settings"
-msgstr ""
+msgstr "Apri le impostazioni"
 
 #. Description of the 'Category' (Select) field in DocType 'HD Ticket Status'
 #: helpdesk/helpdesk/doctype/hd_ticket_status/hd_ticket_status.json
@@ -4007,16 +4007,19 @@ msgid "Open: SLA continues. <br>\n"
 "Paused: SLA is paused. <br>\n"
 "Resolved: SLA timer stops."
 msgstr ""
+"Aperto: lo SLA prosegue. <br>\n"
+"In pausa: lo SLA è in pausa. <br>\n"
+"Risolto: il timer dello SLA si ferma."
 
 #. Label of the opening_date (Date) field in DocType 'HD Ticket'
 #: helpdesk/helpdesk/doctype/hd_ticket/hd_ticket.json
 msgid "Opening Date"
-msgstr ""
+msgstr "Data di apertura"
 
 #. Label of the opening_time (Time) field in DocType 'HD Ticket'
 #: helpdesk/helpdesk/doctype/hd_ticket/hd_ticket.json
 msgid "Opening Time"
-msgstr ""
+msgstr "Ora di apertura"
 
 #. Option for the 'Color' (Select) field in DocType 'HD Agent Status'
 #. Option for the 'Color' (Select) field in DocType 'HD Ticket Status'
@@ -4034,11 +4037,11 @@ msgstr "Ordine"
 #. Label of the order_by (Code) field in DocType 'HD View'
 #: helpdesk/helpdesk/doctype/hd_view/hd_view.json
 msgid "Order By"
-msgstr ""
+msgstr "Ordina per"
 
 #: desk/src/pages/dashboard/Dashboard.vue:249
 msgid "Organization Dashboard"
-msgstr ""
+msgstr "Dashboard azienda"
 
 #: desk/src/pages/ticket/TicketFeedback.vue:50
 msgid "Other"
@@ -4046,7 +4049,7 @@ msgstr "Altro"
 
 #: desk/src/components/CallArea.vue:37
 msgid "Outbound Call"
-msgstr ""
+msgstr "Chiamata in uscita"
 
 #: desk/src/pages/call-logs/CallLogModal.vue:204
 msgid "Outgoing"
@@ -4054,11 +4057,11 @@ msgstr "In uscita"
 
 #: desk/src/components/Settings/General/components/TicketSettings.vue:199
 msgid "Outside working hours notice"
-msgstr ""
+msgstr "Avviso fuori orario di lavoro"
 
 #: desk/src/components/Settings/SavedReplies/SavedRepliesList.vue:105
 msgid "Owner"
-msgstr ""
+msgstr "Responsabile"
 
 #: desk/src/pages/InvalidPage.vue:11
 msgid "Page not found"
@@ -4066,16 +4069,16 @@ msgstr "Pagina non trovata"
 
 #: desk/src/components/Settings/FieldDependency/FieldDependencyFieldsSelection.vue:5
 msgid "Parent field"
-msgstr ""
+msgstr "Campo padre"
 
 #: helpdesk/api/settings/field_dependency.py:47
 msgid "Parent field, child field, and parent-child mapping are required."
-msgstr ""
+msgstr "Sono obbligatori il campo padre, il campo figlio e la mappatura padre-figlio."
 
 #. Option for the 'Customer Type' (Select) field in DocType 'HD Customer'
 #: helpdesk/helpdesk/doctype/hd_customer/hd_customer.json
 msgid "Partnership"
-msgstr ""
+msgstr "Partnership"
 
 #: desk/src/components/Settings/Profile/Profile.vue:146
 msgid "Password"
@@ -4083,7 +4086,7 @@ msgstr "Password"
 
 #: desk/src/components/Settings/Profile/components/ChangePasswordModal.vue:104
 msgid "Password must be at least 8 characters"
-msgstr ""
+msgstr "La password deve contenere almeno 8 caratteri"
 
 #: desk/src/components/Settings/Profile/components/ChangePasswordModal.vue:107
 msgid "Password must contain lowercase, uppercase, number, and symbol"
