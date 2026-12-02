@@ -24,7 +24,6 @@ from helpdesk.api.dashboard import HelpdeskDashboard
 from helpdesk.api.settings.field_dependency import create_update_field_dependency
 from helpdesk.consts import DEFAULT_SLA, DEFAULT_TICKET_TEMPLATE
 from helpdesk.integrations.erpnext.utils import create_customer_field
-from helpdesk.integrations.frappe_cloud import TRIAL_DISMISSED_KEY, forget_trial
 from helpdesk.utils import CUSTOMER_PORTAL_ROOT, get_customers, is_frappe_version
 
 if is_frappe_version("16", above=True):
@@ -1267,12 +1266,6 @@ def with_wizard_stages(stages: list[str]):
             stages if hook == "setup_wizard_stages" else hooks(hook, *a, **kw)
         ),
     )
-
-
-def clear_trial_cache(user: str) -> None:
-    """Forget the cached trial and `user`'s dismissal; redis is not rolled back between tests."""
-    forget_trial()
-    frappe.cache.delete_value(TRIAL_DISMISSED_KEY, user=user)
 
 
 def dismiss_banner_as(user: str, banner: str) -> MagicMock:
