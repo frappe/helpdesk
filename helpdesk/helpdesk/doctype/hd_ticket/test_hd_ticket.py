@@ -1704,6 +1704,8 @@ class TestHDTicket(FrappeTestCase):
         account = frappe.get_doc(
             "Email Account", make_email_account(enable_incoming=0, enable_outgoing=0)
         )
+        # v16's InboundMail matches by subject only through the account's append_to
+        account.append_to = "HD Ticket"
         raw = (
             f"From: {agent}\r\nTo: {account.email_id}\r\nSubject: Re: {subject}\r\n"
             f"Message-ID: <{frappe.generate_hash()}@example.com>\r\n\r\nOn it."
@@ -1736,7 +1738,7 @@ class TestHDTicket(FrappeTestCase):
 
     def _close_and_get_feedback_email(self, ticket_name: str) -> dict:
         """Close an emailed ticket with feedback on and return the feedback sendmail kwargs."""
-        frappe.db.set_value("HD Ticket", ticket_name, "source", "Email")
+        frappe.db.set_value("HD Ticket", ticket_name, "via_customer_portal", 0)
         ticket = frappe.get_doc("HD Ticket", ticket_name)
         ticket.status = "Closed"
         settings = {
