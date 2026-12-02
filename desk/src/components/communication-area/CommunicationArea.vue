@@ -675,8 +675,10 @@ useShortcut("e", () => {
   if (!inConversation.value) openFloatingComposer();
 });
 
-// the inline box takes over on the WhatsApp tab, so an open window closes
-watch(inConversation, (inline) => inline && collapseToPill());
+// the inline box takes over on the WhatsApp tab, so an open window closes without the shrink animation
+watch(inConversation, (inline) => {
+  if (inline) showCommentBox.value = false;
+});
 
 // the palette and onboarding open the email box directly; a WhatsApp ticket has none
 watch(showEmailBox, (open) => {

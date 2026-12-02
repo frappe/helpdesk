@@ -128,7 +128,7 @@ export function useComposerWindow(options: {
     root,
     (event) => {
       // only the docked composer closes on outside clicks, a floating one sits outside the page flow
-      if (windowMode.value !== "docked") return;
+      if (!windowOpen.value || windowMode.value !== "docked") return;
       if (docked.justResized.value) return;
       if (isIgnored(event)) return;
       docked.shrinkToPill();

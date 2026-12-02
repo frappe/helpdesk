@@ -210,6 +210,13 @@ async function expectDefaultTabs(page: Page, api: Api, emailDefault: string) {
   await page.reload();
   await expect(selectedTab(page)).toHaveText("Activity");
 
+  // an open comment box closes at once on the WhatsApp tab, without its 250ms shrink
+  await page.getByRole("button", { name: /Courier says the parcel/ }).click();
+  await expect(page.locator(".ticket-composer-window")).toBeVisible();
+  await page.getByRole("tab", { name: "WhatsApp" }).click();
+  await expect(page.locator(".ticket-composer-window")).toBeHidden({ timeout: 100 });
+  await expect(composerBox(page)).toBeVisible();
+
   const email = await api.insert("HD Ticket", { subject: `Email ${uid()}`, description: "x" });
   await openTicket(page, email.name);
   await expect(selectedTab(page)).toHaveText(emailDefault);
