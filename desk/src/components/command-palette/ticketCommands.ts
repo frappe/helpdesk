@@ -100,7 +100,7 @@ export function ticketCommands(ticketId: string): Command[] {
     },
     {
       id: "ticket-tags",
-      title: __("Edit tags"),
+      title: __("Add tags"),
       group: GROUP.ticket,
       weight: CONTEXT_WEIGHT,
       icon: LucideTags,
