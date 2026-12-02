@@ -14,7 +14,11 @@
           <LucideSearch class="size-4 text-ink-gray-5" />
         </template>
         <template #suffix>
-          <KeyboardShortcut v-if="showShortcutHint && !query" combo="F" />
+          <KeyboardShortcut
+            v-if="showShortcutHint && !query"
+            combo="F"
+            bg
+          />
         </template>
       </TextInput>
     </div>
@@ -54,9 +58,8 @@
 </template>
 
 <script setup lang="ts">
-import KeyboardShortcut from "../KeyboardShortcut.vue";
 import { __ } from "../translation";
-import { TextInput } from "frappe-ui";
+import { KeyboardShortcut, TextInput } from "frappe-ui";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { fieldIcon, FilterField } from "./filter";
 
