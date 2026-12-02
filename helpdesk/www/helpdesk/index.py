@@ -5,6 +5,7 @@ from frappe.utils import cint, get_system_timezone
 from frappe.utils.jinja_globals import is_rtl
 from frappe.utils.telemetry import capture
 
+from helpdesk.api.config import get_config
 from helpdesk.integrations import frappe_cloud
 from helpdesk.utils import get_agent_name
 
@@ -51,6 +52,7 @@ def get_boot():
             "dir": "rtl" if is_rtl() else "ltr",
             "apps": frappe.get_installed_apps(),
             "cloud_settings": frappe_cloud.get_boot_context(),
+            "hd_config": get_config(),
         }
     )
 
