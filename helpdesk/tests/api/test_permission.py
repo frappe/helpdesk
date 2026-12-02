@@ -54,11 +54,11 @@ class TestPermission(FrappeTestCase):
             }
         ).insert(ignore_permissions=True)
 
-    def test_customer_is_not_sent_to_the_agent_app(self):
-        # the portal at /help is theirs; the app screen would route them via /helpdesk
+    def test_customer_sees_the_helpdesk_app(self):
+        # its route, /helpdesk, redirects a customer to the portal
         user = self._get_or_create_user(self.customer_user)
         user.add_roles("HD Customer", "HD Customer Manager")
 
         frappe.set_user(self.customer_user)
 
-        self.assertFalse(has_app_permission())
+        self.assertTrue(has_app_permission())

@@ -238,7 +238,12 @@ test.describe("preferences", () => {
     const dialog = await openSettings(page, "Preferences");
     await dialog.getByRole("button", { name: "Select language" }).click();
     await page.getByRole("option", { name: "Svenska" }).click();
-    await dialog.locator("button", { hasText: /\w+\/\w+/ }).click();
+    // by its row: a fresh site has no default timezone, so the button may only show a placeholder
+    await dialog
+      .getByText("Timezone", { exact: true })
+      .locator("xpath=ancestor::div[.//button][1]")
+      .getByRole("button")
+      .click();
     await page.getByRole("combobox").or(page.getByPlaceholder(/Search/)).last().fill("Europe/Berlin");
     await page.getByRole("option", { name: "Europe/Berlin" }).click();
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
