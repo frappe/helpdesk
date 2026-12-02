@@ -25,7 +25,6 @@
 		"./filter": "./src/filter/index.ts",
 		"./shortcuts": "./src/shortcuts.ts",
 		"./device": "./src/device.ts",
-		"./KeyboardShortcut.vue": "./src/KeyboardShortcut.vue",
 		"./ShortcutKey.vue": "./src/ShortcutKey.vue",
 		"./FilterIcon.vue": "./src/FilterIcon.vue",
 		"./ChangePasswordModal.vue": "./src/ChangePasswordModal.vue",
