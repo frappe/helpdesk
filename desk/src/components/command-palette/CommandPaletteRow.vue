@@ -1,5 +1,10 @@
 <template>
-  <CommandPaletteItem :value="command" @mousedown.prevent>
+  <!-- TODO: drop text-base once frappe-ui ships frappe/frappe-ui#1388. -->
+  <CommandPaletteItem
+    :value="command"
+    class="text-base"
+    @mousedown.prevent
+  >
     <template #prefix>
       <Avatar
         v-if="command.avatar"
