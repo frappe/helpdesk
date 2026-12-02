@@ -6,7 +6,7 @@ Agents write articles in the desk at `/helpdesk/kb`. Customers and guests read t
 
 | DocType | Folder under `helpdesk/helpdesk/doctype/` | Holds |
 |---|---|---|
-| `HD Article` | `hd_article` | title, category, content, excerpt, author, `status`, `visibility`, `title_slug`, views |
+| `HD Article` | `hd_article` | title, category, content, excerpt, author, `status`, `visibility`, `title_slug`, views, `weight`, `pinned`, `pinned_order` |
 | `HD Article Category` | `hd_article_category` | name, description, icon, `pinned`, `pinned_order` |
 | `HD Article Feedback` | `hd_article_feedback` | one vote per user or guest visitor: 0 none, 1 like, 2 dislike |
 
@@ -15,7 +15,13 @@ Agents write articles in the desk at `/helpdesk/kb`. Customers and guests read t
 - `public_knowledge_base`: guests can read the KB. If it is off, guests must sign in.
 - `prefer_knowledge_base`: the customer home is the KB (`/help`), not the ticket list (`/help/my-tickets`).
 - `allow_anonymous_article_voting`: guests can vote.
-- `banner_image`, `banner_preset`: the banner on the KB home.
+- `banner_image`, `banner_preset`: the banner on the KB home. The presets (Soft Grain, the default, Aurora Mist, Aurora Mint, Aurora Dusk and Mesh Blue) live in `shared/src/knowledgeBaseBanner.ts`; dark mode derives its colours from them.
+- `banner_title`, `banner_subtitle`: the KB home heading and the text under it. Empty uses the default text.
+- `show_footer`, `footer_tagline`, `footer_copyright`, `footer_items`, `social_links`: the KB footer. `footer_items` is a `Top Bar Item` table, as in Website Settings: a row without `parent_label` is a column; link rows name their column in `parent_label`. `social_links` is a `Top Bar Item` table too. `validate_footer` allows at most four columns with different titles and only web, email and `/` links in both tables.
+
+A category `icon` is a lucide name (`lucide-rocket`) or an image URL. `shared/src/CategoryIcon.vue` draws either, and every place that shows a category icon uses it. The desk category dialog uploads images through `upload_category_icon`, which accepts only PNG, JPG and SVG, strips scripts and event handlers from SVGs, and saves them as public, unattached files in `Home/Category Icons` under a random name. Saving a category with an uploaded icon attaches that file to the category (`attached_to_field` `icon`). When the dialog closes, `discard_category_icon_uploads` deletes the caller's uploads from that dialog that no category took on. Deleting a category first hands its icon files to another category using the same URL, because Frappe deletes a deleted doc's attachments; with none left, the file goes with it. `get_category_icons` lists icon files attached to categories, newest first, and the image icons categories already use, each with the names of the categories that use it. The list filters on `attached_to_doctype`, which File indexes; File has no index on `folder`. The picker shows them, and this dialog's uploads, under Custom; its search matches them by those category names and lucide icons by name. Hovering or focusing an uploaded icon shows a delete button. Clicking it calls `delete_category_icon` straight away, with no confirm, which sets the categories using the icon back to the default icon and deletes its files in `Home/Category Icons`. The category dialog owns this call; `IconPicker` only emits `delete` and shows the button loading. The desk category list reloads, so those categories show the default icon at once, and a toast confirms the delete. It refuses lucide names, and leaves files outside that folder alone.
+
+Within a category, every article list (`get_articles` with a `category`, `get_subcategory_articles`, `get_kb_sidebar`) sorts by `weight` first, heaviest on top. Pins never touch the weight; Featured reads them by `pinned_order`.
 
 ## Who can read what
 
@@ -43,9 +49,12 @@ The `General` category is reserved. It cannot be renamed or deleted.
 
 `helpdesk/api/knowledge_base.py` has the KB endpoints.
 
-- **Reads** (guests allowed, `GET`): `get_categories`, `get_articles`, `get_kb_sidebar`, `get_article`, `get_article_markdown`, `search_articles`.
+- **Reads** (guests allowed, `GET`): `get_categories`, `get_articles`, `get_featured_articles`, `get_subcategory_articles`, `get_kb_sidebar`, `get_article`, `search_articles`. `/help/articles/<name>.md` serves an article as plain Markdown (`ArticleMarkdownPage`), the link Copy for LLM and Open in Claude/ChatGPT use.
 - **Guest writes** (`POST`, rate limited): `vote_on_article`, `increment_views`. A guest voter is known by the `hd_visitor` cookie.
-- **Agent only**: `create_category`, `delete_articles`, `move_to_category`, `merge_category`, `get_category_visibility`, `set_category_visibility`, `get_general_category`.
+- **Agent only**:
+  - Categories: `create_category`, `merge_category`, `delete_category`, `get_category_delete_summary`, `get_category_options`, `get_category_visibility`, `set_category_visibility`, `get_category_access`, `get_general_category`.
+  - Articles: `move_to_category` (also restores an archived article as a draft), `archive_articles`, `delete_articles`, `bulk_delete` (the list's Delete, in one request), `get_cited_articles`, `set_pinned_articles`.
+  - `search_categories` is the link search for HD Article Category, registered in `standard_queries`. It labels a subcategory `Parent › Sub`.
 
 Every guest endpoint calls `validate_public_access()` first. Keep that call in any new guest endpoint.
 
@@ -62,7 +71,7 @@ Other files:
 | Article and category list | `desk/src/pages/knowledge-base/KnowledgeBaseAgent.vue` (`/helpdesk/kb`) |
 | Read and edit an article | `desk/src/pages/knowledge-base/Article.vue` (`/helpdesk/kb/articles/:articleId`) |
 | New article | `desk/src/pages/knowledge-base/NewArticle.vue` |
-| Category, access, move and merge dialogs | `desk/src/components/knowledge-base/` |
+| Category, access, move, merge and weight dialogs | `desk/src/components/knowledge-base/` |
 | Desk KB state | `desk/src/stores/knowledgeBase.ts` |
 | KB settings tab | `desk/src/components/Settings/KnowledgeBase/KnowledgeBase.vue` |
 
@@ -72,22 +81,22 @@ The desk links to the portal copy of an article with `CUSTOMER_PORTAL_ROOT + ROU
 
 | Page | URL | Data |
 |---|---|---|
-| `public_kb` | `/help` | `get_categories`, `get_articles` (popular or recent) |
+| `public_kb` | `/help` | `get_categories`, `get_articles` (popular or recent), `get_featured_articles` |
 | `categories` | `/help/categories` | `get_categories` |
-| `category` | `/help/category/:category` | `get_articles` for one category |
-| `article` | `/help/articles/:name-slug` | `get_article`, `increment_views`, `vote_on_article`, `get_article_markdown` |
+| `category` | `/help/category/:category` | `get_articles` for one category, 20 at a time as the reader scrolls |
+| `article` | `/help/articles/:name-slug` | `get_article`, `increment_views`, `vote_on_article`, `/help/articles/<name>.md` |
 
-All four pages allow guests and use `useKnowledgeBaseHeader` and the `kb_settings` Studio Component. The sidebar, the article cache and hover prefetch are in `studio/helpdesk/stores/knowledgeBase.ts`. The article parts (body, contents, feedback, sidebar, "copy for LLM") are in `studio/helpdesk/components/knowledge_base/`.
+All four pages allow guests and use `useKnowledgeBaseHeader` and the `kb_settings` and `footer` Studio Components. The sidebar, the article cache and hover prefetch are in `studio/helpdesk/stores/knowledgeBase.ts`. The article parts (body, contents, feedback, sidebar, "copy for LLM") are in `studio/helpdesk/components/knowledge_base/`.
 
 Search (`PortalArticleSearch`) and the article suggestions on the new ticket form both use `useArticleSearch`, which calls `search_articles`.
 
 ## Settings shared by both apps
 
-The KB look and feel (banner, pinned categories, header links) has one form, `shared/src/settings/KnowledgeBaseForm.vue`. The desk Settings tab and the portal Settings dialog both render it.
+The KB look and feel (banner, pinned categories and articles, header links, footer) has one form, `shared/src/settings/KnowledgeBaseForm.vue`, in four tabs: Home page, Header, Footer and Access. The desk Settings tab and the portal Settings dialog both render it.
 
-`shared/src/settings/knowledgeBaseDraft.ts` holds the unsaved draft. It writes `HD Settings`, the category pins and the header links. Header links are stored in an `HD Form Script` with `apply_to_knowledge_base` set.
+`shared/src/settings/knowledgeBaseDraft.ts` holds the unsaved draft. It writes `HD Settings`, the category and article pins and the header links. Header links are stored in an `HD Form Script` with `apply_to_knowledge_base` set.
 
-`?preview=1` on the KB home shows the unsaved draft (`shared/src/knowledgeBasePreview.ts`).
+`?preview=1` on the KB home shows the unsaved draft (`shared/src/knowledgeBasePreview.ts`). Preview is always available; without edits it shows the saved look.
 
 ## Old URLs
 

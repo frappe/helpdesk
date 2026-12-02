@@ -9,6 +9,8 @@ app_license = "AGPLv3"
 # As org/app, so `bench get-app helpdesk` fetches whichever is missing.
 required_apps = ["frappe/telephony"]
 require_type_annotated_api_methods = True
+# Open source, so API clients may read a method's code with `frappectl method show`.
+expose_discovery_source = True
 
 add_to_apps_screen = [
     {
@@ -61,7 +63,13 @@ website_route_rules = [
         "from_route": "/helpdesk/<path:app_path>",
         "to_route": "helpdesk",
     },
+    {
+        "from_route": "/help/articles/<name>.md",
+        "to_route": "help-article-markdown",
+    },
 ]
+
+page_renderer = ["helpdesk.api.knowledge_base.ArticleMarkdownPage"]
 
 # The old customer portal's URLs keep working through these.
 website_redirects = [
@@ -160,6 +168,10 @@ doc_events = {
     },
 }
 
+standard_queries = {
+    "HD Article Category": "helpdesk.api.knowledge_base.search_categories",
+}
+
 # For List View
 permission_query_conditions = {
     "HD Ticket": "helpdesk.helpdesk.doctype.hd_ticket.hd_ticket.permission_query",
@@ -216,7 +228,8 @@ ignore_links_on_delete = [
 # setup wizard
 # setup_wizard_requires = "assets/helpdesk/js/setup_wizard.js"
 # setup_wizard_stages = "helpdesk.setup.setup_wizard.get_setup_stages"
-setup_wizard_complete = "helpdesk.setup.setup_wizard.setup_complete"
+setup_wizard_success = "helpdesk.setup.setup_wizard.setup_complete"
+setup_wizard_auto_complete = True
 
 
 # Testing

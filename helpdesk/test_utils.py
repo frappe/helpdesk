@@ -188,7 +188,7 @@ def make_feedback_option(label: str, rating: float = 1.0):
 def close_emailed_ticket(raised_by: str) -> str:
     """Only a ticket that arrived by email is ever sent a feedback link."""
     ticket = make_ticket(subject="Feedback flow", raised_by=raised_by)
-    frappe.db.set_value("HD Ticket", ticket.name, "via_customer_portal", 0)
+    frappe.db.set_value("HD Ticket", ticket.name, "source", "Email")
 
     doc = frappe.get_doc("HD Ticket", ticket.name)
     doc.status = "Closed"
@@ -344,10 +344,51 @@ def make_article_category(label: str, **values):
     ).insert()
 
 
+def make_subcategory(parent: str, label: str = "Sub", **values):
+    """A uniquely named Subcategory of `parent`."""
+    return make_article_category(
+        unique_name(label), parent_article_category=parent, **values
+    )
+
+
+def article_index_jobs(enqueue: MagicMock) -> list[set[str]]:
+    """The articles of each search index job a patched `frappe.enqueue` was given."""
+    jobs = []
+    for call in enqueue.call_args_list:
+        if call.args[0] == "helpdesk.search.update_article_indexes":
+            jobs.append(set(call.kwargs["articles"]))
+    return jobs
+
+
 def category_row(name: str, with_creators: bool = False) -> frappe._dict:
     from helpdesk.api.knowledge_base import _get_categories
 
     return next(row for row in _get_categories(with_creators) if row.name == name)
+
+
+def misplaced_categories() -> list[str]:
+    """Categories whose `lft`/`rgt` range does not sit exactly inside their parent's."""
+    rows = frappe.get_all(
+        "HD Article Category", fields=["name", "parent_article_category", "lft", "rgt"]
+    )
+
+    def is_misplaced(row) -> bool:
+        if not row.lft < row.rgt:
+            return True
+        enclosing = set()
+        for other in rows:
+            if other.lft < row.lft < other.rgt < row.rgt:
+                return True  # ranges cross
+            if other.lft < row.lft and row.rgt < other.rgt:
+                enclosing.add(other.name)
+        return enclosing != {row.parent_article_category} - {None}
+
+    # ponytail: O(n²) over categories, fine for test data
+    return [row.name for row in rows if is_misplaced(row)]
+
+
+def category_range(name: str) -> tuple[int, int]:
+    return tuple(frappe.db.get_value("HD Article Category", name, ["lft", "rgt"]))
 
 
 def category_names() -> list[str]:
@@ -884,10 +925,8 @@ def make_team(team_name, members=[], disabled=False):
 
 
 def upload_test_file(file_name: str) -> str:
-    """Upload an image from desk/src/assets/images/ as a standalone private File, returning its name."""
-    file_path = frappe.get_app_path(
-        "helpdesk", "..", "desk", "src", "assets", "images", file_name
-    )
+    """Upload an image from desk/public/ as a standalone private File, returning its name."""
+    file_path = frappe.get_app_path("helpdesk", "..", "desk", "public", file_name)
     with open(file_path, "rb") as f:
         content = f.read()
     file_doc = frappe.get_doc(
@@ -1061,30 +1100,29 @@ def make_tagged_ticket(team: str, created_on: str, *tags: str):
     return ticket
 
 
-def make_email_account_data(service: str | None, **overrides: Any) -> dict[str, Any]:
-    """The payload EmailAdd.vue sends, with a unique name and address."""
-    suffix = frappe.generate_hash(length=6)
-    return {
-        "email_account_name": f"Support {suffix}",
-        "email_id": f"support-{suffix}@example.com",
-        "service": service,
-        "password": "app-password",
-        "enable_incoming": 1,
-        "enable_outgoing": 1,
-        "default_incoming": 0,
-        "default_outgoing": 0,
-        **overrides,
-    }
+def make_email_account(**overrides: Any) -> str:
+    """An Email Account on example.com's servers, with a unique name and address.
 
-
-def make_email_account(service: str, **overrides: Any) -> str:
-    """An Email Account saved through the helpdesk settings API.
-
-    Patch EmailServer first, or it tries to log in to the provider.
+    Patch EmailServer first, or it tries to log in to the mail server.
     """
-    from helpdesk.api.settings.email import create_email_account
-
-    return create_email_account(make_email_account_data(service, **overrides))
+    suffix = frappe.generate_hash(length=6)
+    account = frappe.get_doc(
+        {
+            "doctype": "Email Account",
+            "email_account_name": f"Support {suffix}",
+            "email_id": f"support-{suffix}@example.com",
+            "password": "app-password",
+            "email_server": "imap.example.com",
+            "smtp_server": "smtp.example.com",
+            "use_imap": 1,
+            "use_ssl": 1,
+            "imap_folder": [{"folder_name": "INBOX", "append_to": "HD Ticket"}],
+            "enable_incoming": 1,
+            "enable_outgoing": 1,
+            **overrides,
+        }
+    )
+    return account.insert().name
 
 
 def get_linked_email_accounts(user: str) -> set[str]:
@@ -1115,6 +1153,29 @@ def show_only_banners(*banners: str):
     """Turn on exactly `banners` in HD Settings and turn every other banner off."""
     for banner, flag in BANNERS.items():
         frappe.db.set_single_value("HD Settings", flag, int(banner in banners))
+
+
+def fake_cloud_settings(trial: dict | None) -> MagicMock:
+    """Stand-in for Frappe's Cloud Settings on a v2 site whose billing reports `trial`."""
+    cloud_settings = MagicMock()
+    cloud_settings.is_cloud_settings_enabled.return_value = True
+    cloud_settings.get_billing.return_value = {"trial": trial}
+    return cloud_settings
+
+
+def as_v2_site():
+    """Site config that makes `is_v2_site()` true, as a Frappe Cloud v2 bench writes it."""
+    return patch.dict(
+        frappe.local.conf,
+        {"pilot_endpoint": "https://pilot.example.com", "pilot_auth_token": "test"},
+    )
+
+
+def as_non_v2_site():
+    """Site config without pilot credentials, so `is_v2_site()` is false."""
+    return patch.dict(
+        frappe.local.conf, {"pilot_endpoint": None, "pilot_auth_token": None}
+    )
 
 
 def dismiss_banner_as(user: str, banner: str) -> MagicMock:

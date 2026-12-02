@@ -152,11 +152,7 @@
                     {{ __("Source") }}
                   </div>
                   <div>
-                    {{
-                      ticket.doc?.via_customer_portal
-                        ? __("Portal")
-                        : __("Mail")
-                    }}
+                    {{ __(ticket.doc?.source || "Email") }}
                   </div>
                 </div>
                 <!-- Ticket Fields -->
@@ -185,13 +181,8 @@
             </TabPanel>
           </Tabs>
           <CommunicationArea
-            class="bg-surface-base"
             ref="communicationAreaRef"
-            v-model="ticket.doc"
             :ticketId="ticket.doc?.name"
-            :to-emails="[ticket.doc.raised_by]"
-            :cc-emails="[]"
-            :bcc-emails="[]"
             :key="ticket.doc?.name"
             @update="
               () => {
@@ -433,7 +424,8 @@ const ticketFields = computed(() => {
         fieldtype: fieldMeta?.fieldtype,
         options: fieldMeta?.options || "",
         placeholder:
-          f.placeholder || `Enter ${fieldMeta?.label || f.fieldname}`,
+          f.placeholder ||
+          __("Enter {0}", [__(fieldMeta?.label || f.fieldname)]),
         readonly: Boolean(fieldMeta.read_only),
         disabled: Boolean(fieldMeta.read_only),
         url_method: f.url_method || "",

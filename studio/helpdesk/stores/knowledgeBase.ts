@@ -1,11 +1,18 @@
 import { reactive, ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { createResource, frappeRequest } from 'frappe-ui'
+import { __ } from '@helpdesk/shared/translation'
+import { countLabel } from '@helpdesk/shared/utils'
 
 // Module-level, not `cache`: what a reader sees depends on who they are.
 const sidebar = createResource({
   url: 'helpdesk.api.knowledge_base.get_kb_sidebar',
   method: 'GET',
 })
+
+// Two or four cards only fill their rows in two columns.
+export const articleCountLabel = (count: number) => countLabel(count, __('1 article'), __('{0} articles'))
+
+export const homeCategoryColumns = (count: number) => (count === 2 || count === 4 ? 2 : 3)
 
 export function useKnowledgeBase() {
   if (!sidebar.data && !sidebar.loading) sidebar.fetch()
@@ -16,6 +23,7 @@ export function useKnowledgeBase() {
 export const sidebarState = {
   query: ref(''),
   openName: ref<string | null>(null),
+  openSubName: ref<string | null>(null),
   shown: reactive<Record<string, number>>({}),
   scrollTop: 0,
 }

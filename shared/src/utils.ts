@@ -56,8 +56,35 @@ export function ConfirmDelete({ isConfirmingDelete, onConfirmDelete }) {
 }
 
 // Guests see quick links, so allow only paths, web and mail URLs.
-export function isSafeLink(url: unknown) {
-  return typeof url === "string" && /^(\/|https?:|mailto:)/i.test(url);
+export const SAFE_LINK_PATTERN = "(/|https?://\\w|mailto:\\S).*";
+const SAFE_LINK = new RegExp(`^${SAFE_LINK_PATTERN}`, "i");
+
+export function isValidLink(link?: { label?: string; url?: string }) {
+  return (
+    Boolean(link?.label?.trim()) && SAFE_LINK.test(link?.url?.trim() || "")
+  );
+}
+
+export function linkError(url?: string) {
+  const value = url?.trim();
+  return value && !SAFE_LINK.test(value)
+    ? __("Start with http://, https://, mailto: or /")
+    : "";
+}
+
+/** Saves one switch; a click while a save is running is dropped, as a second save would fail on the stale timestamp. */
+export function saveToggle(settings, fieldname: string, value: boolean) {
+  if (settings.setValue.loading) return;
+  settings.setValue.submit(
+    { [fieldname]: value },
+    { onSuccess: () => toast.success(__("Settings updated")) }
+  );
+}
+
+export function linkTarget(openInNewTab?: boolean | number) {
+  return openInNewTab
+    ? { target: "_blank", rel: "noopener" }
+    : { target: "_self" };
 }
 
 export function prettyDate(date) {
@@ -91,8 +118,7 @@ export function prettyDate(date) {
       return __("{0} hours ago", [Math.floor(absDiff / 3600)]);
     }
     if (absDiff < 120) return __("In 1 minute");
-    if (absDiff < 3600)
-      return __("In {0} minutes", [Math.floor(absDiff / 60)]);
+    if (absDiff < 3600) return __("In {0} minutes", [Math.floor(absDiff / 60)]);
     if (absDiff < 7200) return __("In 1 hour");
     return __("In {0} hours", [Math.floor(absDiff / 3600)]);
   } else if (diff < 0) {
@@ -163,17 +189,19 @@ export function twoUnitDuration(milliseconds: number): string {
   const seconds = duration.seconds();
 
   if (years > 0) {
-    return `${years}y ${months}mo`;
+    return __("{0}y {1}mo", [years, months]);
   } else if (months > 0) {
-    return `${months}mo ${days}d`;
+    return __("{0}mo {1}d", [months, days]);
   } else if (days > 0) {
-    return `${days}d ${hours}h`;
+    return __("{0}d {1}h", [days, hours]);
   } else if (hours > 0) {
-    return `${hours}h ${minutes}m`;
+    return __("{0}h {1}m", [hours, minutes]);
   } else if (minutes > 0) {
-    return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`;
+    return seconds > 0
+      ? __("{0}m {1}s", [minutes, seconds])
+      : __("{0}m", [minutes]);
   }
-  return `${seconds}s`;
+  return __("{0}s", [seconds]);
 }
 
 export function isContentEmpty(content: string) {
@@ -255,14 +283,14 @@ export function shortDuration(target: string): string {
     const days = Math.floor(seconds / DAY);
     const hours = Math.floor((seconds % DAY) / HOUR);
     const dayLabel = countLabel(days, __("1 day"), __("{0} days"));
-    return hours ? `${dayLabel} ${hours}h` : dayLabel;
+    return hours ? `${dayLabel} ${__("{0}h", [hours])}` : dayLabel;
   }
   if (seconds >= HOUR) {
     const hours = Math.floor(seconds / HOUR);
     const minutes = Math.floor((seconds % HOUR) / MINUTE);
-    return minutes ? `${hours}h ${minutes}m` : `${hours}h`;
+    return minutes ? __("{0}h {1}m", [hours, minutes]) : __("{0}h", [hours]);
   }
-  return `${Math.floor(seconds / MINUTE)}m`;
+  return __("{0}m", [Math.floor(seconds / MINUTE)]);
 }
 
 /**

@@ -4,7 +4,6 @@ from frappe.desk.form.assign_to import set_status
 from frappe.model import no_value_fields
 from frappe.model.document import get_controller
 from frappe.query_builder.functions import Date
-from pypika import Criterion
 
 from helpdesk.api.dashboard import COUNT_NAME
 from helpdesk.utils import (
@@ -33,6 +32,10 @@ def get_list_data(
     view: dict | None = None,
     is_default: bool = False,
 ) -> dict:
+    """One page of a list view of any doctype, with columns, rows and total count.
+    Also filterable fields for HD Ticket. `is_default` uses the user's default HD View;
+    `view` sets grouping. Filters accept "@me" and `__assigned_on`. Respects
+    permissions."""
     is_custom = False
 
     rows = frappe.parse_json(rows or "[]")
@@ -102,6 +105,7 @@ def get_list_data(
 
     handle_at_me_support(filters)
     handle_assigned_on_filter(filters, doctype)
+    handle_category_filter(filters, doctype)
 
     if rows is None:
         rows = []
@@ -198,6 +202,12 @@ def get_list_data(
                 if has_empty_values:
                     options.append({"label": "", "value": ""})
 
+                if doctype == "HD Article" and group_by_field == "category":
+                    # local import: circular via the article controller
+                    from helpdesk.api.knowledge_base import get_category_group_options
+
+                    return get_category_group_options(options)
+
                 if order_by and group_by_field in order_by:
                     order_by_fields = order_by.split(",")
                     order_by_fields = [
@@ -277,9 +287,10 @@ def get_filterable_fields(
     show_customer_portal_fields: bool = False,
     ignore_team_restrictions: bool = False,
 ):
+    """Fields a list of `doctype` can be filtered on, with type, label and options.
+    Visible fields, custom fields and standard ones. Portal mode keeps only
+    customer-visible ones; agent_group drops out under team restrictions. Needs read."""
     check_permissions(doctype, None)
-    QBDocField = frappe.qb.DocType("DocField")
-    QBCustomField = frappe.qb.DocType("Custom Field")
     allowed_fieldtypes = [
         "Check",
         "Data",
@@ -309,64 +320,39 @@ def get_filterable_fields(
         "customer",
     ]
 
-    from_doc_fields = (
-        frappe.qb.from_(QBDocField)
-        .select(
-            QBDocField.fieldname,
-            QBDocField.fieldtype,
-            QBDocField.label,
-            QBDocField.options,
-        )
-        .where(QBDocField.parent == doctype)
-        .where(QBDocField.hidden == False)
-        .where(Criterion.any([QBDocField.fieldtype == i for i in allowed_fieldtypes]))
-    )
-
-    from_custom_fields = (
-        frappe.qb.from_(QBCustomField)
-        .select(
-            QBCustomField.fieldname,
-            QBCustomField.fieldtype,
-            QBCustomField.label,
-            QBCustomField.options,
-        )
-        .where(QBCustomField.dt == doctype)
-        .where(QBCustomField.hidden == False)
-        .where(
-            Criterion.any([QBCustomField.fieldtype == i for i in allowed_fieldtypes])
-        )
-    )
-
-    # for customer portal show only fields present in customer_portal_fields
+    # meta, not the DocField table, so options and labels from Property Setters show up
+    fields = [
+        field
+        for field in frappe.get_meta(doctype).fields
+        if not field.hidden and field.fieldtype in allowed_fieldtypes
+    ]
     if show_customer_portal_fields:
-        from_doc_fields = from_doc_fields.where(
-            QBDocField.fieldname.isin(customer_portal_fields)
-        )
-        if len(visible_custom_fields) > 0:
-            from_custom_fields = from_custom_fields.where(
-                QBCustomField.fieldname.isin(visible_custom_fields)
+        fields = [
+            field
+            for field in fields
+            if field.fieldname
+            in (
+                visible_custom_fields
+                if field.get("is_custom_field")
+                else customer_portal_fields
             )
-            from_custom_fields = from_custom_fields.run(as_dict=True)
-        else:
-            from_custom_fields = []
+        ]
 
-    if not show_customer_portal_fields:
-        from_custom_fields = from_custom_fields.run(as_dict=True)
-
-    from_doc_fields = from_doc_fields.run(as_dict=True)
-    # from hd ticket template get children with fieldname and hidden_from_customer
-
-    res = []
-    res.extend(from_doc_fields)
-    # TODO: Ritvik => till a better way we have for custom fields, just show custom fields
-
-    res.extend(from_custom_fields)
+    res = [
+        {
+            "fieldname": field.fieldname,
+            "fieldtype": field.fieldtype,
+            "label": _(field.label) if field.label else field.label,
+            "options": field.options,
+        }
+        for field in fields
+    ]
     if not show_customer_portal_fields and doctype == "HD Ticket":
         res.append(
             {
                 "fieldname": "_assign",
                 "fieldtype": "Link",
-                "label": "Assigned to",
+                "label": _("Assigned to"),
                 "options": "HD Agent",
             }
         )
@@ -374,7 +360,7 @@ def get_filterable_fields(
             {
                 "fieldname": "_user_tags",
                 "fieldtype": "Link",
-                "label": "Tags",
+                "label": _("Tags"),
                 "options": "Tag",
             }
         )
@@ -387,25 +373,34 @@ def get_filterable_fields(
             res = [r for r in res if r.get("fieldname") != "agent_group"]
 
     standard_fields = [
-        {"fieldname": "name", "fieldtype": "Link", "label": "ID", "options": doctype},
+        {
+            "fieldname": "name",
+            "fieldtype": "Link",
+            "label": _("ID"),
+            "options": doctype,
+        },
         {
             "fieldname": "owner",
             "fieldtype": "Link",
-            "label": "Created By",
+            "label": _("Created By"),
             "options": "User",
         },
         {
             "fieldname": "modified_by",
             "fieldtype": "Link",
-            "label": "Last Updated By",
+            "label": _("Last Updated By"),
             "options": "User",
         },
-        {"fieldname": "creation", "fieldtype": "Datetime", "label": "Created On"},
-        {"fieldname": "modified", "fieldtype": "Datetime", "label": "Last Updated On"},
+        {"fieldname": "creation", "fieldtype": "Datetime", "label": _("Created On")},
+        {
+            "fieldname": "modified",
+            "fieldtype": "Datetime",
+            "label": _("Last Updated On"),
+        },
         {
             "fieldname": "__assigned_on",
             "fieldtype": "Date",
-            "label": "Assigned on",
+            "label": _("Assigned on"),
         },
     ]
     for field in standard_fields:
@@ -416,11 +411,14 @@ def get_filterable_fields(
 
 @frappe.whitelist()
 def sort_options(doctype: str, show_customer_portal_fields: bool = False):
+    """Fields a list of `doctype` can be sorted by, as {label, value}.
+    Includes standard fields; only customer-visible ones with
+    `show_customer_portal_fields`."""
     fields = frappe.get_meta(doctype).fields
     fields = [field for field in fields if field.fieldtype not in no_value_fields]
     fields = [
         {
-            "label": field.label,
+            "label": _(field.label) if field.label else field.label,
             "value": field.fieldname,
         }
         for field in fields
@@ -431,11 +429,11 @@ def sort_options(doctype: str, show_customer_portal_fields: bool = False):
         fields = get_customer_portal_fields(doctype, fields)
 
     standard_fields = [
-        {"label": "Name", "value": "name"},
-        {"label": "Created On", "value": "creation"},
-        {"label": "Last Modified", "value": "modified"},
-        {"label": "Modified By", "value": "modified_by"},
-        {"label": "Owner", "value": "owner"},
+        {"label": _("Name"), "value": "name"},
+        {"label": _("Created On"), "value": "creation"},
+        {"label": _("Last Modified"), "value": "modified"},
+        {"label": _("Modified By"), "value": "modified_by"},
+        {"label": _("Owner"), "value": "owner"},
     ]
 
     fields.extend(standard_fields)
@@ -445,10 +443,13 @@ def sort_options(doctype: str, show_customer_portal_fields: bool = False):
 
 @frappe.whitelist()
 def get_quick_filters(doctype: str, show_customer_portal_fields: bool = False):
+    """The quick filters above a list of `doctype`, as {label, name, type, options}.
+    ID and fields marked as standard filters; options are Select choices or a Link's
+    doctype. Contact and TP Call Log get ID only."""
     meta = frappe.get_meta(doctype)
     fields = [field for field in meta.fields if field.in_standard_filter]
     quick_filters = []
-    name_filter = {"label": "ID", "name": "name", "type": "Data"}
+    name_filter = {"label": _("ID"), "name": "name", "type": "Data"}
     if doctype == "Contact":
         quick_filters.append(name_filter)
         return quick_filters
@@ -570,6 +571,7 @@ def get_grouped_list(
     filters = frappe.parse_json(filters) or []
     handle_at_me_support(filters)
     handle_assigned_on_filter(filters, doctype)
+    handle_category_filter(filters, doctype)
     return frappe.get_list(
         doctype,
         fields=frappe.parse_json(fields),
@@ -590,6 +592,7 @@ def export_grouped_list(doctype: str, filters: str | list | dict | None = None):
     filters = frappe.parse_json(filters) or []
     handle_at_me_support(filters)
     handle_assigned_on_filter(filters, doctype)
+    handle_category_filter(filters, doctype)
     frappe.form_dict.update(doctype=doctype, filters=filters)
     return export_query()
 
@@ -615,6 +618,44 @@ def _replace_at_me(container, key):
         container[key] = frappe.session.user
     elif value == "%@me%":
         container[key] = "%" + frappe.session.user + "%"
+
+
+def handle_category_filter(filters, doctype):
+    """An article category filter also matches its Subcategories: "=" and "in" widen
+    to them, "!=" and "not in" leave them out too."""
+    if doctype != "HD Article":
+        return
+    if isinstance(filters, dict):
+        value = filters.get("category")
+        if isinstance(value, str) and value:
+            filters["category"] = _category_branch_condition("=", value)
+        elif isinstance(value, list) and len(value) == 2:
+            filters["category"] = _category_branch_condition(*value)
+        return
+    for condition in filters:
+        if (
+            isinstance(condition, list)
+            and len(condition) >= 3
+            and condition[-3] == "category"
+        ):
+            condition[-2:] = _category_branch_condition(*condition[-2:])
+
+
+def _category_branch_condition(operator, value) -> list:
+    # local import: circular via the article controller
+    from helpdesk.helpdesk.doctype.hd_article_category.hd_article_category import (
+        get_branch,
+    )
+
+    operator = str(operator).lower()
+    if operator in ("=", "!=") and value:
+        names = [value]
+    elif operator in ("in", "not in") and value:
+        names = value.split(",") if isinstance(value, str) else value
+    else:
+        return [operator, value]
+    branch = [name for category in names for name in get_branch(category.strip())]
+    return ["not in" if operator in ("!=", "not in") else "in", branch]
 
 
 def handle_assigned_on_filter(filters, doctype):
@@ -734,6 +775,8 @@ def apply_datetime_filter(query, field, filter_value):
 @frappe.whitelist()
 @agent_only
 def remove_assignments(doctype: str, name: str, assignees: list[str]):
+    """Unassign `assignees` (user ids) from a document by cancelling their ToDos.
+    Agents only."""
     assignees = frappe.parse_json(assignees)
 
     if not assignees:

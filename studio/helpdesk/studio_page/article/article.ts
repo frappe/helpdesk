@@ -16,8 +16,6 @@ import { saveArticleFeedback } from '@app/components/knowledge_base/articleFeedb
 import { useBottomSheet } from '@app/composables/useDrawer'
 import { articleName, prefetchOnHover, useArticle, useKnowledgeBase } from '@app/stores/knowledgeBase'
 
-const RELATED_LIMIT = 5
-
 export default function setup(context) {
   const { route, router } = context
   const article = useArticle(() => articleName(route?.params?.name))
@@ -40,12 +38,6 @@ export default function setup(context) {
 
   const isPublicArticle = computed(
     () => article.data?.visibility === 'Public' && settings.isPublicKnowledgeBase.value,
-  )
-
-  const relatedArticles = computed(() =>
-    (sidebar.data?.find((category) => category.name === article.data?.category)?.articles || [])
-      .filter((row) => row.name !== article.data.name)
-      .slice(0, RELATED_LIMIT),
   )
 
   // Pre-slug links carry the bare name.
@@ -114,7 +106,7 @@ export default function setup(context) {
         name,
         title: article.data.title,
         title_slug: article.data.title_slug,
-        categoryName: article.data.category_name,
+        categoryName: article.data.category_label,
         minutes: minutes.value,
       })
     },
@@ -130,7 +122,6 @@ export default function setup(context) {
     parsed,
     readingTime,
     publishedOn,
-    relatedArticles,
     submitFeedback,
     copyPageLink,
     isPublicArticle,

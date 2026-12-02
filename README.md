@@ -112,7 +112,7 @@ You can try [Frappe Cloud](https://frappecloud.com), a simple, user-friendly and
 It takes care of installation, setup, upgrades, monitoring, maintenance and support of your Frappe deployments. It is a fully featured developer platform with an ability to manage and control multiple Frappe deployments.
 
 <div>
-	<a href="https://frappecloud.com/helpdesk/signup" target="_blank">
+	<a href="https://dashboard.frappe.io/dashboard/signup?product=helpdesk" target="_blank">
 		<picture>
 			<source media="(prefers-color-scheme: dark)" srcset="https://frappe.io/files/try-on-fc-white.png">
 			<img src="https://frappe.io/files/try-on-fc-black.png" alt="Try on Frappe Cloud" height="28" />
@@ -220,9 +220,11 @@ The customer portal, a Studio app:
 
 | Helpdesk Branch | Compatible Frappe Framework Version |
 |-----------------|-------------------------------------|
-| main            | version-15                          |
-| main            | version-16                          |
+| version-15      | version-15                          |
+| version-16      | version-16                          |
 | develop         | develop branch                      |
+
+`main` stopped at 1.32 and gets no more updates. Move to `version-15` or `version-16`, the one that matches your Frappe version.
 
 
 ## Learn and connect

@@ -89,8 +89,8 @@ export interface HDTicket extends DocType {
   customer?: string;
   /** Email Account: Link (Email Account) */
   email_account?: string;
-  /** Via Customer Portal: Check */
-  via_customer_portal: 0 | 1;
+  /** Source: Select */
+  source?: "Email" | "Portal";
   /** Feedback (Extra): Long Text */
   feedback_extra?: any;
   /** Feedback (Option): Link (HD Ticket Feedback Option) */
@@ -243,6 +243,10 @@ export interface HDServiceDay extends ChildDocType {
   start_time: any;
   /** End Time: Time */
   end_time: any;
+  /** Break Start: Time */
+  break_start?: any;
+  /** Break End: Time */
+  break_end?: any;
 }
 
 // Last updated: 2023-03-26 22:41:29.978960

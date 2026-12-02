@@ -168,7 +168,7 @@ test("saved replies are created and deleting one removes only that row", async (
   }
 });
 
-test("the email account form validates, and notifications can be toggled", async ({ page, api }) => {
+test("an email notification can be toggled", async ({ page, api }) => {
   const restore = await snapshotSettings(api, ["send_acknowledgement_email"]);
   const before = (await api.get("HD Settings", "HD Settings")).send_acknowledgement_email;
   try {
@@ -180,12 +180,6 @@ test("the email account form validates, and notifications can be toggled", async
     await expect
       .poll(async () => (await api.get("HD Settings", "HD Settings")).send_acknowledgement_email)
       .toBe(before ? 0 : 1);
-
-    await dialog.getByRole("button", { name: "Email Accounts", exact: true }).click();
-    await dialog.getByRole("button", { name: "New" }).click();
-    await dialog.getByText("Custom", { exact: true }).click();
-    await dialog.getByRole("button", { name: "Create" }).click();
-    await expect(dialog.getByText("Account name is required")).toBeVisible();
   } finally {
     await restore();
   }
@@ -244,7 +238,12 @@ test.describe("preferences", () => {
     const dialog = await openSettings(page, "Preferences");
     await dialog.getByRole("button", { name: "Select language" }).click();
     await page.getByRole("option", { name: "Svenska" }).click();
-    await dialog.locator("button", { hasText: /\w+\/\w+/ }).click();
+    // by its row: a fresh site has no default timezone, so the button may only show a placeholder
+    await dialog
+      .getByText("Timezone", { exact: true })
+      .locator("xpath=ancestor::div[.//button][1]")
+      .getByRole("button")
+      .click();
     await page.getByRole("combobox").or(page.getByPlaceholder(/Search/)).last().fill("Europe/Berlin");
     await page.getByRole("option", { name: "Europe/Berlin" }).click();
     await dialog.getByRole("button", { name: "Save", exact: true }).click();

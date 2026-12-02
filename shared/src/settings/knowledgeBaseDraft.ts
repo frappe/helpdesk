@@ -6,26 +6,37 @@ import {
   getCachedDocumentResource,
   toast,
 } from "frappe-ui";
+import { useDebounceFn } from "@vueuse/core";
 import { computed, effectScope, ref, shallowRef, watch } from "vue";
 import {
   KNOWLEDGE_BASE_PREVIEW_KEY,
+  type KnowledgeBaseLink,
   type KnowledgeBasePreview,
 } from "../knowledgeBasePreview";
+import { flattenFooterColumns, nestFooterRows } from "../knowledgeBaseFooter";
 import { __ } from "../translation";
-import { CUSTOMER_PORTAL_ROOT, getErrorMessage, isSafeLink } from "../utils";
+import {
+  CUSTOMER_PORTAL_ROOT,
+  getErrorMessage,
+  linkError,
+  saveToggle,
+} from "../utils";
 
-type Link = KnowledgeBasePreview["links"][number];
+type Draft = Required<KnowledgeBasePreview>;
 
-type Draft = KnowledgeBasePreview;
-
-const SETTINGS_FIELDS = ["banner_image", "banner_preset"] as const;
+const SETTINGS_FIELDS = [
+  "banner_image",
+  "banner_preset",
+  "banner_title",
+  "banner_subtitle",
+] as const;
 
 // Quick links live in a form script; its last line holds them as JSON.
 const LINKS_SCRIPT = "Knowledge Base Quick Links";
 const JSON_MARKER = "//JSON: ";
 
 // Only the last line: labels may contain the marker; hand edits may not parse.
-function parseLinks(script: string): Link[] {
+function parseLinks(script: string): KnowledgeBaseLink[] {
   const lastLine = script.trimEnd().split("\n").pop() || "";
   if (!lastLine.startsWith(JSON_MARKER)) return [];
   try {
@@ -34,6 +45,22 @@ function parseLinks(script: string): Link[] {
   } catch {
     return [];
   }
+}
+
+export type PinKind = "categories" | "articles";
+
+// The home page features this many; the backend's MAX_PINNED_ARTICLES.
+export const MAX_PINNED_ARTICLES = 5;
+// Pickable articles shown before a search narrows them.
+const ARTICLE_SEARCH_LIMIT = 100;
+
+function getPinned(
+  rows: { name: string; pinned: number; pinned_order: number }[]
+) {
+  return rows
+    .filter((row) => row.pinned)
+    .sort((a, b) => a.pinned_order - b.pinned_order)
+    .map((row) => row.name);
 }
 
 // Lazy singleton shared by desk and portal settings.
@@ -53,20 +80,47 @@ function createDraft() {
     createDocumentResource({ doctype: "HD Settings", name: "HD Settings" });
   const categories = createListResource({
     doctype: "HD Article Category",
-    fields: ["name", "category_name", "icon", "pinned", "pinned_order"],
+    fields: [
+      "name",
+      "category_name",
+      "pinned",
+      "pinned_order",
+      "parent_article_category",
+    ],
     orderBy: "category_name asc",
     pageLength: 99999,
     auto: true,
   });
-  const accessRows = createResource({
-    url: "frappe.client.get_list",
-    params: {
-      doctype: "HD Article",
-      fields: ["category", "visibility"],
-      group_by: "category, visibility",
-      order_by: "category asc",
-      limit_page_length: 0,
-    },
+  // Only Published articles customers can read stay pinned.
+  const articles = createListResource({
+    doctype: "HD Article",
+    fields: ["name", "title", "visibility", "pinned", "pinned_order"],
+    filters: { pinned: 1 },
+    pageLength: MAX_PINNED_ARTICLES,
+    auto: true,
+  });
+  // The rest load by search, once the pin dialog opens: a big knowledge base has too many to list.
+  const articleSearch = createListResource({
+    doctype: "HD Article",
+    fields: ["name", "title", "visibility"],
+    orderBy: "title asc",
+    pageLength: ARTICLE_SEARCH_LIMIT,
+  });
+  const searchArticles = useDebounceFn((query: string) => {
+    // a typed % or _ matches itself
+    const like = query.replace(/[\\%_]/g, "\\$&");
+    articleSearch.update({
+      filters: {
+        status: "Published",
+        visibility: ["!=", "Private"],
+        ...(query && { title: ["like", `%${like}%`] }),
+      },
+    });
+    articleSearch.reload();
+  }, 300);
+  // Each top-level category's access across its branch, or "Mixed".
+  const categoryAccess = createResource({
+    url: "helpdesk.api.knowledge_base.get_category_access",
     auto: true,
   });
   const linksScript = createResource({
@@ -80,16 +134,23 @@ function createDraft() {
   });
 
   const saved = computed<Draft | null>(() => {
-    if (!settings.doc || !categories.data || !linksScript.data) return null;
+    if (
+      !settings.doc ||
+      !categories.data ||
+      !articles.data ||
+      !linksScript.data
+    )
+      return null;
     const script: string = linksScript.data.script || "";
     return {
       banner_image: settings.doc.banner_image || "",
       banner_preset: settings.doc.banner_preset || "",
-      pinned: categories.data
-        .filter((row) => row.pinned)
-        .sort((a, b) => a.pinned_order - b.pinned_order)
-        .map((row) => row.name),
+      banner_title: settings.doc.banner_title || "",
+      banner_subtitle: settings.doc.banner_subtitle || "",
+      pinned: getPinned(categories.data),
+      pinned_articles: getPinned(articles.data),
       links: parseLinks(script),
+      footer: nestFooterRows(settings.doc),
     };
   });
 
@@ -114,20 +175,29 @@ function createDraft() {
     { immediate: true }
   );
 
-  const categoryOptions = computed(() => {
-    const access: Record<string, string> = {};
-    for (const row of accessRows.data || []) {
-      access[row.category] = access[row.category] ? "Mixed" : row.visibility;
-    }
+  const categoryOptions = computed(() =>
     // Customers never see Private categories; already pinned ones stay to unpin.
-    return (categories.data || [])
-      .filter((row) => access[row.name] !== "Private" || row.pinned)
-      .map((row) => ({
+    // Subcategories are never pinned.
+    (categories.data || [])
+      .filter((row) => !row.parent_article_category)
+      .map((row) => ({ row, access: categoryAccess.data?.[row.name] }))
+      .filter(({ row, access }) => access !== "Private" || row.pinned)
+      .map(({ row, access }) => ({
         label: row.category_name,
         value: row.name,
-        icon: row.icon?.startsWith("lucide-") ? row.icon : "lucide-folder",
-        access: access[row.name],
-      }));
+        access,
+      }))
+  );
+
+  // Pins stay listed whatever the search; A–Z, so an unpinned one snaps into place.
+  const articleOptions = computed(() => {
+    const rows = new Map(
+      [...(articles.data || []), ...(articleSearch.data || [])].map((row) => [
+        row.name,
+        { label: row.title, value: row.name, access: row.visibility },
+      ])
+    );
+    return [...rows.values()].sort((a, b) => a.label.localeCompare(b.label));
   });
 
   const changed = computed(() => {
@@ -144,36 +214,53 @@ function createDraft() {
 
   async function save() {
     const value = normalize(draft.value!);
-    if (value.links.some((link) => !link.label || !link.url)) {
+    const links = [...value.links, ...value.footer.socials];
+    if (links.some((link) => !link.label || !link.url)) {
       return toast.error(__("Each link needs a label and a URL"));
     }
-    const unsafe = value.links.find((link) => !isSafeLink(link.url));
+    const titles = value.footer.columns.map((column) => column.title);
+    if (titles.some((title) => !title)) {
+      return toast.error(__("Each column needs a title"));
+    }
+    if (new Set(titles).size < titles.length) {
+      return toast.error(__("Each column needs a different title"));
+    }
+    const unsafe = links.find((link) => linkError(link.url));
     if (unsafe) {
-      return toast.error(
-        __("{0}: use a web address, an email link or a path starting with /", [
-          unsafe.label,
-        ])
-      );
+      return toast.error(`${unsafe.label}: ${linkError(unsafe.url)}`);
     }
     saving.value = true;
     try {
-      const fields = SETTINGS_FIELDS.filter((key) =>
-        changed.value.includes(key)
-      );
-      if (fields.length) {
+      const values = {
+        ...Object.fromEntries(
+          SETTINGS_FIELDS.filter((key) => changed.value.includes(key)).map(
+            (key) => [key, value[key]]
+          )
+        ),
+        ...(changed.value.includes("footer")
+          ? flattenFooterColumns(value.footer)
+          : {}),
+      };
+      if (Object.keys(values).length) {
         await call("frappe.client.set_value", {
           doctype: "HD Settings",
           name: "HD Settings",
-          fieldname: Object.fromEntries(fields.map((key) => [key, value[key]])),
+          fieldname: values,
         });
       }
       if (changed.value.includes("links")) await saveLinks(value.links);
-      if (changed.value.includes("pinned")) await savePinned(value.pinned);
+      if (changed.value.includes("pinned")) {
+        await savePinnedCategories(value.pinned);
+      }
+      if (changed.value.includes("pinned_articles")) {
+        await savePinnedArticles(value.pinned_articles);
+      }
       clearPreview();
       await Promise.all([
         settings.reload(),
         linksScript.reload(),
         categories.reload(),
+        articles.reload(),
       ]);
       toast.success(__("Settings updated"));
       return true;
@@ -185,7 +272,7 @@ function createDraft() {
   }
 
   // Order is 1-based; 0 means unpinned.
-  async function savePinned(pinned: string[]) {
+  async function savePinnedCategories(pinned: string[]) {
     const { failed_docs } = await call("frappe.client.bulk_update", {
       docs: categories.data
         .map((row) => ({ row, order: pinned.indexOf(row.name) + 1 }))
@@ -205,7 +292,13 @@ function createDraft() {
     }
   }
 
-  function saveLinks(links: Link[]) {
+  function savePinnedArticles(pinned: string[]) {
+    return call("helpdesk.api.knowledge_base.set_pinned_articles", {
+      names: pinned,
+    });
+  }
+
+  function saveLinks(links: KnowledgeBaseLink[]) {
     const json = JSON.stringify(links);
     const script = `function setupForm() {\n  return { links: ${json} };\n}\n${JSON_MARKER}${json}`;
     if (linksScript.data?.script) {
@@ -228,13 +321,29 @@ function createDraft() {
     });
   }
 
-  async function savePins(pinned: string[]) {
+  const pinLists = {
+    categories: {
+      save: savePinnedCategories,
+      rows: categories,
+      draftKey: "pinned",
+      saved: () => __("Pinned categories updated"),
+    },
+    articles: {
+      save: savePinnedArticles,
+      rows: articles,
+      draftKey: "pinned_articles",
+      saved: () => __("Pinned articles updated"),
+    },
+  } as const;
+
+  async function savePins(kind: PinKind, pinned: string[]) {
+    const { save, rows, draftKey, saved } = pinLists[kind];
     try {
-      await savePinned(pinned);
+      await save(pinned);
       // The merge watch keeps a draft that differs from the old saved order.
-      draft.value!.pinned = [...pinned];
-      await categories.reload();
-      toast.success(__("Pinned categories updated"));
+      draft.value![draftKey] = [...pinned];
+      await rows.reload();
+      toast.success(saved());
       return true;
     } catch (error) {
       getErrorMessage(error, true);
@@ -244,10 +353,7 @@ function createDraft() {
 
   // Saves at once, bypassing the draft.
   function setToggle(fieldname: string, value: boolean) {
-    settings.setValue.submit(
-      { [fieldname]: value },
-      { onSuccess: () => toast.success(__("Settings updated")) }
-    );
+    saveToggle(settings, fieldname, value);
   }
 
   function discard() {
@@ -280,6 +386,8 @@ function createDraft() {
     setToggle,
     savePins,
     categoryOptions,
+    articleOptions,
+    searchArticles,
     isDirty,
     saving,
     save,
@@ -290,14 +398,32 @@ function createDraft() {
 
 // Ignore whitespace and empty link rows when diffing.
 function normalize(draft: Draft): Draft {
+  const { footer } = draft;
   return {
     ...draft,
-    links: draft.links
-      .map(({ label, url, open_in_new_tab }) => ({
-        label: label?.trim() || "",
-        url: url?.trim() || "",
-        open_in_new_tab: Boolean(open_in_new_tab),
-      }))
-      .filter((link) => link.label || link.url),
+    banner_title: draft.banner_title.trim(),
+    banner_subtitle: draft.banner_subtitle.trim(),
+    links: normalizeLinks(draft.links),
+    footer: {
+      tagline: footer.tagline.trim(),
+      copyright: footer.copyright.trim(),
+      columns: footer.columns
+        .map((column) => ({
+          title: column.title?.trim() || "",
+          links: normalizeLinks(column.links),
+        }))
+        .filter((column) => column.links.length),
+      socials: normalizeLinks(footer.socials),
+    },
   };
+}
+
+function normalizeLinks(links: KnowledgeBaseLink[]): KnowledgeBaseLink[] {
+  return links
+    .map(({ label, url, open_in_new_tab }) => ({
+      label: label?.trim() || "",
+      url: url?.trim() || "",
+      open_in_new_tab: Boolean(open_in_new_tab),
+    }))
+    .filter((link) => link.label || link.url);
 }

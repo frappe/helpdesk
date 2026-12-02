@@ -8,7 +8,7 @@ import { siteHeader } from "../../helpers/site";
 
 // Title ids (R1, H9, K2, ...) follow the portal walkthrough checklist.
 
-const KB_SETTINGS = ["public_knowledge_base", "allow_anonymous_article_voting", "banner_preset"];
+const KB_SETTINGS = ["public_knowledge_base", "allow_anonymous_article_voting", "banner_preset", "show_footer", "footer_tagline", "footer_items", "social_links"];
 const QUICK_LINKS = "Knowledge Base Quick Links";
 const GUEST = { storageState: { cookies: [], origins: [] } };
 const PHONE = { width: 390, height: 844 };
@@ -45,11 +45,20 @@ test.describe("routing", () => {
     test("R1 sends a guest to login and back", async ({ page, kb }) => {
       await kb({ public_knowledge_base: 0 });
       await page.goto("/help/categories?a=1");
-      await expect(page).toHaveURL(/\/login\?redirect-to=%2Fhelp%2Fcategories%3Fa%3D1/);
+      await expect(page).toHaveURL(/\/login$/);
       await page.locator("#login_email").fill(personas.customer.email);
       await page.locator("#login_password").fill(PASSWORD);
       await page.getByRole("button", { name: "Continue", exact: true }).click();
       await expect(page).toHaveURL(/\/help\/categories\?a=1$/);
+    });
+
+    test("R1b sends an agent to the desk after login", async ({ page, kb }) => {
+      await kb({ public_knowledge_base: 0 });
+      await page.goto("/help/categories?a=1");
+      await page.locator("#login_email").fill(personas.agent.email);
+      await page.locator("#login_password").fill(PASSWORD);
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await expect(page).toHaveURL(/\/helpdesk(\/home)?(\?.*)?$/);
     });
   });
 
@@ -137,20 +146,20 @@ test.describe("header", () => {
       await expect(page.getByRole("link", { name: "Helpdesk" })).toHaveAttribute("href", "/help/");
       await expect(accountMenu(page)).toHaveCount(0);
       await page.getByRole("button", { name: "Log in" }).click();
-      await expect(page).toHaveURL(/\/login\?redirect-to=%2Fhelp%2Fcategories%3Fa%3D1/);
+      await expect(page).toHaveURL(/\/login$/);
     });
   });
 
   test.describe("guest on a phone", () => {
     test.use({ ...GUEST, viewport: PHONE });
 
-    test("H10 a guest's logo menu holds only the text links", async ({ page, api, kb }) => {
+    test("H10 a guest's logo menu holds the text links and Home", async ({ page, api, kb }) => {
       await kb({ public_knowledge_base: 1 });
       await saveQuickLinks(api, [{ label: "E2E Guest link", url: "https://example.com/guest", open_in_new_tab: 0 }]);
       try {
         await page.goto("/help");
         await accountMenu(page).click();
-        await expect(page.getByRole("menuitem")).toHaveText(["E2E Guest link"]);
+        await expect(page.getByRole("menuitem")).toHaveText(["E2E Guest link", "Home"]);
       } finally {
         await api.delete("HD Form Script", QUICK_LINKS);
       }
@@ -364,7 +373,7 @@ test.describe("header", () => {
         ([pinned]) =>
           localStorage.setItem(
             "kb:preview",
-            JSON.stringify({ banner_image: "", banner_preset: "Violet", pinned: [pinned], links: [{ label: "E2E Preview link", url: "https://example.com", open_in_new_tab: false }] })
+            JSON.stringify({ banner_image: "", banner_preset: "Aurora Dusk", pinned: [pinned], links: [{ label: "E2E Preview link", url: "https://example.com", open_in_new_tab: false }] })
           ),
         [category.name]
       );
@@ -382,15 +391,15 @@ test.describe("knowledge base home", () => {
   usePersona("customer");
 
   test("K1 the hero shows the title and the banner preset", async ({ page, kb }) => {
-    await kb({ banner_preset: "Blue" });
+    await kb({ banner_preset: "Mesh Blue" });
     await page.goto("/help");
     const title = page.getByRole("heading", { name: "Here's what might help", level: 1 });
     await expect(title).toBeVisible();
     await expect(page.getByText("Explore answers to frequently asked questions")).toBeVisible();
     const background = await page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>("*")].map((el) => el.style.background).find((bg) => bg.includes("surface-blue"))
+      [...document.querySelectorAll<HTMLElement>("*")].map((el) => el.style.background).find((bg) => bg.includes("radial-gradient(60% 80% at 20% 25%"))
     );
-    expect(background).toContain("surface-blue");
+    expect(background).toContain("rgb(215, 233, 251)");
   });
 
   test("K9 recently viewed is kept per user", async ({ page, api }) => {
@@ -455,7 +464,7 @@ test.describe("knowledge base home", () => {
     await api.update("HD Article", popular.name, { views: Math.floor(Date.now() / 1000) });
     const latest = await createArticle(api, category.name, { title: `Latest ${uid()}` });
     await page.goto("/help");
-    const articles = page.locator('[data-component-id="Repeater-9o4hxaycp"]').getByRole("link");
+    const articles = page.locator('[data-component-id="home-article-list-repeater"]').getByRole("link");
     await expect(articles.first()).toContainText(popular.title);
     await page.getByRole("radio", { name: "Latest" }).click();
     await expect(articles.first()).toContainText(latest.title);
@@ -585,11 +594,25 @@ test.describe("categories and category pages", () => {
 
     await page.goto(`/help/category/${category.name}`);
     const sidebar = page.getByRole("navigation", { name: "Knowledge base" });
-    await expect(sidebar.getByRole("button", { name: category.category_name })).toHaveAttribute("aria-expanded", "true");
-    await sidebar.getByRole("button", { name: other.category_name }).click();
-    await expect(sidebar.getByRole("button", { name: other.category_name })).toHaveAttribute("aria-expanded", "true");
-    await expect(sidebar.getByRole("button", { name: category.category_name })).toHaveAttribute("aria-expanded", "false");
+    const chevron = (row: { name: string }) => sidebar.locator(`[aria-controls="kb-sidebar-${row.name}"]`);
+    await expect(chevron(category)).toHaveAttribute("aria-expanded", "true");
+    // The chevron folds without leaving the page.
+    await chevron(category).click();
+    await expect(chevron(category)).toHaveAttribute("aria-expanded", "false");
+    await expect(page).toHaveURL(new RegExp(`/help/category/${category.name}$`));
+    await chevron(other).click();
+    await expect(chevron(other)).toHaveAttribute("aria-expanded", "true");
     await expect(sidebar.getByRole("link", { name: otherArticle.title })).toBeVisible();
+    // The row opens the category's page, and a second click keeps it open.
+    const otherRow = sidebar.getByRole("link", { name: other.category_name, exact: true });
+    await otherRow.click();
+    await expect(page).toHaveURL(new RegExp(`/help/category/${other.name}$`));
+    await otherRow.click();
+    await expect(chevron(other)).toHaveAttribute("aria-expanded", "true");
+    await expect(chevron(category)).toHaveAttribute("aria-expanded", "false");
+    await sidebar.getByRole("link", { name: category.category_name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/help/category/${category.name}$`));
+    await expect(chevron(category)).toHaveAttribute("aria-expanded", "true");
 
     await page.locator("body").press("/");
     const search = sidebar.getByRole("textbox", { name: "Search articles" });
@@ -734,22 +757,31 @@ test.describe("article page", () => {
     await expect.soft(toc.getByRole("button", { name: "Only part" }), "one heading still shows the xl TOC").toBeVisible();
   });
 
-  test("AR25 AR27 related articles open and reset the article scroll", async ({ page, api }) => {
+  test("AR27 opening another article from the sidebar resets the article scroll", async ({ page, api }) => {
     const category = await createCategory(api);
     const filler = "<p>" + "word ".repeat(800) + "</p>";
     const created = [];
-    for (let i = 0; i < 8; i++) created.push(await createArticle(api, category.name, { title: `Related ${i} ${uid()}`, content: filler }));
+    for (let i = 0; i < 2; i++) created.push(await createArticle(api, category.name, { title: `Scroll ${i} ${uid()}`, content: filler }));
     await page.goto(`/help/articles/${created[0].name}`);
-    await expect(page.getByText("Related articles")).toBeVisible();
-    const rows = page.locator('[data-component-id="container-article-scroll"]').getByRole("link", { name: /^Related \d/ });
-    await expect(rows).toHaveCount(5);
+    await expect(page.getByText("Related articles")).toBeHidden();
     const panel = page.locator('[data-component-id="container-article-scroll"]');
     await panel.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
-    const target = rows.first();
-    const title = (await target.innerText()).split("\n")[0];
-    await target.click();
-    await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+    await page.getByRole("link", { name: created[1].title }).first().click();
+    await expect(page.getByRole("heading", { name: created[1].title, level: 1 })).toBeVisible();
     await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBe(0);
+  });
+
+  test("an empty footer shows the brand below a long article", async ({ page, api, kb }) => {
+    await kb({ show_footer: 1, footer_tagline: "", footer_items: [], social_links: [] });
+    const category = await createCategory(api);
+    const article = await createArticle(api, category.name, { content: "<p>" + "word ".repeat(3000) + "</p>" });
+    await page.goto(`/help/articles/${article.name}`);
+    const feedback = page.getByText("Was this article helpful?");
+    const brand = page.locator('[data-component-id="footer-brand"]');
+    await brand.scrollIntoViewIfNeeded();
+    await expect(brand).toBeVisible();
+    const [feedbackBox, brandBox] = [await feedback.boundingBox(), await brand.boundingBox()];
+    expect(brandBox!.y, "the footer starts below the feedback").toBeGreaterThan(feedbackBox!.y + feedbackBox!.height);
   });
 
   test.describe("phone", () => {
@@ -781,8 +813,12 @@ test.describe("article page, public knowledge base", () => {
     const popup = context.waitForEvent("page");
     await page.getByRole("menuitem", { name: "Open in Claude" }).click();
     const claude = await popup;
-    expect(decodeURIComponent(claude.url())).toContain(`get_article_markdown?name=${article.name}`);
+    expect(decodeURIComponent(claude.url())).toContain(`/help/articles/${article.name}.md`);
     await claude.close();
+    const markdown = await page.request.get(`/help/articles/${article.name}.md`, { maxRedirects: 0 });
+    expect(markdown.status()).toBe(200);
+    expect(markdown.headers()["content-type"]).toContain("text/markdown");
+    expect(await markdown.text()).toContain(`# ${article.title}`);
   });
 });
 
@@ -803,24 +839,29 @@ test.describe("knowledge base settings", () => {
       await expect(page).toHaveURL(/\/settings\/knowledge-base$/);
 
       // Switches save without the Save button.
+      await dialog.getByRole("tab", { name: "Advanced" }).click();
       await dialog.getByText("Allow guests to vote on articles").locator("xpath=../..").getByRole("switch").click();
       await expect.poll(async () => (await api.get("HD Settings", "HD Settings")).allow_anonymous_article_voting).toBe(1);
       await expect(dialog.getByText("Unsaved")).toBeHidden();
-      await dialog.getByRole("radio", { name: "Blue" }).click();
+      await dialog.getByRole("tab", { name: "Home page" }).click();
+      await dialog.getByRole("radio", { name: "Mesh Blue" }).click();
       await expect(dialog.getByText("Unsaved")).toBeVisible();
       // Pins save from their own dialog, apart from the draft.
-      await dialog.getByRole("button", { name: "Customize" }).click();
+      await dialog.getByRole("button", { name: "Add category" }).click();
       const pins = page.getByRole("dialog", { name: "Pinned categories" });
+      // the dialog lists 100 at most; a busy test site has more
+      await pins.getByRole("textbox", { name: "Search categories to pin" }).fill(category.category_name);
       await pins.getByRole("button", { name: `Pin ${category.category_name}`, exact: true }).click();
       await pins.getByRole("button", { name: "Save" }).click();
       await expect(pins).toBeHidden();
       await expect.poll(async () => (await api.get("HD Article Category", category.name)).pinned).toBe(1);
+      await dialog.getByRole("tab", { name: "Header" }).click();
       await dialog.getByRole("button", { name: "Add link" }).click();
       await dialog.getByPlaceholder("Contact sales").fill(label);
       // S33: an unsafe address is refused on Save.
       await dialog.getByPlaceholder("https://example.com/contact").fill("javascript:alert(1)");
       await dialog.getByRole("button", { name: "Save" }).click();
-      await expect(page.getByText(`${label}: use a web address`)).toBeVisible();
+      await expect(page.getByText(`${label}: Start with http://, https://, mailto: or /`)).toBeVisible();
       await dialog.getByPlaceholder("https://example.com/contact").fill("https://example.com/e2e");
 
       // S34: Preview opens the portal with the draft.
@@ -834,13 +875,57 @@ test.describe("knowledge base settings", () => {
       await dialog.getByRole("button", { name: "Save" }).click();
       await expect(dialog.getByText("Unsaved")).toBeHidden();
       const settings = await api.get("HD Settings", "HD Settings");
-      expect(settings.banner_preset).toBe("Blue");
+      expect(settings.banner_preset).toBe("Mesh Blue");
       expect((await api.get("HD Article Category", category.name)).pinned).toBe(1);
       expect((await api.get("HD Form Script", QUICK_LINKS)).script).toContain(label);
     } finally {
       await api.update("HD Article Category", category.name, { pinned: 0, pinned_order: 0 });
       if (await api.exists("HD Form Script", { name: QUICK_LINKS })) await api.delete("HD Form Script", QUICK_LINKS);
     }
+  });
+
+  test("the footer previews, saves and shows to guests", async ({ page, kb, context, browser, baseURL }) => {
+    await kb({ public_knowledge_base: 1, show_footer: 0, footer_items: [], social_links: [] });
+    const tagline = `E2E tagline ${uid()}`;
+    await page.goto("/help/settings/knowledge-base");
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("tab", { name: "Footer" }).click();
+    await expect(dialog.getByRole("button", { name: "Preview" })).toBeHidden();
+    await dialog.getByRole("switch", { name: "Show footer" }).click();
+    await dialog.locator("textarea").fill(tagline);
+    await dialog.getByRole("button", { name: "Add column" }).click();
+    const linkDialog = page.getByRole("dialog", { name: "Add column" });
+    await linkDialog.getByLabel("Column title").fill("Company");
+    await linkDialog.getByLabel("Label").fill("E2E About");
+    await linkDialog.getByLabel("URL").fill("javascript:alert(1)");
+    await expect(linkDialog.getByRole("button", { name: "Add column" })).toBeDisabled();
+    await linkDialog.getByLabel("URL").fill("https://example.com/about");
+    await linkDialog.getByRole("button", { name: "Add column" }).click();
+    await expect(linkDialog).toBeHidden();
+    await expect(dialog.getByRole("button", { name: "E2E About", exact: true })).toBeVisible();
+    const socials = dialog.getByRole("group", { name: "Social links" });
+    await socials.getByRole("button", { name: "Add link" }).click();
+    await socials.getByPlaceholder("Contact sales").fill("GitHub");
+    await socials.getByPlaceholder("https://example.com/contact").fill("javascript:alert(1)");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("GitHub: Start with http://, https://, mailto: or /")).toBeVisible();
+    await socials.getByPlaceholder("https://example.com/contact").fill("https://github.com/example");
+
+    const popup = context.waitForEvent("page");
+    await dialog.getByRole("button", { name: "Preview" }).click();
+    const preview = await popup;
+    await expect(preview.getByText(tagline)).toBeVisible();
+    await preview.close();
+
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog.getByText("Unsaved")).toBeHidden();
+
+    const guest = await (await browser.newContext({ baseURL, ...GUEST })).newPage();
+    await guest.goto("/help");
+    await expect(guest.getByText(tagline)).toBeVisible();
+    await expect(guest.getByRole("link", { name: "E2E About" })).toHaveAttribute("href", "https://example.com/about");
+    await expect(guest.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/example");
+    await guest.close();
   });
 });
 
@@ -856,9 +941,11 @@ test.describe("knowledge base settings: pins on the home page", () => {
       // The settings dialog hides the page from the accessibility tree, so match by CSS.
       const cards = grid.locator("a");
       await expect.poll(() => cards.count()).toBeGreaterThan(2);
-      await page.getByRole("dialog").getByRole("button", { name: "Customize" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Add category" }).click();
       const pins = page.getByRole("dialog", { name: "Pinned categories" });
       for (const category of pinned) {
+        // the dialog lists 100 at most; a busy test site has more
+        await pins.getByRole("textbox", { name: "Search categories to pin" }).fill(category.category_name);
         await pins.getByRole("button", { name: `Pin ${category.category_name}`, exact: true }).click();
       }
       await pins.getByRole("button", { name: "Save" }).click();
@@ -907,6 +994,46 @@ test.describe("knowledge base settings: pin row menu", () => {
   });
 });
 
+test.describe("subcategories", () => {
+  usePersona("customer");
+
+  test("D32 a customer walks from a category into a subcategory and its article", async ({ page, api }) => {
+    const parent = await createCategory(api);
+    await createArticle(api, parent.name, { visibility: "Customers" });
+    const visible = await createCategory(api, `Visible Sub ${uid()}`, { parent_article_category: parent.name });
+    const article = await createArticle(api, visible.name, { title: `Sub article ${uid()}`, visibility: "Customers" });
+    const hidden = await createCategory(api, `Hidden Sub ${uid()}`, { parent_article_category: parent.name });
+    await createArticle(api, hidden.name, { visibility: "Private" });
+
+    // Pinned categories may keep the new parent off the home page.
+    await page.goto(`/help/category/${parent.name}`);
+    await expect(page.getByRole("heading", { name: parent.category_name, level: 1 })).toBeVisible();
+    const head = page.getByRole("heading", { name: visible.category_name, level: 2 });
+    await expect(head.getByRole("link", { name: visible.category_name })).toHaveAttribute("href", `/help/category/${visible.name}`);
+    await expect(page.getByRole("link", { name: article.title })).toBeVisible();
+    await expect(page.getByRole("heading", { name: hidden.category_name, level: 2 })).toHaveCount(0);
+    // the header dates the newest article, Subcategories' included
+    await expect(page.getByText(/^Last updated on /)).toBeVisible();
+
+    // a subcategory card lists 5 articles; its header opens the rest
+    const big = await createCategory(api, `Big Sub ${uid()}`, { parent_article_category: parent.name });
+    for (let i = 0; i < 6; i++) await createArticle(api, big.name, { visibility: "Customers" });
+    await page.reload();
+    const bigCard = page.locator("section", { has: page.getByRole("heading", { name: big.category_name, level: 2 }) });
+    await expect(bigCard.getByRole("link")).toHaveCount(6);
+    await bigCard.getByRole("link", { name: big.category_name }).click();
+    await expect(page.getByRole("heading", { name: big.category_name, level: 1 })).toBeVisible();
+    await page.goBack();
+
+    await head.getByRole("link", { name: visible.category_name }).click();
+    await expect(page.getByRole("heading", { name: visible.category_name, level: 1 })).toBeVisible();
+    await expect(page.getByRole("link", { name: article.title }).first()).toBeVisible();
+    await page.getByRole("link", { name: article.title }).first().click();
+    await expect(page.getByRole("heading", { name: article.title, level: 1 })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveCount(0);
+  });
+});
+
 async function saveQuickLinks(api, links: Record<string, any>[]) {
   const json = JSON.stringify(links);
   await api.insert("HD Form Script", {
@@ -918,4 +1045,3 @@ async function saveQuickLinks(api, links: Record<string, any>[]) {
     script: `function setupForm() {\n  return { links: ${json} };\n}`,
   });
 }
-

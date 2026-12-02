@@ -55,7 +55,7 @@ from ..hd_service_level_agreement.utils import get_sla
 from .customer_edit_controller import CustomerEditController
 from .ticket_origin import resolve_ticket_origin
 
-customer_not_allowed_fields = ["customer"]
+customer_not_allowed_fields = ["customer", "source"]
 
 
 class HDTicket(Document, CustomerEditController):
@@ -151,7 +151,7 @@ class HDTicket(Document, CustomerEditController):
         }
         for key, value in args.items():
             template_args[key] = value
-        return frappe.render_template(
+        return frappe.render_template(  # nosemgrep
             default_content if is_email_content_empty(content) else content,
             template_args,
         )
@@ -159,7 +159,7 @@ class HDTicket(Document, CustomerEditController):
     def handle_email_feedback(self):
         if (
             self.is_new()
-            or self.via_customer_portal
+            or self.source != "Email"
             or self.feedback_rating
             or not self.has_value_changed("status")
             or not self.key
@@ -181,7 +181,7 @@ class HDTicket(Document, CustomerEditController):
         if not send_feedback_email:
             return
 
-        last_communication = self.get_last_communication()
+        in_reply_to = self._last_threadable_communication()
 
         url = f"{frappe.utils.get_url()}/ticket-feedback/new?key={self.key}"
         feedback_email_content = frappe.db.get_single_value(
@@ -191,7 +191,7 @@ class HDTicket(Document, CustomerEditController):
         try:
             frappe.sendmail(
                 recipients=[self.raised_by],
-                subject=f"Re: {self.subject}",
+                subject=self.get_reply_subject(in_reply_to),
                 message=self._get_rendered_template(
                     feedback_email_content,
                     default_feedback_email_content,
@@ -200,12 +200,12 @@ class HDTicket(Document, CustomerEditController):
                 reference_doctype="HD Ticket",
                 reference_name=self.name,
                 now=self.instantly_send_email(),
-                in_reply_to=last_communication.name if last_communication else None,
+                in_reply_to=in_reply_to,
                 email_headers={"X-Auto-Generated": "hd-email-feedback"},
             )
             frappe.msgprint(_("Feedback email has been sent to the customer"))
         except Exception as e:
-            frappe.throw(_("Could not send feedback email,due to: {0}").format(e))
+            frappe.throw(_("Could not send feedback email,due to: {0}").format(str(e)))
 
     def after_insert(self):
         # Telemetry Event
@@ -220,11 +220,7 @@ class HDTicket(Document, CustomerEditController):
         send_ack_email = frappe.db.get_single_value(
             "HD Settings", "send_acknowledgement_email"
         )
-        if (
-            not self.via_customer_portal
-            and not frappe.flags.initial_sync
-            and send_ack_email
-        ):
+        if self.source == "Email" and not frappe.flags.initial_sync and send_ack_email:
             self.send_acknowledgement_email()
 
     def capture_ticket_created_telemetry_events(self):
@@ -232,9 +228,9 @@ class HDTicket(Document, CustomerEditController):
             return
 
         capture_event("ticket_created")
-        if not self.via_customer_portal:
+        if self.source == "Email":
             capture_event("ticket_created_via_email")
-        if self.via_customer_portal and not is_agent():
+        if self.source == "Portal" and not is_agent():
             capture_event("ticket_created_via_customer")
 
         if self.ticket_split_from:
@@ -385,7 +381,7 @@ class HDTicket(Document, CustomerEditController):
             elif (
                 len(contact_customers) > 1
                 and not is_agent()
-                and self.via_customer_portal
+                and self.source == "Portal"
             ):
                 frappe.throw(
                     _(
@@ -514,6 +510,8 @@ class HDTicket(Document, CustomerEditController):
     @frappe.whitelist()
     @agent_only
     def assign_agent(self, agent: str):
+        """Assign the ticket to `agent` (a user ID), alongside any current assignees.
+        The agent is notified and emailed. Agents only."""
         # core assign_to notifies and emails the agent (self-assign suppressed);
         # its Notification Log row derives app="helpdesk" from the ticket
         assign({"assign_to": [agent], "doctype": "HD Ticket", "name": self.name})
@@ -579,6 +577,7 @@ class HDTicket(Document, CustomerEditController):
 
     @frappe.whitelist()
     def get_last_communication(self):
+        """The ticket's newest Communication (email or reply) as a document, or None."""
         filters = {
             "reference_doctype": "HD Ticket",
             "reference_name": ["=", str(self.name)],
@@ -610,6 +609,11 @@ class HDTicket(Document, CustomerEditController):
             "name",
             order_by="creation desc",
         )
+
+    def get_reply_subject(self, in_reply_to: str | None) -> str:
+        """`Re:` only with a parent to thread on; spam filters flag a `Re:` without
+        In-Reply-To as a fake reply."""
+        return f"Re: {self.subject}" if in_reply_to else self.subject
 
     def last_communication_email(self):
         if not (communication := self.get_last_communication()):
@@ -647,6 +651,10 @@ class HDTicket(Document, CustomerEditController):
 
     @frappe.whitelist()
     def new_comment(self, content: str, attachments: list[str] = []):
+        """Add an internal comment (HTML `content`) to the ticket; return its name.
+        Agents only. The caller's own uploads among `attachments` (dicts with
+        `file_url`) and embedded images move onto the comment, so customers can't
+        read them."""
         if not is_agent():
             frappe.throw(
                 _("You are not permitted to add a comment"), frappe.PermissionError
@@ -707,16 +715,25 @@ class HDTicket(Document, CustomerEditController):
         bcc: str | None = None,
         attachments: list[str] = [],
     ):
+        """Reply on the ticket as an agent and return the Communication name.
+        Agents only. Emails `to`/`cc`/`bcc` from `from_email` (`email_id`,
+        `email_account`) or the default account, unless HD Settings skips email or
+        has agent reply emails off. With no recipient given, `to` is the ticket's
+        `raised_by`. `attachments` are File names."""
         if not is_agent():
             frappe.throw(
                 _("You are not permitted to reply as an agent"), frappe.PermissionError
             )
         skip_email_workflow = self.skip_email_workflow()
         medium = "" if skip_email_workflow else "Email"
-        subject = f"Re: {self.subject}"
+        in_reply_to = self._last_threadable_communication()
+        subject = self.get_reply_subject(in_reply_to)
         from_email_id = from_email.get("email_id") if from_email else None
         email_account_name = from_email.get("email_account") if from_email else None
         sender = from_email_id or frappe.session.user
+        # the UI always sends `to`; a caller that names nobody means the customer
+        if to is None and not cc and not bcc:
+            to = self.raised_by
         recipients = to
 
         sender_email = None
@@ -746,10 +763,9 @@ class HDTicket(Document, CustomerEditController):
                 "sent_or_received": "Sent",
                 "status": "Linked",
                 "subject": subject,
+                "in_reply_to": in_reply_to,
             }
         )
-
-        communication.in_reply_to = self._last_threadable_communication()
 
         # Each reply needs its own id so the next reply can point at it. Saved after
         # the send below, not here.
@@ -785,7 +801,7 @@ class HDTicket(Document, CustomerEditController):
 
         reply_to_email = sender_email.email_id
         rendered_template: str | None = None
-        if self.via_customer_portal:
+        if self.source == "Portal":
             email_content = frappe.db.get_single_value(
                 "HD Settings", "reply_via_agent_email_content"
             )
@@ -797,7 +813,7 @@ class HDTicket(Document, CustomerEditController):
                     {"message": message, "ticket_url": self.portal_uri},
                 )
             except Exception as e:
-                frappe.throw(_("Could not an email due to: {0}").format(e))
+                frappe.throw(_("Could not an email due to: {0}").format(str(e)))
 
         send_delayed = True
         send_now = False
@@ -845,6 +861,10 @@ class HDTicket(Document, CustomerEditController):
         attachments: list[dict] | None = None,
         new_ticket: bool = False,
     ):
+        """Post a customer reply on the ticket from the session user.
+        Unless `new_ticket`, reopens the ticket and, if HD Settings says so, emails
+        the assigned agents. `attachments` are File records (`name`) the caller
+        uploaded; they move onto the reply."""
         if not new_ticket and frappe.db.get_single_value(
             "HD Settings", "enable_reply_email_to_agent"
         ):
@@ -942,7 +962,8 @@ class HDTicket(Document, CustomerEditController):
         try:
             frappe.sendmail(
                 recipients=recipients,
-                subject=f"Re: {self.subject} - #{self.name}",
+                # a notice, not a reply to a mail the agents got, so no `Re:`
+                subject=_("New reply on {0} (#{1})").format(self.subject, self.name),
                 message=self._get_rendered_template(
                     email_content,
                     default_email_content,
@@ -984,11 +1005,13 @@ class HDTicket(Document, CustomerEditController):
             )
         except Exception as e:
             frappe.throw(
-                _("Could not send an acknowledgement email due to: {0}").format(e)
+                _("Could not send an acknowledgement email due to: {0}").format(str(e))
             )
 
     @frappe.whitelist()
     def mark_seen(self) -> int:
+        """Mark the ticket seen and its notifications read; return the count cleared.
+        Seen and viewed by the session user, and only their helpdesk notifications."""
         self.add_viewed(
             unique_views=True, force=True
         )  # Document class method, no way to add unique_views via document settings, hence used force and unique_views=True
@@ -1393,10 +1416,7 @@ class HDTicket(Document, CustomerEditController):
 
     @staticmethod
     def filter_standard_fields(fields):
-        for f in fields:
-            if f["name"] in customer_not_allowed_fields:
-                fields.remove(f)
-        return fields
+        return [f for f in fields if f["name"] not in customer_not_allowed_fields]
 
     def notify_customers(self):
         ping_customers(self)

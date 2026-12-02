@@ -1,5 +1,4 @@
 import { useScreenSize } from "@/composables/screen";
-import { canViewPersona, personaInterrupt } from "@/persona";
 import { useAuthStore } from "@/stores/auth";
 import { useUserStore } from "@/stores/user";
 import { CUSTOMER_PORTAL_ROOT } from "@/utils";
@@ -141,12 +140,10 @@ const portalRoutes = [
 ];
 
 const routes = [
-  // Renders bare — no portal chrome.
   {
-    path: "/onboarding",
-    name: "Persona",
-    component: () => import("@/pages/PersonaForm.vue"),
-    beforeEnter: () => canViewPersona(useAuthStore()) || { name: "Home" },
+    path: "/setup",
+    name: "Setup",
+    component: () => import("@/pages/setup/Setup.vue"),
   },
   {
     path: "/",
@@ -170,9 +167,6 @@ router.beforeEach(async (to, _, next) => {
     await authStore.init();
   }
 
-  const interrupt = personaInterrupt(to, authStore);
-  if (interrupt) return next(interrupt);
-
   if (!authStore.isLoggedIn) {
     const redirectURL = to.fullPath !== "/" ? to.fullPath : "";
 
@@ -185,12 +179,15 @@ router.beforeEach(async (to, _, next) => {
     );
   } else if (!authStore.hasDeskAccess) {
     window.location.replace(window.customer_home_page);
+  } else if (!!window.setup_pending !== (to.name === "Setup")) {
+    next({ name: window.setup_pending ? "Setup" : "Home" });
   } else {
     next();
   }
 });
 
 router.afterEach(async (to) => {
+  if (to.name === "Setup") return;
   const { users } = useUserStore();
   if (!users?.fetched) {
     await users.fetch();

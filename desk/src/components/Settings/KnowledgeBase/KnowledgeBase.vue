@@ -6,28 +6,30 @@
   >
     <template #title>
       <div class="flex items-center gap-2">
-        <h1 class="text-md-semibold text-ink-gray-8">
+        <h1 class="text-lg font-semibold text-ink-gray-8">
           {{ __("Knowledge Base") }}
         </h1>
         <UnsavedBadge :show="isDirty" />
       </div>
     </template>
     <template #header-actions>
-      <Transition name="fade">
-        <div v-if="isDirty" class="flex items-center gap-2">
+      <div class="flex items-center gap-2">
+        <Transition name="fade">
           <Button
+            v-if="isDirty"
             icon-left="lucide-external-link"
             :label="__('Preview')"
             @click="preview"
           />
-          <Button
-            variant="solid"
-            :label="__('Save')"
-            :loading="saving"
-            @click="save"
-          />
-        </div>
-      </Transition>
+        </Transition>
+        <Button
+          variant="solid"
+          :label="__('Save')"
+          :loading="saving"
+          :disabled="!isDirty"
+          @click="save"
+        />
+      </div>
     </template>
     <template #content>
       <KnowledgeBaseForm />
