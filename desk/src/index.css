@@ -20,6 +20,13 @@
   .prose-f.prose-v3 a {
     text-decoration: none;
   }
+  /* frappe-ui KeyboardShortcut chips, sized like Gameplan's. */
+  [data-slot="keyboard-shortcut"][data-bg] {
+    @apply gap-1;
+  }
+  [data-slot="keyboard-shortcut"][data-bg] > kbd {
+    @apply h-5 min-w-5 rounded-1 px-1 font-sans text-sm text-ink-gray-5;
+  }
 }
 
 /* The caption field, hidden by its stable data attribute - the placeholder
