@@ -1,7 +1,13 @@
 import frappe
 from frappe.studio.sync import sync_studio_apps
 
-COMPONENT_IDS = ["header", "footer", "kb_settings", "category_grid", "home_article_list"]
+COMPONENT_IDS = [
+    "header",
+    "footer",
+    "kb_settings",
+    "category_grid",
+    "home_article_list",
+]
 
 
 def execute():
