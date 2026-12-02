@@ -70,7 +70,7 @@
           </div>
         </template>
         <template #search-suffix>
-          <KeyboardShortcut v-if="!queryText" combo="G" bg />
+          <KeyboardShortcut v-if="!queryText" combo="G" />
         </template>
         <template #item-prefix="{ item }">
           <span
@@ -94,6 +94,7 @@
 </template>
 
 <script setup lang="ts">
+import KeyboardShortcut from "@helpdesk/shared/KeyboardShortcut.vue";
 // Editing runs as a session: it opens with the picker and ends once both the
 // picker and TagColorPicker are closed. `localTags` is the source of truth
 // while it runs, `appliedAtOpen` is the snapshot to diff against, and the close
@@ -102,14 +103,7 @@ import { useShortcut } from "@helpdesk/shared/shortcuts";
 import { colorToken, useTags, type Tag } from "@/composables/useTags";
 import { __ } from "@/translation";
 import { useEventListener } from "@vueuse/core";
-import {
-  Badge,
-  call,
-  KeyboardShortcut,
-  MultiSelect,
-  toast,
-  Tooltip,
-} from "frappe-ui";
+import { Badge, call, MultiSelect, toast, Tooltip } from "frappe-ui";
 import { computed, h, onBeforeUnmount, ref, watch } from "vue";
 import LucidePlus from "~icons/lucide/plus";
 import TagChip from "./TagChip.vue";

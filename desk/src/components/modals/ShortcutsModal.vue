@@ -20,7 +20,7 @@
               <div class="text-ink-gray-7 text-base flex-1">
                 {{ shortcut.description }}
               </div>
-              <KeyboardShortcut :combo="shortcut.combo" bg />
+              <KeyboardShortcut :combo="shortcut.combo" />
             </li>
           </ul>
         </div>
@@ -30,8 +30,9 @@
 </template>
 
 <script setup lang="ts">
+import KeyboardShortcut from "@helpdesk/shared/KeyboardShortcut.vue";
 import { useShortcut } from "@helpdesk/shared/shortcuts";
-import { Dialog, KeyboardShortcut } from "frappe-ui";
+import { Dialog } from "frappe-ui";
 import { computed, onMounted } from "vue";
 import { __ } from "@/translation";
 
