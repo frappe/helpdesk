@@ -45,7 +45,7 @@
       </template>
     </CommandPaletteInput>
 
-    <CommandPaletteList class="scroll-py-2">
+    <CommandPaletteList class="scroll-py-2 pb-2">
       <CommandPaletteGroup
         v-for="(group, groupIndex) in groups"
         :key="`${depth}:${groupIndex}:${group.title}`"
@@ -61,7 +61,7 @@
 
     <CommandPaletteEmpty>{{ emptyMessage }}</CommandPaletteEmpty>
 
-    <CommandPaletteFooter class="mt-2 justify-between text-xs">
+    <CommandPaletteFooter class="justify-between text-xs">
       <div class="flex items-center gap-4">
         <div class="flex items-center gap-1">
           <ShortcutKey keys="↓ ↑" />
