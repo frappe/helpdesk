@@ -140,7 +140,7 @@ function accountCommands(): Command[] {
     ...availabilityCommands(),
     {
       id: "settings",
-      title: __("Settings"),
+      title: __("Open settings"),
       group: GROUP.account,
       icon: LucideSettings,
       hint: "Mod+,",
