@@ -41,12 +41,7 @@
           {{ command.subtitle }}
         </span>
         <LucideCheck v-if="command.checked" class="size-4 text-ink-gray-7" />
-        <!-- The highlighted row is surface-gray-2 too; keep the caps visible. -->
-        <ShortcutKey
-          v-if="command.hint"
-          :keys="shortcutKeys"
-          class="[[data-highlighted]_&>kbd]:bg-surface-base"
-        />
+        <ShortcutKey v-if="command.hint" :keys="shortcutKeys" />
       </span>
     </template>
   </CommandPaletteItem>
