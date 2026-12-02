@@ -2,7 +2,7 @@ import frappe
 from frappe import _
 from frappe.realtime import get_website_room
 
-from helpdesk.integrations.frappe_cloud import dismiss_trial, forget_trial, get_trial
+from helpdesk.integrations.frappe_cloud import forget_trial, get_trial
 from helpdesk.utils import agent_manager_only, is_agent_manager
 
 BANNERS = {
@@ -31,13 +31,8 @@ def get_banners() -> list[dict]:
 @frappe.whitelist(methods=["POST"])
 @agent_manager_only
 def dismiss_banner(banner: str) -> None:
-    if banner == "trial":
-        dismiss_trial()
-        # Only this user's other tabs need to hide the card
-        frappe.publish_realtime(
-            "helpdesk:settings-updated", user=frappe.session.user, after_commit=True
-        )
-        return
+    """Turn a sidebar notice off for everyone. Agent managers only.
+    The trial card cannot be dismissed."""
     if banner not in BANNERS:
         frappe.throw(_("Unknown banner {0}").format(banner))
 
