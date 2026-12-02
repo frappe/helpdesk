@@ -57,13 +57,15 @@
                     {{ item.endTime }}
                   </span>
                 </template>
+                <!-- as wide as the time field, so their labels and chevrons line up -->
                 <Button
+                  class="w-28 justify-between"
                   variant="ghost"
                   icon-right="lucide-chevron-down"
                   @focus="onClearAfterFocus"
                 >
                   <!-- old and new label share one cell so they cross-fade -->
-                  <span class="grid justify-items-end">
+                  <span class="grid justify-items-start">
                     <Transition
                       enter-active-class="transition-opacity duration-200 ease-out motion-reduce:transition-none"
                       leave-active-class="transition-opacity duration-150 ease-in motion-reduce:transition-none"
