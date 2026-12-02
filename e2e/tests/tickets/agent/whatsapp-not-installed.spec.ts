@@ -46,7 +46,7 @@ for (const viewport of [
       await hideWhatsAppApp(page);
 
       await openTicket(page, ticket);
-      await expect(page.getByRole("button", { name: "Comment", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: /Send a reply/ })).toBeVisible();
       await expect(page.getByRole("tab", { name: "WhatsApp" })).toHaveCount(0);
       await expect(page.getByRole("tab", { name: "Emails" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);

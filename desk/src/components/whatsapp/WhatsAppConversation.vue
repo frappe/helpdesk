@@ -1,7 +1,7 @@
 <template>
   <div
     ref="scroller"
-    class="min-h-0 flex-1 overflow-y-auto"
+    class="activity-timeline min-h-0 flex-1 overflow-y-auto"
     data-testid="whatsapp-thread"
   >
     <div
@@ -13,7 +13,11 @@
         {{ __("No {0} yet", [__("WhatsApp messages")]) }}
       </p>
     </div>
-    <div v-else class="px-3 py-4 sm:px-5">
+    <div
+      v-else
+      ref="content"
+      class="px-3 pb-[calc(1rem+var(--composer-reserve,0px))] pt-4 sm:px-5"
+    >
       <MessageList
         :messages="whatsapp.messages.messages"
         :loading="whatsapp.messages.loading"
@@ -77,23 +81,28 @@ const props = defineProps<{ whatsapp: TicketWhatsApp }>();
 const emit = defineEmits<{ reply: [message: WhatsAppMessage] }>();
 
 const scroller = useTemplateRef<HTMLElement>("scroller");
-let previousHeight = 0;
+const content = useTemplateRef<HTMLElement>("content");
+let previous = { scrollHeight: 0, clientHeight: 0 };
 
 const isEmpty = computed(() => {
   const { loading, error, messages } = props.whatsapp.messages;
   return !loading && !error && !messages.length;
 });
 
-// stay on the latest message while the composer slides open and the thread shrinks
-useResizeObserver(scroller, keepPinned);
+// stay on the latest message while the thread shrinks or the room under it for the composer grows
+useResizeObserver([scroller, content], keepPinned, { box: "border-box" });
 
-// judged on the pre-resize height, so our own scrolls never unpin; 0 means just shown
+// judged on the pre-resize sizes, so our own scrolls never unpin; 0 means just shown
 function keepPinned() {
   const element = scroller.value;
   if (!element) return;
-  const gap = element.scrollHeight - element.scrollTop - previousHeight;
-  if (!previousHeight || gap < 8) element.scrollTop = element.scrollHeight;
-  previousHeight = element.clientHeight;
+  const gap = previous.scrollHeight - element.scrollTop - previous.clientHeight;
+  if (!previous.clientHeight || gap < 8)
+    element.scrollTop = element.scrollHeight;
+  previous = {
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+  };
 }
 
 // our own messages naming another ticket, like the new-ticket notice on a closed one

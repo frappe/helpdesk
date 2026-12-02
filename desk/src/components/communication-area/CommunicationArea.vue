@@ -35,7 +35,10 @@
           </template>
         </Button>
       </div>
-      <div class="flex shrink-0 rounded-6 bg-surface-elevation-2 p-1 shadow-md">
+      <div
+        v-if="canReply"
+        class="flex shrink-0 rounded-6 bg-surface-elevation-2 p-1 shadow-md"
+      >
         <Button
           variant="ghost"
           class="group hover:bg-transparent active:bg-transparent"
@@ -133,7 +136,14 @@
               class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col px-[9px] pt-2"
               :class="showEmailBox ? '' : 'invisible'"
             >
+              <WhatsAppReplyBox
+                v-if="whatsapp"
+                ref="whatsAppReplyBoxRef"
+                :whatsapp="whatsapp"
+                @sent="emit('update')"
+              />
               <EmailComposer
+                v-else
                 ref="emailComposerRef"
                 v-model="emailBody"
                 v-model:to="to"
@@ -250,6 +260,10 @@ import {
   removeAttachmentFromServer,
   uploadFunction,
 } from "@/utils";
+import type { TicketWhatsApp } from "@/components/whatsapp/useTicketWhatsApp";
+import WhatsAppIcon from "@/components/whatsapp/WhatsAppIcon.vue";
+import WhatsAppReplyBox from "@/components/whatsapp/WhatsAppReplyBox.vue";
+import type { WhatsAppMessage } from "@whatsapp/ui";
 import type {
   MentionOption,
   Recipient,
@@ -292,8 +306,10 @@ const props = withDefaults(
   defineProps<{
     ticketId: string;
     doctype?: string;
+    /** Set on a WhatsApp ticket: the Email channel becomes WhatsApp */
+    whatsapp?: TicketWhatsApp | null;
   }>(),
-  { doctype: "HD Ticket" }
+  { doctype: "HD Ticket", whatsapp: null }
 );
 
 const emit = defineEmits(["update"]);
@@ -310,6 +326,11 @@ const commentComposerRef = ref<InstanceType<typeof CommentComposer> | null>(
   null
 );
 const savedReplyActionsRef = ref<InstanceType<typeof SavedReplyActions>>();
+const whatsAppReplyBoxRef = ref<InstanceType<typeof WhatsAppReplyBox> | null>(
+  null
+);
+// a WhatsApp customer who moved on to a new ticket gets no reply here
+const canReply = computed(() => !props.whatsapp || props.whatsapp.canReply);
 
 // ─── Drafts & signature ──────────────────────────────────────
 // declared first, the channel table and the pill read these
@@ -357,9 +378,9 @@ type Channel = "email" | "comment";
 const channels = {
   email: {
     box: showEmailBox,
-    label: __("Email"),
-    icon: LucideMail,
-    composer: emailComposerRef,
+    label: props.whatsapp ? __("WhatsApp") : __("Email"),
+    icon: props.whatsapp ? WhatsAppIcon : LucideMail,
+    composer: props.whatsapp ? whatsAppReplyBoxRef : emailComposerRef,
     hasDraft: hasEmailDraft,
   },
   comment: {
@@ -371,10 +392,11 @@ const channels = {
   },
 };
 
-const channelOptions = (Object.keys(channels) as Channel[]).map((value) => ({
-  label: channels[value].label,
-  value,
-}));
+const channelOptions = computed(() =>
+  (canReply.value ? (Object.keys(channels) as Channel[]) : ["comment"]).map(
+    (value) => ({ label: channels[value as Channel].label, value })
+  )
+);
 
 const channel = computed({
   get: (): Channel => (showCommentBox.value ? "comment" : "email"),
@@ -405,6 +427,7 @@ for (const [name, { box, composer }] of Object.entries(channels)) {
 
 // Reopen where the agent left off, unless only the other channel holds a draft.
 const nextChannel = computed<Channel>(() => {
+  if (!canReply.value) return "comment";
   const last = lastChannel.value;
   const other = otherOf(last);
   return !channels[last].hasDraft.value && channels[other].hasDraft.value
@@ -577,6 +600,7 @@ function resetRecipients() {
 resetRecipients();
 
 function replyToEmail(data: ReplyPayload) {
+  if (props.whatsapp) return;
   const wasComposing = showEmailBox.value;
   showCommentBox.value = false;
   showEmailBox.value = true;
@@ -602,15 +626,22 @@ function replyToEmail(data: ReplyPayload) {
   });
 }
 
+function replyToWhatsApp(message: WhatsAppMessage) {
+  props.whatsapp?.messages.setReplyTo(message);
+  channel.value = "email";
+}
+
+function openReply() {
+  if (canReply.value) toggleEmailBox();
+}
+
 // ─── Mentions ─────────────────────────────────────────────────
 const agentStore = useAgentStore();
 const { dropdown } = storeToRefs(agentStore);
 const mentionOptions = computed<MentionOption[]>(() => dropdown.value ?? []);
 
 // ─── Shortcuts ───────────────────────────────
-useShortcut("r", () => {
-  toggleEmailBox();
-});
+useShortcut("r", openReply);
 useShortcut("c", () => {
   toggleCommentBox();
 });
@@ -621,12 +652,13 @@ useShortcut("e", () => {
 onMounted(() => {
   // Published for the command palette, which opens the email box itself
   // before inserting. See modalStates.ts.
-  replyComposer.value = applySavedReplies;
+  // the WhatsApp box publishes its own
+  if (!props.whatsapp) replyComposer.value = applySavedReplies;
   agentStore.loadOnce();
 });
 
 onBeforeUnmount(() => {
-  replyComposer.value = null;
+  if (replyComposer.value === applySavedReplies) replyComposer.value = null;
   cleanup();
   // the saved drafts still reference what they show, so only what they dropped goes
   dropUnused(
@@ -639,7 +671,8 @@ onBeforeUnmount(() => {
 
 defineExpose({
   replyToEmail,
-  toggleEmailBox,
+  replyToWhatsApp,
+  toggleEmailBox: openReply,
   toggleCommentBox,
 });
 </script>

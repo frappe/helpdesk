@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import type { Api } from "../../../helpers/api";
 import { expect, test, uid, usePersona } from "../../../helpers/fixtures";
-import { addComment, openTicket } from "../../../helpers/ticket";
+import { addComment, openComposer as openChannel, openTicket } from "../../../helpers/ticket";
 import {
   approveTemplate,
   FakeMeta,
@@ -50,10 +50,7 @@ const bubble = (page: Page, text: string) =>
 const direction = (message: Locator) => message.locator("[data-direction]");
 const composer = (page: Page) => page.getByTestId("whatsapp-composer");
 const composerBox = (page: Page) => composer(page).getByPlaceholder("Type a message");
-// the bar's Reply has a visible label; a bubble's Reply is icon only
-const replyButton = (page: Page) =>
-  page.getByRole("button", { name: "Reply", exact: true }).filter({ hasText: "Reply" });
-const commentButton = (page: Page) => page.getByRole("button", { name: "Comment", exact: true });
+const composerPill = (page: Page) => page.getByRole("button", { name: /Send a reply/ });
 
 async function openWhatsApp(page: Page, ticket: string) {
   await openTicket(page, ticket, "#whatsapp");
@@ -94,8 +91,8 @@ function shownOpacity(control: Locator): Promise<number> {
   });
 }
 
-// the WhatsApp tab shows its reply box already open, with no Reply and Comment bar
 async function openComposer(page: Page) {
+  await openChannel(page, "WhatsApp");
   await expect(composerBox(page)).toBeVisible();
   await composerSettled(page);
 }
@@ -203,14 +200,11 @@ async function expectDefaultTabs(page: Page, api: Api, emailDefault: string) {
   await expect(selectedTab(page)).toHaveText("WhatsApp");
   expect(new URL(page.url()).hash).toBe("");
   await expect(bubble(page, "Hi, my order")).toBeVisible();
-  await expect(composerBox(page)).toBeVisible();
-  await expect(replyButton(page)).toHaveCount(0);
-  await expect(commentButton(page)).toHaveCount(0);
+  await expect(composerPill(page)).toBeVisible();
 
   await page.getByRole("tab", { name: "Activity" }).click();
   await expect(page).toHaveURL(/#activity$/);
-  await expect(replyButton(page)).toBeVisible();
-  await expect(commentButton(page)).toBeVisible();
+  await expect(composerPill(page)).toBeVisible();
   await page.reload();
   await expect(selectedTab(page)).toHaveText("Activity");
 
@@ -256,9 +250,9 @@ test("an agent quotes a message, replies and reacts", async ({ page, api }) => {
   await expect(reply).toContainText("Replying to");
   await expect(reply).toContainText("Is the parcel insured?");
   await expect(composerBox(page)).toHaveValue("");
-  expect(await outgoing(api, ticket)).toEqual([
-    expect.objectContaining({ message: "Yes, up to the full value", context_message_id: first.message_id }),
-  ]);
+  await expect
+    .poll(() => outgoing(api, ticket))
+    .toEqual([expect.objectContaining({ message: "Yes, up to the full value", context_message_id: first.message_id })]);
   expect(meta.sent.at(-1)).toMatchObject({ context: { message_id: first.message_id } });
   await shoot(page, "quoted-reply");
 
@@ -435,6 +429,7 @@ test("after the reply window closes only a template can be sent", async ({ page,
   const { ticket } = await seedTicket(api);
   await page.clock.setFixedTime(Date.now() + 25 * 60 * 60 * 1000);
   await openWhatsApp(page, ticket);
+  await openChannel(page, "WhatsApp");
 
   const templateOnly = composer(page).getByTestId("whatsapp-template-only");
   await expect(templateOnly).toContainText("The 24-hour reply window has closed.");
