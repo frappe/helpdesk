@@ -45,7 +45,7 @@
       </template>
     </CommandPaletteInput>
 
-    <CommandPaletteList class="scroll-py-2 pb-2">
+    <CommandPaletteList class="scroll-py-2">
       <CommandPaletteGroup
         v-for="(group, groupIndex) in groups"
         :key="`${depth}:${groupIndex}:${group.title}`"
