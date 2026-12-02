@@ -675,6 +675,7 @@ declare global {
     site_name: string;
     setup_complete: boolean;
     setup_pending: boolean;
+    hd_config?: Record<string, any>;
   }
 }
 
