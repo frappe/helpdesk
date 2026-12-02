@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import type { Api } from "../../../helpers/api";
 import { expect, test, uid, usePersona } from "../../../helpers/fixtures";
-import { addComment, openComposer as openChannel, openTicket } from "../../../helpers/ticket";
+import { addComment, openTicket } from "../../../helpers/ticket";
 import {
   approveTemplate,
   FakeMeta,
@@ -91,8 +91,8 @@ function shownOpacity(control: Locator): Promise<number> {
   });
 }
 
+// the WhatsApp tab shows its reply box already open, with no Reply and Comment bar
 async function openComposer(page: Page) {
-  await openChannel(page, "WhatsApp");
   await expect(composerBox(page)).toBeVisible();
   await composerSettled(page);
 }
@@ -200,11 +200,13 @@ async function expectDefaultTabs(page: Page, api: Api, emailDefault: string) {
   await expect(selectedTab(page)).toHaveText("WhatsApp");
   expect(new URL(page.url()).hash).toBe("");
   await expect(bubble(page, "Hi, my order")).toBeVisible();
-  await expect(composerPill(page)).toBeVisible();
+  await expect(composerBox(page)).toBeVisible();
+  await expect(composerPill(page)).toBeHidden();
 
   await page.getByRole("tab", { name: "Activity" }).click();
   await expect(page).toHaveURL(/#activity$/);
   await expect(composerPill(page)).toBeVisible();
+  await expect(composerBox(page)).toBeHidden();
   await page.reload();
   await expect(selectedTab(page)).toHaveText("Activity");
 
@@ -429,7 +431,6 @@ test("after the reply window closes only a template can be sent", async ({ page,
   const { ticket } = await seedTicket(api);
   await page.clock.setFixedTime(Date.now() + 25 * 60 * 60 * 1000);
   await openWhatsApp(page, ticket);
-  await openChannel(page, "WhatsApp");
 
   const templateOnly = composer(page).getByTestId("whatsapp-template-only");
   await expect(templateOnly).toContainText("The 24-hour reply window has closed.");

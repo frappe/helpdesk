@@ -192,6 +192,7 @@
             ref="communicationAreaRef"
             :ticketId="ticket.doc?.name"
             :whatsapp="ticket.doc?.source === 'WhatsApp' ? whatsapp : null"
+            :conversation="activeTab === 'whatsapp'"
             :key="ticket.doc?.name"
             @update="
               () => {

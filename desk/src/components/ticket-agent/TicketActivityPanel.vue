@@ -52,6 +52,7 @@
         ref="communicationAreaRef"
         :ticketId="String(ticket.doc?.name)"
         :whatsapp="isWhatsApp ? whatsapp : null"
+        :conversation="activeTab === 'whatsapp'"
         :key="ticket.doc?.name"
         @update="reloadTicketFeed(String(ticket.doc?.name))"
       />

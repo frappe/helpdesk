@@ -4,8 +4,20 @@
     class="max-sm:w-screen"
     :class="{ 'cursor-ns-resize': isResizing }"
   >
+    <!-- the WhatsApp tab replies from its own open box; a moved-on customer gets none -->
+    <div v-if="inConversation" class="bg-surface-white">
+      <WhatsAppReplyBox
+        v-if="whatsapp?.canReply"
+        ref="inlineReplyBoxRef"
+        :whatsapp="whatsapp"
+        @sent="emit('update')"
+      />
+    </div>
     <!-- minimized pill, the default state, opens the composer window -->
-    <div v-show="!windowOpen" class="flex items-center gap-2 px-4 py-3">
+    <div
+      v-show="!windowOpen && !inConversation"
+      class="flex items-center gap-2 px-4 py-3"
+    >
       <div
         ref="pillRef"
         role="button"
@@ -137,7 +149,7 @@
               :class="showEmailBox ? '' : 'invisible'"
             >
               <WhatsAppReplyBox
-                v-if="whatsapp"
+                v-if="whatsapp && !inConversation"
                 ref="whatsAppReplyBoxRef"
                 :whatsapp="whatsapp"
                 @sent="emit('update')"
@@ -308,8 +320,10 @@ const props = withDefaults(
     doctype?: string;
     /** Set on a WhatsApp ticket: the Email channel becomes WhatsApp */
     whatsapp?: TicketWhatsApp | null;
+    /** The WhatsApp tab is open: reply from the inline box, not the floating one */
+    conversation?: boolean;
   }>(),
-  { doctype: "HD Ticket", whatsapp: null }
+  { doctype: "HD Ticket", whatsapp: null, conversation: false }
 );
 
 const emit = defineEmits(["update"]);
@@ -329,8 +343,12 @@ const savedReplyActionsRef = ref<InstanceType<typeof SavedReplyActions>>();
 const whatsAppReplyBoxRef = ref<InstanceType<typeof WhatsAppReplyBox> | null>(
   null
 );
+const inlineReplyBoxRef = ref<InstanceType<typeof WhatsAppReplyBox> | null>(
+  null
+);
 // a WhatsApp customer who moved on to a new ticket gets no reply here
 const canReply = computed(() => !props.whatsapp || props.whatsapp.canReply);
+const inConversation = computed(() => props.conversation && !!props.whatsapp);
 
 // ─── Drafts & signature ──────────────────────────────────────
 // declared first, the channel table and the pill read these
@@ -628,11 +646,17 @@ function replyToEmail(data: ReplyPayload) {
 
 function replyToWhatsApp(message: WhatsAppMessage) {
   props.whatsapp?.messages.setReplyTo(message);
-  channel.value = "email";
+  if (inConversation.value) inlineReplyBoxRef.value?.focus();
+  else channel.value = "email";
 }
 
 function openReply() {
-  if (canReply.value) toggleEmailBox();
+  if (inConversation.value) inlineReplyBoxRef.value?.focus();
+  else if (canReply.value) toggleEmailBox();
+}
+
+function openComment() {
+  if (!inConversation.value) toggleCommentBox();
 }
 
 // ─── Mentions ─────────────────────────────────────────────────
@@ -642,12 +666,13 @@ const mentionOptions = computed<MentionOption[]>(() => dropdown.value ?? []);
 
 // ─── Shortcuts ───────────────────────────────
 useShortcut("r", openReply);
-useShortcut("c", () => {
-  toggleCommentBox();
-});
+useShortcut("c", openComment);
 useShortcut("e", () => {
-  openFloatingComposer();
+  if (!inConversation.value) openFloatingComposer();
 });
+
+// the inline box takes over on the WhatsApp tab, so an open window closes
+watch(inConversation, (inline) => inline && collapseToPill());
 
 onMounted(() => {
   // Published for the command palette, which opens the email box itself
@@ -673,7 +698,7 @@ defineExpose({
   replyToEmail,
   replyToWhatsApp,
   toggleEmailBox: openReply,
-  toggleCommentBox,
+  toggleCommentBox: openComment,
 });
 </script>
 
