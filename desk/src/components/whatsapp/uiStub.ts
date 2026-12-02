@@ -4,15 +4,13 @@ import { defineComponent, reactive, ref } from "vue";
 const Empty = defineComponent({ name: "WhatsAppUIStub", render: () => null });
 const nothing = async () => null;
 
+export const WhatsAppSettings = Empty;
 export const MessageList = Empty;
 export const MessageBubble = Empty;
 export const MessageInput = Empty;
 export const TemplateContent = Empty;
 export const TemplateButtons = Empty;
-export const AccountForm = Empty;
 export const AppendActionsTable = Empty;
-export const TemplateForm = Empty;
-export const TemplatePreview = Empty;
 export const TemplateSelector = Empty;
 export const TemplateBodyEditor = Empty;
 export const MediaPreviewDialog = Empty;
@@ -53,30 +51,8 @@ export function useTemplates() {
   });
 }
 
-export function useAccount() {
-  return reactive({
-    doc: {},
-    isNew: true,
-    isDirty: false,
-    saving: false,
-    save: nothing,
-    reload: nothing,
-  });
-}
-
 export function useAppendToggle() {
   return ref(false);
-}
-
-export function useTemplate() {
-  return reactive({
-    doc: {},
-    isNew: true,
-    isDirty: false,
-    saving: false,
-    save: nothing,
-    reload: nothing,
-  });
 }
 
 export type MessagesController = ReturnType<typeof useMessages>;
@@ -86,8 +62,5 @@ export type WhatsAppMessage = {
   direction: "Incoming" | "Outgoing";
 };
 export type WhatsAppTemplate = Record<string, any> & { name: string };
+export type AccountController = Record<string, any>;
 export type ReactPayload = { messageName: string; emoji: string };
-
-export function serverErrorMessage(_error?: unknown) {
-  return "";
-}
