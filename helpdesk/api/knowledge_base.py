@@ -44,7 +44,7 @@ from helpdesk.helpdesk.doctype.hd_article_category.hd_article_category import (
     validate_keeps_content,
 )
 from helpdesk.search import NUM_RESULTS
-from helpdesk.utils import can_read_knowledge_base, is_agent
+from helpdesk.utils import can_read_knowledge_base, capture_customer_event, is_agent
 
 ARTICLE_MARKDOWN_ENDPOINT = "help-article-markdown"
 
@@ -69,6 +69,7 @@ PUBLIC_CATEGORY_FIELDS = [
 SEARCH_LIMIT = NUM_RESULTS
 SEARCH_QUERY_LENGTH = 200
 WORDS_PER_MINUTE = 200
+VOTE_EVENTS = {0: "withdrawn", 1: "helpful", 2: "not_helpful"}
 LIST_LIMIT = 100
 SUBCATEGORY_ARTICLES_LIMIT = 5
 # the sidebar reads its titles in one request; newer ones win past this
@@ -876,6 +877,7 @@ def vote_on_article(article: str, vote: int) -> None:
     frappe.get_doc("HD Article", article).set_feedback(
         vote, visitor_id=_get_visitor_id(create=True)
     )
+    capture_customer_event("kb_article_voted", {"vote": VOTE_EVENTS[cint(vote)]})
 
 
 def _get_visitor_id(create: bool = False) -> str | None:
@@ -1109,3 +1111,4 @@ def increment_views(article: str):
         .where(HDArticle.name == article)
         .run()
     )
+    capture_customer_event("article_viewed", {"article": article})

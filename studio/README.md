@@ -177,6 +177,21 @@ Keep `page_name` the same. Move the `.json` and `.ts` to the new folder name tog
 - The Studio file explorer cannot edit exported JSON. Edit it in the editor or on disk.
 - A component in a block tree that Studio does not know fails the build.
 
+## Telemetry
+
+The portal sends no browser telemetry. Its success metrics are captured on the server with `capture_customer_event` (`helpdesk/utils.py`), which skips agents, so the numbers count customers only. Events go to Pulse with app `helpdesk`.
+
+| Event | Where | Measures |
+| --- | --- | --- |
+| `customer_portal_visited` | `update_website_context`, once a day per signed-in customer | Daily active customers |
+| `ticket_created_via_customer` | `HDTicket.capture_ticket_created_telemetry_events` | Tickets raised in the portal |
+| `customer_replied` | `HDTicket.create_communication_via_contact` | Replies from the portal |
+| `ticket_closed_by_customer` | `HDTicket.capture_update_telemetry_events` | Tickets the customer closed |
+| `ticket_rated` (`stars`) | `HDTicket.capture_update_telemetry_events` | Satisfaction |
+| `article_viewed` (`article`) | `increment_views`, once an hour per reader, guests included | Self-service reach |
+| `kb_article_voted` (`vote`) | `vote_on_article` | Article helpfulness |
+| `customer_members_invited` (`count`) | `invite_members` | Organizations growing in the portal |
+
 ## Tests
 
 - **End to end**: Playwright specs in `e2e/tests/`. Portal specs sit next to their desk page: `knowledge-base/`, `tickets/customer/`, `tickets/list/`, `tickets/new/` and `settings/portal-settings-walkthrough.spec.ts`. Read `e2e/README.md` for how to run and write them.

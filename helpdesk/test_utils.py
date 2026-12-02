@@ -1219,3 +1219,11 @@ def get_number_cards(agent: str, from_date: str, to_date: str) -> dict[str, dict
     filters = frappe._dict(from_date=from_date, to_date=to_date, agent=agent)
     cards = HelpdeskDashboard(filters).get_number_card_data()
     return {card["title"]: card for card in cards}
+
+
+def captured_events(capture: MagicMock) -> dict[str, dict]:
+    """Event name to properties, from a mock patched over `helpdesk.utils._capture`."""
+    return {
+        call.args[0]: call.kwargs.get("properties") or {}
+        for call in capture.call_args_list
+    }
