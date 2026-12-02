@@ -1,10 +1,6 @@
 <template>
   <!-- TODO: drop text-base once frappe-ui ships frappe/frappe-ui#1388. -->
-  <CommandPaletteItem
-    :value="command"
-    class="text-base"
-    @mousedown.prevent
-  >
+  <CommandPaletteItem :value="command" class="text-base" @mousedown.prevent>
     <template #prefix>
       <Avatar
         v-if="command.avatar"
@@ -50,7 +46,6 @@
         <KeyboardShortcut
           v-if="command.hint"
           :combo="command.hint"
-          bg
           class="[[data-highlighted]_&>kbd]:bg-surface-gray-3"
         />
       </span>
@@ -59,7 +54,8 @@
 </template>
 
 <script setup lang="ts">
-import { Avatar, KeyboardShortcut } from "frappe-ui";
+import KeyboardShortcut from "@helpdesk/shared/KeyboardShortcut.vue";
+import { Avatar } from "frappe-ui";
 import { CommandPaletteItem } from "frappe-ui/experimental";
 import { computed } from "vue";
 import LucideCheck from "~icons/lucide/check";
