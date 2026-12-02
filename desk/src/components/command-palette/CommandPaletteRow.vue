@@ -45,8 +45,7 @@
         <ShortcutKey
           v-if="command.hint"
           :keys="shortcutKeys"
-          size="sm"
-          class="[[data-highlighted]_&>kbd]:bg-surface-gray-3"
+          class="[[data-highlighted]_&>kbd]:bg-surface-base"
         />
       </span>
     </template>
