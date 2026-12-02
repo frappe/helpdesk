@@ -202,15 +202,13 @@ export const useAgentStatusStore = defineStore("agentStatus", () => {
 
   function setMyStatus(status: string, { quiet = false } = {}) {
     if (!status || status === myStatus.value) return;
-    // A status that can expire starts on the default end-of-day timer. The
-    // server applies the same default to writes that send no timer.
+    // a status that can expire starts on the end-of-day timer, as the server does
     const preset = statusCanExpire(status)
       ? expiryPresets().find((preset) => preset.isDefault)
       : undefined;
     const expiresOn = toSystemTime(preset?.expiresOn() ?? null);
     if (preset) pickedPreset.value = { label: preset.label, expiresOn };
-    // changedOn is left empty — it is never rendered for our own dot and the
-    // socket echo overwrites it with the authoritative server timestamp.
+    // changedOn stays empty: the socket echo fills in the server timestamp
     saveMyAvailability(
       { availability: status, availability_expires_on: expiresOn || null },
       { availability: status, changedOn: "", expiresOn },
