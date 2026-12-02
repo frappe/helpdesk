@@ -258,8 +258,7 @@ function saveCustom(date: string, time: string) {
   agentStatusStore.setMyStatusExpiry(at, CUSTOM);
 }
 
-// Custom opens the date, a date opens the time. A picker that just closed
-// hands focus back to its own input, so wait for that to finish.
+// Custom opens the date, a date opens the time; wait out the closing picker's own refocus
 const datePicker = useTemplateRef("datePicker");
 const timePicker = useTemplateRef("timePicker");
 // read late: the date field only renders once Custom is picked
