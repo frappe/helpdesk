@@ -167,7 +167,7 @@
       "componentId": "Button-page-action",
       "componentName": "Button",
       "componentProps": {
-       "iconLeft": "{{ pageActionIcon }}",
+       "iconLeft": "{{ props.actionIcon }}",
        "label": "{{ pageActionLabel }}",
        "variant": "solid"
       },
@@ -224,7 +224,7 @@
  "idx": 0,
  "is_disabled": 0,
  "is_standard": 1,
- "modified": "2026-12-02 12:00:00.000000",
+ "modified": "2026-12-02 13:00:00.000000",
  "modified_by": "Administrator",
  "name": "helpdesk/header",
  "owner": "Administrator",

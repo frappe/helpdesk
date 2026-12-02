@@ -54,7 +54,6 @@ export default {
       themeIcon: knowledgeBase ? themeIcon : '',
       toggleTheme,
       pageActionLabel,
-      pageActionIcon: computed(() => props.actionIcon),
       onPageAction,
       toggleDrawer: () => emit('toggleDrawer'),
     }
