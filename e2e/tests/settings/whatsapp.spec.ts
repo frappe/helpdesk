@@ -11,7 +11,7 @@ test("a new account creates tickets until an admin unticks Create tickets", asyn
   await page.goto("/helpdesk/tickets");
   const dialog = await openSettings(page, "WhatsApp");
   await dialog.getByRole("tab", { name: "Accounts" }).click();
-  await dialog.getByRole("button", { name: "Add account" }).first().click();
+  await dialog.getByRole("button", { name: "New", exact: true }).click();
   await dialog.getByLabel("Account name").fill(name);
   await dialog.getByLabel("Phone ID").fill(`${Date.now()}`);
   await expect(dialog.getByLabel("Create tickets")).toBeChecked();
