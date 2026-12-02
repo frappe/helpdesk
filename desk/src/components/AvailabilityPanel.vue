@@ -82,9 +82,9 @@
             <Transition v-bind="expandTransition">
               <div v-if="isCustom" class="grid grid-rows-[1fr]">
                 <div class="min-h-0 min-w-0">
-                  <!-- boxes span the status rows' hover; text keeps their 12px inset, under "Clear after" -->
+                  <!-- boxes span the status rows' hover; text and chevrons keep the rows' insets -->
                   <div
-                    class="-ml-3 -mr-1 grid grid-cols-[1fr_7rem] gap-2 pt-1.5 [&_input]:pl-3"
+                    class="-ml-3 -mr-1 grid grid-cols-[1fr_7rem] gap-2 pt-1.5 [&_.lucide-chevron-down]:mr-1 [&_input]:pl-3"
                   >
                     <DatePicker
                       ref="datePicker"
