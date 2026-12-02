@@ -91,11 +91,12 @@ class TestWhatsAppEmailGuard(IntegrationTestCase):
         )
         self.assertTrue(sent_emails(self.ticket))
 
-    def test_bulk_reply_skips_whatsapp_tickets(self) -> None:
+    def test_bulk_reply_refuses_a_batch_with_a_whatsapp_ticket(self) -> None:
         email_ticket = make_ticket(raised_by="email.guard@example.com").name
-        result = bulk_reply(ticket_ids=[email_ticket, self.ticket], message="Hello")
-        self.assertEqual(result, {"skipped": [self.ticket]})
-        self.assertTrue(sent_emails(email_ticket))
+        before = sent_emails(email_ticket)
+        with self.assertRaisesRegex(frappe.ValidationError, self.ticket):
+            bulk_reply(ticket_ids=[email_ticket, self.ticket], message="Hello")
+        self.assertEqual(sent_emails(email_ticket), before)
         self.assert_untouched()
 
     def test_an_agent_cannot_change_the_source(self) -> None:
