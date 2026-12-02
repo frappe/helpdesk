@@ -49,6 +49,14 @@
             <div class="flex items-center justify-between gap-2">
               <p class="text-base text-ink-gray-7">{{ __("Clear after") }}</p>
               <Dropdown :options="clearAfterOptions" align="end">
+                <template #item-suffix="{ item }">
+                  <span
+                    v-if="item.endTime"
+                    class="ml-auto shrink-0 pl-4 text-sm tabular-nums text-ink-gray-5"
+                  >
+                    {{ item.endTime }}
+                  </span>
+                </template>
                 <Button
                   variant="ghost"
                   icon-right="lucide-chevron-down"
@@ -161,7 +169,7 @@ const TIME_FORMAT = "HH:mm:ss";
 
 const presets = expiryPresets();
 
-// re-read every 30s so the end times beside each preset stay current
+// re-read every 30s so the end time beside each preset stays current
 const now = useNow({ interval: 30_000 });
 const localNow = computed(() => {
   void now.value;
@@ -197,7 +205,7 @@ const clearAfterOptions = computed(() => {
         const at = preset.expiresOn();
         return {
           label: preset.label,
-          description: at ? formatExpiry(at) : undefined,
+          endTime: at ? formatExpiry(at) : undefined,
           selected: !isCustom.value && activePreset.value === preset,
           onClick: () => pickPreset(preset),
         };
