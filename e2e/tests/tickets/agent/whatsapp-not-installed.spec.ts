@@ -38,7 +38,7 @@ for (const viewport of [
   test.describe(`at ${viewport.width}px`, () => {
     test.use({ viewport });
 
-    test("a WhatsApp ticket shows no WhatsApp tab or reply without the whatsapp app", async ({ page, api }) => {
+    test("a WhatsApp ticket shows no WhatsApp tab or reply, only comments, without the whatsapp app", async ({ page, api }) => {
       const { name: ticket } = await api.insert("HD Ticket", {
         subject: `Uninstalled WhatsApp ${uid()}`,
         source: "WhatsApp",
@@ -46,7 +46,9 @@ for (const viewport of [
       await hideWhatsAppApp(page);
 
       await openTicket(page, ticket);
-      await expect(page.getByRole("button", { name: /Send a reply/ })).toBeVisible();
+      // the server refuses email on a WhatsApp ticket, so the agent can only comment
+      await expect(page.getByRole("button", { name: /Add a comment/ })).toBeVisible();
+      await expect(page.getByRole("button", { name: /Send a reply/ })).toHaveCount(0);
       await expect(page.getByRole("tab", { name: "WhatsApp" })).toHaveCount(0);
       await expect(page.getByRole("tab", { name: "Emails" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);

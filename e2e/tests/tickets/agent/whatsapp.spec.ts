@@ -205,8 +205,8 @@ async function expectDefaultTabs(page: Page, api: Api, emailDefault: string) {
 
   await page.getByRole("tab", { name: "Activity" }).click();
   await expect(page).toHaveURL(/#activity$/);
-  await expect(composerPill(page)).toBeVisible();
   await expect(composerBox(page)).toBeHidden();
+  await expectCommentOnly(page);
   await page.reload();
   await expect(selectedTab(page)).toHaveText("Activity");
 
@@ -214,6 +214,23 @@ async function expectDefaultTabs(page: Page, api: Api, emailDefault: string) {
   await openTicket(page, email.name);
   await expect(selectedTab(page)).toHaveText(emailDefault);
   await expect(page.getByRole("tab", { name: "WhatsApp" })).toHaveCount(0);
+}
+
+// off the WhatsApp tab the composer only comments, with no channel switcher
+async function expectCommentOnly(page: Page) {
+  await expect(composerPill(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "WhatsApp", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: /Add a comment/ }).click();
+  const window = page.locator(".ticket-composer-window");
+  await expect(window.getByRole("tab")).toHaveCount(0);
+  await expect(window.locator('[data-placeholder="Add a comment"]')).toBeVisible();
+  await composerSettled(page);
+  await shoot(page, "comment-only");
+  await expect(window.getByRole("textbox")).toBeFocused();
+  await page.keyboard.type("Courier says the parcel left the hub today");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: /Courier says the parcel/ })).toBeVisible();
+  await shoot(page, "comment-draft");
 }
 
 const selectedTab = (page: Page) => page.locator('[role="tab"][aria-selected="true"]');

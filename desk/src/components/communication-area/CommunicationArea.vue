@@ -48,7 +48,7 @@
         </Button>
       </div>
       <div
-        v-if="canReply"
+        v-if="!commentOnly"
         class="flex shrink-0 rounded-6 bg-surface-elevation-2 p-1 shadow-md"
       >
         <Button
@@ -103,7 +103,15 @@
               >
                 <span class="h-1 w-10 rounded-full bg-surface-gray-4" />
               </div>
+              <!-- a WhatsApp ticket comments here; the WhatsApp tab holds the reply box -->
+              <div v-if="commentOnly" class="flex min-w-0 items-center gap-2">
+                <Avatar :image="userImage" :label="userName" size="sm" />
+                <span class="truncate text-base font-medium text-ink-gray-8">
+                  {{ userName }}
+                </span>
+              </div>
               <TabButtons
+                v-else
                 :key="tabsKey"
                 v-model="channel"
                 :options="channelOptions"
@@ -145,17 +153,11 @@
             @keydown.esc.capture="onEscape"
           >
             <div
+              v-if="!commentOnly"
               class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col px-[9px] pt-2"
               :class="showEmailBox ? '' : 'invisible'"
             >
-              <WhatsAppReplyBox
-                v-if="whatsapp && !inConversation"
-                ref="whatsAppReplyBoxRef"
-                :whatsapp="whatsapp"
-                @sent="emit('update')"
-              />
               <EmailComposer
-                v-else
                 ref="emailComposerRef"
                 v-model="emailBody"
                 v-model:to="to"
@@ -215,7 +217,11 @@
                 :upload-function="uploadFile"
                 :extensions="helpdeskExtensions"
                 :toolbar="compactToolbar"
-                :placeholder="__('@John could you please look into this?')"
+                :placeholder="
+                  commentOnly
+                    ? __('Add a comment')
+                    : __('@John could you please look into this?')
+                "
                 :submit-label="commentSubmitLabel"
                 :submitting="sendComment.loading || mediaUploading"
                 @submit="onCommentSubmit"
@@ -273,7 +279,6 @@ import {
   uploadFunction,
 } from "@/utils";
 import type { TicketWhatsApp } from "@/components/whatsapp/useTicketWhatsApp";
-import WhatsAppIcon from "@/components/whatsapp/WhatsAppIcon.vue";
 import WhatsAppReplyBox from "@/components/whatsapp/WhatsAppReplyBox.vue";
 import type { WhatsAppMessage } from "@whatsapp/ui";
 import type {
@@ -318,7 +323,7 @@ const props = withDefaults(
   defineProps<{
     ticketId: string;
     doctype?: string;
-    /** Set on a WhatsApp ticket: the Email channel becomes WhatsApp */
+    /** Set on a WhatsApp ticket: the composer only comments, replies go on WhatsApp */
     whatsapp?: TicketWhatsApp | null;
     /** The WhatsApp tab is open: reply from the inline box, not the floating one */
     conversation?: boolean;
@@ -340,14 +345,11 @@ const commentComposerRef = ref<InstanceType<typeof CommentComposer> | null>(
   null
 );
 const savedReplyActionsRef = ref<InstanceType<typeof SavedReplyActions>>();
-const whatsAppReplyBoxRef = ref<InstanceType<typeof WhatsAppReplyBox> | null>(
-  null
-);
 const inlineReplyBoxRef = ref<InstanceType<typeof WhatsAppReplyBox> | null>(
   null
 );
-// a WhatsApp customer who moved on to a new ticket gets no reply here
-const canReply = computed(() => !props.whatsapp || props.whatsapp.canReply);
+// a WhatsApp ticket replies from the WhatsApp tab, so the composer only comments
+const commentOnly = computed(() => !!props.whatsapp);
 const inConversation = computed(() => props.conversation && !!props.whatsapp);
 
 // ─── Drafts & signature ──────────────────────────────────────
@@ -396,9 +398,9 @@ type Channel = "email" | "comment";
 const channels = {
   email: {
     box: showEmailBox,
-    label: props.whatsapp ? __("WhatsApp") : __("Email"),
-    icon: props.whatsapp ? WhatsAppIcon : LucideMail,
-    composer: props.whatsapp ? whatsAppReplyBoxRef : emailComposerRef,
+    label: __("Email"),
+    icon: LucideMail,
+    composer: emailComposerRef,
     hasDraft: hasEmailDraft,
   },
   comment: {
@@ -411,7 +413,7 @@ const channels = {
 };
 
 const channelOptions = computed(() =>
-  (canReply.value ? (Object.keys(channels) as Channel[]) : ["comment"]).map(
+  (commentOnly.value ? ["comment"] : (Object.keys(channels) as Channel[])).map(
     (value) => ({ label: channels[value as Channel].label, value })
   )
 );
@@ -445,7 +447,7 @@ for (const [name, { box, composer }] of Object.entries(channels)) {
 
 // Reopen where the agent left off, unless only the other channel holds a draft.
 const nextChannel = computed<Channel>(() => {
-  if (!canReply.value) return "comment";
+  if (commentOnly.value) return "comment";
   const last = lastChannel.value;
   const other = otherOf(last);
   return !channels[last].hasDraft.value && channels[other].hasDraft.value
@@ -474,7 +476,9 @@ const minimizedLabel = computed(() => {
   }
   if (sendMail.loading || sendComment.loading) return __("Sending…");
   const preview = draft ? htmlToText(draft).trim() : "";
-  return preview || __("Send a reply");
+  return (
+    preview || (commentOnly.value ? __("Add a comment") : __("Send a reply"))
+  );
 });
 
 // ─── Sender identities ────────────────────────────────────────
@@ -644,15 +648,15 @@ function replyToEmail(data: ReplyPayload) {
   });
 }
 
+// the quote button sits on the WhatsApp tab, next to the inline box
 function replyToWhatsApp(message: WhatsAppMessage) {
   props.whatsapp?.messages.setReplyTo(message);
-  if (inConversation.value) inlineReplyBoxRef.value?.focus();
-  else channel.value = "email";
+  inlineReplyBoxRef.value?.focus();
 }
 
 function openReply() {
   if (inConversation.value) inlineReplyBoxRef.value?.focus();
-  else if (canReply.value) toggleEmailBox();
+  else if (!commentOnly.value) toggleEmailBox();
 }
 
 function openComment() {
@@ -673,6 +677,13 @@ useShortcut("e", () => {
 
 // the inline box takes over on the WhatsApp tab, so an open window closes
 watch(inConversation, (inline) => inline && collapseToPill());
+
+// the palette and onboarding open the email box directly; a WhatsApp ticket has none
+watch(showEmailBox, (open) => {
+  if (!open || !commentOnly.value) return;
+  showEmailBox.value = false;
+  if (inConversation.value) inlineReplyBoxRef.value?.focus();
+});
 
 onMounted(() => {
   // Published for the command palette, which opens the email box itself
