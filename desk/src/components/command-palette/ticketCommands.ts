@@ -138,7 +138,7 @@ export function ticketCommands(ticketId: string): Command[] {
       group: GROUP.ticket,
       weight: CONTEXT_WEIGHT,
       icon: LucideCopy,
-      hint: "Mod+.",
+      hint: "Mod+Period",
       perform: () =>
         copyToClipboard(ticketId, __("Ticket #{0} copied", [ticketId])),
     },
@@ -148,7 +148,7 @@ export function ticketCommands(ticketId: string): Command[] {
       group: GROUP.ticket,
       weight: CONTEXT_WEIGHT,
       icon: LucideLink,
-      hint: "Mod+Shift+.",
+      hint: "Mod+Shift+Period",
       perform: () =>
         copyToClipboard(window.location.href, __("Ticket URL copied")),
     },
@@ -209,7 +209,7 @@ function navigationCommands(): Command[] {
       group: GROUP.ticket,
       weight: CONTEXT_WEIGHT,
       icon: LucideArrowRight,
-      hint: "Shift+>",
+      hint: "Shift+Period",
       perform: () => goToNextTicket(),
     });
   }
@@ -221,7 +221,7 @@ function navigationCommands(): Command[] {
       group: GROUP.ticket,
       weight: CONTEXT_WEIGHT,
       icon: LucideArrowLeft,
-      hint: "Shift+<",
+      hint: "Shift+Comma",
       perform: () => goToPreviousTicket(),
     });
   }

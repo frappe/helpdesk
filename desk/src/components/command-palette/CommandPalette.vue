@@ -64,20 +64,21 @@
     <CommandPaletteFooter class="justify-between text-xs">
       <div class="flex items-center gap-4">
         <div class="flex items-center gap-1">
-          <ShortcutKey keys="↓ ↑" />
+          <KeyboardShortcut combo="ArrowDown" bg />
+          <KeyboardShortcut combo="ArrowUp" bg />
           <span class="ms-1">{{ __("to navigate") }}</span>
         </div>
         <div class="flex items-center gap-1">
-          <ShortcutKey keys="↵" />
+          <KeyboardShortcut combo="Enter" bg />
           <span class="ms-1">{{ __("to select") }}</span>
         </div>
         <div class="flex items-center gap-1">
-          <ShortcutKey keys="esc" />
+          <KeyboardShortcut combo="Escape" bg />
           <span class="ms-1">{{ escapeLabel }}</span>
         </div>
       </div>
       <div class="flex items-center gap-1">
-        <ShortcutKey :keys="`${metaIcon}K`" />
+        <KeyboardShortcut combo="Mod+K" bg />
         <span class="ms-1">{{ __("to open") }}</span>
       </div>
     </CommandPaletteFooter>
@@ -86,8 +87,13 @@
 
 <script setup lang="ts">
 import { __ } from "@/translation";
-import { useDevice } from "@/composables";
-import { Badge, Button, Spinner, useKeyboardShortcut } from "frappe-ui";
+import {
+  Badge,
+  Button,
+  KeyboardShortcut,
+  Spinner,
+  useKeyboardShortcut,
+} from "frappe-ui";
 import {
   CommandPalette,
   CommandPaletteEmpty,
@@ -100,7 +106,6 @@ import {
 } from "frappe-ui/experimental";
 import { computed, watch } from "vue";
 
-import ShortcutKey from "@helpdesk/shared/ShortcutKey.vue";
 import LucideChevronRight from "~icons/lucide/chevron-right";
 import LucideSearch from "~icons/lucide/search";
 import CommandPaletteRow from "./CommandPaletteRow.vue";
@@ -122,7 +127,6 @@ import {
   run,
 } from "./useCommandPalette";
 
-const { metaIcon } = useDevice();
 
 const stepLabel = computed(() => (depth.value ? breadcrumb.value.at(-1) : ""));
 
