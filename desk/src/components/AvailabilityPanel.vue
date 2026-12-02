@@ -82,7 +82,8 @@
             <Transition v-bind="expandTransition">
               <div v-if="isCustom" class="grid grid-rows-[1fr]">
                 <div class="min-h-0 min-w-0">
-                  <div class="grid grid-cols-[1fr_7rem] gap-2 pt-1.5">
+                  <!-- pulled left so the date text starts under "Clear after" -->
+                  <div class="-ml-2 grid grid-cols-[1fr_7rem] gap-2 pt-1.5">
                     <DatePicker
                       ref="datePicker"
                       v-model="customDate"
