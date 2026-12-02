@@ -232,7 +232,13 @@ class HDTicket(Document, CustomerEditController):
         if self.source == "Email":
             capture_event("ticket_created_via_email")
         if self.source == "Portal" and not is_agent():
-            capture_event("ticket_created_via_customer")
+            capture_event(
+                "ticket_created_via_customer", {"entry_point": self.entry_point}
+            )
+            if self.entry_point == "Article":
+                capture_event(
+                    "ticket_created_from_article", {"article": self.source_article}
+                )
 
         if self.ticket_split_from:
             self.add_comment(

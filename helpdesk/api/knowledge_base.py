@@ -44,7 +44,12 @@ from helpdesk.helpdesk.doctype.hd_article_category.hd_article_category import (
     validate_keeps_content,
 )
 from helpdesk.search import NUM_RESULTS
-from helpdesk.utils import can_read_knowledge_base, capture_customer_event, is_agent
+from helpdesk.utils import (
+    can_read_knowledge_base,
+    capture_customer_event,
+    capture_event,
+    is_agent,
+)
 
 ARTICLE_MARKDOWN_ENDPOINT = "help-article-markdown"
 
@@ -240,6 +245,7 @@ def create_category(
     article = frappe.new_doc(
         "HD Article", title="New Article", category=category.name
     ).insert()
+    capture_event("category_created", {"subcategory": bool(parent)})
     return {"article": article.name, "category": category.name}
 
 

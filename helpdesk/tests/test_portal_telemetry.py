@@ -7,7 +7,12 @@ from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import change_settings
 
 from helpdesk.api.customer import invite_members
-from helpdesk.api.knowledge_base import increment_views, vote_on_article
+from helpdesk.api.knowledge_base import (
+    create_category,
+    increment_views,
+    vote_on_article,
+)
+from helpdesk.helpdesk.doctype.hd_ticket.api import new as new_ticket
 from helpdesk.helpdesk.hooks.studio_app import update_website_context
 from helpdesk.test_utils import (
     captured_events,
@@ -87,6 +92,40 @@ class TestPortalTelemetry(IntegrationTestCase):
         events = self.events()
         self.assertIn("ticket_resolved", events)
         self.assertNotIn("ticket_closed_by_customer", events)
+
+    def raise_ticket(self, origin: dict) -> None:
+        with self.set_user(self.customer):
+            ticket = new_ticket(
+                {"subject": unique_name("Telemetry"), "description": "Still stuck"},
+                origin=origin,
+            )
+        self.addCleanup(frappe.delete_doc, "HD Ticket", ticket.name, force=True)
+
+    def test_a_ticket_raised_from_an_article_is_captured(self) -> None:
+        self.raise_ticket({"from": "article", "article": self.article})
+
+        events = self.events()
+        self.assertEqual(
+            events["ticket_created_via_customer"], {"entry_point": "Article"}
+        )
+        self.assertEqual(
+            events["ticket_created_from_article"], {"article": self.article}
+        )
+
+    def test_a_ticket_raised_from_search_is_not_from_an_article(self) -> None:
+        self.raise_ticket({"from": "search", "q": "login loop"})
+
+        events = self.events()
+        self.assertEqual(
+            events["ticket_created_via_customer"], {"entry_point": "Search"}
+        )
+        self.assertNotIn("ticket_created_from_article", events)
+
+    def test_a_category_created_by_an_agent_is_captured(self) -> None:
+        with self.set_user(self.agent):
+            create_category(unique_name("Telemetry Category"))
+
+        self.assertEqual(self.events()["category_created"], {"subcategory": False})
 
     def test_an_article_view_is_captured_once_an_hour(self) -> None:
         with self.set_user(self.customer):
