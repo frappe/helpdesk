@@ -6,7 +6,7 @@
     icon="lucide-circle-alert"
     :label="content.title"
     :tooltip="content.title"
-    @click="openBillingSettings"
+    @click="choosePlan"
   />
   <SidebarCard
     v-else-if="content"
@@ -15,7 +15,7 @@
     :description="content.description"
     :action="{
       label: content.actionLabel,
-      onClick: openBillingSettings,
+      onClick: choosePlan,
     }"
   />
 </template>
@@ -23,6 +23,7 @@
 <script setup lang="ts">
 import { openBillingSettings } from "@/components/Settings/settingsModal";
 import { useBanners } from "@/composables/useBanners";
+import { capture } from "@/telemetry";
 import { __ } from "@/translation";
 import type { BillingTrial } from "@frappe/cloud-sdk";
 import {
@@ -42,6 +43,11 @@ defineProps<{ isSidebarCollapsed?: boolean }>();
 const URGENT_DAYS = 3;
 
 const { banner } = useBanners();
+
+function choosePlan() {
+  capture("upgrade_plan_from_trial_banner");
+  openBillingSettings();
+}
 
 const content = computed(() => {
   const trial = banner("trial")?.trial;
