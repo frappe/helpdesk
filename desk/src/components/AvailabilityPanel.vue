@@ -36,70 +36,86 @@
       </ListRows>
     </List>
 
-    <ExpandTransition
-      :show="agentStatusStore.statusCanExpire(agentStatusStore.myStatus)"
-    >
-      <div class="mt-1 border-t border-outline-gray-1 pb-2.5 pl-3 pr-1 pt-2.5">
-        <div class="flex items-center justify-between gap-2">
-          <p class="text-base text-ink-gray-7">{{ __("Clear after") }}</p>
-          <Dropdown :options="clearAfterOptions" align="end">
-            <Button
-              variant="ghost"
-              icon-right="lucide-chevron-down"
-              @focus="onClearAfterFocus"
-            >
-              <!-- old and new label share one cell so they cross-fade -->
-              <span class="grid justify-items-end">
-                <Transition
-                  enter-active-class="transition-opacity duration-200 ease-out motion-reduce:transition-none"
-                  leave-active-class="transition-opacity duration-150 ease-in motion-reduce:transition-none"
-                  enter-from-class="opacity-0"
-                  leave-to-class="opacity-0"
+    <!-- each section grows from 0fr so the menu eases to its new height -->
+    <Transition v-bind="expandTransition">
+      <div
+        v-if="agentStatusStore.statusCanExpire(agentStatusStore.myStatus)"
+        class="grid grid-rows-[1fr]"
+      >
+        <div class="min-h-0 min-w-0">
+          <div
+            class="mt-1 border-t border-outline-gray-1 pb-2.5 pl-3 pr-1 pt-2.5"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-base text-ink-gray-7">{{ __("Clear after") }}</p>
+              <Dropdown :options="clearAfterOptions" align="end">
+                <Button
+                  variant="ghost"
+                  icon-right="lucide-chevron-down"
+                  @focus="onClearAfterFocus"
                 >
-                  <span :key="clearAfterLabel" class="[grid-area:1/1]">
-                    {{ clearAfterLabel }}
+                  <!-- old and new label share one cell so they cross-fade -->
+                  <span class="grid justify-items-end">
+                    <Transition
+                      enter-active-class="transition-opacity duration-200 ease-out motion-reduce:transition-none"
+                      leave-active-class="transition-opacity duration-150 ease-in motion-reduce:transition-none"
+                      enter-from-class="opacity-0"
+                      leave-to-class="opacity-0"
+                    >
+                      <span :key="clearAfterLabel" class="[grid-area:1/1]">
+                        {{ clearAfterLabel }}
+                      </span>
+                    </Transition>
                   </span>
-                </Transition>
-              </span>
-            </Button>
-          </Dropdown>
-        </div>
+                </Button>
+              </Dropdown>
+            </div>
 
-        <ExpandTransition :show="isCustom">
-          <div class="grid grid-cols-[1fr_7rem] gap-2 pt-1.5">
-            <DatePicker
-              ref="datePicker"
-              v-model="customDate"
-              @update:model-value="openPicker(() => timePicker)"
-              :aria-label="__('Date')"
-              :min="today"
-            />
-            <TimePicker
-              ref="timePicker"
-              v-model="customTime"
-              :aria-label="__('Time')"
-              :min="customDate === today ? nowTime : undefined"
-            />
-          </div>
-        </ExpandTransition>
-
-        <ExpandTransition :show="Boolean(resetSentence)">
-          <!-- old and new sentence share one cell so they slide past each other -->
-          <p class="grid pt-2 text-p-sm text-ink-gray-5">
-            <Transition
-              enter-active-class="motion-safe:transition motion-safe:duration-200 motion-safe:ease-out"
-              leave-active-class="motion-safe:transition motion-safe:duration-200 motion-safe:ease-out"
-              enter-from-class="translate-y-1 opacity-0"
-              leave-to-class="-translate-y-1 opacity-0"
-            >
-              <span :key="resetSentence" class="[grid-area:1/1]">
-                {{ resetSentence }}
-              </span>
+            <Transition v-bind="expandTransition">
+              <div v-if="isCustom" class="grid grid-rows-[1fr]">
+                <div class="min-h-0 min-w-0">
+                  <div class="grid grid-cols-[1fr_7rem] gap-2 pt-1.5">
+                    <DatePicker
+                      ref="datePicker"
+                      v-model="customDate"
+                      @update:model-value="openPicker(() => timePicker)"
+                      :aria-label="__('Date')"
+                      :min="today"
+                    />
+                    <TimePicker
+                      ref="timePicker"
+                      v-model="customTime"
+                      :aria-label="__('Time')"
+                      :min="customDate === today ? nowTime : undefined"
+                    />
+                  </div>
+                </div>
+              </div>
             </Transition>
-          </p>
-        </ExpandTransition>
+
+            <Transition v-bind="expandTransition">
+              <div v-if="resetSentence" class="grid grid-rows-[1fr]">
+                <div class="min-h-0 min-w-0">
+                  <!-- old and new sentence share one cell so they slide past each other -->
+                  <p class="grid pt-2 text-p-sm text-ink-gray-5">
+                    <Transition
+                      enter-active-class="motion-safe:transition motion-safe:duration-200 motion-safe:ease-out"
+                      leave-active-class="motion-safe:transition motion-safe:duration-200 motion-safe:ease-out"
+                      enter-from-class="translate-y-1 opacity-0"
+                      leave-to-class="-translate-y-1 opacity-0"
+                    >
+                      <span :key="resetSentence" class="[grid-area:1/1]">
+                        {{ resetSentence }}
+                      </span>
+                    </Transition>
+                  </p>
+                </div>
+              </div>
+            </Transition>
+          </div>
+        </div>
       </div>
-    </ExpandTransition>
+    </Transition>
   </div>
 </template>
 
@@ -124,9 +140,17 @@ import {
 } from "frappe-ui";
 import { List, ListCell, ListRow, ListRows } from "frappe-ui/list";
 import { computed, ref, useTemplateRef } from "vue";
-import ExpandTransition from "./ExpandTransition.vue";
 
 const emit = defineEmits<{ close: [] }>();
+
+const expandTransition = {
+  enterActiveClass:
+    "transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none [&>*]:overflow-hidden",
+  enterFromClass: "!grid-rows-[0fr] opacity-0",
+  leaveActiveClass:
+    "transition-[grid-template-rows,opacity] duration-200 ease-in motion-reduce:transition-none [&>*]:overflow-hidden",
+  leaveToClass: "!grid-rows-[0fr] opacity-0",
+};
 
 const agentStatusStore = useAgentStatusStore();
 const authStore = useAuthStore();
