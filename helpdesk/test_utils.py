@@ -1252,22 +1252,6 @@ def as_non_v2_site():
     )
 
 
-def framework_setup_pending():
-    """Makes `frappe.is_setup_complete()` false, as on a site that skipped the desk wizard."""
-    return patch("frappe.is_setup_complete", return_value=False)
-
-
-def with_wizard_stages(stages: list[str]):
-    """Pins the `setup_wizard_stages` hook; installed apps, like ERPNext in CI, may add stages."""
-    hooks = frappe.get_hooks
-    return patch(
-        "frappe.get_hooks",
-        side_effect=lambda hook=None, *a, **kw: (
-            stages if hook == "setup_wizard_stages" else hooks(hook, *a, **kw)
-        ),
-    )
-
-
 def dismiss_banner_as(user: str, banner: str) -> MagicMock:
     """Dismiss `banner` as `user`, returning the realtime publisher mock."""
     previous_user = frappe.session.user
