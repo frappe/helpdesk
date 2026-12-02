@@ -143,7 +143,7 @@ watch(
       .map(([title]) => title);
     // A refetch with no change must not clear a step mid-animation.
     if (changed.length) changedTitles.value = new Set(changed);
-  },
+  }
 );
 </script>
 
