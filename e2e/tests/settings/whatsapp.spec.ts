@@ -10,7 +10,10 @@ test("a new account creates tickets until an admin unticks Create tickets", asyn
   const name = `E2E Sales ${uid()}`;
   await page.goto("/helpdesk/tickets");
   const dialog = await openSettings(page, "WhatsApp");
-  await dialog.getByRole("tab", { name: "Accounts" }).click();
+  // a site with no account shows the setup screen, which has its own New button and no tabs
+  const accountsTab = dialog.getByRole("tab", { name: "Accounts" });
+  await expect(accountsTab.or(dialog.getByText("Connect a WhatsApp number"))).toBeVisible();
+  if (await accountsTab.isVisible()) await accountsTab.click();
   await dialog.getByRole("button", { name: "New", exact: true }).click();
   await dialog.getByLabel("Account name").fill(name);
   await dialog.getByLabel("Phone ID").fill(`${Date.now()}`);
