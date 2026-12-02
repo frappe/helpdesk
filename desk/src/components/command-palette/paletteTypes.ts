@@ -11,7 +11,7 @@ export interface Command {
   iconProps?: Record<string, unknown>;
   subtitle?: string;
   keywords?: string;
-  /** Combo string rendered by ShortcutKey, e.g. "Mod+." */
+  /** frappe-ui `KeyboardShortcut` combo, e.g. "Mod+Period". */
   hint?: string;
   /** Multiplies the fuzzy score; <1 sinks a row once the user types. */
   weight?: number;

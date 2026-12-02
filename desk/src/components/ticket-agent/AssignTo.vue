@@ -89,7 +89,7 @@
             @keydown="handleInputKeydown"
           >
             <template #suffix>
-              <ShortcutKey v-if="!searchText" keys="A" />
+              <KeyboardShortcut v-if="!searchText" combo="A" bg />
             </template>
           </TextInput>
         </div>
@@ -165,7 +165,6 @@
 </template>
 
 <script setup lang="ts">
-import ShortcutKey from "@helpdesk/shared/ShortcutKey.vue";
 import { useShortcut } from "@helpdesk/shared/shortcuts";
 import { useAgentStatusStore } from "@/stores/agentStatus.ts";
 import { useConfigStore } from "@/stores/config";
@@ -189,6 +188,7 @@ import {
   createListResource,
   createResource,
   dayjsLocal,
+  KeyboardShortcut,
   toast,
 } from "frappe-ui";
 import { computed, inject, nextTick, ref, useTemplateRef, watch } from "vue";
