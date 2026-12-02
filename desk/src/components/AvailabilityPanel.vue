@@ -43,8 +43,10 @@
         class="grid grid-rows-[1fr]"
       >
         <div class="min-h-0 min-w-0">
-          <div class="mt-1 border-t border-outline-gray-1 pb-2.5 pt-2.5">
-            <div class="flex items-center justify-between gap-2 pl-3 pr-1">
+          <div
+            class="mt-1 border-t border-outline-gray-1 pb-2.5 pl-3 pr-1 pt-2.5"
+          >
+            <div class="flex items-center justify-between gap-2">
               <p class="text-base text-ink-gray-7">{{ __("Clear after") }}</p>
               <Dropdown :options="clearAfterOptions" align="end">
                 <template #item-suffix="{ item }">
@@ -82,7 +84,7 @@
                 <div class="min-h-0 min-w-0">
                   <!-- boxes span the status rows' hover; text keeps their 12px inset, under "Clear after" -->
                   <div
-                    class="grid grid-cols-[1fr_7rem] gap-2 pt-1.5 [&_input]:pl-3"
+                    class="-ml-3 -mr-1 grid grid-cols-[1fr_7rem] gap-2 pt-1.5 [&_input]:pl-3"
                   >
                     <DatePicker
                       ref="datePicker"
@@ -106,7 +108,7 @@
               <div v-if="resetSentence" class="grid grid-rows-[1fr]">
                 <div class="min-h-0 min-w-0">
                   <!-- old and new sentence share one cell so they slide past each other -->
-                  <p class="grid px-3 pt-2 text-p-sm text-ink-gray-5">
+                  <p class="grid pt-2 text-p-sm text-ink-gray-5">
                     <Transition
                       enter-active-class="motion-safe:transition motion-safe:duration-200 motion-safe:ease-out"
                       leave-active-class="motion-safe:transition motion-safe:duration-200 motion-safe:ease-out"
