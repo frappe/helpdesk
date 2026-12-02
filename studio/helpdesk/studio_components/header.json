@@ -49,10 +49,10 @@
       "componentId": "Breadcrumbs-header",
       "componentName": "Breadcrumbs",
       "componentProps": {
-       "items": "{{ (inputs.parentCrumb ? [{ label: inputs.parentCrumb, route: inputs.parentRoute }] : []).concat(inputs.crumb ? [{ label: inputs.crumb }] : []) }}"
+       "items": "{{ (props.parentCrumb ? [{ label: props.parentCrumb, route: props.parentRoute }] : []).concat(props.crumb ? [{ label: props.crumb }] : []) }}"
       },
       "componentSlots": {},
-      "visibilityCondition": "{{ !inputs.currentView }}"
+      "visibilityCondition": "{{ !props.currentView }}"
      },
      {
       "baseStyles": {
@@ -63,14 +63,14 @@
       "componentId": "KbViewBreadcrumbs-header",
       "componentName": "PortalViewBreadcrumbs",
       "componentProps": {
-       "currentView": "{{ inputs.currentView }}",
-       "label": "{{ inputs.viewLabel || t('Tickets') }}",
-       "options": "{{ inputs.viewOptions }}",
-       "viewActions": "{{ inputs.viewActions }}"
+       "currentView": "{{ props.currentView }}",
+       "label": "{{ props.viewLabel || t('Tickets') }}",
+       "options": "{{ props.viewOptions }}",
+       "viewActions": "{{ props.viewActions }}"
       },
       "componentSlots": {},
       "isCustomVueComponent": true,
-      "visibilityCondition": "{{ inputs.currentView }}"
+      "visibilityCondition": "{{ props.currentView }}"
      }
     ],
     "componentId": "container-xy0t2y8tg",
@@ -183,17 +183,17 @@
        "click": {
         "action": "Run Script",
         "event": "click",
-        "script": "drawer.toggle()"
+        "script": "toggleDrawer()"
        }
       },
       "componentId": "Button-drawer-end",
       "componentName": "Button",
       "componentProps": {
-       "aria-label": "{{ inputs.drawerLabel }}",
+       "aria-label": "{{ props.drawerLabel }}",
        "icon": "lucide-panel-right",
        "variant": "ghost"
       },
-      "visibilityCondition": "{{ inputs.drawerToggle === 'end' }}"
+      "visibilityCondition": "{{ props.drawerToggle === 'end' }}"
      }
     ],
     "componentId": "container-header-right",
@@ -222,56 +222,11 @@
  "docstatus": 0,
  "doctype": "Studio Component",
  "idx": 0,
- "inputs": [
-  {
-   "input_name": "crumb",
-   "required": 0,
-   "type": "Data"
-  },
-  {
-   "input_name": "parentCrumb",
-   "required": 0,
-   "type": "Data"
-  },
-  {
-   "input_name": "parentRoute",
-   "required": 0,
-   "type": "Data"
-  },
-  {
-   "input_name": "currentView",
-   "required": 0,
-   "type": "Data"
-  },
-  {
-   "input_name": "viewOptions",
-   "required": 0,
-   "type": "Data"
-  },
-  {
-   "input_name": "viewActions",
-   "required": 0,
-   "type": "Data"
-  },
-  {
-   "input_name": "viewLabel",
-   "required": 0,
-   "type": "Data"
-  },
-  {
-   "input_name": "drawerToggle",
-   "required": 0,
-   "type": "Data"
-  },
-  {
-   "input_name": "drawerLabel",
-   "required": 0,
-   "type": "Data"
-  }
- ],
  "is_disabled": 0,
- "modified": "2026-10-22 21:00:00.000000",
+ "is_standard": 1,
+ "modified": "2026-12-02 12:00:00.000000",
  "modified_by": "Administrator",
- "name": "header",
- "owner": "Administrator"
+ "name": "helpdesk/header",
+ "owner": "Administrator",
+ "studio_app": "helpdesk"
 }

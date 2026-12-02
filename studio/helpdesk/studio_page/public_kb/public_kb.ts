@@ -4,16 +4,16 @@ import '@app/styles/newsreader.css'
 import { __ } from '@helpdesk/shared/translation'
 import { bannerPresetBackground, defaultBannerSubtitle, defaultBannerTitle } from '@helpdesk/shared/knowledgeBaseBanner'
 import { readKnowledgeBasePreview } from '@helpdesk/shared/knowledgeBasePreview'
-import { useKnowledgeBaseHeader } from '@app/composables/useKnowledgeBaseHeader'
+import { usePage } from '@app/composables/usePage'
 import { useRememberedCount } from '@app/composables/useRememberedCount'
-import { homeCategoryColumns, prefetchOnHover } from '@app/stores/knowledgeBase'
+import { homeCategoryColumns } from '@app/stores/knowledgeBase'
+import { useSession } from '@app/stores/session'
 
 // home lists show this many; the server caps Featured at MAX_PINNED_ARTICLES (hd_article.py)
 const ARTICLE_LIMIT = 5
 export default function setup(context) {
   const { articles, categories, pinnedArticles } = context
-  const settings = useKnowledgeBaseHeader(context)
-  const { config } = settings
+  const { config, isPhone } = useSession()
 
   // Settings Preview overrides banner and pins; re-read on session reload.
   const preview = computed(() => config.value && readKnowledgeBasePreview())
@@ -84,11 +84,9 @@ export default function setup(context) {
     6,
   )
 
-  // Nothing the reader may see: the page offers its own actions, so the header doesn't.
+  // Nothing the reader may see: the page offers its own actions, so the header hides its own.
   // Until categories load, last visit's count decides, so an empty one doesn't flash search.
   const isEmptyKnowledgeBase = computed(() => (categories.data ? !categories.data.length : skeletonCount === 0))
-  const pageActionLabel = computed(() => (isEmptyKnowledgeBase.value ? '' : settings.pageActionLabel.value))
-  const showLogin = computed(() => settings.isGuest.value && !isEmptyKnowledgeBase.value)
 
   const focusCategory = computed(() => (homeCategories.value.length === 1 ? homeCategories.value[0] : null))
   const isLoneCategory = computed(() => Boolean(focusCategory.value))
@@ -135,11 +133,9 @@ export default function setup(context) {
   )
 
   return {
-    prefetchOnHover,
-    ...settings,
+    ...usePage(),
+    isPhone,
     isEmptyKnowledgeBase,
-    pageActionLabel,
-    showLogin,
     bannerImage,
     bannerBackground,
     bannerTextColor,

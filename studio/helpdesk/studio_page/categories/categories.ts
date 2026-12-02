@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { matchesQuery } from '@helpdesk/shared/utils'
-import { useKnowledgeBaseHeader } from '@app/composables/useKnowledgeBaseHeader'
+import { usePage } from '@app/composables/usePage'
 import { useBottomSheet } from '@app/composables/useDrawer'
 import { useRememberedCount } from '@app/composables/useRememberedCount'
 import { useKnowledgeBase } from '@app/stores/knowledgeBase'
@@ -25,7 +25,7 @@ export default function setup(context) {
     15,
   )
   return {
-    ...useKnowledgeBaseHeader(context),
+    ...usePage(),
     drawer: useBottomSheet(context.route),
     sidebar,
     search,
