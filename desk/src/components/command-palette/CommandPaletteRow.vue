@@ -30,7 +30,7 @@
       :key="index"
       :class="{ 'text-ink-gray-6': command.marked && !run.match }"
       >{{ run.text }}</span
-    >
+    ><span v-if="command.children">…</span>
     <span v-if="command.titleSuffix" class="ms-1 text-ink-gray-5">{{
       command.titleSuffix
     }}</span>
@@ -42,10 +42,6 @@
         </span>
         <LucideCheck v-if="command.checked" class="size-4 text-ink-gray-7" />
         <ShortcutKey v-if="command.hint" :keys="shortcutKeys" size="sm" />
-        <LucideChevronRight
-          v-if="command.children"
-          class="size-4 text-ink-gray-5"
-        />
       </span>
     </template>
   </CommandPaletteItem>
@@ -58,7 +54,6 @@ import { Avatar } from "frappe-ui";
 import { CommandPaletteItem } from "frappe-ui/experimental";
 import { computed } from "vue";
 import LucideCheck from "~icons/lucide/check";
-import LucideChevronRight from "~icons/lucide/chevron-right";
 import { titleRuns, type Command } from "./paletteTypes";
 
 const props = defineProps<{
@@ -81,7 +76,7 @@ const shortcutKeys = computed(() =>
 );
 
 const hasSuffix = computed(() => {
-  const { subtitle, checked, hint, children } = props.command;
-  return Boolean(subtitle || checked || hint || children);
+  const { subtitle, checked, hint } = props.command;
+  return Boolean(subtitle || checked || hint);
 });
 </script>
