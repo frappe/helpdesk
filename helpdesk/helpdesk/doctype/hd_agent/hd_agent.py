@@ -1,10 +1,13 @@
 # Copyright (c) 2022, Frappe Technologies and contributors
 # For license information, please see license.txt
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import get_datetime, now_datetime
+from frappe.utils import get_datetime, get_system_timezone, now_datetime
 
 from helpdesk.helpdesk.doctype.hd_agent_status.hd_agent_status import (
     get_default_agent_status,
@@ -68,18 +71,38 @@ class HDAgent(Document):
             frappe.throw(_("Invalid availability"), frappe.ValidationError)
 
     def validate_availability_expiry(self):
-        if not self.availability_expires_on:
+        if self.availability == get_default_agent_status():
+            self.availability_expires_on = None
             return
 
         expiry_changed = self.has_value_changed("availability_expires_on")
-        if (
-            self.has_value_changed("availability") and not expiry_changed
-        ) or self.availability == get_default_agent_status():
-            self.availability_expires_on = None
+        # a new status starts on an end-of-day timer instead of inheriting the old one
+        if self.has_value_changed("availability") and not expiry_changed:
+            self.availability_expires_on = (
+                self.get_end_of_today() if self.can_availability_expire() else None
+            )
+            return
+
+        if not self.availability_expires_on:
             return
 
         if expiry_changed and self.is_availability_expired():
             frappe.throw(_("Pick a time in the future."))
+
+    def can_availability_expire(self) -> bool:
+        category = frappe.db.get_value("HD Agent Status", self.availability, "category")
+        return bool(category) and category != "Active"
+
+    def get_end_of_today(self) -> datetime:
+        """End of today on the agent's clock, in system time like the stored value."""
+        system_timezone = ZoneInfo(get_system_timezone())
+        agent_timezone = ZoneInfo(
+            frappe.db.get_value("User", self.user, "time_zone") or get_system_timezone()
+        )
+        end = datetime.now(agent_timezone).replace(
+            hour=23, minute=59, second=59, microsecond=0
+        )
+        return end.astimezone(system_timezone).replace(tzinfo=None)
 
     def reset_availability(self):
         """Move the agent to the default status. Saves through the controller

@@ -36,115 +36,241 @@
       </ListRows>
     </List>
 
-    <!-- grows from 0fr so the panel eases to its new height -->
-    <Transition
-      enter-active-class="transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none [&>*]:overflow-hidden"
-      enter-from-class="!grid-rows-[0fr] opacity-0"
-      leave-active-class="transition-[grid-template-rows,opacity] duration-200 ease-in motion-reduce:transition-none [&>*]:overflow-hidden"
-      leave-to-class="!grid-rows-[0fr] opacity-0"
+    <ExpandTransition
+      :show="agentStatusStore.statusCanExpire(agentStatusStore.myStatus)"
     >
-      <div
-        v-if="agentStatusStore.statusCanExpire(agentStatusStore.myStatus)"
-        class="grid grid-rows-[1fr]"
-      >
-        <div class="min-h-0 min-w-0">
-          <div
-            class="mt-1 space-y-2 border-t border-outline-gray-1 px-3 pb-1 pt-2.5"
-          >
-            <div class="flex items-baseline justify-between">
-              <p class="text-sm text-ink-gray-5">{{ __("Resets in") }}</p>
-              <!-- old and new time share one cell so they slide past each other -->
-              <p
-                class="grid justify-items-end text-sm tabular-nums text-ink-gray-5"
-              >
+      <div class="mt-1 border-t border-outline-gray-1 pb-2.5 pl-3 pr-1 pt-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-base text-ink-gray-7">{{ __("Clear after") }}</p>
+          <Dropdown :options="clearAfterOptions" align="end">
+            <Button
+              variant="ghost"
+              icon-right="lucide-chevron-down"
+              @focus="onClearAfterFocus"
+            >
+              <!-- old and new label share one cell so they cross-fade -->
+              <span class="grid justify-items-end">
                 <Transition
-                  enter-active-class="motion-safe:transition motion-safe:duration-200 motion-safe:ease-out"
-                  leave-active-class="motion-safe:transition motion-safe:duration-200 motion-safe:ease-out"
-                  enter-from-class="translate-x-2 opacity-0"
-                  leave-to-class="-translate-x-2 opacity-0"
+                  enter-active-class="transition-opacity duration-200 ease-out motion-reduce:transition-none"
+                  leave-active-class="transition-opacity duration-150 ease-in motion-reduce:transition-none"
+                  enter-from-class="opacity-0"
+                  leave-to-class="opacity-0"
                 >
-                  <span :key="expiresLabel" class="[grid-area:1/1]">
-                    {{ expiresLabel }}
+                  <span :key="clearAfterLabel" class="[grid-area:1/1]">
+                    {{ clearAfterLabel }}
                   </span>
                 </Transition>
-              </p>
-            </div>
-            <div class="flex items-center justify-between gap-2">
-              <!-- phones: presets take the full row, reset moves below -->
-              <TabButtons
-                v-model="activePreset"
-                class="min-w-0 flex-1 [&_[data-slot=tab-button]]:flex-auto"
-                :options="presetOptions"
-                :aria-label="__('Resets in')"
-                :fluid="isMobileView"
-              />
-              <Button
-                v-if="!isMobileView"
-                class="-mr-1.5"
-                theme="red"
-                variant="ghost"
-                icon="lucide-timer-reset"
-                :tooltip="__('Clear now')"
-                :aria-label="__('Clear now')"
-                @click="clearNow"
-              />
-            </div>
-            <Button
-              v-if="isMobileView"
-              class="w-full"
-              theme="red"
-              variant="ghost"
-              icon-left="lucide-timer-reset"
-              :label="__('Clear status')"
-              @click="clearNow"
+              </span>
+            </Button>
+          </Dropdown>
+        </div>
+
+        <ExpandTransition :show="isCustom">
+          <div class="grid grid-cols-[1fr_7rem] gap-2 pt-1.5">
+            <DatePicker
+              ref="datePicker"
+              v-model="customDate"
+              @update:model-value="openPicker(() => timePicker)"
+              :aria-label="__('Date')"
+              :min="today"
+            />
+            <TimePicker
+              ref="timePicker"
+              v-model="customTime"
+              :aria-label="__('Time')"
+              :min="customDate === today ? nowTime : undefined"
             />
           </div>
-        </div>
+        </ExpandTransition>
+
+        <ExpandTransition :show="Boolean(resetSentence)">
+          <!-- old and new sentence share one cell so they slide past each other -->
+          <p class="grid pt-2 text-p-sm text-ink-gray-5">
+            <Transition
+              enter-active-class="motion-safe:transition motion-safe:duration-200 motion-safe:ease-out"
+              leave-active-class="motion-safe:transition motion-safe:duration-200 motion-safe:ease-out"
+              enter-from-class="translate-y-1 opacity-0"
+              leave-to-class="-translate-y-1 opacity-0"
+            >
+              <span :key="resetSentence" class="[grid-area:1/1]">
+                {{ resetSentence }}
+              </span>
+            </Transition>
+          </p>
+        </ExpandTransition>
       </div>
-    </Transition>
+    </ExpandTransition>
   </div>
 </template>
 
 <script setup lang="ts">
-import { useScreenSize } from "@/composables/screen";
 import { useAgentStatusStore } from "@/stores/agentStatus";
-import { expiryLabel, expiryPresets } from "@/stores/statusExpiry";
+import { useAuthStore } from "@/stores/auth";
+import {
+  expiryPhrase,
+  expiryPresets,
+  formatExpiry,
+  type ExpiryPreset,
+} from "@/stores/statusExpiry";
 import { __ } from "@/translation";
-import { Button, TabButtons } from "frappe-ui";
+import { useNow } from "@vueuse/core";
+import {
+  Button,
+  DatePicker,
+  dayjs,
+  dayjsLocal,
+  Dropdown,
+  TimePicker,
+} from "frappe-ui";
 import { List, ListCell, ListRow, ListRows } from "frappe-ui/list";
-import { computed } from "vue";
+import { computed, ref, useTemplateRef } from "vue";
+import ExpandTransition from "./ExpandTransition.vue";
 
 const emit = defineEmits<{ close: [] }>();
 
 const agentStatusStore = useAgentStatusStore();
-const { isMobileView } = useScreenSize();
+const authStore = useAuthStore();
 
-const expiresLabel = computed(() =>
-  expiryLabel(agentStatusStore.myStatusExpiresOn)
-);
+const CUSTOM = "custom";
+const DATE_FORMAT = "YYYY-MM-DD";
+const TIME_FORMAT = "HH:mm:ss";
 
 const presets = expiryPresets();
-const presetOptions = presets.map((preset) => ({
-  label: preset.short,
-  value: preset.label,
-}));
 
-const activePreset = computed({
-  get: () => presets.find(agentStatusStore.isExpiryPresetActive)?.label,
-  set: (label) => {
-    const preset = presets.find((preset) => preset.label === label);
-    if (preset) agentStatusStore.applyExpiryPreset(preset);
+// re-read every 30s so the end times beside each preset stay current
+const now = useNow({ interval: 30_000 });
+const localNow = computed(() => {
+  void now.value;
+  return dayjsLocal();
+});
+const today = computed(() => localNow.value.format(DATE_FORMAT));
+const nowTime = computed(() => localNow.value.format(TIME_FORMAT));
+
+// keeps the fields open after "Custom" is picked until the save lands
+const isCustomPicked = ref(false);
+const isCustom = computed(
+  () => isCustomPicked.value || agentStatusStore.isExpiryPicked(CUSTOM)
+);
+
+const activePreset = computed(() =>
+  presets.find(agentStatusStore.isExpiryPresetActive)
+);
+
+// a timer no preset made in this session reads as custom; the sentence below says when
+const clearAfterLabel = computed(() =>
+  activePreset.value && !isCustom.value
+    ? activePreset.value.label
+    : __("Custom")
+);
+
+const clearAfterOptions = computed(() => {
+  void localNow.value;
+  return [
+    {
+      group: __("Presets"),
+      hideLabel: true,
+      options: presets.map((preset) => {
+        const at = preset.expiresOn();
+        return {
+          label: preset.label,
+          description: at ? formatExpiry(at) : undefined,
+          selected: !isCustom.value && activePreset.value === preset,
+          onClick: () => pickPreset(preset),
+        };
+      }),
+    },
+    {
+      group: __("Custom"),
+      hideLabel: true,
+      options: [
+        {
+          label: __("Custom"),
+          icon: "lucide-calendar",
+          selected: isCustom.value,
+          onClick: pickCustom,
+        },
+      ],
+    },
+  ];
+});
+
+const resetSentence = computed(() => {
+  const phrase = expiryPhrase(agentStatusStore.myStatusExpiresOn);
+  if (!phrase) return "";
+  return __("Back to {0} {1}.", [__(authStore.defaultAgentStatus), phrase]);
+});
+
+// the custom time on the agent's clock: tomorrow 9:00 AM until one is saved
+const customAt = computed(() => {
+  const expiresOn = agentStatusStore.myStatusExpiresOn;
+  if (agentStatusStore.isExpiryPicked(CUSTOM) && expiresOn) {
+    return dayjsLocal(expiresOn);
+  }
+  return localNow.value.add(1, "day").hour(9).minute(0).second(0);
+});
+
+// a picked date waits for the time; the time saves both
+const draftDate = ref("");
+const customDate = computed({
+  get: () => draftDate.value || customAt.value.format(DATE_FORMAT),
+  set: (date: string) => (draftDate.value = date),
+});
+
+const customTime = computed({
+  get: () => customAt.value.format(TIME_FORMAT),
+  set: (time: string) => {
+    saveCustom(customDate.value, time);
+    draftDate.value = "";
   },
 });
 
-// stays open on an away status, so the timer can be picked next
-function pickStatus(option: string) {
-  agentStatusStore.setMyStatus(option);
-  if (!agentStatusStore.statusCanExpire(option)) emit("close");
+function saveCustom(date: string, time: string) {
+  if (!date || !time) return;
+  const local = `${date} ${time}`;
+  const timezone = window.timezone?.user;
+  const at = timezone ? dayjs.tz(local, timezone) : dayjs(local);
+  // the server refuses a time already past
+  if (!at.isAfter(dayjs())) return;
+  agentStatusStore.setMyStatusExpiry(at, CUSTOM);
 }
 
-function clearNow() {
-  agentStatusStore.clearMyStatus();
-  emit("close");
+// Custom opens the date, a date opens the time. A picker that just closed
+// hands focus back to its own input, so wait for that to finish.
+const datePicker = useTemplateRef("datePicker");
+const timePicker = useTemplateRef("timePicker");
+// read late: the date field only renders once Custom is picked
+function openPicker(getPicker: () => { focus(): void; open(): void } | null) {
+  setTimeout(() => {
+    const picker = getPicker();
+    picker?.focus();
+    picker?.open();
+  });
+}
+
+function pickPreset(preset: ExpiryPreset) {
+  isCustomPicked.value = false;
+  draftDate.value = "";
+  agentStatusStore.applyExpiryPreset(preset);
+}
+
+// the menu hands focus back to its button after it closes; pass it on to the date
+let isDateFocusPending = false;
+function pickCustom() {
+  isCustomPicked.value = true;
+  isDateFocusPending = true;
+}
+
+function onClearAfterFocus() {
+  if (!isDateFocusPending) return;
+  isDateFocusPending = false;
+  openPicker(() => datePicker.value);
+}
+
+// stays open on an away status, so the timer can be picked next
+function pickStatus(option: string) {
+  isCustomPicked.value = false;
+  draftDate.value = "";
+  agentStatusStore.setMyStatus(option);
+  if (!agentStatusStore.statusCanExpire(option)) emit("close");
 }
 </script>
