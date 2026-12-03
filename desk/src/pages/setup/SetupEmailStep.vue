@@ -163,7 +163,7 @@
 import { capture } from "@/telemetry";
 import { __ } from "@/translation";
 import { useOnboarding } from "@framework/ui";
-import { EmailAccounts, type EmailAccountDoc } from "@framework/ui/EmailAccounts";
+import { EmailAccounts, type EmailAccount } from "@framework/ui/EmailAccounts";
 import { Alert, Badge, Button, Spinner, createResource } from "frappe-ui";
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import Banner from "@framework/ui/components/EmailAccounts/Banner.vue";
@@ -246,7 +246,9 @@ async function skipEmail() {
   next({ skipped: true });
 }
 
-function onCreated(_service: string, account: EmailAccountDoc) {
+function onCreated(service: string, account?: EmailAccount) {
+  if (!account)
+    throw new Error(`No Email Account for the new ${service} mailbox`);
   const receiveOnly = !account.enable_outgoing;
   setup.mailbox = {
     name: account.name,
