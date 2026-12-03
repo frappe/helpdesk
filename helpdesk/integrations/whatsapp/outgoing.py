@@ -240,14 +240,12 @@ def send_closed_ticket_prompt(to: str, account: str, closed_ticket: str) -> None
     )
 
 
-def send_no_ticket_acknowledgement(
-    to: str, account: str, closed_ticket: str | None
-) -> None:
+def send_no_ticket_acknowledgement(to: str, account: str, closed_ticket: str) -> None:
     """Confirm to a customer who answered "No, thanks" that no ticket was raised."""
     send_system_message(
         to,
         account,
-        reference_doctype="HD Ticket" if closed_ticket else None,
+        reference_doctype="HD Ticket",
         reference_docname=closed_ticket,
         message=_(
             "Okay, we won't open a new ticket. Message us anytime if you need help."

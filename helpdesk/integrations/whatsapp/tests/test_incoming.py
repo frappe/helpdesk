@@ -264,6 +264,19 @@ class TestWhatsAppIncoming(IncomingTestCase):
         self.assertEqual(self.ticket_of(self.receive("Thanks")), ticket.name)
         # a second press on the same prompt only follows up on the new ticket
         self.assertEqual(self.ticket_of(self.press(NEW_TICKET_BUTTON)), ticket.name)
+        # once the new ticket closes too, the old prompt's button opens nothing: it is held and asked about
+        contact = self.contact()
+        self.close(ticket.name)
+        old_prompt = self.prompts()[0]
+        stale = press_button(
+            self.number, self.account, old_prompt.name, NEW_TICKET_BUTTON
+        )
+        self.assertIsNone(stale.reference_docname)
+        self.assertEqual(frappe.db.count("HD Ticket", {"contact": contact}), 2)
+        self.assertEqual(
+            [prompt.reference_docname for prompt in self.prompts()],
+            [closed, ticket.name],
+        )
 
     def test_no_thanks_acknowledges_and_the_next_message_prompts_again(self) -> None:
         closed = self.close(self.ticket_of(self.receive("First problem")))

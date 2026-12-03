@@ -93,7 +93,7 @@ class IncomingMessage:
         if self.message.reaction is not None:
             return self.link_to_reacted_message()
         ticket = self.get_last_ticket()
-        answer = self.get_prompt_answer()
+        answer = self.get_prompt_answer(ticket)
         if answer:
             return self.answer_prompt(answer, ticket)
         if not ticket:
@@ -119,11 +119,22 @@ class IncomingMessage:
         name = get_latest_ticket(self.profile, for_update=True)
         return frappe.get_doc("HD Ticket", name, for_update=True) if name else None
 
-    def get_prompt_answer(self) -> str | None:
-        """The button pressed, when this message answers a Closed-Ticket Prompt."""
+    def get_prompt_answer(self, ticket: Document | None) -> str | None:
+        """The button pressed, when this message answers the Closed-Ticket Prompt of the sender's latest ticket."""
         context = self.message.context_message_id
-        prompt = context and frappe.db.get_value(
-            "WA Message", {"message_id": context, "direction": "Outgoing"}
+        # a button on an older ticket's prompt is only a message, or it would act on a ticket it never asked about
+        prompt = (
+            context
+            and ticket
+            and frappe.db.get_value(
+                "WA Message",
+                {
+                    "message_id": context,
+                    "direction": "Outgoing",
+                    "reference_doctype": "HD Ticket",
+                    "reference_docname": ticket.name,
+                },
+            )
         )
         if not prompt:
             return None
@@ -139,14 +150,12 @@ class IncomingMessage:
             "button_id",
         )
 
-    def answer_prompt(self, answer: str, ticket: Document | None) -> None:
-        if ticket and ticket.status != "Closed":
+    def answer_prompt(self, answer: str, ticket: Document) -> None:
+        if ticket.status != "Closed":
             return self.add_to(ticket)
         if answer == NEW_TICKET_BUTTON:
-            held = self.get_held_messages(ticket.name) if ticket else []
+            held = self.get_held_messages(ticket.name)
             new_ticket = self.open_ticket(held, answered=True)
-            if not ticket:
-                return
             # the answer stays beside its prompt; the held messages carry the sender to the new ticket
             if held:
                 self.link(ticket.name)
@@ -154,11 +163,8 @@ class IncomingMessage:
                 self.profile, self.account, ticket.name, new_ticket
             )
             return
-        if ticket:
-            self.link(ticket.name)
-        send_no_ticket_acknowledgement(
-            self.profile, self.account, ticket.name if ticket else None
-        )
+        self.link(ticket.name)
+        send_no_ticket_acknowledgement(self.profile, self.account, ticket.name)
 
     def is_prompt_pending(self, closed_ticket: str) -> bool:
         # an answer to the prompt is linked to the ticket, so it ends the prompt even if the reply to it failed
