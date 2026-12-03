@@ -29,8 +29,9 @@
         />
       </Transition>
     </template>
-    <template #footer>
+    <template #footer="{ step }">
       <TelemetryConsent
+        v-if="['password', 'workspace'].includes(step.name)"
         app-name="helpdesk"
         class="mx-auto w-full max-w-md"
         :label="
