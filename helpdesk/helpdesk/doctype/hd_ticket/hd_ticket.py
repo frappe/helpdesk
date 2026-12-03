@@ -36,6 +36,8 @@ from helpdesk.helpdesk.utils.email import (
     default_outgoing_email_account,
     default_ticket_outgoing_email_account,
 )
+from helpdesk.integrations.whatsapp.outgoing import get_first_agent_reply_on
+from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
 from helpdesk.notifications import clear as clear_notifications
 from helpdesk.notifications import notify_ticket_reopened
 from helpdesk.utils import (
@@ -427,14 +429,18 @@ class HDTicket(Document, CustomerEditController):
         self.feedback_rating = feedback_option.rating
 
     @property
-    def has_agent_replied(self):
-        return frappe.db.exists(
-            "Communication",
-            {
-                "reference_doctype": "HD Ticket",
-                "reference_name": self.name,
-                "sent_or_received": "Sent",
-            },
+    def has_agent_replied(self) -> bool:
+        if self.source == WHATSAPP_SOURCE:
+            return bool(get_first_agent_reply_on(self.name))
+        return bool(
+            frappe.db.exists(
+                "Communication",
+                {
+                    "reference_doctype": "HD Ticket",
+                    "reference_name": self.name,
+                    "sent_or_received": "Sent",
+                },
+            )
         )
 
     def validate_source(self) -> None:

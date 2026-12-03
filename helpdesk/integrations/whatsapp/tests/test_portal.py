@@ -129,12 +129,14 @@ class TestWhatsAppPortal(IntegrationTestCase):
             closed = get_one(self.ticket)
         self.assertTrue(closed["first_responded_on"])
         self.assertIsNone(closed["first_whatsapp_reply_on"])
+        self.assertFalse(closed["has_agent_replied"])
         frappe.db.set_value("HD Ticket", self.ticket, "status", "Open")
         reply = frappe.get_doc("WA Message", send_message(self.ticket, "On it"))
         with self.set_user(self.customer["user"]):
-            self.assertEqual(
-                get_one(self.ticket)["first_whatsapp_reply_on"], reply.creation
-            )
+            replied = get_one(self.ticket)
+        self.assertEqual(replied["first_whatsapp_reply_on"], reply.creation)
+        # an agent's WhatsApp reply unlocks the rating, as an email reply does
+        self.assertTrue(replied["has_agent_replied"])
 
     def test_business_number_is_fetched_once_and_cached_for_the_wa_me_link(
         self,
