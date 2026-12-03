@@ -32,7 +32,7 @@
         <SetupPreviewLogin
           v-if="page === 'login'"
           key="login"
-          :email="ownEmail"
+          :email="authStore.userEmail"
           :password-length="setup.passwordLength"
           :ready="setup.passwordReady"
           :email-link="false"
@@ -269,7 +269,6 @@
 
 <script setup lang="ts">
 import { useAuthStore } from "@/stores/auth";
-import { useUserStore } from "@/stores/user";
 import { __ } from "@/translation";
 import { SetupPreviewFrame, SetupPreviewLogin } from "@framework/ui";
 import { usePreferredReducedMotion } from "@vueuse/core";
@@ -287,10 +286,6 @@ type Point = { x: number; y: number };
 
 const SITE = window.location.host;
 const authStore = useAuthStore();
-const { getUser } = useUserStore();
-const ownEmail = computed(
-  () => getUser(authStore.userId)?.email ?? authStore.userId
-);
 
 const agent = computed(() => invitees.value[0]);
 const replied = computed(() => !!agent.value?.sent);
