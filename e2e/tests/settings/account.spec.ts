@@ -220,8 +220,8 @@ test("a new team needs a member, can start disabled, and warns before discarding
     await expect(dialog.getByText("At least one team member is required")).toBeVisible();
 
     await pickAgent(page, dialog, "Bela E2E");
-    await dialog.getByRole("button", { name: member }).locator("svg").last().click();
-    await expect(dialog.getByRole("button", { name: member })).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Bela E2E", exact: true }).locator("svg").last().click();
+    await expect(dialog.getByRole("button", { name: "Bela E2E", exact: true })).toHaveCount(0);
     await pickAgent(page, dialog, "Bela E2E");
     await dialog.getByRole("switch").click();
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
