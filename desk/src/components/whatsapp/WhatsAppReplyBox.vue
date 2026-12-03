@@ -101,7 +101,7 @@ import type { RenderedSavedReply } from "@/types";
 import { getErrorMessage } from "@helpdesk/shared/utils";
 import { MessageInput } from "@whatsapp/ui";
 import { Button, call } from "frappe-ui";
-import { onBeforeUnmount, onMounted, ref, useTemplateRef } from "vue";
+import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 import type { TicketWhatsApp } from "./useTicketWhatsApp";
 import WhatsAppIcon from "./WhatsAppIcon.vue";
 import WhatsAppTemplatePicker from "./WhatsAppTemplatePicker.vue";
@@ -149,6 +149,11 @@ function renderSavedReply(savedReply: string): Promise<string | null> {
 function focus() {
   input.value?.focus();
 }
+
+// the WhatsApp draft does not survive a reload, so the actions staged with it go too
+watch(savedReplyActions, (actions) => {
+  if (actions && !props.whatsapp.messages.draft) actions.clear();
+});
 
 // published for the command palette, as EmailEditor does
 onMounted(() => (replyComposer.value = applySavedReply));

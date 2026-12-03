@@ -388,6 +388,14 @@ test("saved replies insert WhatsApp text and templates send from the picker", as
   await page.getByRole("dialog").getByText(title).click();
   await expect(composerBox(page)).toHaveValue("*Sorry* for the wait, the courier is _on it_.");
   await expect(composer(page)).toContainText(title);
+  // the draft does not survive a reload, so the actions staged with it go too
+  await page.reload();
+  await openComposer(page);
+  await expect(composerBox(page)).toHaveValue("");
+  await expect(composer(page)).not.toContainText(title);
+  await composer(page).getByRole("button", { name: "Saved replies" }).click();
+  await page.getByRole("dialog").getByText(title).click();
+  await expect(composer(page)).toContainText(title);
   await composerBox(page).press("Enter");
   await expect.poll(async () => (await api.get("HD Ticket", ticket)).priority).toBe("Urgent");
   await expect(composerBox(page)).toHaveValue("");
