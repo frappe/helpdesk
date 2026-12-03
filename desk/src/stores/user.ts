@@ -3,6 +3,7 @@ import { createResource } from "frappe-ui";
 import { defineStore } from "pinia";
 import { reactive, ref } from "vue";
 import { useAuthStore } from "./auth";
+import { __ } from "@/translation";
 
 export const useUserStore = defineStore("user", () => {
   const auth = useAuthStore();
@@ -34,10 +35,11 @@ export const useUserStore = defineStore("user", () => {
       email = window.session_user;
     }
     if (!usersByName[email]) {
+      const isEmail = email.includes("@");
       usersByName[email] = {
         name: email,
-        email: email,
-        full_name: formatFullName(email),
+        email: isEmail ? email : null,
+        full_name: isEmail ? formatFullName(email) : __("Unknown"),
         user_image: null,
         role: null,
       };
