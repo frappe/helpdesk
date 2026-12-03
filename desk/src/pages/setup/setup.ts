@@ -52,6 +52,8 @@ function createSetupFlow() {
     brandName: "",
     brandLogo: "",
     mailbox: null as Mailbox | null,
+    /** True once the Email step is skipped: with no mailbox to send invites, the Team step goes. */
+    emailSkipped: false,
     ticketArrived: false,
     /** Valid emails typed on the Team step, as the step reports them. */
     typed: [] as { email: string; role: string }[],
@@ -70,7 +72,7 @@ function createSetupFlow() {
     ALL_STEPS.filter(
       (s) =>
         (s.name !== "password" || setup.askPassword) &&
-        (s.name !== "team" || setup.mailbox)
+        (s.name !== "team" || !setup.emailSkipped)
     )
   );
 

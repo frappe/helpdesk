@@ -134,7 +134,7 @@
         }"
         :secondary-action="{
           label: __('Skip anyway'),
-          onClick: () => next({ skipped: true }),
+          onClick: skipEmail,
         }"
       />
       <div
@@ -168,7 +168,11 @@ import { useEmailAccounts, useOneClick } from "@framework/ui/EmailAccounts";
 import { Alert, Badge, Button, Spinner, toast } from "frappe-ui";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import Banner from "@framework/ui/components/EmailAccounts/Banner.vue";
-import { serviceOf } from "@framework/ui/components/EmailAccounts/services";
+import {
+  isConnectedResult,
+  isReceiveOnlyResult,
+  serviceOf,
+} from "@framework/ui/components/EmailAccounts/services";
 import SetupProviderPicker from "./SetupProviderPicker.vue";
 import { IMPORT_PHASES, type Mailbox, useSetupFlow } from "./setup";
 
@@ -220,7 +224,7 @@ onMounted(() => {
   controller.load();
   const signIn = controller.signIn;
   if (!signIn || setup.mailbox) return;
-  if (!["connected", "connected_receive_only"].includes(signIn.result)) {
+  if (!isConnectedResult(signIn.result)) {
     reportError("email_sign_in", signIn.result);
     picker.value?.showSignInFailure(
       signIn.result,
@@ -229,7 +233,7 @@ onMounted(() => {
     );
     return;
   }
-  receiveOnly.value = signIn.result === "connected_receive_only";
+  receiveOnly.value = isReceiveOnlyResult(signIn.result);
   const stop = watch(
     () =>
       signIn.account ??
@@ -242,6 +246,13 @@ onMounted(() => {
     { immediate: true }
   );
 });
+
+/** Drops the Team step first, so SetupFlow sees Email as the last step and finishes. */
+async function skipEmail() {
+  setup.emailSkipped = true;
+  await nextTick();
+  next({ skipped: true });
+}
 
 function onConnected(mailbox: Mailbox) {
   setup.mailbox = mailbox;
