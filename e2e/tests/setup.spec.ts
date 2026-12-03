@@ -39,6 +39,8 @@ test.describe("first-run setup", () => {
       await expect.poll(async () => (await api.get("HD Settings", "HD Settings")).brand_name).toBe(company);
 
       await expect(page.getByRole("heading", { name: "Connect your support email" })).toBeVisible();
+      // The Team step counts before a mailbox is connected; the Password step may come first.
+      await expect(page.getByText(/^Step \d of \d$/)).toHaveText(/^Step (2 of 3|3 of 4)$/);
       await expect(page.getByRole("button", { name: /Gmail App password/ })).toBeVisible();
       await page.getByRole("button", { name: "Set up later" }).click();
       await page.getByRole("button", { name: "Skip anyway" }).click();

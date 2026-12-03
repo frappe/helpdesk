@@ -1,5 +1,5 @@
 <template>
-  <Transition v-bind="swap">
+  <Transition v-bind="swap" @before-enter="enter">
     <div v-if="screen === 'picker'" key="picker" class="space-y-4">
       <Banner
         v-if="failure"
@@ -16,7 +16,7 @@
         <template v-if="failure.adminApproval" #actions>
           <Button
             :label="__('Show what your admin needs')"
-            @click="openGmail(failure.mailbox || '')"
+            @click="openGmail(failure.mailbox || '', false, true)"
           />
         </template>
       </Banner>
@@ -63,10 +63,6 @@
       novalidate
       @submit.prevent="continueGmail"
     >
-      <h2 class="text-md-semibold text-ink-gray-7">
-        {{ __("Connect Gmail") }}
-      </h2>
-
       <Alert
         v-if="wrongMailbox"
         theme="red"
@@ -80,115 +76,99 @@
       />
 
       <FormControl
+        v-model="accountName"
+        :label="__('Account name')"
+        :placeholder="__('Acme Support')"
+        :error="nameMissing ? __('Enter an account name') : undefined"
+        required
+        @blur="nameMissing = !accountName.trim()"
+        @update:model-value="nameMissing = false"
+      />
+
+      <FormControl
         v-model="gmail"
         type="email"
         :label="__('Email address')"
-        placeholder="support@example.com"
+        placeholder="support@acme.com"
+        required
         :description="
           __('The Gmail or Google Workspace email ID you\'re connecting.')
         "
         :error="gmailInvalid ? __('Enter a valid email address') : undefined"
-        @blur="checked = normalizeEmail(gmail)"
-        @update:model-value="wrongMailbox = false"
-      />
+        @blur="gmailInvalid = !!gmail.trim() && !kindOf(gmail)"
+        @update:model-value="(wrongMailbox = false), (gmailInvalid = false)"
+      >
+        <template #prefix>
+          <img :src="GMAIL.logo" alt="" class="size-4 object-contain" />
+        </template>
+      </FormControl>
 
-      <Transition v-bind="swap">
-        <div
-          v-if="gmailKind === 'personal'"
-          key="personal"
-          class="flex flex-wrap items-center gap-3 rounded-6 bg-surface-gray-1 p-3"
-        >
-          <div class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-            <span class="text-base-medium text-ink-gray-8">
-              {{ __("Personal Gmail connects with an app password") }}
-            </span>
-            <p class="text-p-base text-ink-gray-6">{{ APP_PASSWORD_STEPS }}</p>
-          </div>
-          <Button
-            variant="outline"
-            :href="APP_PASSWORD_LINK"
-            icon-right="lucide-arrow-up-right"
-            :label="__('How to create one')"
-          />
+      <div class="flex justify-end">
+        <Button
+          type="submit"
+          variant="solid"
+          theme="gray"
+          size="md"
+          :label="__('Continue')"
+          :disabled="!kindOf(gmail) || !accountName.trim()"
+        />
+      </div>
+    </form>
+
+    <form
+      v-else-if="screen === 'guide'"
+      key="guide"
+      class="space-y-5"
+      @submit.prevent="continueGuide"
+    >
+      <AppPasswordCard v-if="gmailKind === 'personal'" />
+
+      <GoogleApprovalCard v-else-if="!blocked" :client-id="clientId" />
+
+      <section
+        v-else
+        class="flex flex-col gap-3 rounded-5 border border-outline-gray-2 p-3"
+      >
+        <div class="flex flex-col gap-1">
+          <h4 class="text-p-base-medium text-ink-gray-8">
+            {{ __("Your Google Workspace admin must allow Frappe first") }}
+          </h4>
+          <p class="text-p-base text-ink-gray-6">
+            {{
+              __(
+                "This is a one-time step. Send these steps to your admin, or follow them if you are the admin."
+              )
+            }}
+          </p>
         </div>
-
-        <section
-          v-else-if="gmailKind === 'company'"
-          key="company"
-          class="flex flex-col gap-3 rounded-5 border border-outline-gray-2 p-3"
-        >
-          <div class="flex items-start gap-3">
-            <div class="flex min-w-0 flex-1 flex-col gap-1">
-              <h4 class="text-p-base-medium text-ink-gray-8">
-                {{ __("Your Google Workspace admin must allow Frappe first") }}
-              </h4>
-              <p class="text-p-base text-ink-gray-6">
-                {{
-                  __(
-                    "This is a one-time step. Send these steps to your admin, or follow them if you are the admin."
-                  )
-                }}
-              </p>
-            </div>
-            <Button
-              class="-mt-1"
-              variant="ghost"
-              icon="lucide-copy"
-              :tooltip="__('Copy steps for your admin')"
-              :aria-label="__('Copy steps for your admin')"
-              @click="copy(adminStepsText, __('Steps copied'))"
-            />
-          </div>
-          <ol class="flex list-decimal flex-col gap-5 pl-5">
-            <li
-              v-for="(s, i) in ADMIN_STEPS"
-              :key="i"
-              class="text-p-base text-ink-gray-6"
-            >
-              <div class="flex min-w-0 flex-col">
-                <span class="text-p-base-medium text-ink-gray-8">
-                  {{ s.title }}
-                </span>
-                <p class="text-p-base text-ink-gray-6">{{ s.description }}</p>
-                <Button
-                  v-if="i === 0"
-                  class="mt-1.5 self-start"
-                  variant="outline"
-                  :href="ADMIN_CONSOLE"
-                  icon-right="lucide-arrow-up-right"
-                  :label="__('Open Google Admin console')"
-                />
-                <div
-                  v-if="i === 1 && clientId"
-                  class="mt-1.5 flex items-center gap-1 rounded-4 bg-surface-gray-2 py-1 pl-2 pr-1"
-                >
-                  <code
-                    class="min-w-0 flex-1 truncate text-sm text-ink-gray-8"
-                    :title="clientId"
-                  >
-                    {{ clientId }}
-                  </code>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon="lucide-copy"
-                    :tooltip="__('Copy client ID')"
-                    :aria-label="__('Copy client ID')"
-                    @click="copy(clientId, __('Client ID copied'))"
-                  />
-                </div>
-              </div>
-            </li>
-          </ol>
-        </section>
-      </Transition>
+        <GmailAdminSteps :client-id="clientId" />
+      </section>
 
       <Transition v-bind="grow">
         <ErrorMessage :message="error" />
       </Transition>
 
-      <div class="flex flex-col gap-2">
-        <template v-if="gmailKind === 'company'">
+      <div class="flex items-center justify-end gap-3">
+        <template v-if="gmailKind === 'company' && !blocked">
+          <p class="me-auto text-p-sm text-ink-gray-5">
+            {{ __("Approval can take a few minutes to apply.") }}
+          </p>
+          <Button
+            type="submit"
+            variant="solid"
+            theme="gray"
+            size="md"
+            :label="__('Sign in with Google')"
+            icon-right="lucide-arrow-up-right"
+            :loading="connecting === 'GMail'"
+          />
+        </template>
+        <template v-else-if="gmailKind === 'company'">
+          <Button
+            size="md"
+            :label="__('Set up manually')"
+            @click="manual(address)"
+          />
           <Button
             type="submit"
             variant="solid"
@@ -198,24 +178,18 @@
             icon-right="lucide-arrow-up-right"
             :loading="connecting === 'GMail'"
           />
-          <Button
-            size="md"
-            :label="__('Set up manually')"
-            @click="manual(normalizeEmail(gmail))"
-          />
         </template>
         <template v-else>
+          <p class="me-auto text-p-sm text-ink-gray-5">
+            {{ __("Next, you'll paste your app password.") }}
+          </p>
           <Button
             type="submit"
             variant="solid"
             theme="gray"
             size="md"
             :label="__('Continue')"
-            :disabled="!kindOf(gmail)"
           />
-          <p v-if="gmailKind" class="text-center text-p-sm text-ink-gray-6">
-            {{ __("Opens the setup form with this address filled in.") }}
-          </p>
         </template>
       </div>
     </form>
@@ -226,7 +200,6 @@
       class="space-y-6"
       @submit.prevent="create"
     >
-      <h2 class="text-md-semibold text-ink-gray-7">{{ formTitle }}</h2>
       <Transition v-bind="grow">
         <div
           v-if="shortcut"
@@ -272,9 +245,26 @@
       <p v-if="formHelp" class="text-p-sm text-ink-gray-6">
         {{ formHelp }}
       </p>
+      <div
+        v-if="!fromGmail"
+        class="relative [&_[data-slot=error]]:absolute [&_[data-slot=error]]:text-sm"
+      >
+        <FormControl
+          v-model="form.email_account_name"
+          :label="__('Account name')"
+          :placeholder="__('Acme Support')"
+          :error="
+            invalid?.field === 'email_account_name'
+              ? invalid.message
+              : undefined
+          "
+          required
+        />
+      </div>
       <AccountFields
         v-model:form="form"
-        class="[&>div:last-child]:hidden"
+        guided
+        :fixed-email="fromGmail"
         @focusout="formEmail = form.email_id"
         :service="selected"
         :error="invalid"
@@ -282,13 +272,13 @@
       <Transition v-bind="grow">
         <ErrorMessage :message="error" />
       </Transition>
-      <div class="flex justify-end">
+      <div class="!mt-9 flex justify-end">
         <Button
           type="submit"
           variant="solid"
           theme="gray"
           size="md"
-          :label="__('Create')"
+          :label="__('Sign in')"
           :disabled="workspaceGmail"
           :loading="creating"
         />
@@ -303,17 +293,21 @@ import type {
   EmailAccountsController,
   OneClickService,
 } from "@framework/ui/EmailAccounts";
-import { Alert, Button, ErrorMessage, FormControl, toast } from "frappe-ui";
+import { Alert, Button, ErrorMessage, FormControl } from "frappe-ui";
 import { useEventListener } from "@vueuse/core";
-import { computed, onUnmounted, ref, watch } from "vue";
+import { computed, onUnmounted, ref } from "vue";
 import {
   emptyForm,
   errorText,
   oauthMessage,
   services,
   validate,
+  wrongPasswordError,
 } from "@framework/ui/components/EmailAccounts/services";
 import AccountFields from "@framework/ui/components/EmailAccounts/AccountFields.vue";
+import AppPasswordCard from "@framework/ui/components/EmailAccounts/AppPasswordCard.vue";
+import GmailAdminSteps from "@framework/ui/components/EmailAccounts/GmailAdminSteps.vue";
+import GoogleApprovalCard from "@framework/ui/components/EmailAccounts/GoogleApprovalCard.vue";
 import Banner from "@framework/ui/components/EmailAccounts/Banner.vue";
 import type {
   AccountForm,
@@ -334,7 +328,7 @@ const emit = defineEmits<{
   screen: [screen: Screen];
 }>();
 
-type Screen = "picker" | "gmail" | "form";
+type Screen = "picker" | "gmail" | "guide" | "form";
 type Failure = {
   mailbox: string | null;
   message: string;
@@ -344,34 +338,13 @@ type Failure = {
 
 const PROVIDERS = services;
 const GMAIL = PROVIDERS[0];
-const ADMIN_CONSOLE = "https://admin.google.com/ac/owl/list?tab=configuredApps";
-const APP_PASSWORD_LINK = "https://support.google.com/accounts/answer/185833";
-const APP_PASSWORD_STEPS = __(
-  "Turn on 2-Step Verification, then create a 16-character app password in your Google Account."
-);
-const ADMIN_STEPS = [
-  {
-    title: __("Open API controls in the Admin console"),
-    description: __("Sign in as a Google Workspace admin."),
-  },
-  {
-    title: __("Add Frappe as an app"),
-    description: __("Click Configure new app and search for this client ID."),
-  },
-  {
-    title: __("Choose who can connect mailboxes"),
-    description: __("All users, or the group that has the support mailbox."),
-  },
-  {
-    title: __("Set access to Trusted"),
-    description: __(
-      "Select Trusted and click Continue, then click Finish on the review screen."
-    ),
-  },
-];
 
 const screen = ref<Screen>("picker");
-watch(screen, (s) => emit("screen", s));
+/** Starts each screen at the top, while neither screen is visible. */
+function enter(el: Element) {
+  el.closest("[data-slot=setup-flow-scroll]")?.scrollTo({ top: 0 });
+  emit("screen", screen.value);
+}
 const selected = ref<EmailService | null>(null);
 const form = ref<AccountForm>(emptyForm());
 const invalid = ref<FieldError>();
@@ -399,29 +372,20 @@ function hint(p: EmailService) {
 const clientId = computed(() => props.oneClick.GMail?.client_id ?? "");
 
 const gmail = ref("");
-const checked = ref("");
+const accountName = ref("");
+const nameMissing = ref(false);
+/** The address the guide screen is for, once Continue accepted it. */
+const address = ref("");
 const wrongMailbox = ref(false);
+/** Whether Google blocked the last sign-in until an admin allows Frappe. */
+const blocked = ref(false);
 function kindOf(value: string) {
   const address = normalizeEmail(value);
   if (!validateEmailWithZod(address)) return null;
   return /@(gmail|googlemail)\.com$/.test(address) ? "personal" : "company";
 }
-const gmailKind = computed(() => kindOf(checked.value));
-const gmailInvalid = computed(
-  () => !!checked.value && !gmailKind.value && !kindOf(gmail.value)
-);
-const adminStepsText = computed(() =>
-  [
-    __(
-      "Please allow Frappe to access Gmail for our team (one-time, about 2 minutes):"
-    ),
-    `1. ${ADMIN_CONSOLE}`,
-    ...ADMIN_STEPS.slice(1).map((s, i) => `${i + 2}. ${s.title}`),
-    clientId.value,
-  ]
-    .filter(Boolean)
-    .join("\n")
-);
+const gmailKind = computed(() => kindOf(address.value));
+const gmailInvalid = ref(false);
 
 const formEmail = ref("");
 const shortcut = computed(() => {
@@ -432,17 +396,10 @@ const shortcut = computed(() => {
 const workspaceGmail = computed(
   () => shortcut.value && selected.value?.service === "GMail"
 );
-const formTitle = computed(() =>
-  selected.value?.kind === "custom"
-    ? __("New custom email account")
-    : __("New {0} account", [selected.value?.label])
-);
-const formHelp = computed(
-  () =>
-    selected.value?.help ??
-    (selected.value?.outgoingOnly
-      ? __("Sends email only. Replies will not become tickets.")
-      : "")
+const formHelp = computed(() =>
+  selected.value?.outgoingOnly
+    ? __("Sends email only. Replies will not become tickets.")
+    : ""
 );
 
 function choose(p: EmailService) {
@@ -461,18 +418,23 @@ function open(p: EmailService, email = "") {
   screen.value = "form";
 }
 
-function openGmail(address: string, wrong = false) {
+function openGmail(mailbox: string, wrong = false, wasBlocked = false) {
   selected.value = GMAIL;
-  gmail.value = address;
-  checked.value = address;
+  gmail.value = mailbox;
+  if (!mailbox) accountName.value = "";
+  nameMissing.value = false;
+  address.value = normalizeEmail(mailbox);
   wrongMailbox.value = wrong;
+  gmailInvalid.value = false;
+  blocked.value = wasBlocked;
   error.value = "";
-  screen.value = "gmail";
+  screen.value = !wrong && gmailKind.value ? "guide" : "gmail";
 }
 
 function manual(address: string) {
   fromGmail.value = true;
   open(GMAIL, address);
+  form.value.email_account_name = accountName.value.trim();
 }
 
 useEventListener(window, "pageshow", (event: PageTransitionEvent) => {
@@ -485,6 +447,11 @@ onUnmounted(() => setStepBack(null));
 function back() {
   if (screen.value === "form" && fromGmail.value) {
     fromGmail.value = false;
+    screen.value = "guide";
+    return;
+  }
+  if (screen.value === "guide") {
+    error.value = "";
     screen.value = "gmail";
     return;
   }
@@ -506,12 +473,19 @@ async function signIn(p: EmailService, email?: string) {
 }
 
 function continueGmail() {
-  const address = normalizeEmail(gmail.value);
-  const stepsShown = checked.value === address && gmailKind.value === "company";
-  checked.value = address;
-  if (!gmailKind.value) return;
-  if (gmailKind.value === "personal") return manual(address);
-  if (stepsShown) signIn(GMAIL, address);
+  const mailbox = normalizeEmail(gmail.value);
+  nameMissing.value = !accountName.value.trim();
+  gmailInvalid.value = !kindOf(mailbox);
+  if (nameMissing.value || gmailInvalid.value) return;
+  if (mailbox !== address.value) blocked.value = false;
+  address.value = mailbox;
+  error.value = "";
+  screen.value = "guide";
+}
+
+function continueGuide() {
+  if (gmailKind.value === "personal") return manual(address.value);
+  signIn(GMAIL, address.value);
 }
 
 async function create() {
@@ -519,7 +493,7 @@ async function create() {
   const address = normalizeEmail(form.value.email_id);
   const account = {
     ...form.value,
-    email_account_name: form.value.email_account_name.trim() || address,
+    email_account_name: form.value.email_account_name.trim(),
     email_id: address,
   };
   invalid.value = validate(p, account);
@@ -535,12 +509,8 @@ async function create() {
       if (connectExisting(address)) return;
     }
     reportError("email_create", e);
-    error.value = /AUTHENTICATIONFAILED|Invalid credentials/i.test(errorText(e))
-      ? __(
-          "{0} didn't accept this email and password. Check them and try again.",
-          [p.label]
-        )
-      : errorText(e);
+    invalid.value = wrongPasswordError(e, p);
+    if (!invalid.value) error.value = errorText(e);
   } finally {
     creating.value = false;
   }
@@ -571,22 +541,16 @@ function showSignInFailure(
   };
 }
 
-async function copy(text: string, done: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast.success(done);
-  } catch {
-    toast.error(__("Couldn't copy. Select the text and copy it yourself."));
-  }
-}
-
 defineExpose({ showSignInFailure });
 
 const swap = {
+  mode: "out-in" as const,
   enterActiveClass:
     "transition duration-300 ease-out motion-reduce:transition-none",
-  enterFromClass: "opacity-0",
-  leaveActiveClass: "hidden",
+  enterFromClass: "opacity-0 translate-y-1",
+  leaveActiveClass:
+    "transition duration-150 ease-in motion-reduce:transition-none",
+  leaveToClass: "opacity-0",
 };
 const grow = {
   enterActiveClass:
