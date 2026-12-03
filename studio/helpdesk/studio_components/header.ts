@@ -1,4 +1,5 @@
 import { computed } from 'vue'
+import CustomActions from '@helpdesk/shared/CustomActions.vue'
 import { ROUTES } from '@helpdesk/shared/portalRoutes'
 import { __ } from '@helpdesk/shared/translation'
 import { useKnowledgeBaseHeader } from '@app/composables/useKnowledgeBaseHeader'
@@ -43,6 +44,7 @@ export default {
     }
 
     return {
+      CustomActions,
       t: __,
       brandLogo: session.brandLogo,
       brandName: session.brandName,

@@ -639,7 +639,7 @@
                     "group-hover:text-ink-gray-7"
                    ],
                    "componentId": "HTML-ticket-help-icon",
-                   "componentName": "PortalArticleIcon",
+                   "componentName": "ArticleIcon",
                    "isCustomVueComponent": true
                   },
                   {
@@ -1097,7 +1097,7 @@
  "frappe_app": "helpdesk",
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-12-02 12:00:00.000000",
+ "modified": "2026-12-02 13:00:00.000000",
  "modified_by": "Administrator",
  "name": "ticket",
  "owner": "Administrator",

@@ -4,6 +4,7 @@ import { createResource } from 'frappe-ui'
 import { subscribeToDoc } from '@framework/ui/socket'
 import LucideCircleCheck from '~icons/lucide/circle-check'
 import LucideRotateCcw from '~icons/lucide/rotate-ccw'
+import ArticleIcon from '@helpdesk/shared/ArticleIcon.vue'
 import { __ } from '@helpdesk/shared/translation'
 import { useDrawer } from '@app/composables/useDrawer'
 import { usePage } from '@app/composables/usePage'
@@ -196,6 +197,7 @@ export default function setup(context) {
   }
 
   return {
+    ArticleIcon,
     ...usePage(),
     settingsUser,
     ...useTicketDetails(ticket, thread, timelineChanges),

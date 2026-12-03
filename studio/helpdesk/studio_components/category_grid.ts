@@ -1,3 +1,4 @@
+import CategoryIcon from '@helpdesk/shared/CategoryIcon.vue'
 import { ROUTES } from '@helpdesk/shared/portalRoutes'
 import { __ } from '@helpdesk/shared/translation'
 import { articleCountLabel } from '@app/stores/knowledgeBase'
@@ -8,6 +9,6 @@ export default {
     columns: Number,
   },
   setup() {
-    return { t: __, routes: ROUTES, articleCountLabel }
+    return { CategoryIcon, t: __, routes: ROUTES, articleCountLabel }
   },
 }

@@ -33,7 +33,6 @@ const theme = computed({
 
 export const themeIcon = computed(() => (resolvedColorScheme.value === 'dark' ? 'lucide-sun' : 'lucide-moon-star'))
 export const toggleTheme = toggleColorScheme
-export const knowledgeBaseTab = core.knowledgeBaseTab
 // The signed-in account, for pages.
 export const { settingsUser, organizations, settingsLoaded, ensureSettings } = core
 const themeMenuItem = useThemeMenuItem()
@@ -82,6 +81,8 @@ const isSettingsOpen = computed({
 })
 
 const knowledgeBase = {
+  knowledgeBaseTab: core.knowledgeBaseTab,
+  reloadSession: session.reloadSession,
   knowledgeBaseIsDirty: computed(() => Boolean(knowledgeBaseDraft.value?.isDirty.value)),
   knowledgeBaseSaving: computed(() => Boolean(knowledgeBaseDraft.value?.saving.value)),
   previewKnowledgeBase: () => knowledgeBaseDraft.value?.preview(),

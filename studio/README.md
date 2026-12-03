@@ -75,7 +75,8 @@ Under `components/`, by area: `ui`, `header`, `list`, `ticket`, `knowledge_base`
 
 - Portal-only components start with `Portal`.
 - The file name must be unique in `studio/helpdesk/` and must not match a Studio built-in component. Studio skips a clash and writes an Error Log.
-- The desk imports `NewTicketForm.vue`, `CustomActions.vue`, `SettingsBackButton.vue` and `Brand.vue` from here by relative path. Test the desk when you change them.
+- A component that the desk also uses lives in `shared/src`. To use it as a block, export it in `shared/package.json`, then import it in the page or component script and return it. The block's `componentName` is the returned name.
+- The desk imports `NewTicketForm.vue` from here by relative path. Test the desk when you change it.
 
 ### Stores
 
@@ -106,7 +107,8 @@ The stores are module-level singletons, not Pinia.
 - `portalRoutes.ts`: `ROUTES`, every portal path. The desk uses it to link into the portal.
 - `translation.ts`: `__()` and `fetchTranslations()`.
 - `utils.ts`: dates, `CUSTOMER_PORTAL_ROOT`, `updateTicket`, `addHeadingIds`, `countLabel` and more.
-- `settings/`: `KnowledgeBaseForm` and `PortalPermissionsForm`, used by both the desk Settings and the portal Settings dialog.
+- `settings/`: `KnowledgeBaseForm`, `PortalPermissionsForm` and `SettingsBackButton`, used by both the desk Settings and the portal Settings dialog.
+- `Brand.vue`, `CustomActions.vue`, `AvatarRow.vue`, `ArticleIcon.vue` and `CategoryIcon.vue`: used by the desk and, as blocks, by the portal.
 - `filter/`, `ticketCells.ts`, `ticketStatus.ts`, `tiptap.ts`, `formScripts.ts` and shared icons.
 
 Put code in `shared/src` only when both apps use it. Inside `shared/src`, use relative imports.

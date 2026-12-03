@@ -26,7 +26,7 @@
          "group-hover:text-ink-gray-8"
         ],
         "componentId": "category-grid-icon",
-        "componentName": "PortalCategoryIcon",
+        "componentName": "CategoryIcon",
         "componentProps": {
          "icon": "{{ dataItem.icon }}"
         },
@@ -162,7 +162,7 @@
  "idx": 0,
  "is_disabled": 0,
  "is_standard": 1,
- "modified": "2026-12-02 12:00:00.000000",
+ "modified": "2026-12-02 13:00:00.000000",
  "modified_by": "Administrator",
  "name": "helpdesk/category_grid",
  "owner": "Administrator",

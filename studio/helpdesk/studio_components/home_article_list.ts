@@ -1,3 +1,4 @@
+import ArticleIcon from '@helpdesk/shared/ArticleIcon.vue'
 import { ROUTES } from '@helpdesk/shared/portalRoutes'
 import { prefetchOnHover } from '@app/stores/knowledgeBase'
 
@@ -6,6 +7,6 @@ export default {
     articles: Array,
   },
   setup() {
-    return { routes: ROUTES, prefetchOnHover }
+    return { ArticleIcon, routes: ROUTES, prefetchOnHover }
   },
 }

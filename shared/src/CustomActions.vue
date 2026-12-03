@@ -38,8 +38,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { Button, Dropdown, Icon } from "frappe-ui";
-import StoredIcon from "@helpdesk/shared/Icon.vue";
-import { __ } from "@helpdesk/shared/translation";
+import StoredIcon from "./Icon.vue";
+import { __ } from "./translation";
 import { useMediaQuery } from "@vueuse/core";
 
 const props = defineProps<{ actions?: any[] }>();

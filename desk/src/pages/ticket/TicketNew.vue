@@ -26,7 +26,7 @@
 <script setup lang="ts">
 import { LayoutHeader } from "@/components";
 // The portal's own; Studio only finds custom components under studio/.
-import CustomActions from "../../../../studio/helpdesk/components/header/CustomActions.vue";
+import CustomActions from "@helpdesk/shared/CustomActions.vue";
 import NewTicketForm from "../../../../studio/helpdesk/components/ticket/NewTicketForm.vue";
 import { useAuthStore } from "@/stores/auth";
 import { globalStore } from "@/stores/globalStore";
