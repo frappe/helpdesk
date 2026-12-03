@@ -1,25 +1,15 @@
 <template>
   <Transition v-bind="swap" @before-enter="enter">
     <div v-if="screen === 'picker'" key="picker" class="space-y-4">
-      <Banner
+      <SignInResult
         v-if="failure"
-        :theme="failure.cancelled ? 'gray' : 'red'"
-        :title="
-          failure.mailbox
-            ? __('Couldn\'t connect {0}', [failure.mailbox])
-            : __('Couldn\'t connect your mailbox')
-        "
-        :description="failure.message"
-        dismissible
+        v-model:result="failure.result"
+        :mailbox="failure.mailbox"
+        :provider="failure.provider"
+        :controller="controller"
         @dismiss="failure = null"
-      >
-        <template v-if="failure.adminApproval" #actions>
-          <Button
-            :label="__('Show what your admin needs')"
-            @click="openGmail(failure.mailbox || '', false, true)"
-          />
-        </template>
-      </Banner>
+        @gmail="(email) => openGmail(email, false, true)"
+      />
 
       <div
         role="group"
@@ -123,26 +113,7 @@
     >
       <AppPasswordCard v-if="gmailKind === 'personal'" />
 
-      <GoogleApprovalCard v-else-if="!blocked" :client-id="clientId" />
-
-      <section
-        v-else
-        class="flex flex-col gap-3 rounded-5 border border-outline-gray-2 p-3"
-      >
-        <div class="flex flex-col gap-1">
-          <h4 class="text-p-base-medium text-ink-gray-8">
-            {{ __("Your Google Workspace admin must allow Frappe first") }}
-          </h4>
-          <p class="text-p-base text-ink-gray-6">
-            {{
-              __(
-                "This is a one-time step. Send these steps to your admin, or follow them if you are the admin."
-              )
-            }}
-          </p>
-        </div>
-        <GmailAdminSteps :client-id="clientId" />
-      </section>
+      <GmailAdminSteps v-else :client-id="clientId" />
 
       <Transition v-bind="grow">
         <ErrorMessage :message="error" />
@@ -299,7 +270,6 @@ import { computed, onUnmounted, ref } from "vue";
 import {
   emptyForm,
   errorText,
-  oauthMessage,
   services,
   validate,
   wrongPasswordError,
@@ -307,8 +277,7 @@ import {
 import AccountFields from "@framework/ui/components/EmailAccounts/AccountFields.vue";
 import AppPasswordCard from "@framework/ui/components/EmailAccounts/AppPasswordCard.vue";
 import GmailAdminSteps from "@framework/ui/components/EmailAccounts/GmailAdminSteps.vue";
-import GoogleApprovalCard from "@framework/ui/components/EmailAccounts/GoogleApprovalCard.vue";
-import Banner from "@framework/ui/components/EmailAccounts/Banner.vue";
+import SignInResult from "@framework/ui/components/EmailAccounts/SignInResult.vue";
 import type {
   AccountForm,
   EmailService,
@@ -330,10 +299,9 @@ const emit = defineEmits<{
 
 type Screen = "picker" | "gmail" | "guide" | "form";
 type Failure = {
+  result: string | null;
   mailbox: string | null;
-  message: string;
-  cancelled: boolean;
-  adminApproval: boolean;
+  provider: string | null;
 };
 
 const PROVIDERS = services;
@@ -532,13 +500,7 @@ function showSignInFailure(
   provider: string | null
 ) {
   if (result === "wrong_mailbox" && mailbox) return openGmail(mailbox, true);
-  const adminApproval = result === "admin_approval";
-  failure.value = {
-    mailbox,
-    message: oauthMessage(result, provider),
-    cancelled: result === "cancelled",
-    adminApproval: adminApproval && !!mailbox && kindOf(mailbox) === "company",
-  };
+  failure.value = { result, mailbox, provider };
 }
 
 defineExpose({ showSignInFailure });
