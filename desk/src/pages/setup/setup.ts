@@ -17,7 +17,7 @@ import {
 
 export type StepKey = "password" | "workspace" | "email" | "team";
 type Step = { name: StepKey; required?: boolean };
-export type Mailbox = {
+type Mailbox = {
   name: string;
   address: string;
   service: string;
