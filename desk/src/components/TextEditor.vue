@@ -11,7 +11,7 @@
         <span class="text-base">
           <span class="flex items-center justify-between">
             <UserAvatar
-              :name="authStore.userName"
+              :name="authStore.userId"
               :image="authStore.userImage"
               expand
               strong

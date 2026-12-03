@@ -67,6 +67,8 @@ import {
 } from "@/composables/useTicketNavigation";
 import { globalStore } from "@/stores/globalStore";
 import { useTelephonyStore } from "@/stores/telephony";
+import { useUserStore } from "@/stores/user";
+import { __ } from "@/translation";
 import {
   AssigneeSymbol,
   Customizations,
@@ -87,6 +89,7 @@ import { useRoute } from "vue-router";
 import { showCommentBox, showEmailBox } from "./modalStates";
 
 const telephonyStore = useTelephonyStore();
+const { getUser } = useUserStore();
 const { $socket } = globalStore();
 
 const props = defineProps({
@@ -230,7 +233,13 @@ onBeforeUnmount(() => {
 
 function onTicketUpdate(data: TicketUpdateData) {
   if (data.ticket_id === ticket.value?.name) {
-    toast.info(`User ${data.user} updated ${data.field} to ${data.value}`);
+    toast.info(
+      __("{0} updated {1} to {2}", [
+        getUser(data.user).full_name,
+        data.field,
+        data.value,
+      ])
+    );
   }
 }
 

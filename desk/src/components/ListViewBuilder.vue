@@ -710,8 +710,17 @@ function listCell(column: any, row: any, item: any, idx: number) {
   }
   return h("span", {
     class: "truncate flex-1",
-    textContent: item,
+    textContent:
+      item && isUserField(column.key) ? getUser(item).full_name : item,
   });
+}
+
+function isUserField(fieldname: string): boolean {
+  return Boolean(
+    list.data?.fields?.some(
+      (field) => field.value === fieldname && field.options === "User"
+    )
+  );
 }
 
 function handleFieldClick(e: MouseEvent, column, row, item) {
