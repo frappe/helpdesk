@@ -5,9 +5,11 @@
     :class="{ 'cursor-ns-resize': isResizing }"
   >
     <!-- the WhatsApp tab replies from its own open box; a moved-on customer gets none -->
-    <div v-if="inConversation" class="bg-surface-white">
+    <div
+      v-if="inConversation && whatsapp?.canReply"
+      class="border-t bg-surface-white"
+    >
       <WhatsAppReplyBox
-        v-if="whatsapp?.canReply"
         ref="inlineReplyBoxRef"
         :whatsapp="whatsapp"
         @sent="emit('update')"
