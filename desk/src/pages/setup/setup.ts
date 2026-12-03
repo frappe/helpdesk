@@ -17,7 +17,13 @@ import {
 
 export type StepKey = "password" | "workspace" | "email" | "team";
 type Step = { name: StepKey; required?: boolean };
-export type Mailbox = { name: string; address: string };
+export type Mailbox = {
+  name: string;
+  address: string;
+  service: string;
+  /** Saved without sending, as Microsoft refused SMTP for it. */
+  receiveOnly: boolean;
+};
 /** A row of the preview's ticket list. */
 export type TicketRow = {
   id: string;
