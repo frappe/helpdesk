@@ -1,6 +1,6 @@
 import copy
 import json
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -9,17 +9,19 @@ from helpdesk.auth import authenticate
 from helpdesk.integrations.whatsapp.api import get_conversation
 from helpdesk.integrations.whatsapp.outgoing import NEW_TICKET_BUTTON, NO_TICKET_BUTTON
 from helpdesk.integrations.whatsapp.setup import setup_whatsapp
-from helpdesk.integrations.whatsapp.test_utils import (
+from helpdesk.test_utils import (
     META_REQUEST,
+    create_agent,
     make_number,
+    make_ticket,
     make_whatsapp_account,
     mock_meta,
     press_button,
     react_to,
     receive_message,
     requires_whatsapp,
+    unique_email,
 )
-from helpdesk.test_utils import create_agent, make_ticket, unique_email
 
 WEEKDAYS = (
     "Monday",
@@ -349,7 +351,7 @@ class TestWhatsAppIncoming(IncomingTestCase):
     def test_another_apps_relink_never_takes_a_message_off_its_ticket(self) -> None:
         hooks = copy.deepcopy(frappe.get_doc_hooks())
         validate = hooks["WA Message"].setdefault("validate", [])
-        validate.append(f"{__name__}.relink_to_contact")
+        validate.append("helpdesk.test_utils.relink_to_contact")
         with patch.object(frappe.local, "doc_events_hooks", hooks):
             message = self.receive("Help")
         self.assertEqual(message.reference_doctype, "HD Ticket")
@@ -437,10 +439,12 @@ class TestWhatsAppIncoming(IncomingTestCase):
         with (
             self.change_settings("WA Settings", {"webhook_secret": ""}),
             patch.object(frappe.local, "form_dict", frappe._dict(payload)),
+            # the app reads signature headers off the request
+            patch.object(
+                frappe.local,
+                "request",
+                MagicMock(method="POST", headers={}),
+                create=True,
+            ),
         ):
             _receive()
-
-
-def relink_to_contact(doc, method: str | None = None) -> None:
-    """Stands in for CRM's validate, which links messages to its own records."""
-    doc.reference_doctype, doc.reference_docname = "Contact", "Anyone"

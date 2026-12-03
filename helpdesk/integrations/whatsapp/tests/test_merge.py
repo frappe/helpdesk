@@ -2,13 +2,13 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from helpdesk.helpdesk.doctype.hd_ticket.api import merge_ticket, split_ticket
-from helpdesk.integrations.whatsapp.test_utils import (
+from helpdesk.test_utils import (
     make_number,
+    make_ticket,
     make_whatsapp_account,
     receive_message,
     requires_whatsapp,
 )
-from helpdesk.test_utils import make_ticket
 
 
 @requires_whatsapp

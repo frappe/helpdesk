@@ -1,9 +1,4 @@
-import importlib
-import pkgutil
 import sys
-import unittest
-from contextlib import contextmanager
-from typing import Iterator
 from unittest.mock import MagicMock, patch
 
 import frappe
@@ -17,51 +12,19 @@ from helpdesk.integrations.whatsapp.setup import (
     before_app_uninstall,
     setup_whatsapp,
 )
-from helpdesk.integrations.whatsapp.test_utils import (
+from helpdesk.test_utils import (
+    fresh_test_modules,
+    get_ticket_source_options,
+    make_ticket,
     make_whatsapp_account,
     mock_meta,
     receive_message,
     requires_whatsapp,
+    whatsapp_test_classes,
+    without_whatsapp,
 )
-from helpdesk.test_utils import make_ticket
 
 SETUP = "helpdesk.integrations.whatsapp.setup"
-PACKAGE = "helpdesk.integrations.whatsapp"
-
-
-@contextmanager
-def fresh_test_modules() -> Iterator[None]:
-    """Re-import the WhatsApp test modules from scratch, putting the loaded ones back afterwards."""
-    loaded = {
-        name: module
-        for name, module in sys.modules.items()
-        if name.startswith(f"{PACKAGE}.test")
-    }
-    with patch.dict(sys.modules):
-        for name in loaded:
-            del sys.modules[name]
-        yield
-    for name, module in loaded.items():
-        parent, child = name.rsplit(".", 1)
-        setattr(sys.modules[parent], child, module)
-
-
-@contextmanager
-def without_whatsapp() -> Iterator[None]:
-    """Pretend the whatsapp app is not installed: gone from the app list, its doc events unhooked."""
-    apps = [app for app in frappe.get_installed_apps() if app != WHATSAPP_APP]
-    hooks = {
-        doctype: {
-            event: [m for m in methods if not m.startswith(f"{WHATSAPP_APP}.")]
-            for event, methods in events.items()
-        }
-        for doctype, events in frappe.get_doc_hooks().items()
-    }
-    with (
-        patch("frappe.get_installed_apps", return_value=apps),
-        patch.object(frappe.local, "doc_events_hooks", hooks),
-    ):
-        yield
 
 
 class TestWithoutWhatsApp(IntegrationTestCase):
@@ -117,11 +80,11 @@ class TestWithoutWhatsApp(IntegrationTestCase):
             frappe.ValidationError, r"^Delete the WhatsApp tickets first \(1 left\)"
         ):
             before_app_uninstall(WHATSAPP_APP)
-        self.assertIn("WhatsApp", source_options())
+        self.assertIn("WhatsApp", get_ticket_source_options())
 
         frappe.delete_doc("HD Ticket", message.reference_docname)
         before_app_uninstall(WHATSAPP_APP)
-        self.assertEqual(source_options(), ["Email", "Portal"])
+        self.assertEqual(get_ticket_source_options(), ["Email", "Portal"])
         self.assertFalse(
             frappe.db.exists(
                 "Property Setter",
@@ -190,25 +153,3 @@ class TestWithoutWhatsApp(IntegrationTestCase):
                 },
             )
         self.assertTrue(get_conversation(ticket)["installed"])
-
-
-def whatsapp_test_classes() -> list[type]:
-    """Every test class in the WhatsApp test package, freshly imported."""
-    package = importlib.import_module(f"{PACKAGE}.tests")
-    modules = [
-        importlib.import_module(f"{PACKAGE}.tests.{info.name}")
-        for info in pkgutil.iter_modules(package.__path__)
-    ]
-    return [
-        value
-        for module in modules
-        for value in vars(module).values()
-        if isinstance(value, type)
-        and issubclass(value, unittest.TestCase)
-        and value.__module__ == module.__name__
-    ]
-
-
-def source_options() -> list[str]:
-    frappe.clear_cache(doctype="HD Ticket")
-    return frappe.get_meta("HD Ticket").get_field("source").options.split("\n")

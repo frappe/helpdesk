@@ -4,15 +4,19 @@ from frappe.core.doctype.communication.email import _make
 from frappe.tests import IntegrationTestCase
 
 from helpdesk.api.ticket import bulk_reply
-from helpdesk.integrations.whatsapp.test_utils import (
+from helpdesk.overrides.email_account import CustomInboundMail
+from helpdesk.test_utils import (
+    create_agent,
+    get_ticket_communications,
+    make_inbound_account,
     make_number,
+    make_ticket,
     make_whatsapp_account,
     mock_meta,
+    raw_mail,
     receive_message,
     requires_whatsapp,
 )
-from helpdesk.overrides.email_account import CustomInboundMail
-from helpdesk.test_utils import create_agent, make_ticket
 
 SLA_FIELDS = ["first_responded_on", "last_agent_response", "status"]
 EMAIL_ENDPOINT = "frappe.core.doctype.communication.email.make"
@@ -89,14 +93,14 @@ class TestWhatsAppEmailGuard(IntegrationTestCase):
             recipients="agent@example.com",
             communication_type="Automated Message",
         )
-        self.assertTrue(sent_emails(self.ticket))
+        self.assertTrue(get_ticket_communications(self.ticket))
 
     def test_bulk_reply_refuses_a_batch_with_a_whatsapp_ticket(self) -> None:
         email_ticket = make_ticket(raised_by="email.guard@example.com").name
-        before = sent_emails(email_ticket)
+        before = get_ticket_communications(email_ticket)
         with self.assertRaisesRegex(frappe.ValidationError, self.ticket):
             bulk_reply(ticket_ids=[email_ticket, self.ticket], message="Hello")
-        self.assertEqual(sent_emails(email_ticket), before)
+        self.assertEqual(get_ticket_communications(email_ticket), before)
         self.assert_untouched()
 
     def test_an_agent_cannot_change_the_source(self) -> None:
@@ -141,10 +145,10 @@ class TestWhatsAppEmailGuard(IntegrationTestCase):
                     (ticket.source, ticket.raised_by, ticket.email_account),
                     ("Email", "mail.customer@example.com", account.name),
                 )
-        self.assertEqual(sent_emails(self.ticket), [notification])
+        self.assertEqual(get_ticket_communications(self.ticket), [notification])
 
     def assert_untouched(self) -> None:
-        self.assertFalse(sent_emails(self.ticket))
+        self.assertFalse(get_ticket_communications(self.ticket))
         self.assertFalse(
             frappe.db.exists(
                 "Email Queue",
@@ -154,31 +158,3 @@ class TestWhatsAppEmailGuard(IntegrationTestCase):
         self.assertEqual(
             frappe.db.get_value("HD Ticket", self.ticket, SLA_FIELDS), self.sla
         )
-
-
-def make_inbound_account() -> "frappe.model.document.Document":
-    return frappe.get_doc(
-        doctype="Email Account",
-        email_account_name=f"WhatsApp Guard {frappe.generate_hash(length=6)}",
-        email_id=f"guard-{frappe.generate_hash(length=6)}@example.com",
-        append_to="HD Ticket",
-    ).insert(ignore_permissions=True)
-
-
-def raw_mail(headers: str) -> str:
-    return (
-        "From: Mail Customer <mail.customer@example.com>\n"
-        "To: support@example.com\n"
-        f"{headers}\n"
-        f"Message-ID: <{frappe.generate_hash()}@example.com>\n"
-        "Content-Type: text/plain\n\n"
-        "Any update on my order?\n"
-    )
-
-
-def sent_emails(ticket: str) -> list[str]:
-    return frappe.get_all(
-        "Communication",
-        filters={"reference_doctype": "HD Ticket", "reference_name": ticket},
-        pluck="name",
-    )

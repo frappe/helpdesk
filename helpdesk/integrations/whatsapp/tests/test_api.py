@@ -1,10 +1,7 @@
 import json
-from contextlib import contextmanager
-from typing import Iterator
 from unittest.mock import patch
 
 import frappe
-import requests
 from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import change_settings
 from frappe.utils import add_to_date, now_datetime, random_string
@@ -16,34 +13,26 @@ from helpdesk.integrations.whatsapp.api import (
 )
 from helpdesk.integrations.whatsapp.formatting import html_to_whatsapp
 from helpdesk.integrations.whatsapp.outgoing import get_first_agent_reply_on
-from helpdesk.integrations.whatsapp.test_utils import (
+from helpdesk.test_utils import (
     META_REQUEST,
+    as_request,
+    create_agent,
+    get_whatsapp_app_api,
+    make_contact,
     make_number,
+    make_ticket,
     make_whatsapp_account,
     make_whatsapp_template,
-    meta_response,
     mock_meta,
     receive_message,
+    refuse_sends,
     requires_whatsapp,
     sent_payloads,
+    unique_email,
 )
-from helpdesk.test_utils import create_agent, make_contact, make_ticket, unique_email
 
 APP_API = "whatsapp.whatsapp.api.messages"
 PORTAL_READ = "helpdesk.integrations.whatsapp.api.get_messages"
-
-
-def app_api(method: str):
-    from whatsapp.whatsapp.api import messages
-
-    return getattr(messages, method)
-
-
-@contextmanager
-def as_request(cmd: str, **form) -> Iterator[None]:
-    """Run as a request to `cmd`, which is what the access guard reads."""
-    with patch.dict(frappe.form_dict, {"cmd": cmd, **form}):
-        yield
 
 
 @requires_whatsapp
@@ -63,7 +52,7 @@ class TestWhatsAppAgentAPI(IntegrationTestCase):
         frappe.db.rollback()
 
     def send(self, message: str = "", ticket: str | None = None, **values) -> str:
-        return app_api("send_message")(
+        return get_whatsapp_app_api("send_message")(
             to=self.first.to,
             message=message,
             reference_doctype="HD Ticket",
@@ -78,7 +67,7 @@ class TestWhatsAppAgentAPI(IntegrationTestCase):
             "WA Settings", "default_account", make_whatsapp_account()
         )
         with self.set_user(self.agent):
-            name = app_api("send_message")(
+            name = get_whatsapp_app_api("send_message")(
                 to="+15550100100",
                 message="Looking into it",
                 reference_doctype="HD Ticket",
@@ -185,10 +174,12 @@ class TestWhatsAppAgentAPI(IntegrationTestCase):
         with self.set_user(self.agent):
             offered = get_conversation(self.ticket)["templates"]
             with self.assertRaisesRegex(frappe.ValidationError, "another WhatsApp"):
-                app_api("send_template")(
+                get_whatsapp_app_api("send_template")(
                     foreign, self.first.to, "HD Ticket", self.ticket
                 )
-            app_api("send_template")(own, self.first.to, "HD Ticket", self.ticket)
+            get_whatsapp_app_api("send_template")(
+                own, self.first.to, "HD Ticket", self.ticket
+            )
         self.assertTrue({own, shared} <= set(offered))
         self.assertNotIn(foreign, offered)
 
@@ -197,7 +188,7 @@ class TestWhatsAppAgentAPI(IntegrationTestCase):
             name = self.send("Which order?", reply_to=self.first.name)
             reply = next(
                 row
-                for row in app_api("get_messages")(
+                for row in get_whatsapp_app_api("get_messages")(
                     json.dumps([["HD Ticket", self.ticket]])
                 )
                 if row.name == name
@@ -216,8 +207,10 @@ class TestWhatsAppAgentAPI(IntegrationTestCase):
 
     def test_reaction_shows_on_the_message_and_is_not_a_response(self) -> None:
         with self.set_user(self.agent):
-            app_api("react_to_message")(self.first.name, "👍")
-            thread = app_api("get_messages")(json.dumps([["HD Ticket", self.ticket]]))
+            get_whatsapp_app_api("react_to_message")(self.first.name, "👍")
+            thread = get_whatsapp_app_api("get_messages")(
+                json.dumps([["HD Ticket", self.ticket]])
+            )
         self.assertEqual([row.name for row in thread], [self.first.name])
         self.assertEqual(
             thread[0]["reactions"], [{"emoji": "👍", "direction": "Outgoing"}]
@@ -248,10 +241,10 @@ class TestWhatsAppAgentAPI(IntegrationTestCase):
             for attempt in (
                 lambda: self.send("Still there?"),
                 lambda: self.send("Re", reply_to=self.first.name),
-                lambda: app_api("react_to_message")(self.first.name, "👍"),
+                lambda: get_whatsapp_app_api("react_to_message")(self.first.name, "👍"),
             ):
                 self.assertRaises(frappe.ValidationError, attempt)
-            name = app_api("send_template")(
+            name = get_whatsapp_app_api("send_template")(
                 template, self.first.to, "HD Ticket", self.ticket
             )
         sent = frappe.get_doc("WA Message", name)
@@ -350,7 +343,7 @@ class TestWhatsAppAPIPermissions(IntegrationTestCase):
             self.assertRaises(frappe.PermissionError, get_messages, self.ticket)
 
     def test_a_customer_reads_only_through_the_portal_endpoint(self) -> None:
-        read = app_api("get_messages")
+        read = get_whatsapp_app_api("get_messages")
         with self.set_user(self.customer["user"]):
             for doctype, name in (
                 ("HD Ticket", self.ticket),
@@ -367,15 +360,21 @@ class TestWhatsAppAPIPermissions(IntegrationTestCase):
                 for cmd, attempt in (
                     (
                         "send_message",
-                        lambda: app_api("send_message")(self.message.to, "Hi"),
+                        lambda: get_whatsapp_app_api("send_message")(
+                            self.message.to, "Hi"
+                        ),
                     ),
                     (
                         "react_to_message",
-                        lambda: app_api("react_to_message")(self.message.name, "👍"),
+                        lambda: get_whatsapp_app_api("react_to_message")(
+                            self.message.name, "👍"
+                        ),
                     ),
                     (
                         "send_template",
-                        lambda: app_api("send_template")(template, self.message.to),
+                        lambda: get_whatsapp_app_api("send_template")(
+                            template, self.message.to
+                        ),
                     ),
                 ):
                     with as_request(f"{APP_API}.{cmd}"):
@@ -399,10 +398,10 @@ class TestWhatsAppAPIPermissions(IntegrationTestCase):
             self.assertRaises(frappe.PermissionError, frappe.get_list, "WA Profile")
             for attempt in (
                 lambda: get_conversation(self.ticket),
-                lambda: app_api("get_messages")(
+                lambda: get_whatsapp_app_api("get_messages")(
                     json.dumps([["HD Ticket", self.ticket]])
                 ),
-                lambda: app_api("send_message")(
+                lambda: get_whatsapp_app_api("send_message")(
                     self.message.to,
                     "Hi",
                     reference_doctype="HD Ticket",
@@ -424,10 +423,13 @@ class TestWhatsAppAPIPermissions(IntegrationTestCase):
         )
         with self.set_user(agent):
             self.assertRaises(
-                frappe.PermissionError, app_api("send_message"), make_number(), "Hi"
+                frappe.PermissionError,
+                get_whatsapp_app_api("send_message"),
+                make_number(),
+                "Hi",
             )
             with self.assertRaisesRegex(frappe.PermissionError, "from their ticket"):
-                app_api("send_message")(
+                get_whatsapp_app_api("send_message")(
                     make_number(),
                     "Hi",
                     reference_doctype="Contact",
@@ -457,12 +459,6 @@ class TestWhatsAppAPIPermissions(IntegrationTestCase):
                 self.assertRaises(
                     frappe.PermissionError, get_sendable_templates, "HD Ticket"
                 )
-
-
-def refuse_sends(method: str, endpoint: str, **kwargs) -> dict:
-    if method == "POST" and endpoint.endswith("/messages"):
-        raise requests.HTTPError("Meta refused the message")
-    return meta_response(method, endpoint, **kwargs)
 
 
 class TestWhatsAppFormatting(IntegrationTestCase):

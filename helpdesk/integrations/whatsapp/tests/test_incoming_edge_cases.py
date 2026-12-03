@@ -4,16 +4,16 @@ from unittest.mock import patch
 import frappe
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
-from helpdesk.integrations.whatsapp.outgoing import NEW_TICKET_BUTTON, NO_TICKET_BUTTON
+from helpdesk.integrations.whatsapp.outgoing import NO_TICKET_BUTTON
 from helpdesk.integrations.whatsapp.setup import add_whatsapp_source
-from helpdesk.integrations.whatsapp.test_utils import (
+from helpdesk.integrations.whatsapp.tests.test_incoming import IncomingTestCase
+from helpdesk.test_utils import (
     META_REQUEST,
     make_number,
     press_button,
     requires_whatsapp,
+    unique_email,
 )
-from helpdesk.integrations.whatsapp.tests.test_incoming import IncomingTestCase
-from helpdesk.test_utils import unique_email
 
 
 @requires_whatsapp
