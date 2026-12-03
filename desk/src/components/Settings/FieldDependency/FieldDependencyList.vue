@@ -84,9 +84,13 @@
                   <span>{{ getFieldDependencyLabel(row.name) }}</span>
                 </div>
                 <div class="col-span-2 flex items-center gap-1">
-                  <Avatar size="sm" :image="row.owner" :label="row.owner" />
+                  <Avatar
+                    size="sm"
+                    :image="getUser(row.owner).user_image"
+                    :label="getUser(row.owner).full_name"
+                  />
                   <span class="text-base text-ink-gray-7 truncate">{{
-                    row.owner
+                    getUser(row.owner).full_name
                   }}</span>
                 </div>
                 <div
@@ -151,6 +155,9 @@ import { fieldDependenciesList } from "./fieldDependency";
 import FieldDependencyIcon from "@/components/icons/FieldDependencyIcon.vue";
 import { __ } from "@/translation";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
+import { useUserStore } from "@/stores/user";
+
+const { getUser } = useUserStore();
 
 onMounted(() => {
   fieldDependenciesList.reload();

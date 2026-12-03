@@ -1,7 +1,7 @@
 <template>
   <div class="flex items-center gap-2">
     <Avatar
-      :label="user.name"
+      :label="user.full_name"
       :image="user.user_image"
       v-bind="$attrs"
       v-if="!hideAvatar"

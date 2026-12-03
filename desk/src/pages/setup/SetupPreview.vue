@@ -32,7 +32,7 @@
         <SetupPreviewLogin
           v-if="page === 'login'"
           key="login"
-          :email="authStore.userId"
+          :email="authStore.userEmail"
           :password-length="setup.passwordLength"
           :ready="setup.passwordReady"
           :email-link="false"
@@ -273,7 +273,7 @@ import { __ } from "@/translation";
 import { SetupPreviewFrame, SetupPreviewLogin } from "@framework/ui";
 import { usePreferredReducedMotion } from "@vueuse/core";
 import HDLogo from "@/assets/logos/HDLogo.vue";
-import { Button, createListResource, dayjsLocal } from "frappe-ui";
+import { Button, call, createListResource, dayjsLocal } from "frappe-ui";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import SetupPreviewDesk from "./SetupPreviewDesk.vue";
 import { SAMPLE_TICKET, nameOf } from "./preview";
@@ -424,7 +424,11 @@ const siteTicketList = createListResource({
 async function siteTickets(): Promise<TicketRow[]> {
   await siteTicketList.reload();
   const tickets: SiteTicket[] = siteTicketList.data ?? [];
-  return tickets.map((t) => ({
+  const assignees = tickets.map((t) => JSON.parse(t._assign || "[]")[0] ?? "");
+  const names = await assigneeNames([
+    ...new Set(assignees.filter(Boolean)),
+  ]).catch(() => ({}));
+  return tickets.map((t, i) => ({
     id: t.name,
     subject: t.subject,
     status: t.status,
@@ -432,10 +436,25 @@ async function siteTickets(): Promise<TicketRow[]> {
       t.agreement_status === "Fulfilled" || t.agreement_status === "Failed"
         ? t.agreement_status
         : "",
-    assigned: JSON.parse(t._assign || "[]")[0] ?? "",
+    assigned: assignees[i],
+    assignedName: names[assignees[i]],
     priority: t.priority,
     created: dayjsLocal(t.creation).fromNow(),
   }));
+}
+
+async function assigneeNames(users: string[]): Promise<Record<string, string>> {
+  if (!users.length) return {};
+  const rows: { name: string; full_name: string }[] = await call(
+    "frappe.client.get_list",
+    {
+      doctype: "User",
+      filters: { name: ["in", users] },
+      fields: ["name", "full_name"],
+      limit_page_length: 0,
+    }
+  );
+  return Object.fromEntries(rows.map((u) => [u.name, u.full_name]));
 }
 
 const isPortal = computed(() => isPortalPage(page.value));

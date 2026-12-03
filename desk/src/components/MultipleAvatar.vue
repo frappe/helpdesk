@@ -8,7 +8,7 @@
       class="user-avatar flex min-w-0 items-center gap-2 text-base line-clamp-1"
       :data-name="_avatars[0].name"
     >
-      <Tooltip :text="_avatars[0].name">
+      <Tooltip :text="_avatars[0].label">
         <Avatar
           shape="circle"
           :image="_avatars[0].image"
@@ -24,7 +24,7 @@
       <Tooltip
         v-for="avatar in visibleAvatars"
         :key="avatar.name"
-        :text="avatar.name"
+        :text="avatar.label"
       >
         <Avatar
           class="user-avatar -mr-1.5 ring-2 ring-[var(--surface-base)] transition hover:z-20 hover:scale-110"
@@ -110,7 +110,7 @@ const overflowNames = computed(() =>
   capped.value
     ? _avatars.value
         .slice(props.max)
-        .map((a: { name: string }) => a.name)
+        .map((a: { label: string }) => a.label)
         .join(", ")
     : ""
 );

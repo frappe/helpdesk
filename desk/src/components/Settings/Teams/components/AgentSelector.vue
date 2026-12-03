@@ -6,7 +6,7 @@
       ref="emails"
       v-for="value in values"
       :key="value"
-      :label="value"
+      :label="getUser(value).full_name"
       theme="gray"
       variant="outline"
       @keydown.delete.capture.stop="removeLastValue"
@@ -63,13 +63,13 @@
                 :value="agent.name"
                 class="text-base leading-none text-ink-gray-7 rounded-4 flex items-center px-2 py-1 relative select-none data-[highlighted]:outline-none data-[highlighted]:bg-surface-gray-3 cursor-pointer"
               >
-                <UserAvatar class="me-1" :name="agent.agent_name" size="lg" />
+                <UserAvatar class="me-1" :name="agent.name" size="lg" />
                 <div class="flex flex-col gap-1 p-1 text-ink-gray-8">
                   <div class="text-base-medium">
                     {{ agent.agent_name }}
                   </div>
                   <div class="text-sm text-ink-gray-5">
-                    {{ agent.name }}
+                    {{ agent.email }}
                   </div>
                 </div>
               </ComboboxItem>
@@ -85,6 +85,7 @@
 import LucideX from "~icons/lucide/x";
 import { UserAvatar } from "@/components";
 import { useAgentStore } from "@/stores/agent";
+import { useUserStore } from "@/stores/user";
 import { Button } from "frappe-ui";
 import { storeToRefs } from "pinia";
 import {
@@ -117,6 +118,7 @@ const showOptions = ref(false);
 const tempSelection = ref(null);
 
 const { agents } = storeToRefs(useAgentStore());
+const { getUser } = useUserStore();
 
 const agentsList = computed(() => {
   let list = agents.value.data;
@@ -124,7 +126,7 @@ const agentsList = computed(() => {
     list = list.filter(
       (agent) =>
         agent.agent_name.toLowerCase().includes(query.value.toLowerCase()) ||
-        agent.name.toLowerCase().includes(query.value.toLowerCase())
+        agent.email?.toLowerCase().includes(query.value.toLowerCase())
     );
   }
 
