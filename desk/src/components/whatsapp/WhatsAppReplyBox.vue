@@ -11,30 +11,33 @@
       />
       {{ __("This contact has not messaged on WhatsApp yet") }}
     </p>
-    <div
-      v-else-if="whatsapp.conversation && !whatsapp.windowOpen"
-      class="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between md:px-5"
-      data-testid="whatsapp-template-only"
-    >
-      <p class="flex items-center gap-2 text-p-base text-ink-gray-7">
+    <div v-else class="flex flex-col gap-2 px-6 py-3 md:px-5">
+      <!-- MessageInput's own notice has no room for a button, so this one replaces it -->
+      <div
+        v-if="windowClosed"
+        role="status"
+        class="flex items-center gap-2 rounded-6 bg-surface-gray-2 px-3 py-2 text-sm text-ink-gray-7"
+        data-testid="whatsapp-template-only"
+      >
         <span
           class="lucide-info size-4 shrink-0 text-ink-amber-5"
           aria-hidden="true"
         />
-        {{
-          __(
-            "The 24-hour reply window has closed. Send an approved template to restart the conversation."
-          )
-        }}
-      </p>
-      <Button
-        class="shrink-0"
-        variant="solid"
-        :label="__('Send Template')"
-        @click="showTemplates = true"
-      />
-    </div>
-    <div v-else class="flex flex-col gap-2 px-6 py-3 md:px-5">
+        <span class="min-w-0 flex-1">
+          {{
+            __(
+              "The 24-hour reply window has closed. Send an approved template to restart the conversation."
+            )
+          }}
+        </span>
+        <Button
+          class="shrink-0"
+          size="sm"
+          variant="solid"
+          :label="__('Send Template')"
+          @click="showTemplates = true"
+        />
+      </div>
       <SavedReplyActions
         ref="savedReplyActions"
         :ticket-id="whatsapp.ticketName"
@@ -55,11 +58,13 @@
         :dismiss-reply-label="__('Dismiss reply')"
         window-closed-label=""
         window-unopened-label=""
+        :disabled="windowClosed"
         @send="onSent"
       >
         <template #leading-actions>
           <Button
             variant="ghost"
+            :disabled="windowClosed"
             :tooltip="__('Saved replies')"
             :aria-label="__('Saved replies')"
             icon="lucide-zap"
@@ -101,7 +106,14 @@ import type { RenderedSavedReply } from "@/types";
 import { getErrorMessage } from "@helpdesk/shared/utils";
 import { MessageInput } from "@whatsapp/ui";
 import { Button, call } from "frappe-ui";
-import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useTemplateRef,
+  watch,
+} from "vue";
 import type { TicketWhatsApp } from "./useTicketWhatsApp";
 import WhatsAppIcon from "./WhatsAppIcon.vue";
 import WhatsAppTemplatePicker from "./WhatsAppTemplatePicker.vue";
@@ -114,6 +126,10 @@ const savedReplyActions =
   useTemplateRef<InstanceType<typeof SavedReplyActions>>("savedReplyActions");
 const showTemplates = ref(false);
 const showSavedReplies = ref(false);
+// windowOpen is false while the conversation loads, so wait for it before locking
+const windowClosed = computed(
+  () => !!props.whatsapp.conversation && !props.whatsapp.windowOpen
+);
 
 function onSent() {
   savedReplyActions.value?.submit();

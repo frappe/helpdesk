@@ -466,7 +466,10 @@ test("after the reply window closes only a template can be sent", async ({ page,
 
   const templateOnly = composer(page).getByTestId("whatsapp-template-only");
   await expect(templateOnly).toContainText("The 24-hour reply window has closed.");
-  await expect(composerBox(page)).toHaveCount(0);
+  await expect(composerBox(page)).toBeDisabled();
+  await expect(composer(page).getByRole("button", { name: "Attach a file" })).toBeDisabled();
+  await expect(composer(page).getByRole("button", { name: "Saved replies" })).toBeDisabled();
+  await expect(composer(page).getByRole("button", { name: "Templates" })).toBeEnabled();
   await composerSettled(page);
   await shoot(page, "template-only");
   await templateOnly.getByRole("button", { name: "Send Template" }).click();
