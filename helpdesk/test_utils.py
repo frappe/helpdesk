@@ -15,6 +15,7 @@ from frappe.cache_manager import clear_doctype_map
 from frappe.core.doctype.communication.test_communication import create_email_account
 from frappe.model.document import Document
 from frappe.permissions import rights
+from frappe.tests import IntegrationTestCase
 from frappe.tests.classes.context_managers import freeze_time
 from frappe.utils import add_to_date, getdate, now_datetime, random_string
 
@@ -26,6 +27,7 @@ from helpdesk.consts import DEFAULT_SLA, DEFAULT_TICKET_TEMPLATE
 from helpdesk.integrations.erpnext.utils import create_customer_field
 from helpdesk.integrations.whatsapp.account import TICKET_ACTION
 from helpdesk.integrations.whatsapp.api import get_messages
+from helpdesk.integrations.whatsapp.outgoing import NEW_TICKET_BUTTON
 from helpdesk.integrations.whatsapp.setup import WHATSAPP_APP, is_whatsapp_installed
 from helpdesk.utils import CUSTOMER_PORTAL_ROOT, get_customers, is_frappe_version
 
@@ -1525,3 +1527,80 @@ def get_ticket_source_options() -> list[str]:
     """The HD Ticket source field's options, from fresh meta."""
     frappe.clear_cache(doctype="HD Ticket")
     return frappe.get_meta("HD Ticket").get_field("source").options.split("\n")
+
+
+@requires_whatsapp
+class WhatsAppIncomingTestCase(IntegrationTestCase):
+    """Base for WhatsApp intake tests: a fresh account and number per test, with Meta mocked."""
+
+    def setUp(self) -> None:
+        self.meta = self.enterContext(mock_meta())
+        self.account = make_whatsapp_account()
+        self.number = make_number()
+
+    def tearDown(self) -> None:
+        frappe.set_user("Administrator")
+        frappe.db.rollback()
+
+    def receive(
+        self, text: str, number: str | None = None, account: str | None = None, **msg
+    ):
+        return receive_message(
+            number or self.number, text, account or self.account, **msg
+        )
+
+    def press(self, button: str):
+        return press_button(self.number, self.account, self.prompts()[-1].name, button)
+
+    def create_new_ticket(self) -> str:
+        """Press Create new ticket and return the ticket it opened, which its answer isn't on."""
+        self.press(NEW_TICKET_BUTTON)
+        return frappe.get_last_doc("HD Ticket", {"contact": self.contact()}).name
+
+    def contact(self) -> str:
+        message = frappe.get_last_doc(
+            "WA Message", {"to": self.profile(), "direction": "Incoming"}
+        )
+        return frappe.db.get_value("HD Ticket", message.reference_docname, "contact")
+
+    def profile(self) -> str:
+        return frappe.db.get_value(
+            "WA Profile",
+            {"phone_number": f"+{self.number}", "whatsapp_account": self.account},
+        )
+
+    def prompts(self) -> list:
+        return frappe.get_all(
+            "WA Message",
+            filters=[
+                ["WA Message", "direction", "=", "Outgoing"],
+                ["WA Message", "to", "=", self.profile()],
+                ["WA Message Interactive Button", "button_id", "=", NEW_TICKET_BUTTON],
+            ],
+            fields=["name", "reference_docname"],
+            order_by="creation asc",
+        )
+
+    @staticmethod
+    def ticket_of(message) -> str:
+        return message.reference_docname
+
+    @staticmethod
+    def close(ticket: str) -> str:
+        doc = frappe.get_doc("HD Ticket", ticket)
+        doc.status = "Closed"
+        doc.save()
+        return ticket
+
+    @staticmethod
+    def make_contact(email: str, phone: str, primary_field: str) -> str:
+        contact = frappe.get_doc({"doctype": "Contact", "first_name": "Known"})
+        contact.add_email(email, is_primary=1)
+        contact.add_phone(phone, **{primary_field: 1})
+        return contact.insert(ignore_permissions=True).name
+
+    @staticmethod
+    def clear_assignment_rule_cache() -> None:
+        from frappe.cache_manager import clear_doctype_map
+
+        clear_doctype_map("Assignment Rule", "HD Ticket")

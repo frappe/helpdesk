@@ -3,7 +3,6 @@ import json
 from unittest.mock import MagicMock, patch
 
 import frappe
-from frappe.tests import IntegrationTestCase
 
 from helpdesk.auth import authenticate
 from helpdesk.integrations.whatsapp.api import get_conversation
@@ -11,15 +10,13 @@ from helpdesk.integrations.whatsapp.outgoing import NEW_TICKET_BUTTON, NO_TICKET
 from helpdesk.integrations.whatsapp.setup import setup_whatsapp
 from helpdesk.test_utils import (
     META_REQUEST,
+    WhatsAppIncomingTestCase,
     create_agent,
     make_number,
     make_ticket,
     make_whatsapp_account,
-    mock_meta,
     press_button,
     react_to,
-    receive_message,
-    requires_whatsapp,
     unique_email,
 )
 
@@ -34,84 +31,7 @@ WEEKDAYS = (
 )
 
 
-@requires_whatsapp
-class IncomingTestCase(IntegrationTestCase):
-    """Intake helpers shared by the inbound test files."""
-
-    def setUp(self) -> None:
-        self.meta = self.enterContext(mock_meta())
-        self.account = make_whatsapp_account()
-        self.number = make_number()
-
-    def tearDown(self) -> None:
-        frappe.set_user("Administrator")
-        frappe.db.rollback()
-
-    def receive(
-        self, text: str, number: str | None = None, account: str | None = None, **msg
-    ):
-        return receive_message(
-            number or self.number, text, account or self.account, **msg
-        )
-
-    def press(self, button: str):
-        return press_button(self.number, self.account, self.prompts()[-1].name, button)
-
-    def create_new_ticket(self) -> str:
-        """Press Create new ticket and return the ticket it opened, which its answer isn't on."""
-        self.press(NEW_TICKET_BUTTON)
-        return frappe.get_last_doc("HD Ticket", {"contact": self.contact()}).name
-
-    def contact(self) -> str:
-        message = frappe.get_last_doc(
-            "WA Message", {"to": self.profile(), "direction": "Incoming"}
-        )
-        return frappe.db.get_value("HD Ticket", message.reference_docname, "contact")
-
-    def profile(self) -> str:
-        return frappe.db.get_value(
-            "WA Profile",
-            {"phone_number": f"+{self.number}", "whatsapp_account": self.account},
-        )
-
-    def prompts(self) -> list:
-        return frappe.get_all(
-            "WA Message",
-            filters=[
-                ["WA Message", "direction", "=", "Outgoing"],
-                ["WA Message", "to", "=", self.profile()],
-                ["WA Message Interactive Button", "button_id", "=", NEW_TICKET_BUTTON],
-            ],
-            fields=["name", "reference_docname"],
-            order_by="creation asc",
-        )
-
-    @staticmethod
-    def ticket_of(message) -> str:
-        return message.reference_docname
-
-    @staticmethod
-    def close(ticket: str) -> str:
-        doc = frappe.get_doc("HD Ticket", ticket)
-        doc.status = "Closed"
-        doc.save()
-        return ticket
-
-    @staticmethod
-    def make_contact(email: str, phone: str, primary_field: str) -> str:
-        contact = frappe.get_doc({"doctype": "Contact", "first_name": "Known"})
-        contact.add_email(email, is_primary=1)
-        contact.add_phone(phone, **{primary_field: 1})
-        return contact.insert(ignore_permissions=True).name
-
-    @staticmethod
-    def clear_assignment_rule_cache() -> None:
-        from frappe.cache_manager import clear_doctype_map
-
-        clear_doctype_map("Assignment Rule", "HD Ticket")
-
-
-class TestWhatsAppIncoming(IncomingTestCase):
+class TestWhatsAppIncoming(WhatsAppIncomingTestCase):
     def test_first_message_from_a_guest_webhook_opens_a_whatsapp_ticket(self) -> None:
         frappe.db.set_value("User", "Guest", "user_type", "Website User")
         frappe.set_user("Guest")

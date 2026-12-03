@@ -6,9 +6,9 @@ from frappe.custom.doctype.property_setter.property_setter import make_property_
 
 from helpdesk.integrations.whatsapp.outgoing import NO_TICKET_BUTTON
 from helpdesk.integrations.whatsapp.setup import add_whatsapp_source
-from helpdesk.integrations.whatsapp.tests.test_incoming import IncomingTestCase
 from helpdesk.test_utils import (
     META_REQUEST,
+    WhatsAppIncomingTestCase,
     make_number,
     press_button,
     requires_whatsapp,
@@ -17,7 +17,7 @@ from helpdesk.test_utils import (
 
 
 @requires_whatsapp
-class TestWhatsAppIncomingEdgeCases(IncomingTestCase):
+class TestWhatsAppIncomingEdgeCases(WhatsAppIncomingTestCase):
     def test_a_mandatory_ticket_field_never_blocks_intake(self) -> None:
         self.customize_ticket("agent_group", "reqd", "1", "Check")
         ticket = self.ticket_of(self.receive("First"))
