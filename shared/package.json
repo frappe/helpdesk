@@ -32,6 +32,8 @@
 		"./ExportModal.vue": "./src/ExportModal.vue",
 		"./ListViewSkeleton.vue": "./src/ListViewSkeleton.vue",
 		"./ArticleIcon.vue": "./src/ArticleIcon.vue",
+		"./Brand.vue": "./src/Brand.vue",
+		"./CustomActions.vue": "./src/CustomActions.vue",
 		"./OrganizationsIcon.vue": "./src/OrganizationsIcon.vue",
 		"./settings/*": "./src/settings/*"
 	},

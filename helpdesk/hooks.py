@@ -130,6 +130,18 @@ user_invitation = {
 
 studio_app_boot = {"helpdesk": "helpdesk.helpdesk.hooks.studio_app.get_boot"}
 update_website_context = "helpdesk.helpdesk.hooks.studio_app.update_website_context"
+studio_app_vue_components = {
+    "helpdesk": [
+        "shared/src/ArticleIcon.vue",
+        "shared/src/AvatarRow.vue",
+        "shared/src/Brand.vue",
+        "shared/src/CategoryIcon.vue",
+        "shared/src/CustomActions.vue",
+        "shared/src/settings/KnowledgeBaseForm.vue",
+        "shared/src/settings/PortalPermissionsForm.vue",
+        "shared/src/settings/SettingsBackButton.vue",
+    ]
+}
 
 doc_events = {
     "Assignment Rule": {

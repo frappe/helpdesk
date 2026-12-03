@@ -9,7 +9,6 @@
 </template>
 
 <script setup lang="ts">
-// Studio only finds custom blocks under the app folder.
 import { computed, ref } from "vue";
 import { Button } from "frappe-ui";
 import ChangePasswordModal from "@helpdesk/shared/ChangePasswordModal.vue";
