@@ -158,15 +158,14 @@
 import { capture } from "@/telemetry";
 import { __ } from "@/translation";
 import { useOnboarding } from "@framework/ui";
-import {
-  Banner,
-  EmailAccounts,
-  isConnectedResult,
-  serviceOf,
-  type EmailAccount,
-} from "@framework/ui/EmailAccounts";
+import { EmailAccounts, type EmailAccount } from "@framework/ui/EmailAccounts";
 import { Alert, Badge, Button, Spinner, createResource } from "frappe-ui";
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import Banner from "@framework/ui/components/EmailAccounts/Banner.vue";
+import {
+  isConnectedResult,
+  serviceOf,
+} from "@framework/ui/components/EmailAccounts/services";
 import { IMPORT_PHASES, useSetupFlow } from "./setup";
 
 const PHASES = [
