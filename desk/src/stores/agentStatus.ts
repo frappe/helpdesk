@@ -3,13 +3,8 @@ import { userStorage } from "@/composables/userStorage";
 import { globalStore } from "@/stores/globalStore";
 import { __ } from "@/translation";
 import { HDAgentStatus } from "@/types/doctypes";
-<<<<<<< HEAD
-import { type ExpiryPreset } from "@/stores/statusExpiry";
-import { serverInstant } from "@/utils";
-=======
 import { expiryPresets, type ExpiryPreset } from "@/stores/statusExpiry";
-import { serverInstant } from "@helpdesk/shared/utils";
->>>>>>> f51e164 (feat(agent): clear a status after a custom time)
+import { serverInstant } from "@/utils";
 import { useEventListener } from "@vueuse/core";
 import {
   createListResource,
