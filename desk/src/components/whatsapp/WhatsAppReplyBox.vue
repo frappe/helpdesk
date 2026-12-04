@@ -11,10 +11,8 @@
       />
       {{ __("This contact has not messaged on WhatsApp yet") }}
     </p>
-    <div v-else class="flex flex-col gap-2 px-6 py-3 md:px-5">
-      <!-- MessageInput's own notice has no room for a button, so this one replaces it -->
+    <div v-else-if="windowClosed" class="px-6 py-3 md:px-5">
       <div
-        v-if="windowClosed"
         role="status"
         class="flex items-center gap-2 rounded-6 bg-surface-gray-2 px-3 py-2 text-sm text-ink-gray-7"
         data-testid="whatsapp-template-only"
@@ -38,6 +36,8 @@
           @click="showTemplates = true"
         />
       </div>
+    </div>
+    <div v-else class="flex flex-col gap-2 px-6 py-3 md:px-5">
       <SavedReplyActions
         ref="savedReplyActions"
         :ticket-id="whatsapp.ticketName"
@@ -58,13 +58,11 @@
         :dismiss-reply-label="__('Dismiss reply')"
         window-closed-label=""
         window-unopened-label=""
-        :disabled="windowClosed"
         @send="onSent"
       >
         <template #leading-actions>
           <Button
             variant="ghost"
-            :disabled="windowClosed"
             :tooltip="__('Saved replies')"
             :aria-label="__('Saved replies')"
             icon="lucide-zap"
