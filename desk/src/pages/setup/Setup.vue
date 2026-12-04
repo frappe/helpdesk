@@ -29,8 +29,9 @@
         />
       </Transition>
     </template>
-    <template #footer>
+    <template #footer="{ step }">
       <TelemetryConsent
+        v-if="['password', 'workspace'].includes(step.name)"
         app-name="helpdesk"
         class="mx-auto w-full max-w-md"
         :label="
@@ -43,13 +44,22 @@
       <SetupPreview />
     </template>
   </SetupFlow>
+
+  <SetupDoneDialog
+    :open="setup.showDone"
+    :connected="!!setup.mailbox"
+    :agents="invited"
+    :ask-feedback="telemetry.isEnabled"
+    @close="handOver"
+  />
 </template>
 
 <script setup lang="ts">
 import HDLogo from "@/assets/logos/HDLogo.vue";
 import { __ } from "@/translation";
-import { SetupFlow, TelemetryConsent } from "@framework/ui";
+import { SetupFlow, TelemetryConsent, useTelemetry } from "@framework/ui";
 import { useEventListener } from "@vueuse/core";
+import SetupDoneDialog from "./SetupDoneDialog.vue";
 import SetupEmailStep from "./SetupEmailStep.vue";
 import SetupPasswordStep from "./SetupPasswordStep.vue";
 import SetupPreview from "./SetupPreview.vue";
@@ -64,7 +74,9 @@ const STEP_VIEWS = {
   team: SetupTeamStep,
 };
 
-const { bindStep, finishSetup, holdEnter, setup, steps } = provideSetupFlow();
+const { bindStep, finishSetup, handOver, holdEnter, invited, setup, steps } =
+  provideSetupFlow();
+const telemetry = useTelemetry();
 
 useEventListener(window, "keydown", holdEnter, { capture: true });
 
