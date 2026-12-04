@@ -10,6 +10,7 @@
     </div>
 
     <InviteStep
+      class="invite-step"
       :roles="ROLE_OPTIONS"
       default-role="Agent"
       :send="send"
@@ -104,3 +105,13 @@ function finish() {
   next();
 }
 </script>
+
+<style scoped>
+/* Temporary: moves into frappe's InviteStep in the next release. */
+.invite-step :deep(.mt-6) {
+  justify-content: flex-end;
+}
+.invite-step :deep(.mt-6 > button:nth-child(2)) {
+  order: -1;
+}
+</style>
