@@ -73,33 +73,18 @@ type InviteResult = {
   disabled_user_emails: string[];
 };
 
-/** Typed emails that already have access: active agents and the owner. */
-async function alreadyAdded(emails: string[]): Promise<Set<string>> {
-  const [agents, owner]: [{ user: string }[], { email: string }] =
-    await Promise.all([
-      call("frappe.client.get_list", {
-        doctype: "HD Agent",
-        filters: { user: ["in", emails], is_active: 1 },
-        fields: ["user"],
-        limit_page_length: 0,
-      }),
-      call("frappe.client.get_value", {
-        doctype: "User",
-        filters: authStore.userId,
-        fieldname: "email",
-      }),
-    ]);
-  return new Set(
-    [...agents.map((agent) => agent.user), owner.email].map(normalizeEmail)
-  );
-}
-
 async function send(role: string, emails: string[]) {
   try {
     emails = emails.map(normalizeEmail);
-    const added = await alreadyAdded(emails);
-    const existing = emails.filter((email) => added.has(email));
-    emails = emails.filter((email) => !added.has(email));
+    // Active agents and the owner already have access; don't invite them again.
+    const agents: { user: string }[] = await call("frappe.client.get_list", {
+      doctype: "HD Agent",
+      filters: { user: ["in", emails], is_active: 1 },
+      fields: ["user"],
+    });
+    const added = [authStore.userId, ...agents.map((a) => a.user)];
+    const existing = emails.filter((email) => added.includes(email));
+    emails = emails.filter((email) => !added.includes(email));
     if (!emails.length) return { invited: 0, failed: [], existing };
     const result: InviteResult = await call(
       "frappe.core.api.user_invitation.invite_by_email",
