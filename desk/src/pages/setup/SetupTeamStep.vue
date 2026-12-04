@@ -32,10 +32,12 @@ import {
   handleInviteUserSuccess,
 } from "@/utils";
 import { InviteStep, useOnboarding } from "@framework/ui";
+import { useAuthStore } from "@/stores/auth";
 import { call } from "frappe-ui";
 import { normalizeEmail, useSetupFlow } from "./setup";
 
 const { invited, next, reportError, setup } = useSetupFlow();
+const authStore = useAuthStore();
 const { updateOnboardingStep } = useOnboarding("helpdesk") ?? {};
 
 const ROLE_OPTIONS = AGENT_ROLES.map((role) => ({
@@ -71,12 +73,38 @@ type InviteResult = {
   disabled_user_emails: string[];
 };
 
+/** Typed emails that already have access: active agents and the owner. */
+async function alreadyAdded(emails: string[]): Promise<Set<string>> {
+  const [agents, owner]: [{ user: string }[], { email: string }] =
+    await Promise.all([
+      call("frappe.client.get_list", {
+        doctype: "HD Agent",
+        filters: { user: ["in", emails], is_active: 1 },
+        fields: ["user"],
+        limit_page_length: 0,
+      }),
+      call("frappe.client.get_value", {
+        doctype: "User",
+        filters: authStore.userId,
+        fieldname: "email",
+      }),
+    ]);
+  return new Set(
+    [...agents.map((agent) => agent.user), owner.email].map(normalizeEmail)
+  );
+}
+
 async function send(role: string, emails: string[]) {
   try {
+    emails = emails.map(normalizeEmail);
+    const added = await alreadyAdded(emails);
+    const existing = emails.filter((email) => added.has(email));
+    emails = emails.filter((email) => !added.has(email));
+    if (!emails.length) return { invited: 0, failed: [], existing };
     const result: InviteResult = await call(
       "frappe.core.api.user_invitation.invite_by_email",
       {
-        emails: emails.map(normalizeEmail).join(","),
+        emails: emails.join(","),
         roles: getInviteByEmailRoles(role as AgentRole),
         redirect_to_path: "/helpdesk",
         app_name: "helpdesk",
@@ -93,6 +121,7 @@ async function send(role: string, emails: string[]) {
     return {
       invited: result.invited_emails.length,
       failed: result.disabled_user_emails,
+      existing,
     };
   } catch (e) {
     reportError("send_invites", e);
