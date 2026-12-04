@@ -32,12 +32,10 @@ import {
   handleInviteUserSuccess,
 } from "@/utils";
 import { InviteStep, useOnboarding } from "@framework/ui";
-import { useAuthStore } from "@/stores/auth";
 import { call } from "frappe-ui";
 import { normalizeEmail, useSetupFlow } from "./setup";
 
 const { invited, next, reportError, setup } = useSetupFlow();
-const authStore = useAuthStore();
 const { updateOnboardingStep } = useOnboarding("helpdesk") ?? {};
 
 const ROLE_OPTIONS = AGENT_ROLES.map((role) => ({
@@ -75,21 +73,10 @@ type InviteResult = {
 
 async function send(role: string, emails: string[]) {
   try {
-    emails = emails.map(normalizeEmail);
-    // Active agents and the owner already have access; don't invite them again.
-    const agents: { user: string }[] = await call("frappe.client.get_list", {
-      doctype: "HD Agent",
-      filters: { user: ["in", emails], is_active: 1 },
-      fields: ["user"],
-    });
-    const added = [authStore.userId, ...agents.map((a) => a.user)];
-    const existing = emails.filter((email) => added.includes(email));
-    emails = emails.filter((email) => !added.includes(email));
-    if (!emails.length) return { invited: 0, failed: [], existing };
     const result: InviteResult = await call(
       "frappe.core.api.user_invitation.invite_by_email",
       {
-        emails: emails.join(","),
+        emails: emails.map(normalizeEmail).join(","),
         roles: getInviteByEmailRoles(role as AgentRole),
         redirect_to_path: "/helpdesk",
         app_name: "helpdesk",
@@ -106,7 +93,6 @@ async function send(role: string, emails: string[]) {
     return {
       invited: result.invited_emails.length,
       failed: result.disabled_user_emails,
-      existing,
     };
   } catch (e) {
     reportError("send_invites", e);
