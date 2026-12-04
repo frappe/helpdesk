@@ -121,6 +121,8 @@ def get_list_data(
     rows.append("name") if "name" not in rows else rows
     if doctype == "HD Ticket":
         rows.append("_seen") if "_seen" not in rows else rows
+        # the select banner disables bulk reply for WhatsApp tickets
+        rows.append("source") if "source" not in rows else rows  # nosemgrep
         # the SLA columns can't tell fulfilled from due without these, and no saved view lists them
         for field in SLA_ROW_FIELDS:
             rows.append(field) if field not in rows else rows

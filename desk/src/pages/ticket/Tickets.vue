@@ -127,6 +127,7 @@ const selectBannerActions = [
     label: __("Reply"),
     icon: "lucide-corner-up-left",
     inline: true,
+    unavailable: whatsAppReplyBlock,
     onClick: (selections: Set<string>) => {
       listSelections.value = new Set(selections);
       showBulkReplyModal.value = true;
@@ -158,6 +159,16 @@ const selectBannerActions = [
     },
   },
 ];
+
+/** Bulk reply goes by email, so WhatsApp tickets block it; the agent answers them on WhatsApp. */
+function whatsAppReplyBlock(rows: { name: string; source?: string }[]) {
+  const tickets = rows.filter((row) => row.source === "WhatsApp");
+  if (!tickets.length) return null;
+  return {
+    message: __("Bulk reply is unavailable for tickets raised via WhatsApp."),
+    items: tickets.map((row) => `#${row.name}`),
+  };
+}
 
 const options = computed(() => ({
   doctype: "HD Ticket",
