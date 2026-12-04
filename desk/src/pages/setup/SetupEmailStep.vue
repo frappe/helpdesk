@@ -51,10 +51,10 @@
           theme="amber"
           :title="__('Connected for receiving only')"
           :description="
-            defaultOutgoing.data
+            defaultOutgoing.data?.email_id
               ? __(
                   'Microsoft doesn\'t let personal Outlook.com mailboxes send email from other apps. Replies go out from {0}.',
-                  [defaultOutgoing.data]
+                  [defaultOutgoing.data.email_id]
                 )
               : __(
                   'Microsoft doesn\'t let personal Outlook.com mailboxes send email from other apps. Replies go out from your default outgoing account.'
@@ -141,7 +141,11 @@
         key="actions"
         class="flex items-center justify-end gap-2"
       >
-        <Button :label="__('Set up later')" @click="confirmSkip = true" />
+        <Button
+          v-if="!setup.mailbox"
+          :label="__('Set up later')"
+          @click="confirmSkip = true"
+        />
         <Button
           v-if="setup.mailbox"
           variant="solid"
@@ -201,7 +205,6 @@ const defaultOutgoing = createResource({
     filters: { default_outgoing: 1 },
     fieldname: "email_id",
   },
-  transform: (value: { email_id?: string } | null) => value?.email_id,
 });
 
 // The panel takes the sign-in result off the URL as it mounts.
