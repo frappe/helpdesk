@@ -11,12 +11,11 @@
 
     <Transition v-bind="reveal">
       <div v-if="!setup.mailbox" key="providers">
-        <SetupProviderPicker
-          ref="picker"
-          :controller="controller"
-          :one-click="oneClick.data || {}"
-          @connected="onConnected"
-          @screen="(s) => (pickerScreen = s)"
+        <EmailAccounts
+          ref="panel"
+          doctype="HD Ticket"
+          guided
+          @created="onCreated"
         />
       </div>
 
@@ -48,14 +47,14 @@
         </div>
 
         <Banner
-          v-if="receiveOnly"
+          v-if="setup.mailbox.receiveOnly"
           theme="amber"
           :title="__('Connected for receiving only')"
           :description="
-            defaultOutgoing
+            defaultOutgoing.data
               ? __(
                   'Microsoft doesn\'t let personal Outlook.com mailboxes send email from other apps. Replies go out from {0}.',
-                  [defaultOutgoing]
+                  [defaultOutgoing.data]
                 )
               : __(
                   'Microsoft doesn\'t let personal Outlook.com mailboxes send email from other apps. Replies go out from your default outgoing account.'
@@ -134,25 +133,20 @@
         }"
         :secondary-action="{
           label: __('Skip anyway'),
-          onClick: () => next({ skipped: true }),
+          onClick: skipEmail,
         }"
       />
       <div
-        v-else-if="setup.mailbox || pickerScreen === 'picker'"
+        v-else-if="setup.mailbox || screen === 'providers'"
         key="actions"
         class="flex items-center justify-end gap-2"
       >
+        <Button :label="__('Set up later')" @click="confirmSkip = true" />
         <Button
-          size="md"
-          :label="__('Set up later')"
-          @click="confirmSkip = true"
-        />
-        <Button
+          v-if="setup.mailbox"
           variant="solid"
           theme="gray"
-          size="md"
           :label="__('Continue')"
-          :disabled="!setup.mailbox"
           @click="next()"
         />
       </div>
@@ -164,13 +158,15 @@
 import { capture } from "@/telemetry";
 import { __ } from "@/translation";
 import { useOnboarding } from "@framework/ui";
-import { useEmailAccounts, useOneClick } from "@framework/ui/EmailAccounts";
-import { Alert, Badge, Button, Spinner, toast } from "frappe-ui";
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { EmailAccounts, type EmailAccount } from "@framework/ui/EmailAccounts";
+import { Alert, Badge, Button, Spinner, createResource } from "frappe-ui";
+import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import Banner from "@framework/ui/components/EmailAccounts/Banner.vue";
-import { serviceOf } from "@framework/ui/components/EmailAccounts/services";
-import SetupProviderPicker from "./SetupProviderPicker.vue";
-import { IMPORT_PHASES, type Mailbox, useSetupFlow } from "./setup";
+import {
+  isConnectedResult,
+  serviceOf,
+} from "@framework/ui/components/EmailAccounts/services";
+import { IMPORT_PHASES, useSetupFlow } from "./setup";
 
 const PHASES = [
   __("Knocking on your inbox…"),
@@ -178,33 +174,55 @@ const PHASES = [
   __("Starting the SLA clocks…"),
 ];
 
-const { importPhase: phase, next, reportError, setup } = useSetupFlow();
+const {
+  importPhase: phase,
+  next,
+  reportError,
+  setStepBack,
+  setup,
+} = useSetupFlow();
 const ready = computed(() => phase.value >= IMPORT_PHASES);
 const { updateOnboardingStep } = useOnboarding("helpdesk") ?? {};
-const controller = useEmailAccounts("HD Ticket");
-const mailboxLogo = computed(() => {
-  const account = controller.accounts.find(
-    (a) =>
-      a.name === setup.mailbox?.name || a.email_id === setup.mailbox?.address
-  );
-  return account && serviceOf(account).logo;
-});
-const oneClick = useOneClick();
+const mailboxLogo = computed(
+  () => setup.mailbox && serviceOf({ service: setup.mailbox.service }).logo
+);
 const reveal = {
   enterActiveClass:
     "transition duration-300 ease-out motion-reduce:transition-none",
   enterFromClass: "opacity-0 translate-y-1",
   leaveActiveClass: "hidden",
 };
-const picker = ref<InstanceType<typeof SetupProviderPicker> | null>(null);
-const receiveOnly = ref(false);
-const defaultOutgoing = computed(
-  () => controller.accounts.find((a) => a.default_outgoing)?.email_id
+const panel = ref<InstanceType<typeof EmailAccounts> | null>(null);
+const screen = computed(() => panel.value?.screen ?? "providers");
+const defaultOutgoing = createResource({
+  url: "frappe.client.get_value",
+  params: {
+    doctype: "Email Account",
+    filters: { default_outgoing: 1 },
+    fieldname: "email_id",
+  },
+  transform: (value: { email_id?: string } | null) => value?.email_id,
+});
+
+// The panel takes the sign-in result off the URL as it mounts.
+const signInResult = new URL(window.location.href).searchParams.get(
+  "email_oauth"
 );
-const pickerScreen = ref("picker");
+if (signInResult && !isConnectedResult(signInResult))
+  reportError("email_sign_in", signInResult);
+
+setStepBack({
+  canGoBack: () => screen.value !== "providers",
+  back: () => panel.value?.back(),
+});
+onUnmounted(() => setStepBack(null));
+
 const confirmSkip = ref(false);
 // Opening a provider leaves the list, so the question under it no longer applies.
-watch(pickerScreen, () => (confirmSkip.value = false));
+watch(screen, () => {
+  confirmSkip.value = false;
+  document.querySelector("[data-slot=setup-flow-scroll]")?.scrollTo({ top: 0 });
+});
 // On a short screen the question opens below the fold; the step scrolls to show it.
 const skipQuestion = ref<{ $el: HTMLElement } | null>(null);
 watch(confirmSkip, async (open) => {
@@ -216,37 +234,31 @@ watch(confirmSkip, async (open) => {
   });
 });
 
-onMounted(() => {
-  controller.load();
-  const signIn = controller.signIn;
-  if (!signIn || setup.mailbox) return;
-  if (!["connected", "connected_receive_only"].includes(signIn.result)) {
-    reportError("email_sign_in", signIn.result);
-    picker.value?.showSignInFailure(
-      signIn.result,
-      signIn.mailbox,
-      signIn.provider
-    );
-    return;
-  }
-  receiveOnly.value = signIn.result === "connected_receive_only";
-  const stop = watch(
-    () =>
-      signIn.account ??
-      controller.accounts.find((a) => a.email_id === signIn.mailbox),
-    (account) => {
-      if (!account) return;
-      stop();
-      onConnected({ name: account.name, address: account.email_id });
-    },
-    { immediate: true }
-  );
-});
+/** Drops the Team step first, so SetupFlow sees Email as the last step and finishes. */
+async function skipEmail() {
+  setup.emailSkipped = true;
+  await nextTick();
+  next({ skipped: true });
+}
 
-function onConnected(mailbox: Mailbox) {
-  setup.mailbox = mailbox;
-  toast.success(__("{0} connected", [mailbox.address]));
+function onCreated(service: string, account?: EmailAccount) {
+  if (!account)
+    throw new Error(`No Email Account for the new ${service} mailbox`);
+  const receiveOnly = !account.enable_outgoing;
+  setup.mailbox = {
+    name: account.name,
+    address: account.email_id,
+    service: account.service,
+    receiveOnly,
+  };
+  if (receiveOnly) defaultOutgoing.fetch();
   updateOnboardingStep?.("setup_email_account");
-  capture("email_account_created", { data: { source: "setup" } });
+  capture("email_account_created", {
+    data: {
+      source: "setup",
+      service: service || "Custom",
+      receive_only: receiveOnly,
+    },
+  });
 }
 </script>
