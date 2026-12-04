@@ -140,7 +140,7 @@ const TicketEmails = defineComponent({
     function isViewer(row: Row) {
       const email =
         props.authors!.get(row.data.name)?.email || row.author?.email;
-      return email === session.config.value?.session_user;
+      return Boolean(email) && email === session.userEmail;
     }
 
     // The viewer's just-sent email precedes the communications reload.
