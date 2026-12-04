@@ -3,10 +3,15 @@ import { userStorage } from "@/composables/userStorage";
 import { globalStore } from "@/stores/globalStore";
 import { __ } from "@/translation";
 import { HDAgentStatus } from "@/types/doctypes";
-import { type ExpiryPreset } from "@/stores/statusExpiry";
+import { expiryPresets, type ExpiryPreset } from "@/stores/statusExpiry";
 import { serverInstant } from "@/utils";
 import { useEventListener } from "@vueuse/core";
-import { createListResource, createResource, toast } from "frappe-ui";
+import {
+  createListResource,
+  createResource,
+  toast,
+  type Dayjs,
+} from "frappe-ui";
 import { defineStore } from "pinia";
 import { computed, reactive, ref, watch } from "vue";
 
@@ -197,13 +202,24 @@ export const useAgentStatusStore = defineStore("agentStatus", () => {
 
   function setMyStatus(status: string, { quiet = false } = {}) {
     if (!status || status === myStatus.value) return;
-    // changedOn is left empty — it is never rendered for our own dot and the
-    // socket echo overwrites it with the authoritative server timestamp. The
-    // server drops the timer on a new status, so drop it here too.
+    // a status that can expire starts on the end-of-day timer, as the server does
+    const preset = statusCanExpire(status)
+      ? expiryPresets().find((preset) => preset.isDefault)
+      : undefined;
+    const expiresOn = toSystemTime(preset?.expiresOn() ?? null);
+    if (preset) pickedPreset.value = { label: preset.label, expiresOn };
+    // changedOn stays empty: the socket echo fills in the server timestamp
     saveMyAvailability(
-      { availability: status },
-      { availability: status, changedOn: "", expiresOn: "" },
+      { availability: status, availability_expires_on: expiresOn || null },
+      { availability: status, changedOn: "", expiresOn },
       { quiet }
+    );
+  }
+
+  // the server stores system time
+  function toSystemTime(local: Dayjs | null): string {
+    return (
+      local?.tz(window.timezone?.system).format("YYYY-MM-DD HH:mm:ss") ?? ""
     );
   }
 
@@ -215,17 +231,17 @@ export const useAgentStatusStore = defineStore("agentStatus", () => {
   const pickedPreset = ref<{ label: string; expiresOn: string }>();
 
   function applyExpiryPreset(preset: ExpiryPreset) {
-    // presets are on the agent's clock, the server stores system time
-    const expiresOn =
-      preset
-        .expiresOn()
-        ?.tz(window.timezone?.system)
-        .format("YYYY-MM-DD HH:mm:ss") ?? null;
-    if ((expiresOn || "") === myStatusExpiresOn.value) return;
-    pickedPreset.value = { label: preset.label, expiresOn: expiresOn || "" };
+    setMyStatusExpiry(preset.expiresOn(), preset.label);
+  }
+
+  /** Clears the status at `localExpiresOn`, a time on the agent's clock. */
+  function setMyStatusExpiry(localExpiresOn: Dayjs | null, label = "") {
+    const expiresOn = toSystemTime(localExpiresOn);
+    if (expiresOn === myStatusExpiresOn.value) return;
+    pickedPreset.value = { label, expiresOn };
     saveMyAvailability(
-      { availability_expires_on: expiresOn },
-      { expiresOn: expiresOn || "" }
+      { availability_expires_on: expiresOn || null },
+      { expiresOn }
     );
   }
 
@@ -265,13 +281,18 @@ export const useAgentStatusStore = defineStore("agentStatus", () => {
   });
 
   function isExpiryPresetActive(preset: ExpiryPreset): boolean {
+    if (preset.never) return !myStatusExpiresOn.value;
+    return isExpiryPicked(preset.label);
+  }
+
+  /** Whether the running timer was set under `label` in this session. */
+  function isExpiryPicked(label: string): boolean {
     const expiresOn = myStatusExpiresOn.value;
-    if (preset.never) return !expiresOn;
     const picked = pickedPreset.value;
     // the server echo can format the time differently, so compare instants
     return (
       Boolean(expiresOn && picked?.expiresOn) &&
-      picked?.label === preset.label &&
+      picked?.label === label &&
       serverInstant(picked.expiresOn).isSame(serverInstant(expiresOn))
     );
   }
@@ -357,7 +378,9 @@ export const useAgentStatusStore = defineStore("agentStatus", () => {
     setMyStatus,
     clearMyStatus,
     applyExpiryPreset,
+    setMyStatusExpiry,
     isExpiryPresetActive,
+    isExpiryPicked,
     getStatus,
     statusColor,
   };

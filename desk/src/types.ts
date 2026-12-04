@@ -701,6 +701,7 @@ declare global {
     default_country: string;
     apps: string[];
     cloud_settings?: { enabled: boolean };
+    hd_config?: Record<string, any>;
   }
 }
 
