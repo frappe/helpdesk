@@ -253,6 +253,12 @@ function onCreated(service: string, account?: EmailAccount) {
   };
   if (receiveOnly) defaultOutgoing.fetch();
   updateOnboardingStep?.("setup_email_account");
-  capture("email_account_created", { data: { source: "setup" } });
+  capture("email_account_created", {
+    data: {
+      source: "setup",
+      service: service || "Custom",
+      receive_only: receiveOnly,
+    },
+  });
 }
 </script>
