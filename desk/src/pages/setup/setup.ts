@@ -1,6 +1,6 @@
 import { capture } from "@/telemetry";
 import { __ } from "@/translation";
-import type { StepBack } from "@framework/ui";
+import type { SetupFlowResult, StepBack } from "@framework/ui";
 import { useIntervalFn } from "@vueuse/core";
 import { call, toast } from "frappe-ui";
 import { useRouter } from "vue-router";
@@ -17,6 +17,11 @@ import {
 
 export type StepKey = "password" | "workspace" | "email" | "team";
 type Step = { name: StepKey; required?: boolean };
+type SetupOutcome = {
+  skipped_setup: boolean;
+  completed_steps: StepKey[];
+  skipped_steps: StepKey[];
+};
 export type Mailbox = {
   name: string;
   address: string;
@@ -66,6 +71,7 @@ function createSetupFlow() {
     /** Emails the Team step has invited. */
     sentTo: [] as string[],
     /** True once setup ends: the preview grows into the ticket list the desk opens. */
+    showDone: false,
     handingOver: false,
     /** The site's own tickets, swapped into the preview just before it grows. */
     landing: null as TicketRow[] | null,
@@ -184,10 +190,23 @@ function createSetupFlow() {
     return call<string | null>("helpdesk.api.setup.complete_setup");
   }
 
-  function finishSetup() {
+  const outcome = ref<SetupOutcome | null>(null);
+
+  function finishSetup({ skipped, completed, skippedSteps }: SetupFlowResult) {
+    outcome.value = {
+      skipped_setup: skipped,
+      completed_steps: completed as StepKey[],
+      skipped_steps: skippedSteps as StepKey[],
+    };
     completing = completeSetup();
     completing.catch((e) => reportError("complete_setup", e));
     movedAt = performance.now();
+    setup.showDone = true;
+  }
+
+  /** Leaves the done dialog for the desk, growing the preview into it on wide screens. */
+  function handOver() {
+    setup.showDone = false;
     // Below lg the preview is hidden, so there is nothing to grow into the desk.
     if (!window.matchMedia?.("(min-width: 1024px)").matches) return openDesk();
     // The desk shell and its pages load while the preview grows, so the switch shows no blank frame.
@@ -237,8 +256,11 @@ function createSetupFlow() {
     next,
     /** Lets the current step handle Back itself first, e.g. a provider form returning to the list. */
     setStepBack,
-    /** Ends setup, from SetupFlow's finish: saves it and hands over to the desk. */
+    /** Ends setup, from SetupFlow's finish: saves it and opens the done dialog. */
     finishSetup,
+    /** How setup ended, sent along with the done dialog's feedback. */
+    outcome,
+    handOver,
     /** Sends `setup_error` for a failed `action`: the error's type and HTTP status, never its message. */
     reportError,
     /** Opens the welcome ticket once the server has ended setup. */
