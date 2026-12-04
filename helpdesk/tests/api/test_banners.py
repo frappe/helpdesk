@@ -4,8 +4,8 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from helpdesk.api.banners import BANNERS, get_banners, refresh_trial
+from helpdesk.integrations.frappe_cloud import TRIAL_CACHE_KEY
 from helpdesk.test_utils import (
-    clear_trial_cache,
     create_agent,
     create_contact,
     dismiss_banner_as,
@@ -79,15 +79,15 @@ class TestBanners(FrappeTestCase):
 
 
 ACTIVE_TRIAL = {"state": "Active", "days_left": 10}
-ENDED_TRIAL = {"state": "Ended", "days_left": 0}
 
 
 class TestTrialBanner(FrappeTestCase):
     def setUp(self) -> None:
         frappe.set_user("Administrator")
         show_only_banners()
-        clear_trial_cache("Administrator")
-        self.addCleanup(clear_trial_cache, "Administrator")
+        # redis is not rolled back between tests
+        frappe.cache.delete_value(TRIAL_CACHE_KEY)
+        self.addCleanup(frappe.cache.delete_value, TRIAL_CACHE_KEY)
 
     def use_cloud(self, trial: dict | None):
         return self.enterContext(patch(CLOUD_SETTINGS, fake_cloud_settings(trial)))
@@ -119,16 +119,18 @@ class TestTrialBanner(FrappeTestCase):
         refresh_trial()
         self.assertIsNone(self.trial_banner())
 
-    def test_dismissing_hides_an_active_trial_for_that_user(self) -> None:
-        self.use_cloud(ACTIVE_TRIAL)
-        publish_realtime = dismiss_banner_as("Administrator", "trial")
-        self.assertIsNone(self.trial_banner())
-        self.assertEqual(publish_realtime.call_args.kwargs["user"], "Administrator")
+    def test_failed_refresh_keeps_the_last_trial(self) -> None:
+        cloud_settings = self.use_cloud(ACTIVE_TRIAL)
+        self.trial_banner()
+        cloud_settings.get_billing.side_effect = frappe.ValidationError
+        refresh_trial()
+        self.assertEqual(self.trial_banner()["trial"], ACTIVE_TRIAL)
 
-    def test_ended_trial_cannot_be_dismissed(self) -> None:
-        self.use_cloud(ENDED_TRIAL)
-        dismiss_banner_as("Administrator", "trial")
-        self.assertEqual(self.trial_banner()["trial"], ENDED_TRIAL)
+    def test_trial_cannot_be_dismissed(self) -> None:
+        self.use_cloud(ACTIVE_TRIAL)
+        with self.assertRaises(frappe.ValidationError):
+            dismiss_banner_as("Administrator", "trial")
+        self.assertEqual(self.trial_banner()["trial"], ACTIVE_TRIAL)
 
     def test_no_trial_without_cloud_settings(self) -> None:
         self.use_cloud(ACTIVE_TRIAL).is_cloud_settings_enabled.return_value = False

@@ -35,6 +35,7 @@
       :category-id="category.id"
       @update="handleCategoryUpdate"
       @create="handleCategoryCreate"
+      @icon-delete="listViewRef?.reload()"
     />
     <ArticleWeightModal
       v-model="weightModal"
@@ -758,11 +759,6 @@ function handleCategoryCreate() {
           },
         });
         toast.success(__("Category created successfully."));
-        capture("category_created", {
-          data: {
-            category: category.title,
-          },
-        });
         resetState();
       },
       onError: (error: any) => {

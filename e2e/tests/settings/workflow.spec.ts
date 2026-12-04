@@ -238,7 +238,7 @@ test.describe("preferences", () => {
     const dialog = await openSettings(page, "Preferences");
     await dialog.getByRole("button", { name: "Select language" }).click();
     await page.getByRole("option", { name: "Svenska" }).click();
-    await dialog.locator("button", { hasText: /\w+\/\w+/ }).click();
+    await dialog.getByRole("button", { name: /\w+\/\w+|Select timezone/ }).click();
     await page.getByRole("combobox").or(page.getByPlaceholder(/Search/)).last().fill("Europe/Berlin");
     await page.getByRole("option", { name: "Europe/Berlin" }).click();
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
