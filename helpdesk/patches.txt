@@ -71,3 +71,4 @@ helpdesk.patches.show_ticket_source_notice
 helpdesk.patches.mark_existing_sites_set_up
 helpdesk.patches.move_banner_presets
 helpdesk.patches.sanitize_welcome_ticket_description
+helpdesk.patches.move_tag_app_to_tag_apps
