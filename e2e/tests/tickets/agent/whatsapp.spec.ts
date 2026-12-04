@@ -462,7 +462,18 @@ test("the command palette inserts a saved reply into the WhatsApp composer", asy
 test("after the reply window closes only a template can be sent", async ({ page, api }) => {
   const { ticket } = await seedTicket(api);
   await page.clock.setFixedTime(Date.now() + 25 * 60 * 60 * 1000);
+  // hold the conversation, so a box shown before the window state is known would be caught
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/method/helpdesk.integrations.whatsapp.api.get_conversation", async (route) => {
+    await held;
+    await route.continue();
+  });
   await openWhatsApp(page, ticket);
+  await expect(thread(page)).toContainText("Hi, my order has not arrived yet");
+  await expect(composerBox(page)).toHaveCount(0);
+  await expect(composer(page).getByTestId("whatsapp-template-only")).toHaveCount(0);
+  release();
 
   const templateOnly = composer(page).getByTestId("whatsapp-template-only");
   await expect(templateOnly).toContainText("The 24-hour reply window has closed.");
