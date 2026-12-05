@@ -1,5 +1,5 @@
 import { showCommentBox, showEmailBox } from "@/pages/ticket/modalStates";
-import { onClickOutside, useStorage } from "@vueuse/core";
+import { onClickOutside, useEventListener, useStorage } from "@vueuse/core";
 import type { WindowMode } from "frappe-ui/experimental";
 import { computed, nextTick, ref, watch, type Ref } from "vue";
 import { useDockedResize } from "./useDockedResize";
@@ -27,6 +27,11 @@ const IGNORED_SELECTORS = [
   "grammarly-popups",
   "[data-grammarly-part]",
 ];
+
+const OPEN_MENU = "[data-slot='content'][data-state='open']";
+// mentions, slash commands, link and table pickers; mounted only while open
+const EDITOR_POPUP = ".editor-popover";
+const OPEN_POPUP = `${OPEN_MENU}, ${EDITOR_POPUP}`;
 
 /**
  * Whether the composer window is open, docked or floating, and how it moves
@@ -104,8 +109,10 @@ export function useComposerWindow(options: {
 
   //handles unexpected closing in case a popover is open
   function onEscape(event: KeyboardEvent) {
+    // the editor closes its own popups
+    if (document.querySelector(EDITOR_POPUP)) return;
     event.stopPropagation();
-    if (!document.querySelector("[data-slot='content'][data-state='open']")) {
+    if (!document.querySelector(OPEN_MENU)) {
       collapseToPill();
       return;
     }
@@ -124,12 +131,22 @@ export function useComposerWindow(options: {
     return Boolean(target?.closest?.(IGNORED_SELECTORS.join(", ")));
   }
 
+  // A popup closes on pointerdown, before the outside click lands: check both moments.
+  let popupOpenOnPress = false;
+  useEventListener(
+    window,
+    "pointerdown",
+    () => (popupOpenOnPress = Boolean(document.querySelector(OPEN_POPUP))),
+    { capture: true }
+  );
+
   onClickOutside(
     root,
     (event) => {
       // only the docked composer closes on outside clicks, a floating one sits outside the page flow
       if (windowMode.value !== "docked") return;
       if (docked.justResized.value) return;
+      if (popupOpenOnPress || document.querySelector(OPEN_POPUP)) return;
       if (isIgnored(event)) return;
       docked.shrinkToPill();
     },
