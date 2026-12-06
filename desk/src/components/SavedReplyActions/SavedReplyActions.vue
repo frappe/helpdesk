@@ -2,9 +2,9 @@
   <div
     v-if="pendingActions.length"
     ref="container"
-    class="overflow-hidden rounded-4 border border-outline-gray-1 bg-surface-gray-1 ms-[0.5px] me-[1px]"
+    class="overflow-hidden rounded-4 border border-outline-gray-1 bg-surface-gray-1 mx-2.5"
   >
-    <div class="flex h-8 items-center gap-1.5 ps-[9.5px] pe-0.5">
+    <div class="flex h-[34px] items-center gap-1.5 ps-[18px] pe-1.5">
       <LucideInfo class="size-3 shrink-0 text-ink-gray-6" />
       <template v-if="sourceLabel">
         <Tooltip :text="sourceLabel">
@@ -17,23 +17,28 @@
       <span class="shrink-0 whitespace-nowrap text-sm text-ink-gray-5">
         {{ countSentence }}
       </span>
-      <div class="-mr-[1.5px] ms-auto flex shrink-0 items-center gap-0.5">
+      <div class="ms-auto flex shrink-0 items-center">
         <Button
           variant="ghost"
-          size="sm"
+          size="xs"
           :aria-expanded="expanded"
-          :icon="expanded ? 'lucide-chevron-down' : 'lucide-chevron-right'"
           :label="expanded ? __('Hide actions') : __('Show actions')"
           @click="toggleExpanded"
-        />
+        >
+          <template #icon>
+            <LucideChevronDown v-if="expanded" class="size-3.5" />
+            <LucideChevronRight v-else class="size-3.5" />
+          </template>
+        </Button>
         <Button
           variant="ghost"
-          size="sm"
-          icon="lucide-x"
+          size="xs"
           :label="__('Clear all actions')"
           @click="clear"
           :tooltip="__('Clear all actions')"
-        />
+        >
+          <template #icon><LucideX class="size-3.5" /></template>
+        </Button>
       </div>
     </div>
     <div v-if="expanded">
@@ -74,7 +79,10 @@ import { RenderedSavedReply, SavedReplyAction } from "@/types";
 import { useElementSize } from "@vueuse/core";
 import { Badge, Button, Tooltip, createResource, toast } from "frappe-ui";
 import { computed, ref } from "vue";
+import LucideChevronDown from "~icons/lucide/chevron-down";
+import LucideChevronRight from "~icons/lucide/chevron-right";
 import LucideInfo from "~icons/lucide/info";
+import LucideX from "~icons/lucide/x";
 import SavedReplyActionChip from "./SavedReplyActionChip.vue";
 import SavedReplyActionComment from "./SavedReplyActionComment.vue";
 
