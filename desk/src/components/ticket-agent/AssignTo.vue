@@ -122,29 +122,22 @@
                   :modelValue="isSelected(agent.value)"
                   class="flex-shrink-0"
                 />
-                <div class="relative flex-shrink-0">
-                  <Tooltip
-                    side="top"
-                    :text="
-                      availabilitySubtitle(
-                        agent.availability,
-                        agent.availability_changed_on
-                      )
-                    "
-                  >
-                    <UserAvatar :name="agent.value" size="sm" />
-                  </Tooltip>
-                  <span
-                    class="absolute block translate-x-1/2 translate-y-1/2 transform rounded-full bottom-0.5 right-0.5"
-                  >
-                    <span
-                      class="block h-2 w-2 rounded-full border border-slate-2"
-                      :class="
-                        agentStatusStore.statusColor(agent.availability || '')
-                      "
-                    />
-                  </span>
-                </div>
+                <Tooltip
+                  side="top"
+                  :text="
+                    availabilitySubtitle(
+                      agent.availability,
+                      agent.availability_changed_on
+                    )
+                  "
+                >
+                  <UserAvatar
+                    class="flex-shrink-0"
+                    :name="agent.value"
+                    :availability="agent.availability"
+                    size="sm"
+                  />
+                </Tooltip>
                 <span
                   class="text-ink-gray-7 min-w-0 flex-1 text-start truncate"
                 >
