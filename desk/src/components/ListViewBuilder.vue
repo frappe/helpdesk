@@ -206,7 +206,8 @@
       :class="isMobileView && '!min-w-0'"
     >
       <template #actions="{ selections, unselectAll }">
-        <div class="flex items-center gap-1">
+        <!-- inline actions fill the banner, so keep them off the row count -->
+        <div class="ms-3 flex items-center gap-1">
           <Button
             v-for="action in selectBannerOptions(selections, unselectAll, true)"
             :key="action.label"

@@ -33,30 +33,29 @@
         :title="__('No blocked senders')"
         :description="__('Add one to get started.')"
       />
-      <div v-else class="-ms-2">
-        <div class="ms-2 text-sm text-ink-gray-5">
-          {{ __("Address or domain") }}
-        </div>
-        <hr class="mx-2 mt-2" />
-        <div v-for="(row, index) in senders.data" :key="row.name">
-          <div class="flex h-12.5 items-center gap-2 px-2">
-            <span
-              class="min-w-0 flex-1 truncate text-base-medium text-ink-gray-7"
-              :title="row.name"
-            >
-              {{ row.name }}
-            </span>
-            <Button
-              variant="ghost"
-              icon="lucide-x"
-              :label="__('Remove {0}', [row.name])"
-              :tooltip="__('Remove')"
-              @click="remove(row.name)"
-            />
+      <!-- !w-full lets a long address truncate instead of widening the table -->
+      <ListView
+        v-else
+        class="!w-full"
+        :columns="columns"
+        :rows="senders.data"
+        row-key="name"
+        :options="{ selectable: false }"
+      >
+        <template #cell="{ column, row }">
+          <Button
+            v-if="column.key === 'remove'"
+            variant="ghost"
+            icon="lucide-x"
+            :label="__('Remove {0}', [row.name])"
+            :tooltip="__('Remove')"
+            @click="remove(row.name)"
+          />
+          <div v-else class="truncate text-base" :title="row.name">
+            {{ row.name }}
           </div>
-          <hr v-if="index !== senders.data.length - 1" class="mx-2" />
-        </div>
-      </div>
+        </template>
+      </ListView>
     </template>
   </SettingsLayoutBase>
 </template>
@@ -72,9 +71,14 @@ import {
   TextInput,
   toast,
 } from "frappe-ui";
+import { ListView } from "frappe-ui/experimental";
 import { ref } from "vue";
 import LucideBan from "~icons/lucide/ban";
 
+const columns = [
+  { label: __("Address or domain"), key: "name", width: "minmax(0, 1fr)" },
+  { label: "", key: "remove", width: "1.75rem" },
+];
 const entry = ref("");
 const senders = createListResource({
   doctype: "HD Blocked Sender",
