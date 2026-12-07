@@ -312,6 +312,9 @@ class HDTicket(Document, CustomerEditController):
     def set_raised_by(self):
         if self.raised_by:
             return
+        if frappe.session.user == "Guest":
+            self.raised_by = frappe.session.user
+            return
         self.raised_by = get_email_address()
 
     def set_ticket_origin(self):
