@@ -13,6 +13,7 @@ from frappe.utils import add_to_date, getdate, now_datetime
 from helpdesk.api.banners import BANNERS, dismiss_banner
 from helpdesk.api.dashboard import HelpdeskDashboard
 from helpdesk.api.settings.field_dependency import create_update_field_dependency
+from helpdesk.api.suspended_email import get_suspended_emails
 from helpdesk.consts import DEFAULT_SLA, DEFAULT_TICKET_TEMPLATE
 from helpdesk.integrations.erpnext.utils import create_customer_field
 from helpdesk.utils import CUSTOMER_PORTAL_ROOT, get_customers, is_frappe_version
@@ -1219,3 +1220,37 @@ def get_number_cards(agent: str, from_date: str, to_date: str) -> dict[str, dict
     filters = frappe._dict(from_date=from_date, to_date=to_date, agent=agent)
     cards = HelpdeskDashboard(filters).get_number_card_data()
     return {card["title"]: card for card in cards}
+
+
+def make_unhandled_email(
+    reason: str = "Auto-Submitted: auto-generated",
+    sender: str = "Alerts <alerts@example.com>",
+    subject: str = "Disk almost full",
+    to: str = "Support <support@example.com>",
+    raw: str | None = None,
+    email_account: str | None = None,
+) -> str:
+    """A mail held back from tickets, as get_inbound_mails stores it.
+
+    `raw` replaces the whole message; the other header arguments then do nothing.
+    """
+    message_id = f"<{frappe.generate_hash(length=12)}@example.com>"
+    raw = raw or (
+        f"Message-ID: {message_id}\nFrom: {sender}\nTo: {to}\nSubject: {subject}\n"
+        "Content-Type: text/plain; charset=utf-8\n\nThe disk is 91% full.\n"
+    )
+    email = frappe.get_doc(
+        {
+            "doctype": "Unhandled Email",
+            "reason": reason,
+            "raw": raw,
+            "message_id": message_id,
+            "email_account": email_account,
+        }
+    )
+    return email.insert(ignore_permissions=True).name
+
+
+def get_suspended_email_names(**filters) -> list[str]:
+    """The names on the first page of suspended emails matching `filters`."""
+    return [row.name for row in get_suspended_emails(**filters)["data"]]

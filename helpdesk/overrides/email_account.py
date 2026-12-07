@@ -9,6 +9,12 @@ from frappe.email.doctype.email_queue.email_queue import EmailQueue
 from frappe.email.receive import InboundMail
 from frappe.utils import parse_addr
 
+# the reasons mail is held under; the suspended emails list selects on them
+X_AUTO_GENERATED = "X-Auto-Generated"
+AUTO_SUBMITTED_PREFIX = "Auto-Submitted: "
+DELIVERY_REPORT = "delivery status notification"
+NULL_RETURN_PATH = "null return-path"
+
 
 def auto_generated_reason(msg) -> str | None:
     """Why this mail must not become a ticket or a reply, else None.
@@ -19,7 +25,7 @@ def auto_generated_reason(msg) -> str | None:
     it, and agents should see it on the ticket.
     """
     if msg.get("X-Auto-Generated"):
-        return "X-Auto-Generated"
+        return X_AUTO_GENERATED
 
     # bounce markers first: a DSN usually carries Auto-Submitted too
 
@@ -28,16 +34,16 @@ def auto_generated_reason(msg) -> str | None:
         msg.get_content_type() == "multipart/report"
         and msg.get_param("report-type") == "delivery-status"
     ):
-        return "delivery status notification"
+        return DELIVERY_REPORT
 
     # bounces must use an empty sender (RFC 5321)
     if (msg.get("Return-Path") or "").strip() == "<>":
-        return "null return-path"
+        return NULL_RETURN_PATH
 
     # RFC 3834; "no" means a human sent it and may carry parameters
     auto_submitted = (msg.get("Auto-Submitted") or "no").split(";")[0].strip().lower()
     if auto_submitted not in ("no", "auto-replied"):
-        return f"Auto-Submitted: {auto_submitted}"
+        return f"{AUTO_SUBMITTED_PREFIX}{auto_submitted}"
 
     return None
 

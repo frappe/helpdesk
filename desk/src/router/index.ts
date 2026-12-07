@@ -56,6 +56,12 @@ const portalRoutes = [
     },
   },
   {
+    path: "/suspended-emails",
+    name: "SuspendedEmails",
+    component: () => import("@/pages/suspended-email/SuspendedEmails.vue"),
+    meta: { agent: true },
+  },
+  {
     path: "/notifications",
     name: "Notifications",
     component: () => import("@/pages/MobileNotifications.vue"),
@@ -181,6 +187,8 @@ router.beforeEach(async (to, _, next) => {
     window.location.replace(window.customer_home_page);
   } else if (!!window.setup_pending !== (to.name === "Setup")) {
     next({ name: window.setup_pending ? "Setup" : "Home" });
+  } else if (to.meta.agent && !authStore.isAgent) {
+    next({ name: "Home" });
   } else {
     next();
   }

@@ -166,6 +166,9 @@ doc_events = {
     "ToDo": {
         "on_update": "helpdesk.helpdesk.doctype.hd_ticket.hd_ticket.publish_assignment_update",
     },
+    "Unhandled Email": {
+        "before_insert": "helpdesk.extends.unhandled_email.before_insert",
+    },
 }
 
 standard_queries = {
