@@ -76,13 +76,14 @@ class TestTicketTags(FrappeTestCase):
         self.assertRaises(frappe.ValidationError, self.ticket.add_tag, "a,b")
 
     def test_claim_desk_tags(self):
-        # Desk's tag sidebar mints Tag masters with no app/color; the picker
-        # sends them as adds on session close, which claims them for helpdesk
+        # Desk's tag sidebar mints Tag masters with no app; the picker sends
+        # them as adds on session close, which claims them for helpdesk
         frappe.set_user(AGENT_EMAIL)
         add_tag("desk-minted", "HD Ticket", self.ticket.name)
-        self.assertNotEqual(
-            frappe.db.get_value("Tag", "desk-minted", "app"), "helpdesk"
+        desk_tag = frappe.db.get_value(
+            "Tag", "desk-minted", ["app", "color"], as_dict=1
         )
+        self.assertNotEqual(desk_tag.app, "helpdesk")
 
         update_tags(
             "HD Ticket",
@@ -92,7 +93,8 @@ class TestTicketTags(FrappeTestCase):
 
         tag = frappe.db.get_value("Tag", "desk-minted", ["app", "color"], as_dict=1)
         self.assertEqual(tag.app, "helpdesk")
-        self.assertEqual(tag.color, "Gray")
+        # a claimed tag keeps the colour Desk gave it
+        self.assertEqual(tag.color, desk_tag.color)
         self.assertEqual(
             frappe.db.get_value("HD Ticket", self.ticket.name, "_user_tags").count(
                 "desk-minted"

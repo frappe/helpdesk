@@ -14,16 +14,11 @@
           @remove="updateImage()"
           @rename="updateFullName"
         >
-          <template #badge>
-            <div
-              v-if="agentStatusStore.myStatus"
-              class="absolute -bottom-0.5 end-0 rounded-full bg-surface-elevation-2 p-1"
-            >
-              <div
-                class="size-3.5 rounded-full"
-                :class="agentStatusStore.statusColor(agentStatusStore.myStatus)"
-              />
-            </div>
+          <template v-if="agentStatusStore.myStatus" #indicator>
+            <span
+              class="block size-full rounded-full"
+              :class="agentStatusStore.statusColor(agentStatusStore.myStatus)"
+            />
           </template>
         </AvatarRow>
       </div>

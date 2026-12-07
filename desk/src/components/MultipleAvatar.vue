@@ -14,7 +14,18 @@
           :image="_avatars[0].image"
           :label="_avatars[0].label"
           size="sm"
-        />
+        >
+          <template v-if="availability[_avatars[0].name]" #indicator>
+            <span
+              class="block size-full rounded-full"
+              :class="
+                useAgentStatusStore().statusColor(
+                  availability[_avatars[0].name]
+                )
+              "
+            />
+          </template>
+        </Avatar>
         <div class="min-w-0 truncate" v-if="!hideName">
           {{ _avatars[0].label }}
         </div>
@@ -46,9 +57,10 @@
   </div>
 </template>
 <script setup lang="ts">
+import { useAgentStatusStore } from "@/stores/agentStatus";
 import { useUserStore } from "@/stores/user";
 import { Avatar, Tooltip } from "frappe-ui";
-import { computed } from "vue";
+import { computed, type PropType } from "vue";
 
 const props = defineProps({
   // Frappe hands `_assign` over as a JSON string; callers with the list
@@ -69,6 +81,11 @@ const props = defineProps({
   max: {
     type: Number,
     default: 0,
+  },
+  // Agent status by user name; shown as a dot on a lone avatar.
+  availability: {
+    type: Object as PropType<Record<string, string>>,
+    default: () => ({}),
   },
 });
 const { getUser } = useUserStore();
