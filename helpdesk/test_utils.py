@@ -1140,6 +1140,31 @@ def make_blocked_sender(sender: str) -> str:
     )
 
 
+def make_raw_mail(sender: str, headers: str = "") -> str:
+    """A plain-text sales mail from `sender`, with a fresh Message-ID and `headers`."""
+    message_id = frappe.generate_hash(length=12)
+    return (
+        f"Message-ID: <{message_id}@example.com>\nFrom: {sender}\n"
+        f"{headers}Subject: Cheap licences {message_id}\n\nBuy now.\n"
+    )
+
+
+def make_sent_ticket_communication(ticket) -> str:
+    """A reply sent on `ticket`; return its Message-ID, for mail answering it."""
+    message_id = f"sent-{ticket.name}@test.local"
+    frappe.get_doc(
+        {
+            "doctype": "Communication",
+            "sent_or_received": "Sent",
+            "subject": f"Re: {ticket.subject}",
+            "reference_doctype": "HD Ticket",
+            "reference_name": ticket.name,
+            "message_id": message_id,
+        }
+    ).insert(ignore_permissions=True)
+    return message_id
+
+
 def pull_mail(account: str, *raws: str) -> list:
     """The mails an Email Account hands on to tickets when its server holds `raws`."""
     # imported here: this module of frappe's holds test cases

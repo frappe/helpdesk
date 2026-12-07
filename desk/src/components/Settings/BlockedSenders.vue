@@ -63,10 +63,6 @@ const senders = createListResource({
 
 function add() {
   const sender = entry.value.trim().toLowerCase();
-  if (senders.data?.some((row) => row.name === sender)) {
-    toast.error(__("{0} is already blocked", [sender]));
-    return;
-  }
   senders.insert.submit(
     { sender },
     {

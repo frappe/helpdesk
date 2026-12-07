@@ -371,7 +371,8 @@ class TestSuspendedEmail(IntegrationTestCase):
         with self.set_user(agent):
             tickets = recover_suspended_emails([first, stuck, second, "no-such-email"])
 
-        self.assertEqual(len(set(tickets)), 2)
+        self.assertCountEqual(tickets, [first, second])
+        self.assertEqual(len(set(tickets.values())), 2)
         self.assertEqual(get_suspended_email_names(), [stuck])
 
     def test_agent_blocks_the_senders_of_held_mail(self):

@@ -432,14 +432,14 @@ function recoverMany(names: string[]) {
   bulkRecovery.submit(
     { names },
     {
-      onSuccess(tickets: string[]) {
-        listView.value?.selections.clear();
-        emails.reload();
-        if (!tickets.length) return;
+      onSuccess(tickets: Record<string, string>) {
+        const recovered = Object.keys(tickets);
+        dropRows(recovered, false);
+        if (!recovered.length) return;
         toast.success(
-          tickets.length === 1
+          recovered.length === 1
             ? __("1 ticket created")
-            : __("{0} tickets created", [tickets.length])
+            : __("{0} tickets created", [recovered.length])
         );
       },
     }

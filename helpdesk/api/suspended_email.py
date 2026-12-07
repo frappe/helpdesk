@@ -100,13 +100,13 @@ def recover_suspended_email(name: str) -> str:
 
 @frappe.whitelist(methods=["POST"])
 @agent_only
-def recover_suspended_emails(names: list[str]) -> list[str]:
-    """Recover each mail that can become a ticket, and return those tickets."""
-    tickets = []
+def recover_suspended_emails(names: list[str]) -> dict[str, str]:
+    """Recover each mail that can become a ticket; map each recovered mail to its ticket."""
+    tickets = {}
     for name in names:
         # one refusal is reported to the agent and must not undo the others
         with savepoint(catch=(frappe.ValidationError, frappe.PermissionError)):
-            tickets.append(recover_suspended_email(name))
+            tickets[name] = recover_suspended_email(name)
     return tickets
 
 
