@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 import frappe
 from frappe.cache_manager import clear_doctype_map
 from frappe.core.doctype.communication.test_communication import create_email_account
+from frappe.email.receive import EmailServer
 from frappe.permissions import rights
 from frappe.tests.classes.context_managers import freeze_time
 from frappe.utils import add_to_date, getdate, now_datetime
@@ -1124,6 +1125,12 @@ def make_email_account(**overrides: Any) -> str:
         }
     )
     return account.insert().name
+
+
+def make_inbox(**overrides: Any) -> str:
+    """An incoming Email Account that can be saved without a mail server."""
+    with patch.object(EmailServer, "connect", return_value=True):
+        return make_email_account(**overrides)
 
 
 def get_linked_email_accounts(user: str) -> set[str]:

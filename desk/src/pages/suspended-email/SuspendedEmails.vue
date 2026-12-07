@@ -27,18 +27,27 @@
             :placeholder="__('Subject')"
             :aria-label="__('Filter by subject')"
           />
+          <!-- null shows the placeholder, so an unset filter reads like the inputs -->
           <Select
-            v-model="filters.held_as"
+            :model-value="filters.held_as || null"
             class="sm:w-40"
             :options="reasonOptions"
+            :placeholder="__('Reason')"
             :aria-label="__('Held as')"
+            @update:model-value="filters.held_as = unlessAll($event)"
           />
           <Select
-            v-model="filters.received"
+            :model-value="filters.received || null"
             class="sm:w-36"
             :options="periodOptions"
+            :placeholder="__('Received')"
             :aria-label="__('Received')"
-          />
+            @update:model-value="filters.received = unlessAll($event)"
+          >
+            <template #prefix>
+              <LucideClock class="size-4 shrink-0 text-ink-gray-5" />
+            </template>
+          </Select>
           <Button
             v-if="hasFilters"
             variant="ghost"
@@ -140,16 +149,14 @@
           </ListSelectBanner>
         </ListView>
 
-        <div
-          v-else-if="filtered"
-          role="status"
-          class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center"
-        >
-          <LucideSearchX class="size-6 text-ink-gray-5" />
-          <p class="text-base text-ink-gray-7">
-            {{ __("No emails match these filters") }}
-          </p>
-          <Button :label="__('Clear filters')" @click="clearFilters" />
+        <div v-else-if="filtered" role="status" class="relative flex-1">
+          <EmptyState
+            variant="badge"
+            :icon="LucideMail"
+            title="No emails match these filters"
+            description="Change or clear the filters to see more emails."
+            :actions="[{ label: __('Clear filters'), onClick: clearFilters }]"
+          />
         </div>
 
         <div v-else class="relative flex-1">
@@ -183,8 +190,10 @@
         :name="openName"
         :index="openIndex"
         :total="rows.length"
+        :recovering="recovery.loading"
         @move="move"
         @remove="confirmDelete([openName], true)"
+        @recover="recover"
         @close="openName = ''"
       />
     </div>
@@ -218,6 +227,7 @@ import {
   ListView,
 } from "frappe-ui/experimental";
 import { computed, reactive, ref } from "vue";
+import LucideMail from "~icons/lucide/mail";
 import LucideMailCheck from "~icons/lucide/mail-check";
 
 interface HeldEmailRow {
@@ -231,16 +241,14 @@ interface HeldEmailRow {
 const NO_FILTERS = {
   sender: "",
   subject: "",
-  held_as: "all",
-  received: "any",
+  held_as: "",
+  received: "",
 };
-const reasonOptions = [
-  { label: __("All reasons"), value: "all" },
+const REASONS = [
   { label: __("Automated mail"), value: "automated" },
   { label: __("Delivery failure"), value: "bounce" },
 ];
-const periodOptions = [
-  { label: __("Any time"), value: "any" },
+const PERIODS = [
   { label: __("Today"), value: "today" },
   { label: __("Last 7 days"), value: "week" },
   { label: __("Last 30 days"), value: "month" },
@@ -251,6 +259,16 @@ const filters = reactive({ ...NO_FILTERS });
 const hasFilters = computed(() =>
   Object.entries(NO_FILTERS).some(([key, value]) => filters[key] !== value)
 );
+// the "all" row is offered only once there is a choice to undo
+const withAll = (value: string, label: string, options: typeof REASONS) =>
+  value ? [{ label, value: "all" }, ...options] : options;
+const reasonOptions = computed(() =>
+  withAll(filters.held_as, __("All reasons"), REASONS)
+);
+const periodOptions = computed(() =>
+  withAll(filters.received, __("Any time"), PERIODS)
+);
+const unlessAll = (value: string) => (value === "all" ? "" : value);
 // whether the rows on screen are filtered; typing runs ahead of them
 const filtered = ref(false);
 
@@ -359,23 +377,39 @@ function confirmDelete(names: string[], moveOn: boolean) {
     confirmLabel: __("Delete permanently"),
     onConfirm: async () => {
       await deletion.submit({ names });
-      afterDelete(names, moveOn);
+      dropRows(names, moveOn);
+      toast.success(
+        count === 1 ? __("Email deleted") : __("{0} emails deleted", [count])
+      );
     },
   });
 }
 
-function afterDelete(names: string[], moveOn: boolean) {
+const recovery = createResource({
+  url: "helpdesk.api.suspended_email.recover_suspended_email",
+});
+
+// a refusal is toasted by the app's fallback error handler (main.js)
+function recover() {
+  const name = openName.value;
+  recovery.submit(
+    { name },
+    {
+      onSuccess(ticket: string) {
+        dropRows([name], true);
+        toast.success(__("Recovered as ticket #{0}", [ticket]));
+      },
+    }
+  );
+}
+
+function dropRows(names: string[], moveOn: boolean) {
   if (names.includes(openName.value)) {
     const next = rows.value[openIndex.value + 1];
     openName.value = (moveOn && next?.name) || "";
   }
   listView.value?.selections.clear();
   emails.reload();
-  toast.success(
-    names.length === 1
-      ? __("Email deleted")
-      : __("{0} emails deleted", [names.length])
-  );
 }
 
 usePageMeta(() => ({ title: __("Suspended emails") }));

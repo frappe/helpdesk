@@ -1,13 +1,13 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.email.receive import EmailServer
 from frappe.tests import IntegrationTestCase
 
 from helpdesk.api.suspended_email import (
     delete_suspended_emails,
     get_suspended_email,
     get_suspended_emails,
+    recover_suspended_email,
 )
 from helpdesk.patches.add_unhandled_email_fields import (
     execute as backfill_unhandled_email_fields,
@@ -17,8 +17,10 @@ from helpdesk.test_utils import (
     create_contact,
     create_customer,
     create_user,
+    get_latest_ticket_communication,
     get_suspended_email_names,
-    make_email_account,
+    make_inbox,
+    make_ticket,
     make_unhandled_email,
     unique_email,
     unique_name,
@@ -242,7 +244,7 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertTrue(frappe.db.exists("Unhandled Email", held))
         self.assertTrue(frappe.db.exists("Unhandled Email", failure))
 
-    def test_non_agent_cannot_list_open_or_delete(self):
+    def test_non_agent_cannot_list_open_delete_or_recover(self):
         user = create_user(unique_email("customer")).name
         name = make_unhandled_email()
 
@@ -251,6 +253,7 @@ class TestSuspendedEmail(IntegrationTestCase):
                 get_suspended_emails,
                 lambda: get_suspended_email(name),
                 lambda: delete_suspended_emails([name]),
+                lambda: recover_suspended_email(name),
             ):
                 with self.assertRaises(frappe.PermissionError):
                     call()
@@ -258,10 +261,7 @@ class TestSuspendedEmail(IntegrationTestCase):
 
     def test_deleted_mail_does_not_return_when_the_server_sends_it_again(self):
         """IMAP "ALL" sync fetches held mail on every pull, until newer mail arrives."""
-        with patch.object(EmailServer, "connect", return_value=True):
-            account = frappe.get_doc(
-                "Email Account", make_email_account(email_sync_option="ALL")
-            )
+        account = frappe.get_doc("Email Account", make_inbox(email_sync_option="ALL"))
         name = make_unhandled_email(email_account=account.name)
         message_id = frappe.db.get_value("Unhandled Email", name, "message_id")
 
@@ -273,6 +273,88 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertFalse(
             frappe.db.get_value("Unhandled Email", name, "raw"), "the content is gone"
         )
+
+    def test_agent_recovers_a_mail_as_a_ticket_without_acknowledging_it(self):
+        frappe.db.set_single_value("HD Settings", "send_acknowledgement_email", 1)
+        agent = create_agent(unique_email("agent")).name
+        sender, other = unique_email("jonas"), unique_email("other")
+        name = make_unhandled_email(
+            sender=f"Jonas <{sender}>",
+            subject="Checkout is broken",
+            email_account=make_inbox(),
+        )
+
+        with patch("frappe.sendmail") as sendmail:
+            with self.set_user(agent):
+                ticket = frappe.get_doc("HD Ticket", recover_suspended_email(name))
+            # mail that was never held is still acknowledged
+            make_ticket(raised_by=other)
+
+        mailed = [r for c in sendmail.call_args_list for r in c.kwargs["recipients"]]
+        self.assertNotIn(sender, mailed)
+        self.assertIn(other, mailed)
+        self.assertEqual(ticket.subject, "Checkout is broken")
+        self.assertEqual(ticket.raised_by, sender)
+        self.assertEqual(ticket.source, "Email")
+        self.assertEqual(get_suspended_email_names(), [])
+        self.assertFalse(frappe.db.exists("Unhandled Email", name))
+
+    def test_a_recovered_ticket_keeps_the_text_and_files(self):
+        # saving a file reads a PDF, and this one is only a header
+        raw = ALERT_WITH_FILES.replace("pdf", "csv")
+        name = make_unhandled_email(raw=raw, email_account=make_inbox())
+
+        ticket = recover_suspended_email(name)
+
+        communication = get_latest_ticket_communication(ticket)
+        self.assertIn("مرحبا", communication.content)
+        self.assertNotIn("<script", communication.content)
+        files = frappe.get_all(
+            "File", {"attached_to_name": communication.name}, pluck="file_name"
+        )
+        self.assertIn("options.csv", files)
+
+    def test_a_recovered_reply_joins_its_ticket(self):
+        account = make_inbox()
+        original = recover_suspended_email(make_unhandled_email(email_account=account))
+        message_id = get_latest_ticket_communication(original).message_id
+        reply = make_unhandled_email(
+            email_account=account,
+            raw=(
+                f"From: alerts@example.com\nIn-Reply-To: <{message_id}>\n"
+                "Subject: Re: Disk almost full\n\nNow 99% full.\n"
+            ),
+        )
+
+        self.assertEqual(recover_suspended_email(reply), original)
+        self.assertIn("99% full", get_latest_ticket_communication(original).content)
+
+    def test_recovered_mail_does_not_return_when_the_server_sends_it_again(self):
+        account = make_inbox(email_sync_option="ALL")
+        name = make_unhandled_email(email_account=account)
+        message_id = frappe.db.get_value("Unhandled Email", name, "message_id")
+
+        recover_suspended_email(name)
+
+        self.assertTrue(frappe.get_doc("Email Account", account).is_parked(message_id))
+        self.assertEqual(get_suspended_email_names(), [])
+        with self.assertRaises(frappe.DoesNotExistError):
+            recover_suspended_email(name)
+
+    def test_mail_that_cannot_become_a_ticket_stays_held(self):
+        account = make_inbox()
+        inbox_address = frappe.db.get_value("Email Account", account, "email_id")
+        stuck = [
+            make_unhandled_email(),  # its email account is gone
+            make_unhandled_email(sender=inbox_address, email_account=account),
+            make_unhandled_email(raw="Subject: no sender\n\nhi", email_account=account),
+        ]
+
+        for name in stuck:
+            with self.assertRaises(frappe.ValidationError):
+                recover_suspended_email(name)
+
+        self.assertCountEqual(get_suspended_email_names(), stuck)
 
     def test_utf8_mail_is_held_without_losing_its_text(self):
         account = frappe.get_last_doc("Email Account")

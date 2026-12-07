@@ -34,6 +34,14 @@
       />
       <Button
         variant="ghost"
+        icon="lucide-ticket-plus"
+        :label="__('Recover as ticket')"
+        :tooltip="__('Recover as ticket')"
+        :loading="recovering"
+        @click="emit('recover')"
+      />
+      <Button
+        variant="ghost"
         icon="lucide-x"
         :label="__('Close')"
         :tooltip="__('Close')"
@@ -50,10 +58,16 @@ import { __ } from "@/translation";
 import { Button } from "frappe-ui";
 import SuspendedEmailContent from "./SuspendedEmailContent.vue";
 
-defineProps<{ name: string; index: number; total: number }>();
+defineProps<{
+  name: string;
+  index: number;
+  total: number;
+  recovering: boolean;
+}>();
 const emit = defineEmits<{
   move: [step: number];
   remove: [];
+  recover: [];
   close: [];
 }>();
 </script>

@@ -3,6 +3,7 @@ from email.message import EmailMessage
 
 import frappe
 from frappe import _
+from frappe.email.receive import SentEmailInInboxError
 from frappe.query_builder import Criterion
 from frappe.query_builder.functions import Count
 from frappe.utils import add_days, escape_html, nowdate
@@ -14,6 +15,7 @@ from helpdesk.overrides.email_account import (
     DELIVERY_REPORT,
     NULL_RETURN_PATH,
     X_AUTO_GENERATED,
+    CustomInboundMail,
 )
 from helpdesk.utils import agent_only, get_customers
 
@@ -21,7 +23,7 @@ UnhandledEmail = frappe.qb.DocType("Unhandled Email")
 RECEIVED_WITHIN_DAYS = {"today": 0, "week": 7, "month": 30}
 BOUNCE_REASONS = (DELIVERY_REPORT, NULL_RETURN_PATH)
 INLINE_IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
-DELETED = "deleted by an agent"
+REMOVED = "removed by an agent"
 
 
 @frappe.whitelist()
@@ -85,11 +87,22 @@ def get_suspended_email(name: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 @agent_only
+def recover_suspended_email(name: str) -> str:
+    """Turn a held mail into a ticket, without acknowledging it, and return the ticket."""
+    # locked, so two agents cannot make two tickets from one mail
+    email = get_held_email(name, for_update=True)
+    ticket = create_ticket_from(email)
+    remove_held_email(email)
+    return ticket
+
+
+@frappe.whitelist(methods=["POST"])
+@agent_only
 def delete_suspended_emails(names: list[str]) -> None:
     if not names:
         return
     found = frappe.qb.from_(UnhandledEmail).where(
-        UnhandledEmail.name.isin(names) & (UnhandledEmail.reason != DELETED)
+        UnhandledEmail.name.isin(names) & (UnhandledEmail.reason != REMOVED)
     )
     held = (
         found.where(is_held())
@@ -103,7 +116,7 @@ def delete_suspended_emails(names: list[str]) -> None:
     if len(held) != found.select(Count("*")).run()[0][0]:
         frappe.throw(_("Only held emails can be deleted."), frappe.PermissionError)
     for email in held:
-        delete_held_email(email)
+        remove_held_email(email)
 
 
 def is_held(held_as: str = "") -> Criterion:
@@ -115,19 +128,47 @@ def is_held(held_as: str = "") -> Criterion:
     return {"automated": automated, "bounce": bounce}.get(held_as, automated | bounce)
 
 
-def get_held_email(name: str) -> dict:
-    rows = (
+def get_held_email(name: str, for_update: bool = False) -> dict:
+    query = (
         frappe.qb.from_(UnhandledEmail)
         .select("*")
         .where((UnhandledEmail.name == name) & is_held())
-        .run(as_dict=True)
     )
+    rows = (query.for_update() if for_update else query).run(as_dict=True)
     if not rows:
         frappe.throw(_("This email is no longer held."), frappe.DoesNotExistError)
     return rows[0]
 
 
-def delete_held_email(email: dict) -> None:
+def create_ticket_from(email: dict) -> str:
+    """Process a held mail as the inbox would have, had it not been held."""
+    if not (
+        email.email_account
+        and frappe.db.exists("Email Account", email.email_account)
+    ):
+        frappe.throw(_("The email account that received this mail no longer exists."))
+    account = frappe.get_doc("Email Account", email.email_account)
+    # IMAP appends per folder, which is not recorded; other accounts per account
+    if not account.use_imap:
+        account.append_to = "HD Ticket"
+    mail = CustomInboundMail(email.raw.encode(), account, append_to="HD Ticket")
+    if not mail.from_email:
+        frappe.throw(_("This mail has no sender, so it cannot become a ticket."))
+
+    frappe.flags.skip_ticket_acknowledgement = True
+    try:
+        communication = mail.process()
+    except SentEmailInInboxError:
+        frappe.throw(_("This mail was sent from your own inbox."))
+    finally:
+        frappe.flags.skip_ticket_acknowledgement = False
+
+    if communication.reference_doctype != "HD Ticket":
+        frappe.throw(_("This mail is a reply to something other than a ticket."))
+    return communication.reference_name
+
+
+def remove_held_email(email: dict) -> None:
     if not is_fetched_again(email):
         frappe.delete_doc(
             "Unhandled Email",
@@ -138,7 +179,7 @@ def delete_held_email(email: dict) -> None:
         return
     # an empty marker, so the next pull does not hold the same mail again
     blank = dict.fromkeys(("raw", "sender", "sender_full_name", "subject"), "")
-    frappe.db.set_value("Unhandled Email", email.name, {**blank, "reason": DELETED})
+    frappe.db.set_value("Unhandled Email", email.name, {**blank, "reason": REMOVED})
 
 
 def is_fetched_again(email: dict) -> bool:

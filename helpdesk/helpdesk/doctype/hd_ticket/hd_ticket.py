@@ -221,7 +221,9 @@ class HDTicket(Document, CustomerEditController):
         send_ack_email = frappe.db.get_single_value(
             "HD Settings", "send_acknowledgement_email"
         )
-        if self.source == "Email" and not frappe.flags.initial_sync and send_ack_email:
+        # neither old mail nor mail an agent recovered gets an acknowledgement
+        muted = frappe.flags.initial_sync or frappe.flags.skip_ticket_acknowledgement
+        if self.source == "Email" and not muted and send_ack_email:
             self.send_acknowledgement_email()
 
     def capture_ticket_created_telemetry_events(self):
