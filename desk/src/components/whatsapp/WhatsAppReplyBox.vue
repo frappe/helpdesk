@@ -107,7 +107,7 @@ import type { RenderedSavedReply } from "@/types";
 import { getErrorMessage } from "@helpdesk/shared/utils";
 import { MessageInput } from "@whatsapp/ui";
 import { Button, call } from "frappe-ui";
-import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
+import { onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
 import type { TicketWhatsApp } from "./useTicketWhatsApp";
 import WhatsAppIcon from "./WhatsAppIcon.vue";
 import WhatsAppTemplatePicker from "./WhatsAppTemplatePicker.vue";
@@ -161,8 +161,16 @@ watch(savedReplyActions, (actions) => {
   if (actions && !props.whatsapp.messages.draft) actions.clear();
 });
 
-// published for the command palette, as EmailEditor does
-onMounted(() => (replyComposer.value = applySavedReply));
+// the command palette inserts here only while the text box shows
+watch(
+  savedReplyActions,
+  (actions) => {
+    if (actions) replyComposer.value = applySavedReply;
+    else if (replyComposer.value === applySavedReply)
+      replyComposer.value = null;
+  },
+  { immediate: true }
+);
 
 onBeforeUnmount(() => {
   if (replyComposer.value === applySavedReply) replyComposer.value = null;

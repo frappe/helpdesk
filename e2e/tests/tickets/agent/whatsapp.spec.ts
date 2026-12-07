@@ -459,8 +459,10 @@ test("the command palette inserts a saved reply into the WhatsApp composer", asy
   await expect(page.getByText("Could not open the reply box")).toHaveCount(0);
 });
 
-test("after the reply window closes only a template can be sent", async ({ page, api }) => {
+test("after the reply window closes only a template can be sent", async ({ page, api, apiAs }) => {
   const { ticket } = await seedTicket(api);
+  const title = `Closed window reply ${uid()}`;
+  await (await apiAs("agent")).insert("HD Saved Reply", { title, scope: "Personal", message: "<p>Hello</p>" });
   await page.clock.setFixedTime(Date.now() + 25 * 60 * 60 * 1000);
   // hold the conversation, so a box shown before the window state is known would be caught
   let release = () => {};
@@ -480,6 +482,17 @@ test("after the reply window closes only a template can be sent", async ({ page,
   await expect(composerBox(page)).toHaveCount(0);
   await composerSettled(page);
   await shoot(page, "template-only");
+  if (!PHONE) {
+    // no text box to fill, so the palette refuses instead of staging a hidden draft
+    await page.keyboard.press("Control+k");
+    const search = page.getByRole("combobox", { name: /Search commands/ });
+    await search.fill("Saved Replies");
+    await page.getByRole("option", { name: /^Saved Replies/ }).click();
+    await search.fill(title);
+    await page.getByRole("option", { name: new RegExp(title) }).first().click();
+    await expect(page.getByText("Could not open the reply box")).toBeVisible();
+    await expect(composerBox(page)).toHaveCount(0);
+  }
   await templateOnly.getByRole("button", { name: "Send Template" }).click();
   await expect(page.getByRole("dialog", { name: "WhatsApp Templates" })).toBeVisible();
 });
