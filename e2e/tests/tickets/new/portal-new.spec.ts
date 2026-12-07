@@ -155,8 +155,13 @@ test.describe("the form", () => {
 
   test("the editor does not offer Embed", async ({ page }) => {
     await page.goto("/help/my-tickets/new");
-    await expect(page.getByRole("button", { name: "Image", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Image / Gallery" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Embed" })).toHaveCount(0);
+
+    await page.locator(".ProseMirror").click();
+    await page.keyboard.type("/");
+    await expect(page.getByRole("button", { name: /Code Block/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Embed|YouTube/ })).toHaveCount(0);
   });
 });
 
@@ -199,7 +204,7 @@ async function fillBasics(page: Page) {
 
 async function chooseImage(page: Page) {
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Image", exact: true }).click();
+  await page.getByRole("button", { name: "Image / Gallery" }).click();
   await (await chooser).setFiles(PIXEL);
 }
 
