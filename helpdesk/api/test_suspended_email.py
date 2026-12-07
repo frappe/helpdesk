@@ -365,7 +365,11 @@ class TestSuspendedEmail(IntegrationTestCase):
     def test_agent_recovers_several_and_the_rest_stay_held(self):
         agent = create_agent(unique_email("agent")).name
         account = make_inbox()
-        first, second = (make_unhandled_email(email_account=account) for _ in range(2))
+        # distinct subjects, as intake threads same subject and sender into one ticket
+        first, second = (
+            make_unhandled_email(subject=subject, email_account=account)
+            for subject in ("Disk almost full", "Backup failed")
+        )
         stuck = make_unhandled_email()  # its email account is gone
 
         with self.set_user(agent):
