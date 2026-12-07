@@ -201,7 +201,7 @@ const ticketAdditionalInfo = computed(() => {
   const custom_fields = ticket.data.template.fields
     .filter(
       (field: Field) =>
-        ["subject", "team", "priority"].indexOf(field.fieldname) === -1 &&
+        ["subject", "team", "priority", "contact"].indexOf(field.fieldname) === -1 &&
         ticket.data[field.fieldname] != null &&
         ticket.data[field.fieldname] !== ""
     )
