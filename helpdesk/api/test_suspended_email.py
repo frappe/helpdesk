@@ -238,3 +238,18 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertFalse(
             frappe.db.get_value("Unhandled Email", name, "raw"), "the content is gone"
         )
+
+    def test_utf8_mail_is_held_without_losing_its_text(self):
+        account = frappe.get_last_doc("Email Account")
+        raw = (
+            "Subject: تعذر\nContent-Type: text/plain; charset=utf-8\n"
+            "Content-Transfer-Encoding: 8bit\n\nمرحبا\n"
+        )
+
+        # handle_bad_emails commits; keep the class rollback able to undo it
+        with patch.object(frappe.db, "commit"):
+            account.handle_bad_emails(None, raw.encode(), "X-Auto-Generated")
+
+        email = get_suspended_email(get_suspended_email_names()[0])
+        self.assertEqual(email["subject"], "تعذر")
+        self.assertIn("مرحبا", email["content"])

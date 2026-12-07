@@ -113,7 +113,7 @@ class CustomEmailAccount(EmailAccount):
         Mail drops deserve the same trace, so this one has no gate."""
         try:
             raw_str = (
-                raw.decode("ASCII", "replace")
+                raw.decode("utf-8", "replace")
                 if isinstance(raw, bytes)
                 else raw.encode(errors="replace").decode()
             )
