@@ -263,6 +263,7 @@ def drop_remote_sources(html: str) -> str:
         if not str(tag.get("src", "")).startswith("cid:"):
             tag.attrs.pop("src", None)
         tag.attrs.pop("srcset", None)
+        tag.attrs.pop("poster", None)
         tag.attrs.pop("background", None)
         if "url(" in str(tag.get("style", "")).lower():
             del tag["style"]

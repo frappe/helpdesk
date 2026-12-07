@@ -258,7 +258,8 @@ class TestSuspendedEmail(IntegrationTestCase):
             '<p>Hi</p><img src="https://track.example.net/o.gif?id=1" alt="logo">'
             '<img src="//track.example.net/p.gif">'
             '<img srcset="http://track.example.net/s.gif 2x">'
-            '<div style="background-image: url(https://track.example.net/b.gif)">x</div>\n'
+            '<div style="background-image: url(https://track.example.net/b.gif)">x</div>'
+            '<video poster="https://track.example.net/v.gif"></video>\n'
         )
         name = make_unhandled_email(raw=raw)
 
