@@ -251,6 +251,22 @@ class TestSuspendedEmail(IntegrationTestCase):
         )
         self.assertIsNone(email["customer"])
 
+    def test_opening_a_mail_loads_nothing_from_the_sender(self):
+        raw = (
+            "From: Promo <promo@example.com>\nSubject: Deals\n"
+            "Content-Type: text/html; charset=utf-8\n\n"
+            '<p>Hi</p><img src="https://track.example.net/o.gif?id=1" alt="logo">'
+            '<img src="//track.example.net/p.gif">'
+            '<img srcset="http://track.example.net/s.gif 2x">'
+            '<div style="background-image: url(https://track.example.net/b.gif)">x</div>\n'
+        )
+        name = make_unhandled_email(raw=raw)
+
+        content = get_suspended_email(name)["content"]
+
+        self.assertIn("<p>Hi</p>", content)
+        self.assertNotIn("track.example.net", content)
+
     def test_a_plain_text_bounce_shows_all_its_text_unrendered(self):
         name = make_unhandled_email(
             reason="null return-path",

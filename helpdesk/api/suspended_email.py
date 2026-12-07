@@ -1,6 +1,8 @@
 from base64 import b64encode
 from email.message import EmailMessage
 
+from bs4 import BeautifulSoup
+
 import frappe
 from frappe import _
 from frappe.database.database import savepoint
@@ -240,7 +242,7 @@ def get_content(msg: EmailMessage) -> tuple[str, list[EmailMessage]]:
         content = f'<div style="white-space: pre-wrap">{escape_html(text)}</div>'
         return content, [body]
 
-    content = sanitize_html(text, always_sanitize=True)
+    content = drop_remote_sources(sanitize_html(text, always_sanitize=True))
     inline = [body]
     # after sanitizing, which drops data: URLs
     for part in msg.walk():
@@ -252,6 +254,19 @@ def get_content(msg: EmailMessage) -> tuple[str, list[EmailMessage]]:
             )
             inline.append(part)
     return content, inline
+
+
+def drop_remote_sources(html: str) -> str:
+    """Strip everything that would fetch from the sender's servers, such as tracking pixels."""
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup.find_all(True):
+        if not str(tag.get("src", "")).startswith("cid:"):
+            tag.attrs.pop("src", None)
+        tag.attrs.pop("srcset", None)
+        tag.attrs.pop("background", None)
+        if "url(" in str(tag.get("style", "")).lower():
+            del tag["style"]
+    return str(soup)
 
 
 def get_text(part: EmailMessage) -> str:

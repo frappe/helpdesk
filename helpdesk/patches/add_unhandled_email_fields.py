@@ -1,6 +1,7 @@
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.query_builder.functions import IfNull
+from frappe.utils import create_batch
 
 from helpdesk.extends.unhandled_email import get_header_fields
 from helpdesk.overrides.email_account import (
@@ -36,15 +37,18 @@ def set_header_fields():
     email = frappe.qb.DocType("Unhandled Email")
     unread = (
         frappe.qb.from_(email)
-        .select(email.name, email.raw)
+        .select(email.name)
         .where(IfNull(email.sender, "") == "")
         .where(IfNull(email.held_as, "") != "")
-        .run(as_dict=True)
+        .run(pluck=True)
     )
-    for row in unread:
-        frappe.db.set_value(
-            "Unhandled Email",
-            row.name,
-            get_header_fields(row.raw),
-            update_modified=False,
-        )
+    # raw mail can be large, so read it a chunk at a time
+    for names in create_batch(unread, 200):
+        rows = frappe.qb.from_(email).select(email.name, email.raw)
+        for row in rows.where(email.name.isin(names)).run(as_dict=True):
+            frappe.db.set_value(
+                "Unhandled Email",
+                row.name,
+                get_header_fields(row.raw),
+                update_modified=False,
+            )
