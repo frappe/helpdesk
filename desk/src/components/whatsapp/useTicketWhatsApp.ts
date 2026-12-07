@@ -24,11 +24,7 @@ interface TicketLike {
   contact?: string;
 }
 
-/**
- * One ticket's WhatsApp conversation: the @whatsapp/ui messages controller plus
- * Helpdesk's own view of who to send to and whether the reply window is open.
- * Call it once per page and hand it to the thread and the composer.
- */
+/** One ticket's WhatsApp messages, recipient and reply window; call once per page and share it. */
 export function useTicketWhatsApp(
   ticket: MaybeRefOrGetter<TicketLike | undefined>
 ) {
