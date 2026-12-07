@@ -2,9 +2,9 @@
   <div
     v-if="pendingActions.length"
     ref="container"
-    class="overflow-hidden rounded-6 border border-outline-gray-1 bg-surface-gray-1"
+    class="overflow-hidden rounded-4 border border-outline-gray-1 bg-surface-gray-1 mx-2.5"
   >
-    <div class="flex h-8 items-center gap-1.5 ps-3.5 pe-1.5">
+    <div class="flex h-[34px] items-center gap-1.5 ps-[18px] pe-1.5">
       <LucideInfo class="size-3 shrink-0 text-ink-gray-6" />
       <template v-if="sourceLabel">
         <Tooltip :text="sourceLabel">
@@ -17,29 +17,34 @@
       <span class="shrink-0 whitespace-nowrap text-sm text-ink-gray-5">
         {{ countSentence }}
       </span>
-      <div class="ms-auto flex shrink-0 items-center gap-0.5">
+      <div class="ms-auto flex shrink-0 items-center">
         <Button
           variant="ghost"
           size="xs"
           :aria-expanded="expanded"
-          :icon="expanded ? 'lucide-chevron-down' : 'lucide-chevron-right'"
           :label="expanded ? __('Hide actions') : __('Show actions')"
           @click="toggleExpanded"
-        />
+        >
+          <template #icon>
+            <LucideChevronDown v-if="expanded" class="size-3.5" />
+            <LucideChevronRight v-else class="size-3.5" />
+          </template>
+        </Button>
         <Button
           variant="ghost"
           size="xs"
-          icon="lucide-x"
           :label="__('Clear all actions')"
           @click="clear"
           :tooltip="__('Clear all actions')"
-        />
+        >
+          <template #icon><LucideX class="size-3.5" /></template>
+        </Button>
       </div>
     </div>
     <div v-if="expanded">
       <div
         v-if="chipActions.length"
-        class="flex flex-wrap items-center gap-1.5 px-1.5 pb-2"
+        class="flex flex-wrap items-center gap-1.5 px-[9px] pb-2"
       >
         <SavedReplyActionChip
           v-for="action in visibleChips"
@@ -50,7 +55,7 @@
           @remove="removeAction(action)"
         />
         <button v-if="overflowCount" type="button" @click="showAllChips = true">
-          <Badge theme="gray" variant="outline" size="lg">
+          <Badge class="!rounded-4" theme="gray" variant="outline" size="lg">
             {{ __("+{0} more", overflowCount) }}
           </Badge>
         </button>
@@ -74,7 +79,10 @@ import { RenderedSavedReply, SavedReplyAction } from "@/types";
 import { useElementSize } from "@vueuse/core";
 import { Badge, Button, Tooltip, createResource, toast } from "frappe-ui";
 import { computed, ref } from "vue";
+import LucideChevronDown from "~icons/lucide/chevron-down";
+import LucideChevronRight from "~icons/lucide/chevron-right";
 import LucideInfo from "~icons/lucide/info";
+import LucideX from "~icons/lucide/x";
 import SavedReplyActionChip from "./SavedReplyActionChip.vue";
 import SavedReplyActionComment from "./SavedReplyActionComment.vue";
 
@@ -104,6 +112,8 @@ const expanded = userStorage(
 const showAllChips = ref(false);
 // Not reactive: it only gates the next failure's retry
 let isRetry = false;
+// keep a copy of what we sent, sending clears the staged list so retry uses this
+let submittedActions: SavedReplyAction[] = [];
 const container = ref<HTMLElement>();
 const { width } = useElementSize(container);
 
@@ -222,7 +232,7 @@ const applyActions = createResource({
     reloadFeed();
   },
   onError: (error: { status?: number }) => {
-    const failed = [...pendingActions.value];
+    const failed = submittedActions;
     // Only a response proves it rolled back, and one retry is enough
     const canRetry = Boolean(error?.status) && !isRetry;
     // Unstaged always: a kept batch would ride the next, unrelated send
@@ -240,6 +250,7 @@ const applyActions = createResource({
 /** Re-send a batch the agent kept from the failure toast. */
 function retry(actions: SavedReplyAction[]) {
   isRetry = true;
+  submittedActions = actions;
   applyActions.submit({ ticket_id: props.ticketId, actions });
 }
 
@@ -249,9 +260,10 @@ function submit() {
   // Actions stay staged during the request, so guard the second call
   if (applyActions.loading) return;
   isRetry = false;
+  submittedActions = [...pendingActions.value];
   applyActions.submit({
     ticket_id: props.ticketId,
-    actions: [...pendingActions.value],
+    actions: submittedActions,
   });
 }
 

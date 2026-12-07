@@ -13,6 +13,7 @@ from helpdesk.helpdesk.doctype.hd_customer.hd_customer import (
 )
 from helpdesk.utils import (
     CUSTOMER_PORTAL_ROOT,
+    capture_customer_event,
     get_customers,
     get_user_contact,
     is_agent_manager,
@@ -277,6 +278,8 @@ def invite_members(customer: str, emails: list[str], is_manager: bool) -> dict:
         invitation.validate_invite()
     for invitation in invitations:
         invitation.insert(ignore_permissions=True)
+    if invitations:
+        capture_customer_event("customer_members_invited", {"count": len(invitations)})
     return result
 
 

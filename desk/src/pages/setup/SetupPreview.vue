@@ -54,29 +54,29 @@
         <div
           v-else
           key="portal"
-          class="relative flex h-full w-[840px] flex-col"
+          class="relative flex h-full w-[var(--setup-preview-visible,100%)] flex-col"
         >
-          <!-- Content stays 840px to fit the visible part of the window; the header line and hero run on to its edge. -->
           <header
-            class="flex h-14 shrink-0 items-center gap-2.5 border-b border-outline-gray-1 px-8 -me-[280px] pe-[calc(2rem+280px)]"
+            class="flex h-[43px] shrink-0 items-center justify-between gap-3 border-b border-outline-gray-2 px-5"
           >
-            <span
-              class="flex size-7 items-center justify-center overflow-hidden rounded-[7px] text-base-semibold"
-              :class="setup.brandLogo ? 'dark:bg-white' : ''"
-            >
-              <img
-                v-if="setup.brandLogo"
-                :src="setup.brandLogo"
-                alt=""
-                class="size-full object-cover"
-              />
-              <HDLogo v-else class="size-full" />
-            </span>
-            <span class="text-lg-medium text-ink-gray-9">{{ brand }}</span>
-            <div class="ms-auto flex items-center gap-5 text-base">
-              <span class="text-ink-gray-7">{{ __("Knowledge base") }}</span>
-              <span class="text-ink-gray-7">{{ __("My tickets") }}</span>
-              <span class="lucide-moon size-4 text-ink-gray-6" />
+            <div class="-ms-2 flex h-8 items-center gap-2 px-2">
+              <span
+                class="flex size-6 items-center justify-center overflow-hidden rounded-[6px]"
+                :class="setup.brandLogo ? 'dark:bg-white' : ''"
+              >
+                <img
+                  v-if="setup.brandLogo"
+                  :src="setup.brandLogo"
+                  alt=""
+                  class="size-full object-cover"
+                />
+                <HDLogo v-else class="size-full" />
+              </span>
+              <span class="text-base-medium text-ink-gray-9">{{ brand }}</span>
+              <span class="lucide-chevron-down size-4 text-ink-gray-5" />
+            </div>
+            <div class="flex items-center gap-3">
+              <Button variant="ghost" icon="lucide-moon-star" tabindex="-1" />
               <Button
                 variant="solid"
                 theme="gray"
@@ -94,28 +94,30 @@
           >
             <div v-if="page === 'home'" key="home">
               <div
-                class="relative overflow-hidden bg-surface-gray-1 px-10 pb-16 pt-20 text-center -me-[280px] pe-[calc(2.5rem+280px)]"
+                class="relative flex w-full flex-col items-center px-4 pb-20 pt-24"
               >
                 <div
-                  class="absolute inset-0 text-ink-gray-2 opacity-70 bg-[repeating-linear-gradient(135deg,currentColor_0,currentColor_1px,transparent_1px,transparent_12px)]"
+                  class="pointer-events-none absolute inset-0 [mask-image:linear-gradient(to_bottom,black_55%,transparent)]"
+                  :style="{ background: bannerBackground }"
                 />
-                <div class="relative space-y-3">
-                  <p
-                    class="text-[34px] font-semibold leading-[1.15] text-ink-gray-9"
-                  >
-                    {{ __("Here's what might help") }}
-                  </p>
-                  <p class="text-p-lg text-ink-gray-6">
-                    {{
-                      __("Explore answers to frequently asked questions about")
-                    }}
-                    <span class="text-ink-gray-9">{{ brand }}</span
-                    >.
-                  </p>
+                <div class="relative flex w-full max-w-2xl flex-col">
+                  <div class="flex max-w-[531px] flex-col self-center">
+                    <p
+                      class="text-center font-newsreader text-[44px] font-medium leading-[1.1] text-ink-gray-9"
+                    >
+                      {{ defaultBannerTitle() }}
+                    </p>
+                    <p
+                      class="mt-3 max-w-md self-center text-center text-p-lg text-ink-gray-6"
+                    >
+                      {{ defaultBannerSubtitle(brand) }}
+                    </p>
+                  </div>
                   <div
-                    class="mx-auto !mt-7 flex h-12 max-w-[520px] items-center gap-2.5 rounded-6 border border-outline-gray-2 bg-surface-base px-4 text-start text-base text-ink-gray-4 shadow-lg"
+                    data-slot="setup-preview-portal-search"
+                    class="mt-8 flex min-h-[42px] items-center gap-1.5 rounded-6 border border-outline-gray-2 bg-surface-base px-3.5 text-base text-ink-gray-4 shadow-lg"
                   >
-                    <span class="lucide-search size-4" />
+                    <span class="lucide-search size-4 text-ink-gray-5" />
                     <span class="flex-1">{{
                       __(
                         "Search articles (e.g. billing, integration, or general)"
@@ -129,31 +131,28 @@
                   </div>
                 </div>
               </div>
-              <div class="mx-auto flex max-w-[832px] flex-col gap-5 px-4 pt-8">
-                <div class="flex min-h-7 items-center justify-between gap-4">
-                  <p class="text-lg font-semibold text-ink-gray-9">
-                    {{ __("Categories") }}
-                  </p>
-                  <Button
-                    variant="ghost"
-                    class="-mr-2"
-                    :label="__('View all')"
-                    tabindex="-1"
-                  />
-                </div>
-                <div class="grid grid-cols-3 gap-[10px]">
+              <div
+                class="mx-auto flex w-full max-w-5xl flex-col gap-5 px-6 pt-[41px]"
+              >
+                <p class="text-lg font-semibold text-ink-gray-9">
+                  {{ __("Categories") }}
+                </p>
+                <div class="grid grid-cols-3 gap-4">
                   <div
                     v-for="c in CATEGORIES"
                     :key="c.title"
-                    class="flex flex-col gap-4 rounded-5 border border-outline-gray-2 p-5"
+                    class="flex flex-col items-start gap-8 rounded-7 border border-outline-gray-2 p-5"
                   >
-                    <span :class="[c.icon, 'size-5 text-ink-gray-6']" />
-                    <div class="flex min-w-0 flex-col gap-1">
-                      <p class="text-base-semibold text-ink-gray-9">
+                    <span :class="[c.icon, 'my-1 size-6 text-ink-gray-5']" />
+                    <div class="flex w-full min-w-0 flex-col gap-1.5">
+                      <p class="text-base font-medium text-ink-gray-8">
                         {{ c.title }}
                       </p>
                       <p class="line-clamp-2 text-p-sm text-ink-gray-6">
                         {{ c.description }}
+                      </p>
+                      <p class="mt-1.5 text-sm text-ink-gray-5">
+                        {{ __("{0} articles", [c.articles]) }}
                       </p>
                     </div>
                   </div>
@@ -273,6 +272,13 @@ import { __ } from "@/translation";
 import { SetupPreviewFrame, SetupPreviewLogin } from "@framework/ui";
 import { usePreferredReducedMotion } from "@vueuse/core";
 import HDLogo from "@/assets/logos/HDLogo.vue";
+import { dataTheme } from "@/utils";
+import {
+  bannerPresetBackground,
+  defaultBannerSubtitle,
+  defaultBannerTitle,
+} from "@helpdesk/shared/knowledgeBaseBanner";
+import "../../../../studio/helpdesk/styles/newsreader.css";
 import { Button, createListResource, dayjsLocal } from "frappe-ui";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import SetupPreviewDesk from "./SetupPreviewDesk.vue";
@@ -285,6 +291,10 @@ type Page = "login" | "home" | "desk-list" | "desk-ticket" | "portal-ticket";
 type Point = { x: number; y: number };
 
 const SITE = window.location.host;
+// The portal's default banner, as sites get it until they pick their own.
+const bannerBackground = computed(() =>
+  bannerPresetBackground("Soft Grain", dataTheme.value === "dark")
+);
 const authStore = useAuthStore();
 
 const agent = computed(() => invitees.value[0]);
@@ -311,7 +321,7 @@ const TAB_POINTS: Record<"desk" | "portal", Point> = {
 };
 const REST: Record<Page, Point | string> = {
   login: '[data-slot="setup-preview-login-submit"]',
-  home: { x: 600, y: 258 },
+  home: '[data-slot="setup-preview-portal-search"]',
   "desk-list": { x: 780, y: 342 },
   "desk-ticket": { x: 300, y: 382 },
   "portal-ticket": { x: 640, y: 512 },
@@ -489,16 +499,19 @@ const CATEGORIES = [
     icon: "lucide-user-round",
     title: __("Account and login"),
     description: __("Passwords, two-factor and profile settings."),
+    articles: 6,
   },
   {
     icon: "lucide-receipt",
     title: __("Billing"),
     description: __("Invoices, payment methods and refunds."),
+    articles: 4,
   },
   {
     icon: "lucide-rocket",
     title: __("Getting started"),
     description: __("Set up your workspace in a few minutes."),
+    articles: 9,
   },
 ];
 
