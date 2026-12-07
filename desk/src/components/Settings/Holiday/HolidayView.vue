@@ -72,7 +72,7 @@
               <DatePicker
                 v-model="holidayData.from_date"
                 variant="subtle"
-                placeholder="11/01/2025"
+                :placeholder="dayjs('2025-01-11').format(getDateFormat())"
                 class="w-full"
                 id="from_date"
                 :format="getDateFormat()"
@@ -93,7 +93,7 @@
               <DatePicker
                 v-model="holidayData.to_date"
                 variant="subtle"
-                placeholder="25/12/2025"
+                :placeholder="dayjs('2025-12-25').format(getDateFormat())"
                 class="w-full"
                 id="to_date"
                 :format="getDateFormat()"
