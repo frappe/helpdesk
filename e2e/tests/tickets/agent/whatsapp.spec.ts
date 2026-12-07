@@ -514,13 +514,15 @@ test("a ticket with no messages shows the empty state, a slow load a spinner and
   await expect(bubble(page, "Retry me")).toBeVisible();
   await page.unroute(`**/api/method/${MESSAGES_API}.get_messages`);
 
-  let failures = 1;
+  // the thread loads again once the recipient is known, so every load fails until Retry
+  let failing = true;
   await page.route(`**/api/method/${MESSAGES_API}.get_messages`, (route) =>
-    failures-- > 0 ? route.fulfill({ status: 500, body: "{}" }) : route.continue()
+    failing ? route.fulfill({ status: 500, body: "{}" }) : route.continue()
   );
   await page.reload();
   await expect(thread(page)).toContainText("Could not load the WhatsApp conversation");
   await shoot(page, "error");
+  failing = false;
   await thread(page).getByRole("button", { name: "Retry" }).click();
   await expect(bubble(page, "Retry me")).toBeVisible();
 });

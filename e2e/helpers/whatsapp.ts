@@ -50,7 +50,10 @@ export async function makeWhatsAppAccount(api: Api, url: string): Promise<string
     business_id: uid(),
     status: "Active",
     access_token: "e2e-token",
-    append_actions: [{ append_to: "HD Ticket", trigger_on: "Incoming" }],
+    app: "helpdesk",
+    append_to: "HD Ticket",
+    // Meta's number, which the whatsapp app also reads back in the background
+    display_phone_number: FAKE_DISPLAY_NUMBER,
   });
   return account.name;
 }

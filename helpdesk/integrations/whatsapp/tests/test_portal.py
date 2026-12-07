@@ -2,11 +2,9 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils.password import remove_encrypted_password
 
 from helpdesk.helpdesk.doctype.hd_ticket.api import get_one
 from helpdesk.test_utils import (
-    META_REQUEST,
     call_through_gate,
     customer_pings,
     make_contact,
@@ -138,52 +136,17 @@ class TestWhatsAppPortal(IntegrationTestCase):
         # an agent's WhatsApp reply unlocks the rating, as an email reply does
         self.assertTrue(replied["has_agent_replied"])
 
-    def test_business_number_is_fetched_once_and_cached_for_the_wa_me_link(
-        self,
-    ) -> None:
-        number = {"display_phone_number": "+1 555-010-0199"}
-        with patch(META_REQUEST, return_value=number) as lookup:
-            with self.set_user(self.customer["user"]):
-                for _read in range(2):
-                    thread = read_whatsapp_thread(self.ticket)
-                    self.assertEqual(thread["business_number"], "15550100199")
-        lookup.assert_called_once()
-        phone_id = frappe.db.get_value(
-            "WA Account", self.message.whatsapp_account, "phone_id"
+    def test_the_wa_me_link_uses_the_number_meta_gave_the_account(self) -> None:
+        account = self.message.whatsapp_account
+        frappe.db.set_value("WA Account", account, "display_phone_number", "")
+        with self.set_user(self.customer["user"]):
+            self.assertIsNone(read_whatsapp_thread(self.ticket)["business_number"])
+        frappe.db.set_value(
+            "WA Account", account, "display_phone_number", "+1 555-010-0199"
         )
-        self.assertEqual(lookup.call_args.args, ("GET", phone_id))
-        self.assertEqual(
-            lookup.call_args.kwargs["params"], {"fields": "display_phone_number"}
-        )
-
-    def test_business_number_lookup_failure_leaves_the_note_plain(self) -> None:
-        with patch(META_REQUEST, side_effect=Exception("Meta is down")):
-            with self.set_user(self.customer["user"]):
-                self.assertIsNone(read_whatsapp_thread(self.ticket)["business_number"])
-
-    def test_account_without_a_token_skips_the_lookup_and_logs_nothing(self) -> None:
-        remove_encrypted_password(
-            "WA Account", self.message.whatsapp_account, "access_token"
-        )
-        frappe.local.message_log = []
-        with patch(META_REQUEST) as lookup:
-            with self.set_user(self.customer["user"]):
-                self.assertIsNone(read_whatsapp_thread(self.ticket)["business_number"])
-        lookup.assert_not_called()
-        self.assertEqual(frappe.local.message_log, [])
-
-    def test_editing_the_account_drops_its_cached_number(self) -> None:
-        number = {"display_phone_number": "+1 555-010-0199"}
-        with patch(META_REQUEST, return_value=number) as lookup:
-            with self.set_user(self.customer["user"]):
-                read_whatsapp_thread(self.ticket)
-            account = frappe.get_doc("WA Account", self.message.whatsapp_account)
-            account.phone_id = "new-phone-id"
-            account.save(ignore_permissions=True)
-            with self.set_user(self.customer["user"]):
-                read_whatsapp_thread(self.ticket)
-        self.assertEqual(lookup.call_count, 2)
-        self.assertEqual(lookup.call_args.args, ("GET", "new-phone-id"))
+        with self.set_user(self.customer["user"]):
+            thread = read_whatsapp_thread(self.ticket)
+        self.assertEqual(thread["business_number"], "15550100199")
 
     def test_new_messages_and_failed_sends_ping_the_contact_but_ticks_do_not(
         self,

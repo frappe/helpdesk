@@ -57,11 +57,13 @@ test("an agent replies, quotes and reacts from the ticket's business number", as
   expect((await api.get("HD Ticket", ticket)).first_responded_on).toBeTruthy();
 });
 
-test("sending on an email ticket is refused", async ({ apiAs }) => {
+test("sending on an email ticket is refused", async ({ api, apiAs }) => {
+  // an existing conversation, so the app needs no number choice and reaches Helpdesk's check
+  const { to } = await receiveWhatsApp(api, await makeWhatsAppAccount(api, metaUrl), newWhatsAppNumber());
   const ticket = await raiseTicket(await apiAs("customer"));
   const agent = await apiAs("agent");
   const response = await agent.raw(`${APP}.send_message`, {
-    to: newWhatsAppNumber(),
+    to,
     message: "Hi",
     reference_doctype: "HD Ticket",
     reference_docname: ticket.name,

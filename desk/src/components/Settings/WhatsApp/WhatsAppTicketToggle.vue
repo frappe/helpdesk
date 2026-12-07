@@ -8,16 +8,16 @@
 
 <script setup lang="ts">
 import { __ } from "@/translation";
-import { useAppendToggle, type AccountController } from "@whatsapp/ui";
+import type { AccountController } from "@whatsapp/ui";
 import { Checkbox } from "frappe-ui";
-import { onMounted } from "vue";
+import { computed, onMounted } from "vue";
 
 const props = defineProps<{ controller: AccountController }>();
 
-// an HD Ticket append action is what makes an account's incoming messages tickets
-const createTickets = useAppendToggle(props.controller, {
-  append_to: "HD Ticket",
-  trigger_on: "Incoming",
+// appending to HD Ticket is what makes an account's incoming messages tickets
+const createTickets = computed({
+  get: () => props.controller.doc.append_to === "HD Ticket",
+  set: (on: boolean) => props.controller.setAppendTo(on ? "HD Ticket" : null),
 });
 
 onMounted(() => {

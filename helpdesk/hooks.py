@@ -35,7 +35,7 @@ after_migrate = [
 after_app_install = "helpdesk.integrations.whatsapp.setup.setup_whatsapp"
 # the whatsapp app has no role model; ticket conversations are gated here
 whatsapp_access_guard = ["helpdesk.integrations.whatsapp.permissions.validate_access"]
-# the HD Ticket append action only switches tickets on; Helpdesk files the messages itself
+# an account appending to HD Ticket only switches tickets on; Helpdesk files the messages itself
 whatsapp_managed_doctypes = ["HD Ticket"]
 
 
@@ -175,6 +175,9 @@ doc_events = {
         "on_submit": "helpdesk.integrations.whatsapp.outgoing.on_submit",
         "before_submit": "helpdesk.integrations.whatsapp.incoming.before_submit",
         "after_insert": "helpdesk.integrations.whatsapp.incoming.after_insert",
+    },
+    "WA Profile": {
+        "validate": "helpdesk.integrations.whatsapp.account.keep_tickets_off_profiles",
     },
     "WA Log": {
         "after_insert": "helpdesk.integrations.whatsapp.incoming.after_status_log",

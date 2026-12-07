@@ -4,6 +4,7 @@
     <WhatsAppSettings
       v-model:dirty="dirty"
       v-model:builder-open="builderOpen"
+      app="helpdesk"
       :show-append-actions="false"
     >
       <template #header="{ title, dirty: unsaved }">

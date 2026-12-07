@@ -63,9 +63,7 @@ class TestWhatsAppAgentAPI(IntegrationTestCase):
     def test_text_goes_to_the_customer_from_their_business_number_and_stamps_sla(
         self,
     ) -> None:
-        frappe.db.set_single_value(
-            "WA Settings", "default_account", make_whatsapp_account()
-        )
+        make_whatsapp_account(is_default=1)
         with self.set_user(self.agent):
             name = get_whatsapp_app_api("send_message")(
                 to="+15550100100",
@@ -83,6 +81,17 @@ class TestWhatsAppAgentAPI(IntegrationTestCase):
                 sent.docstatus,
             ),
             ("Outgoing", self.first.to, self.account, "Sent", 1),
+        )
+        # a number's conversation never links to the ticket, or the ticket would show its other tickets' messages
+        self.assertFalse(
+            frappe.db.exists(
+                "Dynamic Link",
+                {
+                    "parenttype": "WA Profile",
+                    "link_doctype": "HD Ticket",
+                    "link_name": self.ticket,
+                },
+            )
         )
         first_responded_on = frappe.db.get_value(
             "HD Ticket", self.ticket, "first_responded_on"
@@ -412,7 +421,8 @@ class TestWhatsAppAPIPermissions(IntegrationTestCase):
 
     def test_agents_message_customers_only_from_their_tickets(self) -> None:
         agent = create_agent(unique_email("whatsapp-sender")).name
-        frappe.db.set_single_value("WA Settings", "default_account", self.account)
+        # a Contact sends from the whatsapp app's own numbers, so one exists to refuse
+        make_whatsapp_account(app="whatsapp", append_to=None, is_default=1)
         raw_send = frappe.get_doc(
             {
                 "doctype": "WA Message",

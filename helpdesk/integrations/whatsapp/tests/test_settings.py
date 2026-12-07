@@ -1,10 +1,13 @@
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from helpdesk.integrations.whatsapp.account import add_ticket_action, creates_tickets
+from helpdesk.integrations.whatsapp.account import (
+    APP,
+    creates_tickets,
+    get_default_account,
+)
 from helpdesk.test_utils import (
     make_agent_manager,
-    make_append_action,
     make_whatsapp_account,
     requires_whatsapp,
 )
@@ -30,26 +33,25 @@ class TestWhatsAppSettingsAccess(IntegrationTestCase):
 
 
 @requires_whatsapp
-class TestWhatsAppAppendActions(IntegrationTestCase):
-    """An HD Ticket row only turns Create tickets on; Helpdesk fills the ticket itself."""
+class TestWhatsAppAccounts(IntegrationTestCase):
+    """Helpdesk's own accounts: which create tickets and which is the default number."""
 
     def tearDown(self) -> None:
         frappe.db.rollback()
 
-    def test_only_an_hd_ticket_row_creates_tickets(self) -> None:
+    def test_only_an_account_appending_to_hd_ticket_creates_tickets(self) -> None:
         self.assertTrue(creates_tickets(make_whatsapp_account()))
-        account = make_whatsapp_account(
-            append_actions=[make_append_action("Contact", "mobile_no", "first_name")]
-        )
-        rows = frappe.get_doc("WA Account", account).append_actions
-        self.assertEqual([row.append_to for row in rows], ["Contact"])
-        self.assertFalse(creates_tickets(account))
+        self.assertFalse(creates_tickets(make_whatsapp_account(append_to=None)))
+        self.assertFalse(creates_tickets(None))
 
-    def test_the_patch_turns_create_tickets_on_once_keeping_other_rows(self) -> None:
-        account = make_whatsapp_account(
-            append_actions=[make_append_action("Contact", "mobile_no", "first_name")]
-        )
-        add_ticket_action(account)
-        add_ticket_action(account)
-        rows = frappe.get_doc("WA Account", account).append_actions
-        self.assertEqual([row.append_to for row in rows], ["Contact", "HD Ticket"])
+    def test_the_default_number_is_the_marked_one_else_the_only_one(self) -> None:
+        frappe.db.delete("WA Account", {"app": APP})
+        first = make_whatsapp_account()
+        self.assertEqual(get_default_account(), first)
+        second = make_whatsapp_account()
+        self.assertIsNone(get_default_account())
+        # disabling clears the mark, so a disabled number is never the default
+        make_whatsapp_account(is_default=1, disabled=1)
+        self.assertIsNone(get_default_account())
+        frappe.db.set_value("WA Account", second, "is_default", 1)
+        self.assertEqual(get_default_account(), second)

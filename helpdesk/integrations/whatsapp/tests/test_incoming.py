@@ -255,7 +255,7 @@ class TestWhatsAppIncoming(WhatsAppIncomingTestCase):
 
     def test_an_account_without_create_tickets_is_left_to_the_app(self) -> None:
         message = self.receive(
-            "Order status?", account=make_whatsapp_account(append_actions=[])
+            "Order status?", account=make_whatsapp_account(append_to=None)
         )
         self.assertFalse(message.reference_doctype)
 

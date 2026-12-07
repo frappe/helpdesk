@@ -25,7 +25,7 @@ from helpdesk.api.settings.field_dependency import create_update_field_dependenc
 from helpdesk.auth import authenticate
 from helpdesk.consts import DEFAULT_SLA, DEFAULT_TICKET_TEMPLATE
 from helpdesk.integrations.erpnext.utils import create_customer_field
-from helpdesk.integrations.whatsapp.account import TICKET_ACTION
+from helpdesk.integrations.whatsapp.account import APP, TICKET_DOCTYPE
 from helpdesk.integrations.whatsapp.api import get_messages
 from helpdesk.integrations.whatsapp.outgoing import NEW_TICKET_BUTTON
 from helpdesk.integrations.whatsapp.setup import WHATSAPP_APP, is_whatsapp_installed
@@ -1257,7 +1257,8 @@ def make_whatsapp_account(**values) -> str:
             "business_id": random_string(10),
             "status": "Active",
             "access_token": "test-token",
-            "append_actions": [TICKET_ACTION],
+            "app": APP,
+            "append_to": TICKET_DOCTYPE,
             **values,
         }
     )
@@ -1458,16 +1459,6 @@ def call_through_gate(cmd: str) -> None:
     """Run the block_endpoints gate as a request to `cmd` would."""
     with patch.dict(frappe.form_dict, {"cmd": cmd}):
         return authenticate()
-
-
-def make_append_action(doctype: str, sender_field: str, sender_name_field: str) -> dict:
-    """A WA Account append action row that appends incoming messages to `doctype`."""
-    return {
-        "append_to": doctype,
-        "trigger_on": "Incoming",
-        "sender_field": sender_field,
-        "sender_name_field": sender_name_field,
-    }
 
 
 @contextmanager

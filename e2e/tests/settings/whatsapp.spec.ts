@@ -18,11 +18,11 @@ test("a new account creates tickets until an admin unticks Create tickets", asyn
   await dialog.getByLabel("Account name").fill(name);
   await dialog.getByLabel("Phone ID").fill(`${Date.now()}`);
   await expect(dialog.getByLabel("Create tickets")).toBeChecked();
-  await expect(dialog.getByText("Append Actions")).toHaveCount(0);
+  await expect(dialog.getByText("Append action")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.getByText("Account created")).toBeVisible();
   try {
-    expect((await api.get("WA Account", name)).append_actions.map((action) => action.append_to)).toEqual(["HD Ticket"]);
+    expect(await api.get("WA Account", name)).toMatchObject({ app: "helpdesk", append_to: "HD Ticket" });
 
     await dialog.getByText(name, { exact: true }).click();
     await dialog.getByLabel("Create tickets").uncheck();
@@ -31,7 +31,7 @@ test("a new account creates tickets until an admin unticks Create tickets", asyn
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Account updated")).toBeVisible();
-    expect((await api.get("WA Account", name)).append_actions).toEqual([]);
+    expect((await api.get("WA Account", name)).append_to).toBeFalsy();
   } finally {
     await api.delete("WA Account", name).catch(() => {});
   }

@@ -4,7 +4,7 @@ import frappe
 from frappe.utils import now_datetime
 
 from helpdesk.api.saved_replies import get_rendered_saved_reply
-from helpdesk.integrations.whatsapp.business_number import get_business_number
+from helpdesk.integrations.whatsapp.account import get_business_number
 from helpdesk.integrations.whatsapp.formatting import html_to_whatsapp
 from helpdesk.integrations.whatsapp.incoming import get_latest_ticket
 from helpdesk.integrations.whatsapp.outgoing import (
