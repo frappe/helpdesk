@@ -4,13 +4,18 @@
       <div class="flex flex-col gap-4">
         <p class="text-p-base text-ink-gray-8">
           {{
-            __(
-              "All comments and emails from both tickets will be merged into the selected ticket"
-            )
+            targetTicket
+              ? __(
+                  "Everything in #{0} (messages, comments and files) will move into #{1}.",
+                  [ticket.name, targetTicket]
+                )
+              : __(
+                  "Pick a ticket below. Everything in #{0} will move into it.",
+                  [ticket.name]
+                )
           }}
-          <span class="whitespace-nowrap font-semibold">
-            #{{ ticket.name
-            }}<HoverCard :hoverDelay="250" :side="isRtl ? 'left' : 'right'">
+          <span class="whitespace-nowrap">
+            <HoverCard :hoverDelay="250" :side="isRtl ? 'left' : 'right'">
               <template #trigger>
                 <LucideInfo
                   class="size-4 cursor-pointer !inline-flex align-middle ms-1 -mt-1"
@@ -58,7 +63,7 @@
           doctype="HD Ticket"
           :placeholder="__('Select Ticket')"
           :filters="getDefaultFilters()"
-          :label="__('Ticket')"
+          :label="__('Move into ticket')"
           :page-length="10"
           :value="targetTicket"
           :show-description="true"
@@ -79,8 +84,18 @@
             class="h-6 w-5 w-min-5 w-max-5 min-h-5 max-w-5 text-ink-yellow-5"
           />
 
+<<<<<<< HEAD
           <div class="text-wrap text-sm text-ink-gray-6">
             {{ __("This action is irreversible.") }}
+=======
+          <div class="text-wrap text-sm text-ink-gray-7">
+            {{
+              __(
+                "#{0} will be closed, and the customer will get an email saying so. You can't undo this.",
+                [ticket.name]
+              )
+            }}
+>>>>>>> daccf5f (fix(merge): name the source and destination tickets in the merge dialog)
           </div>
         </div>
       </div>
@@ -90,7 +105,9 @@
         class="w-full"
         variant="solid"
         :label="
-          targetTicket ? `Merge with ticket #${targetTicket} ` : 'Select Ticket'
+          targetTicket
+            ? __('Merge into #{0}', [targetTicket])
+            : __('Pick a ticket')
         "
         :loading="mergeTicket.loading"
         :icon-left="targetTicket && LucideMerge"
