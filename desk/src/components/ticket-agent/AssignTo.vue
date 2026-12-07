@@ -29,6 +29,7 @@
             <template v-if="localAssignees.length > 0">
               <MultipleAvatar
                 :avatars="localAssignees.map((a) => a.name)"
+                :availability="assigneeAvailability"
                 size="sm"
                 :max="2"
               />
@@ -438,6 +439,12 @@ const sortedAgentOptions = computed<AgentOption[]>(() => {
 
   return [...selfOption, ...rest];
 });
+
+const assigneeAvailability = computed(() =>
+  Object.fromEntries(
+    localAssignees.value.map((a) => [a.name, liveAvailability(a).availability])
+  )
+);
 
 function availabilitySubtitle(
   availability?: string,
