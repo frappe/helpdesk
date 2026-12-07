@@ -2,6 +2,10 @@
 
 Most of this needs the Agent Manager role. Agents can manage teams and saved replies.
 
+## What a new site already has
+
+Install creates statuses Open, Replied (a Paused one), Resolved and Closed; priorities Urgent, High, Medium and Low; ticket types Unspecified, Question, Bug and Incident; teams Billing and Product Experts; a default SLA "Standard" (Monday to Friday, 10:00 to 18:00) on a holiday list "Default" with no holidays in it; a "General" knowledge base category with an "Introduction" article; and a welcome ticket. "Standard" times every ticket from the start. Rename, disable or keep each one with the human rather than adding theirs beside it.
+
 ## Agents
 
 Invite agents by email. They get a link to set a password.
@@ -11,6 +15,8 @@ frappectl -s <p> method call frappe.core.api.user_invitation.invite_by_email \
   -f emails="jane@example.com,raj@example.com" -F 'roles:=["Agent"]' \
   -f redirect_to_path=/helpdesk -f app_name=helpdesk
 ```
+
+The `HD Agent` is created when the person accepts. Until then there is no agent to add to a team or assign to.
 
 `roles` is `["Agent"]`, `["Agent", "Agent Manager"]`, or both plus `"System Manager"` for an admin. To change an existing agent's role:
 
@@ -31,6 +37,8 @@ frappectl -s <p> doc create "HD Team" --input team.json
 ```
 
 A new team gets an `Assignment Rule` named `<team> - Support Rotation`, which assigns the team's tickets to its members in turn. Changing the team's `users` updates the rule. Edit the rule itself (Agent Manager) to change how tickets are shared out.
+
+The base rule, named in HD Settings `base_support_rotation`, assigns open tickets to its `users` in turn. It starts disabled at install, so it assigns nobody until it is enabled. Check it before you tell the human assignment works.
 
 `doc update "HD Team" <team> --input team.json` replaces the whole `users` list with the one you send. To add or remove one agent, `doc get` the team first and send its full list with that change. To move an agent, do that on both teams. The reply marks each row `__unsaved`; the team is saved all the same, as `doc get` shows. Their open tickets stay assigned to them; reassign those only if the human asks.
 
