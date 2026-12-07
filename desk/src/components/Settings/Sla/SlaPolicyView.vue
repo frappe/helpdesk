@@ -168,7 +168,6 @@
               <DatePicker
                 v-model="slaData.start_date"
                 variant="subtle"
-                :placeholder="dayjs('2025-01-11').format(getDateFormat())"
                 class="w-full"
                 id="from_date"
                 @update:model-value="validateSlaData('start_date')"
@@ -185,7 +184,6 @@
               <DatePicker
                 v-model="slaData.end_date"
                 variant="subtle"
-                :placeholder="dayjs('2025-12-25').format(getDateFormat())"
                 class="w-full"
                 id="to_date"
                 @update:model-value="validateSlaData('end_date')"
@@ -296,7 +294,6 @@ import {
   Checkbox,
   createResource,
   DatePicker,
-  dayjs,
   ErrorMessage,
   FormLabel,
   HoverCard,
