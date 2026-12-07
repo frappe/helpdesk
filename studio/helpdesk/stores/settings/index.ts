@@ -2,7 +2,7 @@ import { computed } from 'vue'
 import { useColorScheme } from 'frappe-ui'
 import { __, fetchTranslations } from '@helpdesk/shared/translation'
 import { ROUTES } from '@helpdesk/shared/portalRoutes'
-import { bindRouter, navigateTo } from '@app/stores/router'
+import { navigateTo } from '@app/stores/router'
 import { askConfirm } from '@helpdesk/shared/utils'
 import { useThemeMenuItem } from '@helpdesk/shared/themeMenu'
 import { useSession } from '@app/stores/session'
@@ -34,6 +34,8 @@ const theme = computed({
 export const themeIcon = computed(() => (resolvedColorScheme.value === 'dark' ? 'lucide-sun' : 'lucide-moon-star'))
 export const toggleTheme = toggleColorScheme
 export const knowledgeBaseTab = core.knowledgeBaseTab
+// The signed-in account, for pages.
+export const { settingsUser, organizations, settingsLoaded, ensureSettings } = core
 const themeMenuItem = useThemeMenuItem()
 
 const themeOptions = computed(() => [
@@ -124,35 +126,25 @@ export const accountMenuOptions = computed(() =>
       ],
 )
 
-const store = {
-  themeOptions,
-  theme,
-  conversationLayout,
-  conversationLayoutOptions,
-  t: __,
-  routes: ROUTES,
-  accountMenuOptions,
-  // Placeholders the pages override.
-  showLogin: session.isGuest,
-  customActions: [],
-  headerLinks: [],
-  themeIcon: '',
-  isSettingsOpen,
-  settingsTab,
-  isSettingsBusy: core.isSettingsBusy,
-  settingsUser: core.settingsUser,
-  organizations: core.organizations,
-  settingsLoaded: core.settingsLoaded,
-  loadSettings: core.loadSettings,
-  ensureSettings: core.ensureSettings,
-  ...organization,
-  ...profile,
-  ...knowledgeBase,
-}
-
-export function useSettingsModal(context) {
-  bindRouter(context?.router)
-  session.reloadOnSettingsUpdate(context?.socket)
+// What the `kb_settings` blocks bind by name.
+export function useSettingsDialog(socket) {
+  session.reloadOnSettingsUpdate(socket)
   dialog.watchRoute()
-  return { ...store, ...session }
+  return {
+    t: __,
+    canEditSettings: session.canEditSettings,
+    themeOptions,
+    theme,
+    conversationLayout,
+    conversationLayoutOptions,
+    isSettingsOpen,
+    settingsTab,
+    isSettingsBusy: core.isSettingsBusy,
+    settingsUser,
+    organizations,
+    settingsLoaded,
+    ...organization,
+    ...profile,
+    ...knowledgeBase,
+  }
 }
