@@ -1,6 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 import type { Api } from "../../../helpers/api";
-import { ensureTemplate } from "../../../helpers/form-script";
+import { ensureTemplate, expectReadOnly } from "../../../helpers/form-script";
 import { expect, test, uid, usePersona } from "../../../helpers/fixtures";
 import { personas } from "../../../helpers/personas";
 
@@ -79,7 +79,7 @@ test.describe("the form", () => {
     const restore = await useTemplate(api, DEFAULTED_FIELDS);
     try {
       await page.goto("/help/my-tickets/new");
-      await expect(page.getByRole("combobox", { name: /^E2E frozen/ })).toBeDisabled();
+      await expectReadOnly(page, "E2E frozen");
       await expect(page.getByRole("combobox", { name: /^E2E answer/ })).toBeEnabled();
       const subject = await fillBasics(page);
       await page.getByRole("button", { name: "Create ticket" }).click();
