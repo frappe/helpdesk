@@ -3,17 +3,12 @@
     <template #default>
       <div class="flex flex-col gap-4">
         <p class="text-p-base text-ink-gray-8">
-          {{
-            targetTicket
-              ? __(
-                  "Everything in #{0} (messages, comments and files) will move into #{1}.",
-                  [ticket.name, targetTicket]
-                )
-              : __(
-                  "Pick a ticket below. Everything in #{0} will move into it.",
-                  [ticket.name]
-                )
-          }}
+          <template v-for="(part, index) in summaryParts" :key="index">
+            <span v-if="part.isTicket" class="font-semibold">{{
+              part.text
+            }}</span>
+            <template v-else>{{ part.text }}</template>
+          </template>
           <span class="whitespace-nowrap">
             <HoverCard :hoverDelay="250" :side="isRtl ? 'left' : 'right'">
               <template #trigger>
@@ -78,12 +73,12 @@
           />
 
           <div class="text-wrap text-sm text-ink-gray-7">
-            {{
-              __(
-                "#{0} will be closed, and the customer will get an email saying so. You can't undo this.",
-                [ticket.name]
-              )
-            }}
+            <template v-for="(part, index) in warningParts" :key="index">
+              <span v-if="part.isTicket" class="font-semibold">{{
+                part.text
+              }}</span>
+              <template v-else>{{ part.text }}</template>
+            </template>
           </div>
         </div>
       </div>
@@ -118,7 +113,7 @@ import {
   HoverCard,
   toast,
 } from "frappe-ui";
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import LucideMerge from "~icons/lucide/merge";
 import TriangleAlert from "~icons/lucide/triangle-alert";
 // interface P
@@ -184,8 +179,36 @@ function getDefaultFilters() {
   return filters;
 }
 
+function boldTicketNumbers(message: string) {
+  return message
+    .split(/(#\d+)/)
+    .map((text, index) => ({ text, isTicket: index % 2 === 1 }));
+}
+
 const targetTicket = ref(null);
 const subject = ref(null);
+
+const summaryParts = computed(() =>
+  boldTicketNumbers(
+    targetTicket.value
+      ? __(
+          "Everything in #{0} (messages, comments and files) will move into #{1}.",
+          [props.ticket.name, targetTicket.value]
+        )
+      : __("Pick a ticket below. Everything in #{0} will move into it.", [
+          props.ticket.name,
+        ])
+  )
+);
+
+const warningParts = computed(() =>
+  boldTicketNumbers(
+    __(
+      "#{0} will be closed, and the customer will get an email saying so. You can't undo this.",
+      [props.ticket.name]
+    )
+  )
+);
 
 const mergeTicket = createResource({
   url: "helpdesk.helpdesk.doctype.hd_ticket.api.merge_ticket",
