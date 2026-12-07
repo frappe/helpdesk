@@ -96,35 +96,36 @@ const homeMenuItem = computed(() => ({
   onClick: () => navigateTo(ROUTES.home),
 }))
 
-export const accountMenuOptions = computed(() =>
-  session.isGuest.value
-    ? session.isPhone.value
-      ? [homeMenuItem.value]
-      : []
-    : [
-        homeMenuItem.value,
-        { icon: 'lucide-ticket', label: __('My tickets'), onClick: () => navigateTo(ROUTES.ticketList) },
-        {
-          icon: 'lucide-headphones',
-          label: __('Agent portal'),
-          condition: () => session.isAgent.value,
-          onClick: () => (window.location.href = AGENT_PORTAL_ROOT),
-        },
-        {
-          icon: 'lucide-settings',
-          label: __('Settings'),
-          // As in the desk: the settings dialog is desktop-only.
-          condition: () => !session.isPhone.value,
-          onClick: () => dialog.openSettings('profile'),
-        },
-        themeMenuItem.value,
-        {
-          group: __('Log out'),
-          hideLabel: true,
-          options: [{ icon: 'lucide-log-out', label: __('Log out'), onClick: session.signOut }],
-        },
-      ],
-)
+// `links` sit just above Toggle theme.
+export function getAccountMenuOptions(links = []) {
+  if (session.isGuest.value) return session.isPhone.value ? [homeMenuItem.value, ...links] : []
+  return [
+    homeMenuItem.value,
+    { icon: 'lucide-ticket', label: __('My tickets'), onClick: () => navigateTo(ROUTES.ticketList) },
+    {
+      icon: 'lucide-headphones',
+      label: __('Agent portal'),
+      condition: () => session.isAgent.value,
+      onClick: () => (window.location.href = AGENT_PORTAL_ROOT),
+    },
+    {
+      icon: 'lucide-settings',
+      label: __('Settings'),
+      // As in the desk: the settings dialog is desktop-only.
+      condition: () => !session.isPhone.value,
+      onClick: () => dialog.openSettings('profile'),
+    },
+    ...links,
+    themeMenuItem.value,
+    {
+      group: __('Log out'),
+      hideLabel: true,
+      options: [{ icon: 'lucide-log-out', label: __('Log out'), onClick: session.signOut }],
+    },
+  ]
+}
+
+export const accountMenuOptions = computed(() => getAccountMenuOptions())
 
 // What the `kb_settings` blocks bind by name.
 export function useSettingsDialog(socket) {
