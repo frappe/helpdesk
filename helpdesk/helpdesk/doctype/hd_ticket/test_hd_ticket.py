@@ -50,6 +50,7 @@ from helpdesk.test_utils import (
     is_outside_hours_banner_shown,
     make_agent,
     make_assignment_rule,
+    make_contact,
     make_email_account,
     make_feedback_option,
     make_form_script,
@@ -1184,6 +1185,20 @@ class TestHDTicket(IntegrationTestCase):
         make_ticket()
         tickets = frappe.get_list("HD Ticket", filters={"owner": user}, pluck="name")
         self.assertEqual(len(tickets), 1)
+
+    def test_customer_keeps_tickets_raised_from_an_old_email(self):
+        user = make_contact()["user"]
+        old_ticket = make_ticket(raised_by=frappe.db.get_value("User", user, "email"))
+        new_email = unique_email("customer-new")
+        frappe.db.set_value("User", user, "email", new_email)
+        new_ticket = make_ticket(raised_by=new_email)
+
+        frappe.set_user(user)
+        self.assertTrue(has_permission(old_ticket))
+        self.assertEqual(
+            set(frappe.get_list("HD Ticket", pluck="name")),
+            {old_ticket.name, new_ticket.name},
+        )
 
     def test_ticket_visibility_within_customer(self):
         """

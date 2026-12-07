@@ -1475,20 +1475,21 @@ def get_customers_to_notify(ticket) -> set[str]:
 
     The readers `has_permission` lets in; not called per user, it repeats these lookups.
     """
-    candidates = {ticket.owner, ticket.contact}
+    candidates = {ticket.owner}
     if ticket.raised_by:
         candidates.add(get_user_by_email(ticket.raised_by))
-    if ticket.customer and (
-        managers := frappe.get_all(
+    contacts = [ticket.contact] if ticket.contact else []
+    if ticket.customer:
+        contacts += frappe.get_all(
             "HD Customer Member",
             filters={"parent": ticket.customer, "is_manager": 1},
             pluck="contact_name",
         )
-    ):
+    if contacts:
         candidates.update(
             frappe.get_all(
                 "Contact",
-                filters={"name": ["in", managers], "user": ["is", "set"]},
+                filters={"name": ["in", contacts], "user": ["is", "set"]},
                 pluck="user",
             )
         )
@@ -1527,9 +1528,11 @@ def has_permission(doc, user=None):
     user = user or frappe.session.user
     if is_admin(user):
         return True
-    if user in (doc.contact, doc.owner):
+    if user == doc.owner:
         return True
     if doc.raised_by and doc.raised_by == get_email_address(user):
+        return True
+    if doc.contact and frappe.db.get_value("Contact", doc.contact, "user") == user:
         return True
     if is_customer_manager(doc.customer, user):
         return True
@@ -1586,10 +1589,10 @@ def _customer_query(user: str) -> str:
 
 
 def _agent_query(user: str) -> str | None:
-    query = _get_base_visibility(user)
-
     if not frappe.db.get_single_value("HD Settings", "restrict_tickets_by_agent_group"):
         return  # Restrictions disabled, return all tickets
+
+    query = _get_base_visibility(user)
 
     show_tickets_without_team = frappe.db.get_single_value(
         "HD Settings", "do_not_restrict_tickets_without_an_agent_group"
@@ -1620,9 +1623,12 @@ def _agent_query(user: str) -> str | None:
 def _get_base_visibility(user: str) -> str:
     """WHERE fragment for tickets a user is directly tied to: owner, contact, or raiser."""
 
-    return "(`tabHD Ticket`.owner = {u} OR `tabHD Ticket`.contact = {u} OR `tabHD Ticket`.raised_by = {email})".format(
+    query = "(`tabHD Ticket`.owner = {u} OR `tabHD Ticket`.raised_by = {email}".format(
         u=frappe.db.escape(user), email=frappe.db.escape(get_email_address(user))
     )
+    if contacts := frappe.get_all("Contact", filters={"user": user}, pluck="name"):
+        query += " OR " + _build_in_clause("contact", contacts)
+    return query + ")"
 
 
 def _get_managed_customers(user: str) -> list[str]:
