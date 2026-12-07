@@ -12,27 +12,9 @@ from helpdesk.api.tags import (
     update_tags,
 )
 from helpdesk.patches import move_tag_app_to_tag_apps
-from helpdesk.test_utils import create_agent, make_ticket
+from helpdesk.test_utils import comment_contents, create_agent, make_ticket, tag_apps
 
 AGENT_EMAIL = "helpdesk-tag-agent@example.com"
-
-
-def tag_apps(tag: str) -> list[str]:
-    return frappe.get_all(
-        "Tag App", filters={"parenttype": "Tag", "parent": tag}, pluck="app_name"
-    )
-
-
-def comment_contents(ticket: str, comment_type: str) -> list[str]:
-    return frappe.get_all(
-        "Comment",
-        filters={
-            "reference_doctype": "HD Ticket",
-            "reference_name": ticket,
-            "comment_type": comment_type,
-        },
-        pluck="content",
-    )
 
 
 class TestTicketTags(FrappeTestCase):
