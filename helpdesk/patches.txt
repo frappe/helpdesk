@@ -49,7 +49,6 @@ helpdesk.patches.show_customer_portal_permission_notice
 helpdesk.patches.backfill_priority_level
 helpdesk.patches.add_tag_custom_fields
 helpdesk.patches.rename_purple_status_color
-helpdesk.patches.set_default_portal_settings
 helpdesk.patches.rename_agent_status_enable_field
 helpdesk.patches.set_default_agent_status_in_settings
 helpdesk.patches.setup_core_comments_schema
