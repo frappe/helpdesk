@@ -1,10 +1,13 @@
 import frappe
 from frappe import _
+from frappe.core.doctype.user.user import needs_password_setup
 from frappe.integrations.frappe_providers.frappecloud_billing import is_fc_site
-from frappe.utils import cint, get_system_timezone
+from frappe.utils import get_system_timezone
 from frappe.utils.jinja_globals import is_rtl
 from frappe.utils.telemetry import capture
 
+from helpdesk.api.config import get_config
+from helpdesk.api.setup import is_setup_pending
 from helpdesk.helpdesk.doctype.hd_settings.helpers import get_customer_home_page
 from helpdesk.integrations import frappe_cloud
 from helpdesk.utils import get_agent_name, is_agent
@@ -41,7 +44,7 @@ def redirect_customer_home():
     raise frappe.Redirect(302)
 
 
-@frappe.whitelist(methods=["POST"], allow_guest=True)  # nosemgrep
+@frappe.whitelist(methods=["POST"], allow_guest=True, rate_limit=None)  # nosemgrep
 def get_context_for_dev():
     """The helpdesk app's boot data, for the frontend dev server.
     Session user, agent, site, formats, timezone, CSRF token and installed apps.
@@ -59,7 +62,10 @@ def get_boot():
             "site_name": frappe.local.site,
             "read_only_mode": frappe.flags.read_only,
             "csrf_token": frappe.sessions.get_csrf_token(),
-            "setup_complete": cint(frappe.get_system_settings("setup_complete")),
+            "setup_complete": frappe.is_setup_complete(),
+            "setup_pending": is_setup_pending(),
+            "needs_password_setup": frappe.session.user != "Guest"
+            and needs_password_setup(),
             "is_fc_site": is_fc_site(),
             "session_user": frappe.session.user,
             "agent": get_agent_name(),
@@ -75,6 +81,7 @@ def get_boot():
             "dir": "rtl" if is_rtl() else "ltr",
             "apps": frappe.get_installed_apps(),
             "cloud_settings": frappe_cloud.get_boot_context(),
+            "hd_config": get_config(),
         }
     )
 

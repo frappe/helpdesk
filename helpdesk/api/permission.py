@@ -4,6 +4,9 @@ ALLOWED_APP_ROLES = {
     "Agent",
     "Agent Manager",
     "System Manager",
+    # /helpdesk sends them on to the portal (www/helpdesk/index.py)
+    "HD Customer",
+    "HD Customer Manager",
 }
 
 

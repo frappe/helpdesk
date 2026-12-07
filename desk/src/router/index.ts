@@ -141,6 +141,11 @@ const portalRoutes = [
 
 const routes = [
   {
+    path: "/setup",
+    name: "Setup",
+    component: () => import("@/pages/setup/Setup.vue"),
+  },
+  {
     path: "/",
     component: () => import("@/roots/AgentRoot.vue"),
     children: portalRoutes,
@@ -174,12 +179,15 @@ router.beforeEach(async (to, _, next) => {
     );
   } else if (!authStore.hasDeskAccess) {
     window.location.replace(window.customer_home_page);
+  } else if (!!window.setup_pending !== (to.name === "Setup")) {
+    next({ name: window.setup_pending ? "Setup" : "Home" });
   } else {
     next();
   }
 });
 
 router.afterEach(async (to) => {
+  if (to.name === "Setup") return;
   const { users } = useUserStore();
   if (!users?.fetched) {
     await users.fetch();

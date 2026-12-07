@@ -1,8 +1,10 @@
 from contextlib import suppress
+from pathlib import Path
 
 import frappe
 from bs4 import BeautifulSoup
 from frappe import _
+from frappe.core.api.file import create_new_folder
 from frappe.core.utils import html2text
 from frappe.query_builder.functions import Coalesce
 from frappe.rate_limiter import rate_limit
@@ -12,6 +14,7 @@ from frappe.utils import (
     expand_relative_urls,
     get_user_info_for_avatar,
 )
+from frappe.utils.html_utils import sanitize_svg
 from frappe.website.page_renderers.base_renderer import BaseRenderer
 from frappe.website.utils import cleanup_page_name, find_first_image
 from werkzeug.wrappers import Response
@@ -27,6 +30,9 @@ from helpdesk.helpdesk.doctype.hd_article.hd_article import (
 )
 from helpdesk.helpdesk.doctype.hd_article_category import hd_article_category
 from helpdesk.helpdesk.doctype.hd_article_category.hd_article_category import (
+    CATEGORY_ICON_FOLDER,
+    ICON_ATTACHMENT,
+    IMAGE_ICON_PREFIXES,
     SEPARATOR,
     batched_article_index,
     format_category_label,
@@ -38,7 +44,12 @@ from helpdesk.helpdesk.doctype.hd_article_category.hd_article_category import (
     validate_keeps_content,
 )
 from helpdesk.search import NUM_RESULTS
-from helpdesk.utils import is_agent
+from helpdesk.utils import (
+    can_read_knowledge_base,
+    capture_customer_event,
+    capture_event,
+    is_agent,
+)
 
 ARTICLE_MARKDOWN_ENDPOINT = "help-article-markdown"
 
@@ -63,6 +74,7 @@ PUBLIC_CATEGORY_FIELDS = [
 SEARCH_LIMIT = NUM_RESULTS
 SEARCH_QUERY_LENGTH = 200
 WORDS_PER_MINUTE = 200
+VOTE_EVENTS = {0: "withdrawn", 1: "helpful", 2: "not_helpful"}
 LIST_LIMIT = 100
 SUBCATEGORY_ARTICLES_LIMIT = 5
 # the sidebar reads its titles in one request; newer ones win past this
@@ -70,15 +82,15 @@ TITLES_LIMIT = 1000
 # within a category, heavier articles list first
 WEIGHT_ORDER = "weight desc"
 
+CATEGORY_ICON_EXTENSIONS = (".png", ".jpg", ".jpeg", ".svg")
+
 VISITOR_COOKIE = "hd_visitor"
 VISITOR_COOKIE_MAX_AGE = 365 * 24 * 60 * 60
 VIEW_WINDOW = 60 * 60
 
 
 def validate_public_access():
-    if frappe.session.user != "Guest":
-        return
-    if not frappe.db.get_single_value("HD Settings", "public_knowledge_base"):
+    if not can_read_knowledge_base():
         frappe.throw(
             _("Please sign in to read the knowledge base"), frappe.PermissionError
         )
@@ -233,7 +245,97 @@ def create_category(
     article = frappe.new_doc(
         "HD Article", title="New Article", category=category.name
     ).insert()
+    capture_event("category_created", {"subcategory": bool(parent)})
     return {"article": article.name, "category": category.name}
+
+
+@frappe.whitelist(methods=["POST"])
+def upload_category_icon():
+    """Save the posted image to the category icon library."""
+    file = frappe.request.files.get("file")
+    if not file:
+        frappe.throw(_("Choose an image to upload"))
+    return save_category_icon(file.filename, file.stream.read())
+
+
+def save_category_icon(filename: str, content: bytes):
+    """Save a public, unattached File in the icon folder under a random name; saving a
+    category attaches it. SVGs lose scripts and event handlers."""
+    frappe.has_permission("HD Article Category", "write", throw=True)
+    suffix = Path(filename).suffix.lower()
+    if suffix not in CATEGORY_ICON_EXTENSIONS:
+        frappe.throw(_("Upload a PNG, JPG or SVG image"))
+    if suffix == ".svg":
+        content = sanitize_svg(frappe.safe_decode(content)).encode()
+    if not frappe.db.exists("File", CATEGORY_ICON_FOLDER):
+        create_new_folder("Category Icons", "Home")
+    return frappe.get_doc(
+        {
+            "doctype": "File",
+            "file_name": frappe.generate_hash(length=16) + suffix,
+            "folder": CATEGORY_ICON_FOLDER,
+            "is_private": 0,
+            "content": content,
+        }
+    ).insert(ignore_permissions=True)
+
+
+@frappe.whitelist()
+def get_category_icons() -> list[dict]:
+    """Icons uploaded for categories, newest first, then image icons categories already
+    use, each with the names of the categories that use it."""
+    frappe.has_permission("HD Article Category", "write", throw=True)
+    uploaded = frappe.get_all(
+        "File",
+        filters={**ICON_ATTACHMENT, "folder": CATEGORY_ICON_FOLDER},
+        pluck="file_url",
+        order_by="creation desc",
+    )
+    used_by = {}
+    for row in frappe.get_all(
+        "HD Article Category",
+        filters={"icon": ["is", "set"]},
+        fields=["icon", "category_name"],
+        order_by="category_name asc",
+    ):
+        if row.icon.startswith(IMAGE_ICON_PREFIXES):
+            used_by.setdefault(row.icon, []).append(row.category_name)
+    return [
+        {"url": url, "used_by": used_by.get(url, [])}
+        for url in dict.fromkeys(uploaded + list(used_by))
+    ]
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_category_icon(url: str) -> None:
+    """Remove an image icon: categories using it go back to the default icon, and
+    its uploads in the category icon folder are deleted."""
+    frappe.has_permission("HD Article Category", "write", throw=True)
+    if not url.startswith(IMAGE_ICON_PREFIXES):
+        frappe.throw(_("Only image icons can be deleted"))
+    frappe.db.set_value("HD Article Category", {"icon": url}, "icon", None)
+    for name in frappe.get_all(
+        "File",
+        filters={"folder": CATEGORY_ICON_FOLDER, "file_url": url},
+        pluck="name",
+    ):
+        frappe.delete_doc("File", name, ignore_permissions=True)
+
+
+@frappe.whitelist(methods=["POST"])
+def discard_category_icon_uploads(urls: list[str]) -> None:
+    """Delete the caller's icon uploads that no category took on."""
+    for name in frappe.get_all(
+        "File",
+        filters={
+            "file_url": ["in", urls],
+            "folder": CATEGORY_ICON_FOLDER,
+            "owner": frappe.session.user,
+            "attached_to_name": ["is", "not set"],
+        },
+        pluck="name",
+    ):
+        frappe.delete_doc("File", name)
 
 
 def _validate_category(category: str) -> None:
@@ -385,7 +487,7 @@ def move_to_category(category: str, articles: list[str]):
 
 
 # Guest endpoints: make_article_filters limits guests to Public articles.
-@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep
 def get_articles(
     category: str | None = None,
     limit: int | None = None,
@@ -418,7 +520,7 @@ def get_articles(
     )
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep
 def get_featured_articles(names: str | list | None = None) -> list[dict]:
     """The home page's Featured articles: name, title and excerpt, in pin order.
     `names` reads Settings Preview's unsaved pins instead, in their order. Never
@@ -499,7 +601,7 @@ def _parse_guest_names(value, limit: int) -> list[str]:
     return [name for name in names if isinstance(name, str) and name][:limit]
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep
 def get_subcategory_articles(category: str) -> dict[str, list[dict]]:
     """The articles of each Subcategory of `category`, heaviest then newest first,
     skipping empty ones."""
@@ -555,7 +657,7 @@ def get_kb_sidebar() -> list[dict]:
     return categories
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep
 def get_article(name: str) -> dict:
     """Get a readable article: content, author, category, reading time, caller's vote.
     `name` may be the URL path `<name>-<title slug>`. `feedback` is 0 none, 1 helpful,
@@ -597,7 +699,7 @@ def get_article(name: str) -> dict:
     return article
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep
 def get_article_markdown(name: str) -> None:
     """Download a readable article as a Markdown file, `<name>.md`.
     Served inline. Takes the bare name, not the URL slug."""
@@ -643,7 +745,7 @@ def _get_viewable_article(name: str, fields: list[str] | None = None) -> frappe.
     return article
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep
 def get_categories() -> list[dict]:
     """List categories that have a published article the caller can read, directly or
     in a Subcategory. Each has name, category_name, description, icon, pinned,
@@ -781,6 +883,7 @@ def vote_on_article(article: str, vote: int) -> None:
     frappe.get_doc("HD Article", article).set_feedback(
         vote, visitor_id=_get_visitor_id(create=True)
     )
+    capture_customer_event("kb_article_voted", {"vote": VOTE_EVENTS[cint(vote)]})
 
 
 def _get_visitor_id(create: bool = False) -> str | None:
@@ -990,6 +1093,7 @@ def get_general_category():
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep
+@rate_limit(limit=120, seconds=60, user_based=True)
 def increment_views(article: str):
     """Count one view of a published article, at most once an hour per reader.
     A reader is a signed-in user or a Guest IP. Drafts aren't counted; an article the
@@ -1013,3 +1117,4 @@ def increment_views(article: str):
         .where(HDArticle.name == article)
         .run()
     )
+    capture_customer_event("article_viewed", {"article": article})
