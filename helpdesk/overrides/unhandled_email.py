@@ -60,22 +60,19 @@ def get_held_as(reason: str | None) -> str:
 
 def get_list_fields() -> list[dict]:
     """What the list filters, sorts and shows; the rest of the doctype is mail internals."""
-    return [
-        {
-            "fieldname": "sender_full_name",
-            "fieldtype": "Data",
-            "label": _("Sender Name"),
-        },
-        {"fieldname": "sender", "fieldtype": "Data", "label": _("Sender Email")},
-        {"fieldname": "subject", "fieldtype": "Data", "label": _("Subject")},
-        {
-            "fieldname": "held_as",
-            "fieldtype": "Select",
-            "label": _("Held As"),
-            "options": "\n".join(HELD_AS),
-        },
-        {"fieldname": "creation", "fieldtype": "Datetime", "label": _("Received")},
+    meta = frappe.get_meta("Unhandled Email")
+    fields = [
+        meta.get_field(fieldname).as_dict()
+        for fieldname in ("sender_full_name", "sender", "subject", "held_as")
     ]
+    for field in fields:
+        field.label = _(field.label)
+    received = {
+        "fieldname": "creation",
+        "fieldtype": "Datetime",
+        "label": _("Received"),
+    }
+    return [*fields, received]
 
 
 # agents read held mail only; System Managers keep the whole doctype

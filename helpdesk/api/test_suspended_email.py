@@ -189,6 +189,29 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertEqual(row.sender_full_name, "Mail System")
         self.assertEqual(row.subject, "Undelivered Mail")
 
+    def test_migrate_sets_each_held_kind_from_the_reason(self):
+        reasons = {
+            "X-Auto-Generated": "Automated mail",
+            "Auto-Submitted: auto-replied": "Automated mail",
+            "delivery status notification": "Delivery failure",
+            "null return-path": "Delivery failure",
+            "blocked sender": "Blocked sender",
+            "Traceback (most recent call last): ...": "",
+        }
+        names = {
+            make_unhandled_email(reason=reason): kind
+            for reason, kind in reasons.items()
+        }
+        frappe.db.set_value(
+            "Unhandled Email", {"name": ["in", list(names)]}, "held_as", ""
+        )
+
+        backfill_unhandled_email_fields()
+
+        for name, kind in names.items():
+            held_as = frappe.db.get_value("Unhandled Email", name, "held_as") or ""
+            self.assertEqual(held_as, kind)
+
     def test_the_sender_is_read_from_from_only(self):
         raw = (
             "From: Alerts <alerts@example.com>\n"

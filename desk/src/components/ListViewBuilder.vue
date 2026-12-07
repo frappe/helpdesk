@@ -562,7 +562,7 @@ const isLoadingRows = computed(
 const exposeFunctions = {
   list,
   reload,
-  applyFilters: (filters) => applyFilters(filters),
+  applyFilters,
   unselectAll: () => {},
 };
 
