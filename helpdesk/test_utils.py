@@ -1307,6 +1307,6 @@ def make_unhandled_email(
     return email.insert(ignore_permissions=True).name
 
 
-def get_suspended_email_names(**filters) -> list[str]:
-    """The names on the first page of suspended emails matching `filters`."""
-    return [row.name for row in get_suspended_emails(**filters)["data"]]
+def get_suspended_email_names(**params) -> list[str]:
+    """The names on the first page of suspended emails listed with `params`."""
+    return [row.name for row in get_suspended_emails(**params)["data"]]

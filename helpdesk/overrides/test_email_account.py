@@ -21,6 +21,8 @@ from helpdesk.test_utils import (
     unique_email,
 )
 
+BLOCKED_ONLY = [["held_as", "=", "Blocked sender"]]
+
 # Real Gmail DSN headers -- the shape that caused the 95-mail loop on ticket 74703
 GMAIL_BOUNCE = """\
 Return-Path: <>
@@ -278,7 +280,7 @@ class TestBlockedSenderMail(IntegrationTestCase):
         )
 
         self.assertEqual([mail.from_email for mail in mails], [friend])
-        self.assertEqual(len(get_suspended_email_names(held_as="blocked")), 2)
+        self.assertEqual(len(get_suspended_email_names(filters=BLOCKED_ONLY)), 2)
         self.assertEqual(len(get_suspended_email_names()), 2)
 
     def test_a_blocked_mail_is_held_once_and_not_noted_on_its_ticket(self):
@@ -308,7 +310,7 @@ class TestBlockedSenderMail(IntegrationTestCase):
             f"In-Reply-To: <{message_id}>\n" + GMAIL_BOUNCE,
         )
 
-        self.assertEqual(len(get_suspended_email_names(held_as="blocked")), 1)
+        self.assertEqual(len(get_suspended_email_names(filters=BLOCKED_ONLY)), 1)
         note = frappe.db.get_value(
             "Comment",
             {"reference_name": ticket.name, "comment_type": "Comment"},

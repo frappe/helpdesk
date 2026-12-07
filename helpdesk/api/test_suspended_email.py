@@ -105,33 +105,52 @@ class TestSuspendedEmail(IntegrationTestCase):
                 subject="Your invoice is ready",
             )
 
-        with self.freeze_time("2026-12-07 12:00:00"):
-            self.assertEqual(get_suspended_email_names(sender="mail sys"), [bounce])
-            self.assertEqual(get_suspended_email_names(sender="paylane"), [invoice])
-            self.assertEqual(get_suspended_email_names(subject="invoice"), [invoice])
-            self.assertEqual(
-                get_suspended_email_names(held_as="automated"), [alert, invoice]
-            )
-            self.assertEqual(get_suspended_email_names(held_as="bounce"), [bounce])
-            self.assertEqual(get_suspended_email_names(received="today"), [alert])
-            self.assertEqual(
-                get_suspended_email_names(received="week"), [alert, bounce]
-            )
-            self.assertEqual(
-                get_suspended_email_names(received="month"), [alert, bounce, invoice]
-            )
-            self.assertEqual(
-                get_suspended_email_names(held_as="automated", sender="bill"), [invoice]
-            )
-            self.assertEqual(get_suspended_email_names(subject="nothing like this"), [])
+        def found(*conditions, **kwargs):
+            return get_suspended_email_names(filters=list(conditions), **kwargs)
 
-            first_page = get_suspended_emails(page_length=2)
+        automated = ["held_as", "=", "Automated mail"]
+        with self.freeze_time("2026-12-07 12:00:00"):
+            self.assertEqual(found(["sender", "LIKE", "%mail sys%"]), [bounce])
+            self.assertEqual(found(["sender", "LIKE", "%paylane%"]), [invoice])
             self.assertEqual(
-                get_suspended_email_names(name=invoice, subject="invoice"), [invoice]
+                found(["sender", "NOT LIKE", "%mail%"]), [alert, invoice]
             )
-            self.assertEqual(get_suspended_email_names(name=invoice, sender="mail"), [])
+            self.assertEqual(found(["subject", "LIKE", "%invoice%"]), [invoice])
+            self.assertEqual(found(automated), [alert, invoice])
+            self.assertEqual(found(["held_as", "!=", "Automated mail"]), [bounce])
+            self.assertEqual(
+                found(["held_as", "in", ["Delivery failure", "Blocked sender"]]),
+                [bounce],
+            )
+            self.assertEqual(found(["creation", "timespan", "today"]), [alert])
+            self.assertEqual(
+                found(["creation", "timespan", "last 7 days"]), [alert, bounce]
+            )
+            self.assertEqual(found(["creation", "<", "2026-12-01"]), [invoice])
+            self.assertEqual(
+                found(automated, ["sender", "LIKE", "%bill%"]), [invoice]
+            )
+            self.assertEqual(found(["subject", "LIKE", "%nothing like this%"]), [])
+            self.assertEqual(
+                found(["subject", "LIKE", "%invoice%"], name=invoice), [invoice]
+            )
+            self.assertEqual(found(["sender", "LIKE", "%mail%"], name=invoice), [])
+
+        first_page = get_suspended_emails(page_length=2)
         self.assertEqual([row.name for row in first_page["data"]], [alert, bounce])
         self.assertEqual(first_page["total_count"], 3)
+
+    def test_list_sorts_by_its_columns_only(self):
+        # the Sender column shows Zoe, not the address behind that name
+        zoe = make_unhandled_email(sender="Zoe <amy@example.com>", subject="Alpha")
+        bob = make_unhandled_email(sender="bob@example.com", subject="Beta")
+
+        self.assertEqual(get_suspended_email_names(order_by="sender asc"), [bob, zoe])
+        self.assertEqual(get_suspended_email_names(order_by="subject asc"), [zoe, bob])
+        with self.assertRaises(frappe.ValidationError):
+            get_suspended_emails(order_by="raw asc")
+        with self.assertRaises(frappe.ValidationError):
+            get_suspended_emails(filters=[["raw", "LIKE", "%password%"]])
 
     def test_mail_held_before_the_upgrade_is_listed_after_migrate(self):
         name = make_unhandled_email(

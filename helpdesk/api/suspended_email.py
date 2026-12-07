@@ -6,9 +6,11 @@ from frappe import _
 from frappe.database.database import savepoint
 from frappe.email.receive import SentEmailInInboxError
 from frappe.query_builder import Criterion
-from frappe.query_builder.functions import Count
-from frappe.utils import add_days, escape_html, nowdate
+from frappe.query_builder.functions import Coalesce, Count
+from frappe.utils import escape_html
 from frappe.utils.html_utils import sanitize_html
+from pypika import Order
+from pypika.functions import NullIf
 
 from helpdesk.extends.unhandled_email import get_addresses, parse_mail
 from helpdesk.helpdesk.doctype.hd_blocked_sender.hd_blocked_sender import is_blocked
@@ -22,7 +24,16 @@ from helpdesk.overrides.email_account import (
 from helpdesk.utils import agent_only, get_customers
 
 UnhandledEmail = frappe.qb.DocType("Unhandled Email")
-RECEIVED_WITHIN_DAYS = {"today": 0, "week": 7, "month": 30}
+LIST_FIELDS = ["name", "sender", "sender_full_name", "subject", "creation"]
+SORT_COLUMNS = {
+    # the Sender column shows the name, and the address only without one
+    "sender": Coalesce(
+        NullIf(UnhandledEmail.sender_full_name, ""), UnhandledEmail.sender
+    ),
+    "subject": UnhandledEmail.subject,
+    "creation": UnhandledEmail.creation,
+}
+NEWEST_FIRST = "creation desc"
 INLINE_IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
 REMOVED = "removed by an agent"
 
@@ -30,40 +41,21 @@ REMOVED = "removed by an agent"
 @frappe.whitelist()
 @agent_only
 def get_suspended_emails(
-    sender: str = "",
-    subject: str = "",
-    held_as: str = "",
-    received: str = "",
+    filters: list | None = None,
+    order_by: str = NEWEST_FIRST,
     page_length: int = 20,
     name: str = "",
 ) -> dict:
-    query = frappe.qb.from_(UnhandledEmail).where(is_held(held_as))
+    """One page of held mail; `filters` are the list view's [field, operator, value]."""
+    query = filter_held_emails(filters or [])
     if name:
         query = query.where(UnhandledEmail.name == name)
-    if sender := sender.strip():
-        query = query.where(
-            UnhandledEmail.sender.like(f"%{sender}%")
-            | UnhandledEmail.sender_full_name.like(f"%{sender}%")
-        )
-    if subject := subject.strip():
-        query = query.where(UnhandledEmail.subject.like(f"%{subject}%"))
-    if received in RECEIVED_WITHIN_DAYS:
-        since = add_days(nowdate(), -RECEIVED_WITHIN_DAYS[received])
-        query = query.where(UnhandledEmail.creation >= since)
+    total_count = frappe.qb.from_(query).select(Count("*")).run()[0][0]
 
-    data = (
-        query.select(
-            UnhandledEmail.name,
-            UnhandledEmail.sender,
-            UnhandledEmail.sender_full_name,
-            UnhandledEmail.subject,
-            UnhandledEmail.creation,
-        )
-        .orderby(UnhandledEmail.creation, order=frappe.qb.desc)
-        .limit(page_length)
-        .run(as_dict=True)
-    )
-    return {"data": data, "total_count": query.select(Count("*")).run()[0][0]}
+    for column, direction in parse_order_by(order_by or NEWEST_FIRST):
+        query = query.orderby(column, order=direction)
+    data = query.limit(page_length).run(as_dict=True)
+    return {"data": data, "total_count": total_count}
 
 
 @frappe.whitelist()
@@ -149,6 +141,56 @@ def delete_suspended_emails(names: list[str]) -> None:
         remove_held_email(email)
 
 
+def filter_held_emails(filters: list):
+    columns, reasons = [], []
+    for field, operator, value in filters:
+        if field == "held_as":
+            reasons.append(matches_reason(operator.lower(), value))
+        elif field == "sender":
+            columns.append(matches_sender(operator, value))
+        elif field in ("subject", "creation"):
+            columns.append([field, operator, value])
+        else:
+            frappe.throw(_("Emails cannot be filtered by {0}.").format(field))
+
+    query = frappe.qb.get_query(
+        "Unhandled Email",
+        fields=LIST_FIELDS,
+        # [a, "and", b], the only form that takes the sender's "or" group
+        filters=[part for column in columns for part in ("and", column)][1:],
+    )
+    return query.where(Criterion.all([is_held(), *reasons]))
+
+
+def matches_sender(operator: str, value) -> list:
+    """Match the address or the name; a negation has to hold for both."""
+    negated = operator.lower() in ("!=", "not in", "not like") or value == "not set"
+    return [
+        ["sender", operator, value],
+        "and" if negated else "or",
+        ["sender_full_name", operator, value],
+    ]
+
+
+def matches_reason(operator: str, value) -> Criterion:
+    """The Reason filter, whose choices group stored reasons."""
+    if operator == "is":
+        return is_held() if value == "set" else is_held().negate()
+    choices = value if isinstance(value, list) else [value]
+    matched = Criterion.any([is_held(choice) for choice in choices])
+    return matched.negate() if operator in ("!=", "not in") else matched
+
+
+def parse_order_by(order_by: str) -> list[tuple]:
+    parsed = []
+    for part in order_by.split(","):
+        field, _separator, direction = part.strip().partition(" ")
+        if field not in SORT_COLUMNS or direction not in ("asc", "desc"):
+            frappe.throw(_("Emails cannot be sorted by {0}.").format(part))
+        parsed.append((SORT_COLUMNS[field], Order[direction]))
+    return parsed
+
+
 def is_held(held_as: str = "") -> Criterion:
     """Held machine mail; parse failures share the doctype and are left out."""
     automated = (
@@ -156,8 +198,13 @@ def is_held(held_as: str = "") -> Criterion:
     ) | UnhandledEmail.reason.like(f"{AUTO_SUBMITTED_PREFIX}%")
     bounce = UnhandledEmail.reason.isin(BOUNCE_REASONS)
     blocked = UnhandledEmail.reason == BLOCKED_SENDER
-    kinds = {"automated": automated, "bounce": bounce, "blocked": blocked}
-    return kinds.get(held_as, automated | bounce | blocked)
+    if not held_as:
+        return automated | bounce | blocked
+    return {
+        "Automated mail": automated,
+        "Delivery failure": bounce,
+        "Blocked sender": blocked,
+    }[held_as]
 
 
 def get_senders(names: list[str]) -> list[str]:

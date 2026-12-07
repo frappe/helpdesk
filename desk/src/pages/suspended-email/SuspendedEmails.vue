@@ -10,51 +10,28 @@
 
     <div class="flex min-h-0 flex-1">
       <div class="flex min-w-0 flex-1 flex-col">
+        <!-- the view controls row, laid out as ListViewBuilder does it -->
         <div
           v-if="rows.length || filtered || emails.loading"
           role="search"
-          class="grid grid-cols-2 gap-2 px-3 py-4 sm:flex sm:flex-wrap sm:items-center sm:px-5"
+          class="flex items-center justify-between gap-2 px-3 py-4 sm:px-5"
         >
-          <TextInput
-            v-model="filters.sender"
-            class="sm:w-36"
-            :placeholder="__('Sender')"
-            :aria-label="__('Filter by sender')"
-          />
-          <TextInput
-            v-model="filters.subject"
-            class="sm:w-36"
-            :placeholder="__('Subject')"
-            :aria-label="__('Filter by subject')"
-          />
-          <!-- null shows the placeholder, so an unset filter reads like the inputs -->
-          <Select
-            :model-value="filters.held_as || null"
-            class="sm:w-40"
-            :options="reasonOptions"
-            :placeholder="__('Reason')"
-            :aria-label="__('Held as')"
-            @update:model-value="filters.held_as = unlessAll($event)"
-          />
-          <Select
-            :model-value="filters.received || null"
-            class="sm:w-36"
-            :options="periodOptions"
-            :placeholder="__('Received')"
-            :aria-label="__('Received')"
-            @update:model-value="filters.received = unlessAll($event)"
-          >
-            <template #prefix>
-              <LucideClock class="size-4 shrink-0 text-ink-gray-5" />
-            </template>
-          </Select>
-          <Button
-            v-if="hasFilters"
-            variant="ghost"
-            class="col-span-2 justify-self-start"
-            :label="__('Clear filters')"
-            @click="clearFilters"
-          />
+          <template v-if="!isMobileView">
+            <QuickFilters />
+            <div class="-ms-2 h-5 border-s" />
+            <div class="flex items-start justify-end gap-2 py-1 ps-0.5">
+              <Reload :loading="emails.loading" @click="refresh" />
+              <Filter />
+              <SortBy />
+            </div>
+          </template>
+          <template v-else>
+            <Filter />
+            <div class="flex items-center gap-2">
+              <Reload :loading="emails.loading" @click="refresh" />
+              <SortBy hide-label />
+            </div>
+          </template>
         </div>
 
         <ListViewSkeleton
@@ -170,7 +147,9 @@
             :icon="LucideMail"
             title="No emails match these filters"
             description="Change or clear the filters to see more emails."
-            :actions="[{ label: __('Clear filters'), onClick: clearFilters }]"
+            :actions="[
+              { label: __('Clear filters'), onClick: () => applyFilters([]) },
+            ]"
           />
         </div>
 
@@ -221,18 +200,22 @@
 import EmptyState from "@/components/EmptyState.vue";
 import LayoutHeader from "@/components/LayoutHeader.vue";
 import SuspendedEmailPanel from "@/components/suspended-email/SuspendedEmailPanel.vue";
+import { QuickFilters, Reload, SortBy } from "@/components/view-controls";
 import { useScreenSize } from "@/composables/screen";
 import { __ } from "@/translation";
+import {
+  Filter,
+  type FilterCondition,
+  normalizeFilters,
+} from "@helpdesk/shared/filter";
 import ListViewSkeleton from "@helpdesk/shared/ListViewSkeleton.vue";
-import { useStorage, watchDebounced } from "@vueuse/core";
+import { useStorage } from "@vueuse/core";
 import {
   Button,
   createResource,
   dayjsLocal,
   dialog,
   Dropdown,
-  Select,
-  TextInput,
   toast,
   usePageMeta,
 } from "frappe-ui";
@@ -244,7 +227,7 @@ import {
   ListSelectBanner,
   ListView,
 } from "frappe-ui/experimental";
-import { computed, reactive, ref } from "vue";
+import { computed, provide, reactive, ref } from "vue";
 import LucideMail from "~icons/lucide/mail";
 import LucideMailCheck from "~icons/lucide/mail-check";
 
@@ -256,40 +239,53 @@ interface HeldEmailRow {
   creation: string;
 }
 
-const NO_FILTERS = {
-  sender: "",
-  subject: "",
-  held_as: "",
-  received: "",
-};
-const REASONS = [
-  { label: __("Automated mail"), value: "automated" },
-  { label: __("Delivery failure"), value: "bounce" },
-  { label: __("Blocked sender"), value: "blocked" },
-];
-const PERIODS = [
-  { label: __("Today"), value: "today" },
-  { label: __("Last 7 days"), value: "week" },
-  { label: __("Last 30 days"), value: "month" },
+// the values the server groups stored hold reasons by
+const REASONS = ["Automated mail", "Delivery failure", "Blocked sender"];
+const FIELDS = [
+  { fieldname: "sender", fieldtype: "Data", label: __("Sender") },
+  { fieldname: "subject", fieldtype: "Data", label: __("Subject") },
+  {
+    fieldname: "held_as",
+    fieldtype: "Select",
+    label: __("Reason"),
+    options: REASONS.join("\n"),
+  },
+  { fieldname: "creation", fieldtype: "Datetime", label: __("Received") },
 ];
 
 const { isMobileView } = useScreenSize();
-const filters = reactive({ ...NO_FILTERS });
-const hasFilters = computed(() =>
-  Object.entries(NO_FILTERS).some(([key, value]) => filters[key] !== value)
-);
-// the "all" row is offered only once there is a choice to undo
-const withAll = (value: string, label: string, options: typeof REASONS) =>
-  value ? [{ label, value: "all" }, ...options] : options;
-const reasonOptions = computed(() =>
-  withAll(filters.held_as, __("All reasons"), REASONS)
-);
-const periodOptions = computed(() =>
-  withAll(filters.received, __("Any time"), PERIODS)
-);
-const unlessAll = (value: string) => (value === "all" ? "" : value);
-// whether the rows on screen are filtered; typing runs ahead of them
-const filtered = ref(false);
+const list = reactive({
+  params: { filters: [] as FilterCondition[], order_by: "creation desc" },
+});
+const filtered = computed(() => list.params.filters.length > 0);
+
+// what the shared view controls inject, as ListViewBuilder provides it
+provide("listViewData", {
+  list,
+  filterableFields: { data: FIELDS },
+  sortableFields: {
+    data: FIELDS.filter((field) => field.fieldname !== "held_as").map(
+      ({ fieldname, label }) => ({ value: fieldname, label })
+    ),
+  },
+  quickFilters: {
+    data: [
+      { name: "sender", type: "Data", label: __("Sender") },
+      { name: "subject", type: "Data", label: __("Subject") },
+      {
+        name: "held_as",
+        type: "Select",
+        label: __("Reason"),
+        options: [
+          { label: "", value: "" },
+          ...REASONS.map((value) => ({ label: __(value), value })),
+        ],
+      },
+    ],
+  },
+  quickFilterTitles: {},
+});
+provide("listViewActions", { applyFilters, applySort });
 
 const pageLength = useStorage("list_page_length_count+Unhandled Email", 20);
 const loaded = ref(pageLength.value);
@@ -298,7 +294,7 @@ const listView = ref();
 
 const emails = createResource({
   url: "helpdesk.api.suspended_email.get_suspended_emails",
-  makeParams: () => ({ ...filters, page_length: loaded.value }),
+  makeParams: () => ({ ...list.params, page_length: loaded.value }),
   onSuccess: closeIfUnlisted,
   auto: true,
 });
@@ -340,7 +336,7 @@ function closeIfUnlisted() {
     return;
   }
   openStillMatches.submit(
-    { ...filters, name, page_length: 1 },
+    { filters: list.params.filters, name, page_length: 1 },
     {
       onSuccess(data) {
         if (!data.total_count && openName.value === name) openName.value = "";
@@ -349,17 +345,21 @@ function closeIfUnlisted() {
   );
 }
 
-function applyFilters() {
-  filtered.value = hasFilters.value;
+// back to the first page, as the rows on screen no longer apply
+function refresh() {
   loaded.value = pageLength.value;
   listView.value?.selections.clear();
   emails.reload();
 }
-watchDebounced(filters, applyFilters, { debounce: 300 });
 
-function clearFilters() {
-  Object.assign(filters, NO_FILTERS);
-  applyFilters();
+function applyFilters(filters: FilterCondition[]) {
+  list.params.filters = normalizeFilters(filters);
+  refresh();
+}
+
+function applySort(orderBy: string) {
+  list.params.order_by = orderBy;
+  refresh();
 }
 
 function setPageLength(count: number) {
