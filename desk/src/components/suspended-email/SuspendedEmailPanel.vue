@@ -49,7 +49,12 @@
       />
     </div>
     <!-- Keyed by mail, so each one loads on its own and starts at its top -->
-    <SuspendedEmailContent :key="name" :name="name" />
+    <SuspendedEmailContent
+      :key="name"
+      :name="name"
+      :blocked-at="blockedAt"
+      @block="emit('block')"
+    />
   </aside>
 </template>
 
@@ -63,11 +68,13 @@ defineProps<{
   index: number;
   total: number;
   recovering: boolean;
+  blockedAt: number;
 }>();
 const emit = defineEmits<{
   move: [step: number];
   remove: [];
   recover: [];
+  block: [];
   close: [];
 }>();
 </script>

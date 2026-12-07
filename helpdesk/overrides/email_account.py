@@ -7,13 +7,18 @@ from frappe.core.doctype.communication.communication import Communication
 from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.email.doctype.email_queue.email_queue import EmailQueue
 from frappe.email.receive import InboundMail
-from frappe.utils import parse_addr
+from frappe.utils import get_string_between, parse_addr
+
+from helpdesk.extends.unhandled_email import get_header_fields
+from helpdesk.helpdesk.doctype.hd_blocked_sender.hd_blocked_sender import is_blocked
 
 # the reasons mail is held under; the suspended emails list selects on them
 X_AUTO_GENERATED = "X-Auto-Generated"
 AUTO_SUBMITTED_PREFIX = "Auto-Submitted: "
 DELIVERY_REPORT = "delivery status notification"
 NULL_RETURN_PATH = "null return-path"
+BOUNCE_REASONS = (DELIVERY_REPORT, NULL_RETURN_PATH)
+BLOCKED_SENDER = "blocked sender"
 
 
 def auto_generated_reason(msg) -> str | None:
@@ -144,6 +149,21 @@ class CustomEmailAccount(EmailAccount):
             )
         )
 
+    def is_received(self, message_id: str | None) -> bool:
+        """Whether this mail already came in, before its sender was blocked."""
+        message_id = get_string_between("<", message_id or "", ">")
+        return bool(
+            message_id
+            and frappe.db.exists(
+                "Communication",
+                {
+                    "email_account": self.name,
+                    "message_id": message_id,
+                    "sent_or_received": "Received",
+                },
+            )
+        )
+
     def notify_ticket_of_parked_mail(self, message, msg, reason):
         """Parked mail never shows on the ticket, so leave a comment
         there -- agents must know their reply bounced."""
@@ -179,9 +199,8 @@ class CustomEmailAccount(EmailAccount):
         def process_mail(messages, append_to=None):
             for index, message in enumerate(messages.get("latest_messages", [])):
                 try:
-                    _msg = message_from_string(
-                        message.decode("utf-8", errors="replace")
-                    )
+                    text = message.decode("utf-8", errors="replace")
+                    _msg = message_from_string(text)
 
                     uid = (
                         messages["uid_list"][index]
@@ -189,16 +208,27 @@ class CustomEmailAccount(EmailAccount):
                         else None
                     )
 
+                    machine_reason = auto_generated_reason(_msg)
+                    blocked = is_blocked(get_header_fields(text)["sender"])
+                    reason = BLOCKED_SENDER if blocked else machine_reason
+
                     # machine mail starts loops -- park it, with a trace
-                    if reason := auto_generated_reason(_msg):
+                    if reason:
+                        message_id = _msg.get("Message-ID")
                         # IMAP "ALL" sync fetches parked mail again on every pull
-                        if self.is_parked(_msg.get("Message-ID")):
+                        if self.is_parked(message_id):
+                            continue
+                        if reason == BLOCKED_SENDER and self.is_received(message_id):
                             continue
                         self.handle_bad_emails(uid, message, reason)
-                        # our own looped-back ack is not news for agents
-                        if reason != "X-Auto-Generated":
+                        # no note for our own ack; from a blocked sender, only bounces
+                        if machine_reason in BOUNCE_REASONS or (
+                            not blocked and reason != X_AUTO_GENERATED
+                        ):
                             try:
-                                self.notify_ticket_of_parked_mail(message, _msg, reason)
+                                self.notify_ticket_of_parked_mail(
+                                    message, _msg, machine_reason
+                                )
                             except Exception:
                                 frappe.log_error(
                                     title=_("Could not note parked mail on ticket"),

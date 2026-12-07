@@ -138,13 +138,28 @@
           </ListRows>
           <ListSelectBanner :class="isMobileView && '!min-w-0'">
             <template #actions="{ selections }">
-              <Button
-                variant="ghost"
-                theme="red"
-                icon-left="lucide-trash-2"
-                :label="__('Delete')"
-                @click="confirmDelete([...selections], false)"
-              />
+              <!-- three actions do not fit a phone, so they fold into a menu -->
+              <Dropdown
+                v-if="isMobileView"
+                :options="bulkActions([...selections])"
+              >
+                <Button
+                  variant="ghost"
+                  icon-right="lucide-chevron-down"
+                  :label="__('Actions')"
+                />
+              </Dropdown>
+              <template v-else>
+                <Button
+                  v-for="action in bulkActions([...selections])"
+                  :key="action.label"
+                  variant="ghost"
+                  :theme="action.theme"
+                  :icon-left="action.icon"
+                  :label="action.label"
+                  @click="action.onClick"
+                />
+              </template>
             </template>
           </ListSelectBanner>
         </ListView>
@@ -164,7 +179,7 @@
             variant="badge"
             :icon="LucideMailCheck"
             title="No suspended emails"
-            description="Automated mail and delivery failures held back from tickets show up here."
+            description="Automated mail, delivery failures and mail from blocked senders show up here."
           />
         </div>
 
@@ -191,9 +206,11 @@
         :index="openIndex"
         :total="rows.length"
         :recovering="recovery.loading"
+        :blocked-at="blockedAt"
         @move="move"
         @remove="confirmDelete([openName], true)"
         @recover="recover"
+        @block="block([openName])"
         @close="openName = ''"
       />
     </div>
@@ -213,6 +230,7 @@ import {
   createResource,
   dayjsLocal,
   dialog,
+  Dropdown,
   Select,
   TextInput,
   toast,
@@ -247,6 +265,7 @@ const NO_FILTERS = {
 const REASONS = [
   { label: __("Automated mail"), value: "automated" },
   { label: __("Delivery failure"), value: "bounce" },
+  { label: __("Blocked sender"), value: "blocked" },
 ];
 const PERIODS = [
   { label: __("Today"), value: "today" },
@@ -402,6 +421,73 @@ function recover() {
     }
   );
 }
+
+const bulkRecovery = createResource({
+  url: "helpdesk.api.suspended_email.recover_suspended_emails",
+});
+
+// refused mails stay listed; the server's reasons are toasted with the response
+function recoverMany(names: string[]) {
+  if (bulkRecovery.loading) return;
+  bulkRecovery.submit(
+    { names },
+    {
+      onSuccess(tickets: string[]) {
+        listView.value?.selections.clear();
+        emails.reload();
+        if (!tickets.length) return;
+        toast.success(
+          tickets.length === 1
+            ? __("1 ticket created")
+            : __("{0} tickets created", [tickets.length])
+        );
+      },
+    }
+  );
+}
+
+const blocking = createResource({
+  url: "helpdesk.api.suspended_email.block_senders",
+});
+const blockedAt = ref(0);
+
+function block(names: string[]) {
+  blocking.submit(
+    { names },
+    {
+      onSuccess(senders: string[]) {
+        listView.value?.selections.clear();
+        blockedAt.value++;
+        toast.success(
+          senders.length === 1
+            ? __("{0} blocked", [senders[0]])
+            : __("{0} senders blocked", [senders.length])
+        );
+      },
+    }
+  );
+}
+
+const bulkActions = (names: string[]) => [
+  {
+    label: __("Recover as tickets"),
+    icon: "lucide-ticket-plus",
+    theme: "gray" as const,
+    onClick: () => recoverMany(names),
+  },
+  {
+    label: __("Block senders"),
+    icon: "lucide-ban",
+    theme: "gray" as const,
+    onClick: () => block(names),
+  },
+  {
+    label: __("Delete"),
+    icon: "lucide-trash-2",
+    theme: "red" as const,
+    onClick: () => confirmDelete(names, false),
+  },
+];
 
 function dropRows(names: string[], moveOn: boolean) {
   if (names.includes(openName.value)) {

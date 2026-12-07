@@ -1,6 +1,8 @@
 import { computed, h, markRaw, ref } from "vue";
 import Agents from "./Agents.vue";
 import EmailConfig from "./EmailConfig.vue";
+import BlockedSenders from "./BlockedSenders.vue";
+import LucideBan from "~icons/lucide/ban";
 import TeamsConfig from "./Teams/TeamsConfig.vue";
 import Sla from "./Sla/Sla.vue";
 import HolidayList from "./Holiday/Holiday.vue";
@@ -92,6 +94,11 @@ export const tabs = computed(() => {
           label: __("Email Notifications"),
           icon: markRaw(LucideMailOpen),
           component: markRaw(EmailNotifications),
+        },
+        {
+          label: __("Blocked Senders"),
+          icon: markRaw(LucideBan),
+          component: markRaw(BlockedSenders),
         },
       ],
     },

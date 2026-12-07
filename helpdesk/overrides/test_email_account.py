@@ -10,7 +10,14 @@ from frappe.email.receive import EmailServer
 from frappe.tests import IntegrationTestCase
 
 from helpdesk.overrides.email_account import _failed_recipient, auto_generated_reason
-from helpdesk.test_utils import make_ticket
+from helpdesk.test_utils import (
+    get_suspended_email_names,
+    make_blocked_sender,
+    make_inbox,
+    make_ticket,
+    pull_mail,
+    unique_email,
+)
 
 # Real Gmail DSN headers -- the shape that caused the 95-mail loop on ticket 74703
 GMAIL_BOUNCE = """\
@@ -248,6 +255,100 @@ class TestParkedMailTicketComment(IntegrationTestCase):
             frappe.db.count("Unhandled Email", {"message_id": f"<{bounce_id}>"}), 1
         )
         self.assertEqual(len(self.ticket_comments()), 1)
+
+
+class TestBlockedSenderMail(IntegrationTestCase):
+    def setUp(self):
+        super().setUp()
+        frappe.db.delete("Unhandled Email")
+        self.account = make_inbox()
+
+    def mail(self, sender: str, headers: str = "") -> str:
+        message_id = frappe.generate_hash(length=12)
+        return (
+            f"Message-ID: <{message_id}@example.com>\nFrom: {sender}\n"
+            f"{headers}Subject: Cheap licences {message_id}\n\nBuy now.\n"
+        )
+
+    def test_mail_from_a_blocked_address_or_domain_is_held(self):
+        spammer, friend = unique_email("spammer"), unique_email("friend")
+        make_blocked_sender(spammer)
+        make_blocked_sender("@deals.example.net")
+
+        mails = pull_mail(
+            self.account,
+            self.mail(f"Sam <{spammer.upper()}>"),
+            self.mail("offers@deals.example.net"),
+            self.mail(friend),
+        )
+
+        self.assertEqual([mail.from_email for mail in mails], [friend])
+        self.assertEqual(len(get_suspended_email_names(held_as="blocked")), 2)
+        self.assertEqual(len(get_suspended_email_names()), 2)
+
+    def test_a_blocked_mail_is_held_once_and_not_noted_on_its_ticket(self):
+        spammer = unique_email("spammer")
+        ticket = make_ticket(subject="Blocked reply", raised_by=spammer)
+        frappe.get_doc(
+            {
+                "doctype": "Communication",
+                "sent_or_received": "Sent",
+                "subject": "Re: Blocked reply",
+                "reference_doctype": "HD Ticket",
+                "reference_name": ticket.name,
+                "message_id": f"sent-{ticket.name}@test.local",
+            }
+        ).insert(ignore_permissions=True)
+        make_blocked_sender(spammer)
+        raw = self.mail(spammer, f"In-Reply-To: <sent-{ticket.name}@test.local>\n")
+
+        for _pull in range(2):
+            self.assertEqual(pull_mail(self.account, raw), [])
+
+        self.assertEqual(len(get_suspended_email_names()), 1)
+        self.assertFalse(
+            frappe.db.exists(
+                "Comment", {"reference_name": ticket.name, "comment_type": "Comment"}
+            )
+        )
+
+    def test_a_bounce_from_a_blocked_daemon_is_still_noted_on_its_ticket(self):
+        ticket = make_ticket(subject="Bounced reply", raised_by=unique_email("gone"))
+        frappe.get_doc(
+            {
+                "doctype": "Communication",
+                "sent_or_received": "Sent",
+                "subject": "Re: Bounced reply",
+                "reference_doctype": "HD Ticket",
+                "reference_name": ticket.name,
+                "message_id": f"sent-{ticket.name}@test.local",
+            }
+        ).insert(ignore_permissions=True)
+        make_blocked_sender("mailer-daemon@googlemail.com")
+
+        pull_mail(
+            self.account,
+            f"In-Reply-To: <sent-{ticket.name}@test.local>\n" + GMAIL_BOUNCE,
+        )
+
+        self.assertEqual(len(get_suspended_email_names(held_as="blocked")), 1)
+        note = frappe.db.get_value(
+            "Comment",
+            {"reference_name": ticket.name, "comment_type": "Comment"},
+            "content",
+        )
+        self.assertIn("Delivery failed", note or "")
+
+    def test_mail_received_before_the_block_is_not_listed(self):
+        """IMAP "ALL" sync pulls the newest ticketed mail again on every pull."""
+        spammer = unique_email("spammer")
+        raw = self.mail(spammer)
+        pull_mail(self.account, raw)[0].process()
+        make_blocked_sender(spammer)
+
+        self.assertEqual(pull_mail(self.account, raw), [])
+
+        self.assertEqual(get_suspended_email_names(), [])
 
 
 @unittest.skipUnless(

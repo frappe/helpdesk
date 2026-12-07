@@ -4,10 +4,12 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from helpdesk.api.suspended_email import (
+    block_senders,
     delete_suspended_emails,
     get_suspended_email,
     get_suspended_emails,
     recover_suspended_email,
+    recover_suspended_emails,
 )
 from helpdesk.patches.add_unhandled_email_fields import (
     execute as backfill_unhandled_email_fields,
@@ -19,6 +21,8 @@ from helpdesk.test_utils import (
     create_user,
     get_latest_ticket_communication,
     get_suspended_email_names,
+    make_agent_manager,
+    make_blocked_sender,
     make_inbox,
     make_ticket,
     make_unhandled_email,
@@ -254,6 +258,8 @@ class TestSuspendedEmail(IntegrationTestCase):
                 lambda: get_suspended_email(name),
                 lambda: delete_suspended_emails([name]),
                 lambda: recover_suspended_email(name),
+                lambda: recover_suspended_emails([name]),
+                lambda: block_senders([name]),
             ):
                 with self.assertRaises(frappe.PermissionError):
                     call()
@@ -355,6 +361,61 @@ class TestSuspendedEmail(IntegrationTestCase):
                 recover_suspended_email(name)
 
         self.assertCountEqual(get_suspended_email_names(), stuck)
+
+    def test_agent_recovers_several_and_the_rest_stay_held(self):
+        agent = create_agent(unique_email("agent")).name
+        account = make_inbox()
+        first, second = (make_unhandled_email(email_account=account) for _ in range(2))
+        stuck = make_unhandled_email()  # its email account is gone
+
+        with self.set_user(agent):
+            tickets = recover_suspended_emails([first, stuck, second, "no-such-email"])
+
+        self.assertEqual(len(set(tickets)), 2)
+        self.assertEqual(get_suspended_email_names(), [stuck])
+
+    def test_agent_blocks_the_senders_of_held_mail(self):
+        agent = create_agent(unique_email("agent")).name
+        sender, other = unique_email("spam"), unique_email("other")
+        first = make_unhandled_email(sender=f"Spam <{sender.upper()}>")
+        second = make_unhandled_email(sender=sender)
+        untouched = make_unhandled_email(sender=other)
+        self.assertFalse(get_suspended_email(first)["blocked"])
+
+        with self.set_user(agent):
+            self.assertEqual(block_senders([first, second]), [sender])
+            self.assertEqual(block_senders([first]), [sender])
+
+        self.assertTrue(get_suspended_email(second)["blocked"])
+        self.assertFalse(get_suspended_email(untouched)["blocked"])
+        self.assertCountEqual(get_suspended_email_names(), [first, second, untouched])
+
+    def test_mail_with_no_sender_has_nothing_to_block(self):
+        name = make_unhandled_email(raw="Subject: no sender\n\nhi")
+
+        with self.assertRaises(frappe.ValidationError):
+            block_senders([name])
+
+    def test_a_blocked_entry_is_an_address_or_a_domain(self):
+        self.assertEqual(
+            make_blocked_sender("  Spam@Example.ORG "), "spam@example.org"
+        )
+        self.assertEqual(make_blocked_sender("@Example.net"), "@example.net")
+        for entry in ("example.com", "a@b@c.com", "two words@example.com", "@"):
+            with self.assertRaises(frappe.ValidationError):
+                make_blocked_sender(entry)
+
+    def test_only_admins_can_edit_the_blocked_list(self):
+        agent = create_agent(unique_email("agent")).name
+        manager = make_agent_manager()
+
+        for ptype in ("read", "create", "delete"):
+            self.assertFalse(
+                frappe.has_permission("HD Blocked Sender", ptype, user=agent)
+            )
+            self.assertTrue(
+                frappe.has_permission("HD Blocked Sender", ptype, user=manager)
+            )
 
     def test_utf8_mail_is_held_without_losing_its_text(self):
         account = frappe.get_last_doc("Email Account")

@@ -1133,6 +1133,30 @@ def make_inbox(**overrides: Any) -> str:
         return make_email_account(**overrides)
 
 
+def make_blocked_sender(sender: str) -> str:
+    """Block an exact address, or a whole domain such as @example.com."""
+    return (
+        frappe.get_doc({"doctype": "HD Blocked Sender", "sender": sender}).insert().name
+    )
+
+
+def pull_mail(account: str, *raws: str) -> list:
+    """The mails an Email Account hands on to tickets when its server holds `raws`."""
+    # imported here: this module of frappe's holds test cases
+    from frappe.email.doctype.email_account import test_email_account
+
+    uids = [str(uid).encode() for uid in range(1, len(raws) + 1)]
+    inbox = {"latest_messages": [raw.encode() for raw in raws], "uid_list": uids}
+    # holding a mail commits, which would outlive the test's rollback
+    with (
+        patch.object(frappe.db, "commit"),
+        patch.object(EmailServer, "connect", return_value=True),
+    ):
+        return test_email_account.TestEmailAccount.mocked_get_inbound_mails(
+            frappe.get_doc("Email Account", account), {'"INBOX"': inbox}
+        )
+
+
 def get_linked_email_accounts(user: str) -> set[str]:
     """The Email Accounts linked to a user through their User Emails table."""
     return set(

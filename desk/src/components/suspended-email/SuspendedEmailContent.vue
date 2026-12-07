@@ -1,5 +1,9 @@
 <template>
-  <div v-if="email.loading" class="flex-1 space-y-4 p-4" aria-busy="true">
+  <div
+    v-if="email.loading && !email.data"
+    class="flex-1 space-y-4 p-4"
+    aria-busy="true"
+  >
     <Skeleton class="h-5 w-3/4" />
     <Skeleton class="h-12 w-full" />
     <Skeleton class="h-16 w-full" />
@@ -56,12 +60,20 @@
           {{ email.data.sender }}
         </div>
         <div
-          v-if="email.data.customer"
-          class="flex items-center gap-1.5 text-p-sm text-ink-gray-6"
+          v-if="email.data.customer || email.data.blocked"
+          class="flex flex-wrap items-center gap-2"
         >
-          <LucideUser class="size-3.5 shrink-0 text-ink-gray-5" />
-          <span class="sr-only">{{ __("Customer") }}:</span>
-          <span dir="auto" class="break-words">{{ email.data.customer }}</span>
+          <span
+            v-if="email.data.customer"
+            class="flex min-w-0 items-center gap-1.5 text-p-sm text-ink-gray-6"
+          >
+            <LucideUser class="size-3.5 shrink-0 text-ink-gray-5" />
+            <span class="sr-only">{{ __("Customer") }}:</span>
+            <span dir="auto" class="break-words">{{
+              email.data.customer
+            }}</span>
+          </span>
+          <Badge v-if="email.data.blocked" :label="__('Blocked')" />
         </div>
         <div v-if="recipients.length" class="break-words text-p-sm">
           <span class="text-ink-gray-5">{{ __("To") }}: </span>
@@ -86,6 +98,7 @@
     <Alert
       :title="email.data.hold_title"
       :description="email.data.hold_description"
+      :primary-action="blockAction"
     />
 
     <!-- full height: the panel scrolls, not the mail inside it -->
@@ -126,20 +139,34 @@ import EmailContent from "@framework/ui/components/ActivityTimeline/EmailContent
 import {
   Alert,
   Avatar,
+  Badge,
   Button,
   createResource,
   dayjsLocal,
   Skeleton,
 } from "frappe-ui";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 
-const props = defineProps<{ name: string }>();
+const props = defineProps<{ name: string; blockedAt: number }>();
+const emit = defineEmits<{ block: [] }>();
 
 const email = createResource({
   url: "helpdesk.api.suspended_email.get_suspended_email",
   params: { name: props.name },
   auto: true,
 });
+
+// a block, from here or the list, may have changed this sender's mark
+watch(
+  () => props.blockedAt,
+  () => email.reload()
+);
+
+const blockAction = computed(() =>
+  email.data.sender && !email.data.blocked
+    ? { label: __("Block sender"), onClick: () => emit("block") }
+    : undefined
+);
 
 const senderName = computed(
   () => email.data.sender_full_name || email.data.sender || __("Unknown sender")

@@ -3,6 +3,7 @@ from email.message import EmailMessage
 
 import frappe
 from frappe import _
+from frappe.database.database import savepoint
 from frappe.email.receive import SentEmailInInboxError
 from frappe.query_builder import Criterion
 from frappe.query_builder.functions import Count
@@ -10,10 +11,11 @@ from frappe.utils import add_days, escape_html, nowdate
 from frappe.utils.html_utils import sanitize_html
 
 from helpdesk.extends.unhandled_email import get_addresses, parse_mail
+from helpdesk.helpdesk.doctype.hd_blocked_sender.hd_blocked_sender import is_blocked
 from helpdesk.overrides.email_account import (
     AUTO_SUBMITTED_PREFIX,
-    DELIVERY_REPORT,
-    NULL_RETURN_PATH,
+    BLOCKED_SENDER,
+    BOUNCE_REASONS,
     X_AUTO_GENERATED,
     CustomInboundMail,
 )
@@ -21,7 +23,6 @@ from helpdesk.utils import agent_only, get_customers
 
 UnhandledEmail = frappe.qb.DocType("Unhandled Email")
 RECEIVED_WITHIN_DAYS = {"today": 0, "week": 7, "month": 30}
-BOUNCE_REASONS = (DELIVERY_REPORT, NULL_RETURN_PATH)
 INLINE_IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
 REMOVED = "removed by an agent"
 
@@ -79,6 +80,7 @@ def get_suspended_email(name: str) -> dict:
         "creation": email.creation,
         "to": get_addresses(msg, "To"),
         "customer": get_sender_customer(email.sender),
+        "blocked": is_blocked(email.sender),
         "content": content,
         "attachments": get_attachments(msg, inline),
         **get_hold_note(email.reason),
@@ -94,6 +96,34 @@ def recover_suspended_email(name: str) -> str:
     ticket = create_ticket_from(email)
     remove_held_email(email)
     return ticket
+
+
+@frappe.whitelist(methods=["POST"])
+@agent_only
+def recover_suspended_emails(names: list[str]) -> list[str]:
+    """Recover each mail that can become a ticket, and return those tickets."""
+    tickets = []
+    for name in names:
+        # one refusal is reported to the agent and must not undo the others
+        with savepoint(catch=(frappe.ValidationError, frappe.PermissionError)):
+            tickets.append(recover_suspended_email(name))
+    return tickets
+
+
+@frappe.whitelist(methods=["POST"])
+@agent_only
+def block_senders(names: list[str]) -> list[str]:
+    """Block the exact address behind each held mail, and return those addresses."""
+    senders = get_senders(names)
+    if not senders:
+        frappe.throw(_("There is no sender address to block."))
+    for sender in senders:
+        if not frappe.db.exists("HD Blocked Sender", sender):
+            # agents block from a held mail; only admins edit the list itself
+            frappe.get_doc({"doctype": "HD Blocked Sender", "sender": sender}).insert(
+                ignore_permissions=True
+            )
+    return senders
 
 
 @frappe.whitelist(methods=["POST"])
@@ -125,7 +155,23 @@ def is_held(held_as: str = "") -> Criterion:
         UnhandledEmail.reason == X_AUTO_GENERATED
     ) | UnhandledEmail.reason.like(f"{AUTO_SUBMITTED_PREFIX}%")
     bounce = UnhandledEmail.reason.isin(BOUNCE_REASONS)
-    return {"automated": automated, "bounce": bounce}.get(held_as, automated | bounce)
+    blocked = UnhandledEmail.reason == BLOCKED_SENDER
+    kinds = {"automated": automated, "bounce": bounce, "blocked": blocked}
+    return kinds.get(held_as, automated | bounce | blocked)
+
+
+def get_senders(names: list[str]) -> list[str]:
+    if not names:
+        return []
+    return (
+        frappe.qb.from_(UnhandledEmail)
+        .select(UnhandledEmail.sender)
+        .distinct()
+        .where(
+            UnhandledEmail.name.isin(names) & (UnhandledEmail.sender != "") & is_held()
+        )
+        .run(pluck=True)
+    )
 
 
 def get_held_email(name: str, for_update: bool = False) -> dict:
@@ -194,6 +240,13 @@ def is_fetched_again(email: dict) -> bool:
 
 
 def get_hold_note(reason: str) -> dict:
+    if reason == BLOCKED_SENDER:
+        return {
+            "hold_title": _("Held from a blocked sender"),
+            "hold_description": _(
+                "The sender was blocked when this arrived, so no ticket was created and no reply was sent."
+            ),
+        }
     if reason in BOUNCE_REASONS:
         return {
             "hold_title": _("Held as a delivery failure"),
