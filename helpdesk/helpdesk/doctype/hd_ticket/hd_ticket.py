@@ -42,6 +42,7 @@ from helpdesk.notifications import notify_ticket_reopened
 from helpdesk.utils import (
     CUSTOMER_PORTAL_ROOT,
     agent_only,
+    capture_customer_event,
     capture_event,
     get_agents_team,
     get_customers,
@@ -241,7 +242,13 @@ class HDTicket(Document, CustomerEditController):
         if self.source == "Email":
             capture_event("ticket_created_via_email")
         if self.source == "Portal" and not is_agent():
-            capture_event("ticket_created_via_customer")
+            capture_event(
+                "ticket_created_via_customer", {"entry_point": self.entry_point}
+            )
+            if self.entry_point == "Article":
+                capture_event(
+                    "ticket_created_from_article", {"article": self.source_article}
+                )
 
         if self.ticket_split_from:
             self.add_comment(
@@ -295,6 +302,11 @@ class HDTicket(Document, CustomerEditController):
             and self.status_category == "Resolved"
         ):
             capture_event("ticket_resolved")
+            capture_customer_event("ticket_closed_by_customer")
+        if self.has_value_changed("feedback_rating") and self.feedback_rating:
+            capture_customer_event(
+                "ticket_rated", {"stars": round(self.feedback_rating * 5)}
+            )
 
     def set_ticket_type(self):
         if self.ticket_type:
@@ -952,6 +964,8 @@ class HDTicket(Document, CustomerEditController):
         c.ignore_permissions = True
         c.ignore_mandatory = True
         c.save(ignore_permissions=True)
+        if not new_ticket:
+            capture_customer_event("customer_replied")
 
         _attachments = self.get("attachments") or attachments or []
         if not len(_attachments):

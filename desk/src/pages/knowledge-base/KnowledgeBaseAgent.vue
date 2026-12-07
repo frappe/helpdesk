@@ -757,11 +757,6 @@ function handleCategoryCreate() {
           },
         });
         toast.success(__("Category created successfully."));
-        capture("category_created", {
-          data: {
-            category: category.title,
-          },
-        });
         resetState();
       },
       onError: (error: any) => {

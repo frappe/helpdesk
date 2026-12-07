@@ -13,7 +13,9 @@
 aakvatech
 frappe-pr-bot
 HarishChandran3304
+kaulith
 mergify[bot]
+NagariaHussain
 niraj2477
 sagarvora
 samarth93
