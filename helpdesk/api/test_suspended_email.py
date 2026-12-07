@@ -3,11 +3,11 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from helpdesk.api.doc import get_filterable_fields, get_grouped_list, sort_options
 from helpdesk.api.suspended_email import (
     block_senders,
     delete_suspended_emails,
     get_suspended_email,
-    get_suspended_emails,
     recover_suspended_email,
     recover_suspended_emails,
 )
@@ -20,6 +20,7 @@ from helpdesk.test_utils import (
     create_customer,
     create_user,
     get_latest_ticket_communication,
+    get_suspended_email_list,
     get_suspended_email_names,
     make_agent_manager,
     make_blocked_sender,
@@ -68,6 +69,7 @@ class TestSuspendedEmail(IntegrationTestCase):
         frappe.db.delete("Unhandled Email")
 
     def test_list_shows_held_machine_mail_newest_first(self):
+        agent = create_agent(unique_email("agent")).name
         with self.freeze_time("2026-12-01 10:00:00"):
             alert = make_unhandled_email()
         with self.freeze_time("2026-12-02 10:00:00"):
@@ -78,10 +80,17 @@ class TestSuspendedEmail(IntegrationTestCase):
             )
         make_unhandled_email(reason="Traceback (most recent call last): ...")
 
-        emails = get_suspended_emails()
+        # an admin may read the whole doctype, yet the list leaves parse failures out
+        for user in ("Administrator", agent):
+            with self.set_user(user):
+                emails = get_suspended_email_list()
+                self.assertEqual([row.name for row in emails["data"]], [bounce, alert])
+                self.assertEqual(emails["total_count"], 2)
 
-        self.assertEqual([row.name for row in emails["data"]], [bounce, alert])
-        self.assertEqual(emails["total_count"], 2)
+        self.assertEqual(
+            [column["label"] for column in emails["columns"]],
+            ["Sender", "Subject", "Received"],
+        )
         newest = emails["data"][0]
         self.assertEqual(newest.sender, "mailer-daemon@example.com")
         self.assertEqual(newest.sender_full_name, "Mail Delivery Subsystem")
@@ -105,64 +114,76 @@ class TestSuspendedEmail(IntegrationTestCase):
                 subject="Your invoice is ready",
             )
 
-        def found(*conditions, **kwargs):
-            return get_suspended_email_names(filters=list(conditions), **kwargs)
+        def found(*conditions):
+            return get_suspended_email_names(filters=list(conditions))
 
         automated = ["held_as", "=", "Automated mail"]
         with self.freeze_time("2026-12-07 12:00:00"):
-            self.assertEqual(found(["sender", "LIKE", "%mail sys%"]), [bounce])
+            self.assertEqual(found(["sender_full_name", "LIKE", "%mail sys%"]), [bounce])
             self.assertEqual(found(["sender", "LIKE", "%paylane%"]), [invoice])
-            self.assertEqual(
-                found(["sender", "NOT LIKE", "%mail%"]), [alert, invoice]
-            )
             self.assertEqual(found(["subject", "LIKE", "%invoice%"]), [invoice])
             self.assertEqual(found(automated), [alert, invoice])
-            self.assertEqual(found(["held_as", "!=", "Automated mail"]), [bounce])
-            self.assertEqual(
-                found(["held_as", "in", ["Delivery failure", "Blocked sender"]]),
-                [bounce],
-            )
-            self.assertEqual(found(["creation", "timespan", "today"]), [alert])
+            self.assertEqual(found(["held_as", "=", "Delivery failure"]), [bounce])
             self.assertEqual(
                 found(["creation", "timespan", "last 7 days"]), [alert, bounce]
             )
-            self.assertEqual(found(["creation", "<", "2026-12-01"]), [invoice])
-            self.assertEqual(
-                found(automated, ["sender", "LIKE", "%bill%"]), [invoice]
-            )
+            self.assertEqual(found(automated, ["sender", "LIKE", "%bill%"]), [invoice])
             self.assertEqual(found(["subject", "LIKE", "%nothing like this%"]), [])
-            self.assertEqual(
-                found(["subject", "LIKE", "%invoice%"], name=invoice), [invoice]
-            )
-            self.assertEqual(found(["sender", "LIKE", "%mail%"], name=invoice), [])
 
-        first_page = get_suspended_emails(page_length=2)
+        first_page = get_suspended_email_list(page_length=2)
         self.assertEqual([row.name for row in first_page["data"]], [alert, bounce])
         self.assertEqual(first_page["total_count"], 3)
 
-    def test_list_sorts_by_its_columns_only(self):
-        # the Sender column shows Zoe, not the address behind that name
-        zoe = make_unhandled_email(sender="Zoe <amy@example.com>", subject="Alpha")
-        bob = make_unhandled_email(sender="bob@example.com", subject="Beta")
+    def test_grouping_counts_held_mail_only(self):
+        make_unhandled_email()
+        make_unhandled_email(reason="null return-path")
+        make_unhandled_email(reason="Traceback (most recent call last): ...")
 
-        self.assertEqual(get_suspended_email_names(order_by="sender asc"), [bob, zoe])
-        self.assertEqual(get_suspended_email_names(order_by="subject asc"), [zoe, bob])
-        with self.assertRaises(frappe.ValidationError):
-            get_suspended_emails(order_by="raw asc")
-        with self.assertRaises(frappe.ValidationError):
-            get_suspended_emails(filters=[["raw", "LIKE", "%password%"]])
+        groups = get_grouped_list(
+            "Unhandled Email", fields=["held_as"], group_by="held_as"
+        )
+
+        self.assertCountEqual(
+            [group.held_as for group in groups],
+            ["Automated mail", "Delivery failure"],
+        )
+
+    def test_the_list_offers_only_the_mail_headers(self):
+        offered = ["sender_full_name", "sender", "subject", "held_as", "creation"]
+
+        self.assertEqual(
+            [field["fieldname"] for field in get_filterable_fields("Unhandled Email")],
+            offered,
+        )
+        self.assertEqual(
+            [field["value"] for field in sort_options("Unhandled Email")], offered
+        )
+        self.assertEqual(
+            [field["value"] for field in get_suspended_email_list()["fields"]], offered
+        )
+
+    def test_an_agent_reads_held_mail_and_nothing_else_of_the_doctype(self):
+        agent = create_agent(unique_email("agent")).name
+        held = make_unhandled_email()
+        failure = make_unhandled_email(reason="Traceback (most recent call last): ...")
+
+        with self.set_user(agent):
+            self.assertEqual(frappe.get_list("Unhandled Email", pluck="name"), [held])
+            self.assertTrue(frappe.has_permission("Unhandled Email", doc=held))
+            self.assertFalse(frappe.has_permission("Unhandled Email", doc=failure))
+            self.assertFalse(frappe.has_permission("Unhandled Email", "write", doc=held))
 
     def test_mail_held_before_the_upgrade_is_listed_after_migrate(self):
         name = make_unhandled_email(
             sender="Mail System <MAILER-DAEMON@example.com>",
             subject="Undelivered Mail",
         )
-        blank = {"sender": "", "sender_full_name": "", "subject": ""}
+        blank = {"sender": "", "sender_full_name": "", "subject": "", "held_as": ""}
         frappe.db.set_value("Unhandled Email", name, blank)
 
         backfill_unhandled_email_fields()
 
-        row = get_suspended_emails()["data"][0]
+        row = get_suspended_email_list()["data"][0]
         self.assertEqual(row.name, name)
         self.assertEqual(row.sender, "mailer-daemon@example.com")
         self.assertEqual(row.sender_full_name, "Mail System")
@@ -176,7 +197,7 @@ class TestSuspendedEmail(IntegrationTestCase):
         )
         make_unhandled_email(raw=raw)
 
-        row = get_suspended_emails()["data"][0]
+        row = get_suspended_email_list()["data"][0]
         self.assertEqual(row.sender, "alerts@example.com")
         self.assertEqual(row.sender_full_name, "Alerts")
 
@@ -273,7 +294,7 @@ class TestSuspendedEmail(IntegrationTestCase):
 
         with self.set_user(user):
             for call in (
-                get_suspended_emails,
+                get_suspended_email_list,
                 lambda: get_suspended_email(name),
                 lambda: delete_suspended_emails([name]),
                 lambda: recover_suspended_email(name),

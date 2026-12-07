@@ -13,8 +13,8 @@ from frappe.utils import add_to_date, getdate, now_datetime
 
 from helpdesk.api.banners import BANNERS, dismiss_banner
 from helpdesk.api.dashboard import HelpdeskDashboard
+from helpdesk.api.doc import get_list_data
 from helpdesk.api.settings.field_dependency import create_update_field_dependency
-from helpdesk.api.suspended_email import get_suspended_emails
 from helpdesk.consts import DEFAULT_SLA, DEFAULT_TICKET_TEMPLATE
 from helpdesk.integrations.erpnext.utils import create_customer_field
 from helpdesk.utils import CUSTOMER_PORTAL_ROOT, get_customers, is_frappe_version
@@ -1307,6 +1307,17 @@ def make_unhandled_email(
     return email.insert(ignore_permissions=True).name
 
 
-def get_suspended_email_names(**params) -> list[str]:
-    """The names on the first page of suspended emails listed with `params`."""
-    return [row.name for row in get_suspended_emails(**params)["data"]]
+def get_suspended_email_list(filters: list | None = None, page_length: int = 20) -> dict:
+    """A page of suspended emails, as the list view asks for it."""
+    return get_list_data(
+        "Unhandled Email",
+        filters=filters or [],
+        order_by="creation desc",
+        page_length=page_length,
+        is_default=True,
+    )
+
+
+def get_suspended_email_names(filters: list | None = None) -> list[str]:
+    """The names on the first page of suspended emails matching `filters`."""
+    return [row.name for row in get_suspended_email_list(filters)["data"]]

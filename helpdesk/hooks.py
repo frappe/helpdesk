@@ -166,9 +166,6 @@ doc_events = {
     "ToDo": {
         "on_update": "helpdesk.helpdesk.doctype.hd_ticket.hd_ticket.publish_assignment_update",
     },
-    "Unhandled Email": {
-        "before_insert": "helpdesk.extends.unhandled_email.before_insert",
-    },
 }
 
 standard_queries = {
@@ -182,6 +179,7 @@ permission_query_conditions = {
     "HD Article Category": "helpdesk.helpdesk.doctype.hd_article_category.hd_article_category.permission_query",
     "HD Saved Reply": "helpdesk.helpdesk.doctype.hd_saved_reply.hd_saved_reply.permission_query",
     "HD Customer": "helpdesk.helpdesk.doctype.hd_customer.hd_customer.permission_query",
+    "Unhandled Email": "helpdesk.overrides.unhandled_email.permission_query",
 }
 
 
@@ -193,6 +191,7 @@ has_permission = {
     "HD Saved Reply": "helpdesk.helpdesk.doctype.hd_saved_reply.hd_saved_reply.has_permission",
     "HD Customer": "helpdesk.helpdesk.doctype.hd_customer.hd_customer.has_permission",
     "Comment": "helpdesk.extends.comment.has_permission",
+    "Unhandled Email": "helpdesk.overrides.unhandled_email.has_permission",
 }
 
 override_whitelisted_methods = {
@@ -221,6 +220,7 @@ override_doctype_class = {
     "Email Account": "helpdesk.overrides.email_account.CustomEmailAccount",
     "Assignment Rule": "helpdesk.overrides.assignment_rule.HelpdeskAssignmentRule",
     "User Invitation": "helpdesk.overrides.user_invitation.HelpdeskUserInvitation",
+    "Unhandled Email": "helpdesk.overrides.unhandled_email.HDUnhandledEmail",
 }
 
 ignore_links_on_delete = [

@@ -1,16 +1,6 @@
 from email import message_from_bytes, policy
 from email.message import EmailMessage
 
-import frappe
-
-
-def before_insert(doc, method=None):
-    # holding the mail matters more than indexing it
-    try:
-        doc.update(get_header_fields(doc.raw))
-    except Exception:
-        frappe.log_error(title="Could not read the headers of a held email")
-
 
 def parse_mail(raw: str | None) -> EmailMessage:
     # parsed from bytes, as the str parser garbles 8-bit UTF-8 bodies
