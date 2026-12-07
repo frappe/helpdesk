@@ -3,6 +3,10 @@ from datetime import datetime
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.permissions import add_permission, update_permission_property
+from frappe.website.doctype.website_settings.website_settings import (
+    add_signup_role,
+    remove_signup_role,
+)
 
 from helpdesk.consts import DEFAULT_ARTICLE_CATEGORY, DEFAULT_SLA
 from helpdesk.helpdesk.doctype.hd_customer.hd_customer import CUSTOMER_ROLES
@@ -20,6 +24,7 @@ from .welcome_ticket import create_welcome_ticket
 def before_uninstall():
     # The portal's route goes with the app
     clear_website_home_page()
+    remove_signup_role("HD Customer")
 
 
 def after_install():
@@ -232,18 +237,9 @@ def setup_customer_role(fresh_install=True):
         role_doc.save()
 
     if fresh_install:
-        set_default_signup_role(overwrite=True)
+        add_signup_role("HD Customer")
         # Single defaults aren't stored on install; the home pages assume it
         frappe.db.set_single_value("HD Settings", "prefer_knowledge_base", 1)
-
-
-def set_default_signup_role(overwrite=False):
-    if overwrite or not frappe.db.get_single_value(
-        "Website Settings", "default_signup_role"
-    ):
-        frappe.db.set_single_value(
-            "Website Settings", "default_signup_role", "HD Customer"
-        )
 
 
 def add_website_settings_permission():
