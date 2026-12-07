@@ -98,7 +98,8 @@
     <Alert
       :title="email.data.hold_title"
       :description="email.data.hold_description"
-      :primary-action="blockAction"
+      :primary-action="recoverAction"
+      :secondary-action="blockAction"
     />
 
     <!-- full height: the panel scrolls, not the mail inside it -->
@@ -147,8 +148,12 @@ import {
 } from "frappe-ui";
 import { computed, ref, watch } from "vue";
 
-const props = defineProps<{ name: string; blockedAt: number }>();
-const emit = defineEmits<{ block: [] }>();
+const props = defineProps<{
+  name: string;
+  recovering: boolean;
+  blockedAt: number;
+}>();
+const emit = defineEmits<{ recover: []; block: [] }>();
 
 const email = createResource({
   url: "helpdesk.api.suspended_email.get_suspended_email",
@@ -162,8 +167,19 @@ watch(
   () => email.reload()
 );
 
+// a blocked sender's mail, or one with no sender, offers neither
+const canAct = computed(() => email.data.sender && !email.data.blocked);
+const recoverAction = computed(() =>
+  canAct.value
+    ? {
+        label: __("Recover as ticket"),
+        loading: props.recovering,
+        onClick: () => emit("recover"),
+      }
+    : undefined
+);
 const blockAction = computed(() =>
-  email.data.sender && !email.data.blocked
+  canAct.value
     ? { label: __("Block sender"), onClick: () => emit("block") }
     : undefined
 );

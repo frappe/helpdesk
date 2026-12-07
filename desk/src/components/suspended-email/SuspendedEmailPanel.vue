@@ -52,7 +52,9 @@
     <SuspendedEmailContent
       :key="name"
       :name="name"
+      :recovering="recovering"
       :blocked-at="blockedAt"
+      @recover="emit('recover')"
       @block="emit('block')"
     />
   </aside>
