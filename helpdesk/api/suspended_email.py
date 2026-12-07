@@ -32,8 +32,11 @@ def get_suspended_emails(
     held_as: str = "",
     received: str = "",
     page_length: int = 20,
+    name: str = "",
 ) -> dict:
     query = frappe.qb.from_(UnhandledEmail).where(is_held(held_as))
+    if name:
+        query = query.where(UnhandledEmail.name == name)
     if sender := sender.strip():
         query = query.where(
             UnhandledEmail.sender.like(f"%{sender}%")

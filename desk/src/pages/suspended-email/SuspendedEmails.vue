@@ -290,8 +290,26 @@ const columns = computed(() => {
 const senderLabel = (row: HeldEmailRow) =>
   row.sender_full_name || row.sender || __("Unknown sender");
 
+// the open mail may still match on a page not loaded yet
+const openStillMatches = createResource({
+  url: "helpdesk.api.suspended_email.get_suspended_emails",
+});
+
 function closeIfUnlisted() {
-  if (openName.value && openIndex.value < 0) openName.value = "";
+  const name = openName.value;
+  if (!name || openIndex.value >= 0) return;
+  if (emails.data.total_count <= rows.value.length) {
+    openName.value = "";
+    return;
+  }
+  openStillMatches.submit(
+    { ...filters, name, page_length: 1 },
+    {
+      onSuccess(data) {
+        if (!data.total_count && openName.value === name) openName.value = "";
+      },
+    }
+  );
 }
 
 function applyFilters() {

@@ -19,8 +19,7 @@ def parse_mail(raw: str | None) -> EmailMessage:
 
 def get_header_fields(raw: str | None) -> dict:
     msg = parse_mail(raw)
-    # mailing lists rewrite From and keep the sender in X-Original-From
-    senders = get_addresses(msg, "X-Original-From") or get_addresses(msg, "From")
+    senders = get_addresses(msg, "From")
     sender = senders[0] if senders else {"name": "", "email": ""}
     return {
         "sender": sender["email"].lower(),

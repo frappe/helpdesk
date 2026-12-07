@@ -9,6 +9,9 @@ from helpdesk.api.suspended_email import (
     get_suspended_email,
     get_suspended_emails,
 )
+from helpdesk.patches.add_unhandled_email_fields import (
+    execute as backfill_unhandled_email_fields,
+)
 from helpdesk.test_utils import (
     create_agent,
     create_contact,
@@ -117,8 +120,40 @@ class TestSuspendedEmail(IntegrationTestCase):
             self.assertEqual(get_suspended_email_names(subject="nothing like this"), [])
 
             first_page = get_suspended_emails(page_length=2)
+            self.assertEqual(
+                get_suspended_email_names(name=invoice, subject="invoice"), [invoice]
+            )
+            self.assertEqual(get_suspended_email_names(name=invoice, sender="mail"), [])
         self.assertEqual([row.name for row in first_page["data"]], [alert, bounce])
         self.assertEqual(first_page["total_count"], 3)
+
+    def test_mail_held_before_the_upgrade_is_listed_after_migrate(self):
+        name = make_unhandled_email(
+            sender="Mail System <MAILER-DAEMON@example.com>",
+            subject="Undelivered Mail",
+        )
+        blank = {"sender": "", "sender_full_name": "", "subject": ""}
+        frappe.db.set_value("Unhandled Email", name, blank)
+
+        backfill_unhandled_email_fields()
+
+        row = get_suspended_emails()["data"][0]
+        self.assertEqual(row.name, name)
+        self.assertEqual(row.sender, "mailer-daemon@example.com")
+        self.assertEqual(row.sender_full_name, "Mail System")
+        self.assertEqual(row.subject, "Undelivered Mail")
+
+    def test_the_sender_is_read_from_from_only(self):
+        raw = (
+            "From: Alerts <alerts@example.com>\n"
+            "X-Original-From: Someone Else <ceo@example.com>\n"
+            "Subject: Disk almost full\n\nbody\n"
+        )
+        make_unhandled_email(raw=raw)
+
+        row = get_suspended_emails()["data"][0]
+        self.assertEqual(row.sender, "alerts@example.com")
+        self.assertEqual(row.sender_full_name, "Alerts")
 
     def test_opening_a_mail_returns_its_safe_content_and_files(self):
         with self.freeze_time("2026-12-02 10:00:00"):
