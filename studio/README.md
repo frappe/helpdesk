@@ -179,11 +179,12 @@ Keep `page_name` the same. Move the `.json` and `.ts` to the new folder name tog
 
 ## Telemetry
 
-The portal sends no browser telemetry. Its success metrics are captured on the server with `capture_customer_event` (`helpdesk/utils.py`), which skips agents, so the numbers count customers only. `category_created` is the one agent event here. Events go to Pulse with app `helpdesk`.
+The portal sends no browser telemetry, so a page reached by navigating inside the portal is not counted as a visit. Its success metrics are captured on the server with `capture_customer_event` (`helpdesk/utils.py`), which skips agents, so the numbers count customers only. `category_created` is the one agent event here. Events go to Pulse with app `helpdesk`.
 
 | Event | Where | Measures |
 | --- | --- | --- |
-| `customer_portal_visited` | `update_website_context`, once a day per signed-in customer | Daily active customers |
+| `portal_visited` (`path`, `is_guest`) | `capture_portal_visit`, once a day per visitor, guests included (by IP), bots skipped | Daily portal visitors, and the page they landed on |
+| `help_home_visited` (`path`, `is_guest`) | same, only for `/help` | Daily visitors to the help home page |
 | `ticket_created_via_customer` (`entry_point`) | `HDTicket.capture_ticket_created_telemetry_events` | Tickets raised in the portal, and from where |
 | `ticket_created_from_article` (`article`) | same | Articles that did not answer the question |
 | `customer_replied` | `HDTicket.create_communication_via_contact` | Replies from the portal |
