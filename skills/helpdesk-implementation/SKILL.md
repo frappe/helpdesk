@@ -1,6 +1,6 @@
 ---
 name: helpdesk-implementation
-description: Set up Frappe Helpdesk for a business and see it through to daily use. Ask how support works today, agree a setup plan in their words, set up the support inbox, agents, assignment, teams, ticket types, an SLA, saved replies, customers, the knowledge base and the portal, then check every step on the site's data. Use when someone wants to set up, implement or start using Helpdesk, asks what to do next in their Helpdesk setup, or asks whether their team is really using it, when the site runs the Helpdesk app.
+description: Take a business from a new Helpdesk site to a team that works every customer issue in it, through an agreed plan checked on the site's data. Use when someone wants to set up, implement, roll out or start using Helpdesk as a whole, asks what is next in their Helpdesk setup, or asks whether they are live or their team really uses it, when the site runs the Helpdesk app. For one task, such as a single SLA, team or saved reply, use frappe-helpdesk instead.
 ---
 
 # Setting up Frappe Helpdesk
@@ -14,8 +14,9 @@ The work has four parts, in this order: **agree the plan**, **set up**, **start 
 ## Before you start
 
 1. Call `helpdesk.api.auth.get_user`. Without `is_manager`, stop and say who can do the setup.
-2. Look for a plan. List `Note` with `{"title": ["like", "Helpdesk setup plan%"]}`. If one exists, read it and go to "Check where it stands". Do not start a second plan.
-3. Read what is already there: `HD Settings`, `HD Agent` (`user`, `is_active`), `HD Team`, `HD Ticket Type`, `HD Ticket Priority`, `HD Ticket Status`, `HD Service Level Agreement`, `Assignment Rule` with `{"document_type": "HD Ticket"}`, `Email Account`, and the count of `HD Ticket`. A site with real tickets is not a fresh site: a change to a status, priority or SLA then changes how live tickets are timed.
+2. Look for a plan. List `Note` with `{"title": ["like", "Helpdesk setup plan%"]}`. If one exists, read it and its comments (`reference/plan.md`) and go to "Check where it stands". Do not start a second plan.
+3. Read what the first-run setup did. `HD Settings` `setup_complete` is 1 once a System Manager finished or skipped it, so it does not mean every part was done. Check its parts on the data: `brand_name` and `brand_logo` set, an `Email Account` for tickets, and the agents (`HD Agent`). Someone invited who has not accepted has no `HD Agent` yet, so ask who was invited. Do not ask again for what is there; confirm it with the person.
+4. Read what is already there: `HD Settings`, `HD Agent` (`user`, `is_active`), `HD Team`, `HD Ticket Type`, `HD Ticket Priority`, `HD Ticket Status`, `HD Service Level Agreement`, `Assignment Rule` with `{"document_type": "HD Ticket"}`, `Email Account`, and the count of `HD Ticket`. A site with real tickets is not a fresh site: a change to a status, priority or SLA then changes how live tickets are timed.
 
 ## 1. Agree the plan
 
@@ -45,7 +46,7 @@ Work the setup steps of the plan in order. For each one:
 3. Wait for a yes. Ask even when the chat approves writes on its own: the person must see each change to their helpdesk before it is made.
 4. Write, ten records or fewer at a time.
 5. Run the step's **Done when** check. Say whether it passed, and what the data showed.
-6. On a pass, mark the step done in the plan (show that edit too), and name the next step.
+6. On a pass, add a log comment to the plan (show it too), and name the next step.
 
 Warn before a change that is hard to undo. These are listed in "One-way doors".
 
@@ -55,7 +56,7 @@ To bring in their customers and contacts: under about 50 rows, create them in ba
 
 From here the steps belong to their agents: the first real ticket answered, the first one resolved, a saved reply used. **Never reply to, comment on, resolve or create their tickets for them**, and never write their help articles' final text without their words. A reply you send goes to a real customer, and a ticket you closed proves nothing about whether they use Helpdesk. Explain how to do it in the app, then check that it happened.
 
-A record counts for a use step when it was made after setup by someone who is not a setup user. The plan lists the setup users: an implementer or partner who set up the site for them. When the business set itself up, the list is empty and every record after setup counts.
+A record counts for a use step when it was made after the plan's start date by someone who is not a setup user. The plan lists the setup users: an implementer or partner who set up the site for them. When the business set itself up, the list is empty and every record after the start counts.
 
 ## 4. Check where it stands
 
@@ -63,7 +64,7 @@ When they ask "where are we", "what's next" or "is it working", run the **Done w
 
 They are **live** when their live condition holds and their own agents worked tickets in the last 7 days. Check it again 30 and 90 days after the plan's start date. Live at day 90 is the goal; setup is not.
 
-Offer, at the end of every session, to add three lines to the plan's log: what was done, what failed, what is next.
+Offer, at the end of every session, to add a log comment to the plan: what was done, what failed, what is next.
 
 ## Scope
 
@@ -96,17 +97,14 @@ Never work around a permission error. Say which role the step needs.
 
 ## Traps
 
-- **A new site is not empty.** Install creates statuses Open, Replied (a Paused one), Resolved and Closed; priorities Urgent, High, Medium and Low; ticket types Unspecified, Question, Bug and Incident; teams Billing and Product Experts; a default SLA "Standard" on a holiday list "Default" with no holidays in it; a "General" knowledge base category with an "Introduction" article; and a welcome ticket. Rename, disable or keep each one with the person. Do not stack theirs beside them.
-- **Nobody is assigned until a rule says so.** The base `Assignment Rule` "Support Rotation" (`HD Settings` `base_support_rotation`) is disabled at install. A team's own rule, "<team> - Support Rotation", assigns only tickets whose `agent_group` is that team.
-- **An agent exists only after they accept.** Inviting with the Agent role makes the `HD Agent` when the person accepts. A pending invite is not an agent.
-- **Team members are replaced whole.** Read the team, then send its full `users` list with the change. A team with no members has its rule disabled.
-- **An SLA needs a holiday list, and a row for each priority it covers.** A ticket whose priority has no row gets no SLA. Times are seconds of working time.
-- **Set both forms of a condition.** On an SLA or an assignment rule, set the Python `condition` (or `assign_condition`) and the `*_json` form, so the app can show and edit it.
-- **Never take a password in chat.** The person connects the support mailbox in Helpdesk, under Settings, Email Accounts. You check the result.
+The setup traps are in `frappe-helpdesk`'s `reference/setup.md`: what a new site already has, the base assignment rule, pending invites, team members, SLAs, conditions and the mailbox password. Read them before you write. These are specific to this skill:
+
+- **Only the plan's owner can edit its Note.** A Desk User may change only their own Notes. Anyone who can read the plan can comment on it, so progress goes in comments (`reference/plan.md`).
+- **Agent Managers cannot read `Communication`.** Read a ticket's emails through its activity timeline, and numbers through the report methods, as `frappe-helpdesk` shows.
 - **Read in pages.** Ask for 100 rows or fewer at a time. For counts, count; do not list.
 
 ## Reference
 
 - `reference/interview.md`: the questions, in order, and what each answer decides.
 - `reference/steps.md`: every step, when it applies, what you do, what they do, and its Done when check.
-- `reference/plan.md`: how to write the plan as a Note on the site.
+- `reference/plan.md`: how to keep the plan as a Note on the site, with progress in its comments.

@@ -2,7 +2,7 @@
 
 Each step has a key, a title to rewrite in their words, when it applies, what you do, what they do, and a **Done when** check. A check is a read on the site's data. Never mark a step done on someone's word alone, except where the step says so.
 
-"Setup users" and "agreed" values come from the plan (`plan.md`). "After setup" means after the date the last setup step was marked done. The calls are in `frappe-helpdesk` and its `reference/setup.md`.
+"Setup users", "agreed" values and the start date come from the plan (`plan.md`). "After the start" means after the plan's start date. The calls are in `frappe-helpdesk` and its `reference/setup.md`.
 
 Always in the plan: `basics`, `agents`, `assignment`, `ticket-types`, `first-answer`, `first-resolved`, `regular-use`, `weekly-use`. Add the rest when the interview turns them on.
 
@@ -10,7 +10,7 @@ Always in the plan: `basics`, `agents`, `assignment`, `ticket-types`, `first-ans
 
 ### `basics`: Customers see your name
 
-- **Do:** set `HD Settings` `brand_name` and `brand_logo` (a file they give you). Decide with them what to do with the install defaults listed in the traps of `SKILL.md`, and with the welcome ticket.
+- **Do:** set `HD Settings` `brand_name` and `brand_logo` (a file they give you). The first-run setup may have set both already: confirm them. Decide with them what to do with what a new site already has (`frappe-helpdesk`'s `reference/setup.md`), and with the welcome ticket.
 - **Done when:** `HD Settings` `brand_name` is the agreed name.
 
 ### `inbox`: Emails to your support address become tickets
@@ -18,7 +18,7 @@ Always in the plan: `basics`, `agents`, `assignment`, `ticket-types`, `first-ans
 - **When:** customers email them.
 - **They do:** add the mailbox in Helpdesk, under Settings, Email Accounts. They type the password or sign in there. Never take it in chat.
 - **Do:** check the result. Then ask them to send one test email from an address they own.
-- **Done when:** an `Email Account` with `enable_incoming` 1 and `enable_outgoing` 1, whose `append_to` is `HD Ticket` or that has an `imap_folder` row with `append_to` `HD Ticket`. After the test, an `HD Ticket` with `email_account` set to that account.
+- **Done when:** an `Email Account` with `enable_incoming` 1 whose `append_to` is `HD Ticket`, or that has an `imap_folder` row with `append_to` `HD Ticket`, and an `Email Account` with `enable_outgoing` 1. They can be the same account or two. After the test, an `HD Ticket` with `email_account` set to the incoming account, and a reply to it sent.
 
 ### `agents`: Everyone who answers customers can sign in
 
@@ -30,7 +30,7 @@ Always in the plan: `basics`, `agents`, `assignment`, `ticket-types`, `first-ans
 ### `assignment`: Each new ticket gets an owner
 
 - **Agree:** who takes new tickets, in their words: "everyone in turn", "Priya takes billing".
-- **Do:** with one group, enable the base rule named in `HD Settings` `base_support_rotation` and set its `users`. For a split by kind of ticket, create an `Assignment Rule` with `document_type` `HD Ticket`, a `description`, `rule`, `users`, `assignment_days`, and both `assign_condition` (such as `status == 'Open' and ticket_type == 'Billing'`) and `assign_condition_json`. For teams, see `teams`.
+- **Do:** with one group, check the base rule named in `HD Settings` `base_support_rotation` is enabled and has the agreed `users`. Enable it if it is not. For a split by kind of ticket, create an `Assignment Rule` with `document_type` `HD Ticket`, a `description`, `rule`, `users`, `assignment_days`, and both `assign_condition` (such as `status == 'Open' and ticket_type == 'Billing'`) and `assign_condition_json`. For teams, see `teams`.
 - **Done when:** at least one `Assignment Rule` on `HD Ticket` with `disabled` 0 and users, matching what was agreed. After setup, new tickets have `_assign` set.
 
 ### `teams`: Tickets reach the right group
@@ -54,6 +54,7 @@ Always in the plan: `basics`, `agents`, `assignment`, `ticket-types`, `first-ans
 ### `sla`: Your response promise is tracked
 
 - **When:** they promise response or resolution times.
+- **Say first:** the default SLA "Standard" (Monday to Friday, 10:00 to 18:00) times every ticket from day one, so tickets can show as due or late before this step is done. When they promise nothing, agree whether to keep it, change its hours or disable it.
 - **Agree:** working days and hours, breaks, holidays, and a response and resolution time per priority.
 - **Do:** add their holidays to an `HD Service Holiday List`. Then edit the default SLA (or create one with `default_sla` 1) as `reference/setup.md` in `frappe-helpdesk` shows. Times are in seconds of working time.
 - **Done when:** an `HD Service Level Agreement` with `enabled` 1 and `default_sla` 1, a `priorities` row for each agreed priority with the agreed times, `support_and_resolution` rows for the agreed days, and a `holiday_list` that holds the agreed holidays.
@@ -96,16 +97,16 @@ Their agents do these. You explain how, then check.
 
 ### `first-answer`: Your team answers a real ticket
 
-- **Done when:** an `HD Ticket` created after setup, with `first_responded_on` set, whose first reply (`Communication` with `sent_or_received` Sent) came from someone who is not a setup user.
+- **Done when:** an `HD Ticket` created after the start, with `first_responded_on` set, whose first email from an agent in its activity timeline (`frappe.desk.form.activity.get_activity_timeline`) has an `author.email` that is not a setup user.
 
 ### `first-resolved`: Your team resolves a real ticket
 
-- **Done when:** an `HD Ticket` created after setup with `status_category` Resolved, last changed by someone who is not a setup user.
+- **Done when:** an `HD Ticket` created after the start with `status_category` Resolved, whose activity timeline has a `version` entry changing `status` to a Resolved-category status, with an `author.email` that is not a setup user. Do not use `modified_by`: SLA updates, scheduled jobs and saved reply actions also save the ticket.
 
 ### `sla-met`: You keep your promise
 
 - **When:** `sla` is on.
-- **Done when:** five or more tickets created after setup with `agreement_status` Fulfilled. Five is a starting guess.
+- **Done when:** five or more tickets created after the start with `agreement_status` Fulfilled. Five is a starting guess.
 
 ### `saved-reply-used`: Your team uses saved replies
 
@@ -120,7 +121,7 @@ Their agents do these. You explain how, then check.
 
 ### `weekly-use`: Helpdesk is part of your week
 
-- **Done when:** agents who are not setup users replied to or changed tickets in three different calendar weeks.
+- **Done when:** in three different calendar weeks, a ticket got its first response (`first_responded_on`) or was resolved (`resolution_date`) while assigned (`_assign`) to an agent who is not a setup user. For each week, open one such ticket's activity timeline and confirm that agent is the `author.email` of the reply or the status change.
 
 ### `live`: Helpdesk is working, in your words
 
