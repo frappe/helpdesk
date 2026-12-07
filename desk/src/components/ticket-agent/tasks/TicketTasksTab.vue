@@ -1,5 +1,5 @@
 <template>
-  <div class="flex flex-1 flex-col">
+  <div class="flex flex-1 flex-col pb-[var(--composer-reserve,0px)]">
     <div
       v-if="!total && !tasks.tasks.loading"
       class="flex flex-1 flex-col items-center justify-center gap-3 p-8"
