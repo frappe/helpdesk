@@ -545,16 +545,6 @@ class HDTicket(Document, CustomerEditController):
         # its Notification Log row derives app="helpdesk" from the ticket
         assign({"assign_to": [agent], "doctype": "HD Ticket", "name": self.name})
 
-    def add_tag(self, tag: str, color: str = "Gray"):
-        """Tag this ticket and add helpdesk to the Tag's apps.
-
-        Core ``Document.add_tag`` passes no app, so the tag would not list in
-        the helpdesk picker.
-        """
-        from helpdesk.api.tags import apply_tag
-
-        apply_tag(self.doctype, self.name, tag, color)
-
     def get_assigned_agents(self):
         assignees = get_assignees({"doctype": "HD Ticket", "name": self.name})
         if len(assignees) > 0:

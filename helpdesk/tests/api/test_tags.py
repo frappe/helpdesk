@@ -51,7 +51,7 @@ class TestTicketTags(FrappeTestCase):
 
     def test_doc_add_and_remove_tag(self):
         frappe.set_user(AGENT_EMAIL)
-        # the ticket overrides core's add_tag, which passes no app
+        # core's add_tag gives the tag the app of HD Ticket's module
         self.ticket.add_tag("vip-customer", "Red")
 
         self.assertEqual(frappe.db.get_value("Tag", "vip-customer", "color"), "Red")
