@@ -181,6 +181,8 @@ const props = withDefaults(
   defineProps<{
     template?: string;
     initialSubject?: string;
+    // Plain text, such as a `?description=` link from another site.
+    initialDescription?: string;
     origin?: Record<string, unknown>;
     isAgent?: boolean;
     suggestArticles?: boolean;
@@ -189,7 +191,7 @@ const props = withDefaults(
     // The desk's `$dialog`, so its form scripts render as on the ticket page.
     dialog?: (options: Record<string, unknown>) => unknown;
   }>(),
-  { template: "Default", initialSubject: "" }
+  { template: "Default", initialSubject: "", initialDescription: "" }
 );
 
 const emit = defineEmits<{
@@ -199,7 +201,7 @@ const emit = defineEmits<{
 
 const router = useRouter();
 const subject = ref(props.initialSubject);
-const description = ref("");
+const description = ref(textToHtml(props.initialDescription));
 const attachments = ref([]);
 const isCreating = ref(false);
 const uploading = ref(0);
@@ -292,6 +294,23 @@ onBeforeUnmount(() => {
     );
   }
 });
+
+// Text nodes only, so a crafted link can't put markup, links or images in the ticket.
+function textToHtml(text: string) {
+  return text
+    .trim()
+    .split(/\n\s*\n/)
+    .filter(Boolean)
+    .map((block) => {
+      const paragraph = document.createElement("p");
+      block.split(/\r?\n/).forEach((line, index) => {
+        if (index) paragraph.append(document.createElement("br"));
+        paragraph.append(line);
+      });
+      return paragraph.outerHTML;
+    })
+    .join("");
+}
 
 function applyFilters(fieldname: string, filters: any = null) {
   applyFieldFilters(template.data.fields, fieldname, filters, model, oldFields);
