@@ -279,7 +279,7 @@ import {
   defaultBannerTitle,
 } from "@helpdesk/shared/knowledgeBaseBanner";
 import "../../../../studio/helpdesk/styles/newsreader.css";
-import { Button, call, createListResource, dayjsLocal } from "frappe-ui";
+import { Button, dayjsLocal } from "frappe-ui";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import SetupPreviewDesk from "./SetupPreviewDesk.vue";
 import { SAMPLE_TICKET, nameOf } from "./preview";
@@ -416,55 +416,46 @@ type SiteTicket = {
   _assign: string | null;
   creation: string;
 };
-const siteTicketList = createListResource({
-  doctype: "HD Ticket",
-  fields: [
-    "name",
-    "subject",
-    "status",
-    "priority",
-    "agreement_status",
-    "_assign",
-    "creation",
-  ],
-  orderBy: "creation desc",
-  pageLength: 20,
-});
-
 async function siteTickets(): Promise<TicketRow[]> {
-  await siteTicketList.reload();
-  const tickets: SiteTicket[] = siteTicketList.data ?? [];
-  const assignees = tickets.map((t) => JSON.parse(t._assign || "[]")[0] ?? "");
-  const names = await assigneeNames([
-    ...new Set(assignees.filter(Boolean)),
-  ]).catch(() => ({}));
-  return tickets.map((t, i) => ({
-    id: t.name,
-    subject: t.subject,
-    status: t.status,
-    response:
-      t.agreement_status === "Fulfilled" || t.agreement_status === "Failed"
-        ? t.agreement_status
-        : "",
-    assigned: assignees[i],
-    assignedName: names[assignees[i]],
-    priority: t.priority,
-    created: dayjsLocal(t.creation).fromNow(),
-  }));
-}
-
-async function assigneeNames(users: string[]): Promise<Record<string, string>> {
-  if (!users.length) return {};
-  const rows: { name: string; full_name: string }[] = await call(
-    "frappe.client.get_list",
-    {
-      doctype: "User",
-      filters: { name: ["in", users] },
-      fields: ["name", "full_name"],
-      limit_page_length: 0,
-    }
-  );
-  return Object.fromEntries(rows.map((u) => [u.name, u.full_name]));
+  const params = new URLSearchParams({
+    fields: JSON.stringify([
+      "name",
+      "subject",
+      "status",
+      "priority",
+      "agreement_status",
+      "_assign",
+      "creation",
+    ]),
+    order_by: "creation desc",
+    limit: "20",
+    with_user_info: "1",
+  });
+  const res = await fetch(`/api/v2/document/HD Ticket?${params}`);
+  if (!res.ok) throw new Error(res.statusText);
+  const {
+    data: tickets,
+    user_info: users = {},
+  }: {
+    data: SiteTicket[];
+    user_info?: Record<string, { fullname: string }>;
+  } = await res.json();
+  return tickets.map((t) => {
+    const assigned = JSON.parse(t._assign || "[]")[0] ?? "";
+    return {
+      id: t.name,
+      subject: t.subject,
+      status: t.status,
+      response:
+        t.agreement_status === "Fulfilled" || t.agreement_status === "Failed"
+          ? t.agreement_status
+          : "",
+      assigned,
+      assignedName: users[assigned]?.fullname,
+      priority: t.priority,
+      created: dayjsLocal(t.creation).fromNow(),
+    };
+  });
 }
 
 const isPortal = computed(() => isPortalPage(page.value));
