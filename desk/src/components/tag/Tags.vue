@@ -70,7 +70,7 @@
           </div>
         </template>
         <template #search-suffix>
-          <ShortcutKey v-if="!queryText" combo="G" />
+          <ShortcutKey v-if="!queryText" combo="G" size="sm" />
         </template>
         <template #item-prefix="{ item }">
           <span
