@@ -5,6 +5,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "sender_search",
   "sender_full_name",
   "sender",
   "subject",
@@ -18,11 +19,19 @@
  ],
  "fields": [
   {
+   "fieldname": "sender_search",
+   "fieldtype": "Small Text",
+   "label": "Sender",
+   "description": "The sender's name and address, so one filter matches either",
+   "hidden": 1,
+   "in_standard_filter": 1,
+   "ignore_xss_filter": 1
+  },
+  {
    "fieldname": "sender_full_name",
    "fieldtype": "Small Text",
    "label": "Sender Name",
    "read_only": 1,
-   "in_standard_filter": 1,
    "ignore_xss_filter": 1
   },
   {
@@ -30,7 +39,6 @@
    "fieldtype": "Small Text",
    "label": "Sender Email",
    "read_only": 1,
-   "in_standard_filter": 1,
    "ignore_xss_filter": 1
   },
   {

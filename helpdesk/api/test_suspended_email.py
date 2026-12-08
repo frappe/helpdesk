@@ -3,7 +3,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from helpdesk.api.doc import get_filterable_fields, sort_options
+from helpdesk.api.doc import get_filterable_fields, get_quick_filters, sort_options
 from helpdesk.api.suspended_email import (
     block_senders,
     delete_suspended_emails,
@@ -237,6 +237,19 @@ class TestSuspendedEmail(IntegrationTestCase):
         row = get_suspended_email_list()["data"][0]
         self.assertEqual(row.sender, "alerts@example.com")
         self.assertEqual(row.sender_full_name, "Alerts")
+
+    def test_one_sender_filter_matches_name_or_address(self):
+        named = make_suspended_email(
+            sender="Paylane Billing <invoices@paylane.example>"
+        )
+        make_suspended_email(sender="Monitoring <alerts@example.com>")
+
+        for text in ("paylane billing", "invoices@pay"):
+            with self.subTest(text=text):
+                filters = [["sender_search", "LIKE", f"%{text}%"]]
+                self.assertEqual(get_suspended_email_names(filters), [named])
+        quick_filters = [f["name"] for f in get_quick_filters("HD Suspended Email")]
+        self.assertEqual(quick_filters, ["sender_search", "subject", "held_as"])
 
     def test_headers_are_stored_as_text_not_html(self):
         name = make_suspended_email(subject="Load <b>high</b> on <db-1>")

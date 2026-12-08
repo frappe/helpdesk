@@ -92,7 +92,8 @@ class HDSuspendedEmail(Document):
         )
         # first, as a File still set in an Attach field cannot be deleted
         cleared = dict.fromkeys(
-            ("sender", "sender_full_name", "subject", "raw_email"), ""
+            ("sender", "sender_full_name", "sender_search", "subject", "raw_email"),
+            "",
         )
         self.db_set({**cleared, "status": DELETED})
         for file in files:
@@ -171,6 +172,7 @@ def get_header_fields(raw: bytes | None) -> dict:
         "sender": sender["email"].lower(),
         "sender_full_name": sender["name"],
         "subject": get_header(msg, "Subject").strip(),
+        "sender_search": f"{sender['name']} {sender['email']}".strip(),
     }
     # raw 8-bit headers parse to surrogates, which the database refuses
     return {

@@ -180,12 +180,7 @@ const recoverAction = computed(() =>
 );
 const blockAction = computed(() =>
   canAct.value
-    ? {
-        label: __("Block sender"),
-        theme: "red" as const,
-        variant: "subtle" as const,
-        onClick: () => emit("block"),
-      }
+    ? { label: __("Block sender"), onClick: () => emit("block") }
     : undefined
 );
 
