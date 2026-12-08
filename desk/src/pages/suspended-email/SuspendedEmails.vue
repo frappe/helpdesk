@@ -35,7 +35,6 @@
 import LayoutHeader from "@/components/LayoutHeader.vue";
 import ListViewBuilder from "@/components/ListViewBuilder.vue";
 import SuspendedEmailPanel from "@/components/suspended-email/SuspendedEmailPanel.vue";
-import { useScreenSize } from "@/composables/screen";
 import { __ } from "@/translation";
 import { createResource, dialog, toast, usePageMeta } from "frappe-ui";
 import { computed, h, ref, watch } from "vue";
@@ -49,7 +48,6 @@ interface HeldEmailRow {
   subject: string;
 }
 
-const { isMobileView } = useScreenSize();
 const listView = ref();
 const openName = ref("");
 
@@ -68,13 +66,13 @@ const selectBannerActions = computed(() => [
   {
     label: __("Recover as tickets"),
     icon: "lucide-ticket-plus",
-    inline: !isMobileView.value,
+    inline: true,
     onClick: (names: Set<string>) => recoverMany([...names]),
   },
   {
     label: __("Block senders"),
     icon: "lucide-ban",
-    inline: !isMobileView.value,
+    inline: true,
     onClick: (names: Set<string>) => block([...names]),
   },
   // the same label replaces the list's own Delete, which only managers get

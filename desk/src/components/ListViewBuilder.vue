@@ -567,7 +567,7 @@ const exposeFunctions = {
   unselectAll: () => {},
 };
 
-/** Banner actions. `inline` picks the ones shown as buttons; the rest fill the "..." menu. */
+/** Banner actions. `inline` picks the ones shown as buttons; the rest fill the "..." menu, as all do on a phone. */
 function selectBannerOptions(
   selections: Set<string>,
   unselectAll = () => {},
@@ -597,7 +597,8 @@ function selectBannerOptions(
 
   return [...userActions, ...defaultActions].filter(
     (action) =>
-      Boolean(action.inline) === inline && (action.condition?.() ?? true)
+      Boolean(action.inline && !isMobileView.value) === inline &&
+      (action.condition?.() ?? true)
   );
 }
 
