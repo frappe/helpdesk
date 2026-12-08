@@ -271,38 +271,36 @@ async function exportRows(
     pageLength = listSelections.value.size;
     conditions.push(["name", "in", Array.from(listSelections.value)]);
   }
-  const filters = JSON.stringify(conditions);
-
   postDownload("/api/method/frappe.desk.reportview.export_query", {
     file_format_type: export_type,
     title: "HD Ticket",
     doctype: "HD Ticket",
     fields,
-    filters,
+    filters: JSON.stringify(conditions),
     order_by,
-    page_length: pageLength,
-    start: 0,
+    page_length: String(pageLength),
+    start: "0",
     view: "Report",
-    with_comment_count: 1,
+    with_comment_count: "1",
   });
   reset();
   showExportModal.value = false;
 }
 
-/** `export_query` accepts POST only; a form post still lets the browser save the file. */
-function postDownload(url: string, params: Record<string, string | number>) {
+/** `export_query` takes POST only, so submit a form and let the browser download. */
+function postDownload(url: string, params: Record<string, string>) {
   const form = document.createElement("form");
   form.method = "POST";
   form.action = url;
-  const values = { ...params, csrf_token: (window as any).csrf_token };
-  for (const [name, value] of Object.entries(values)) {
+  const fields = { ...params, csrf_token: window.csrf_token ?? "" };
+  for (const [name, value] of Object.entries(fields)) {
     const input = document.createElement("input");
     input.type = "hidden";
     input.name = name;
-    input.value = String(value);
-    form.appendChild(input);
+    input.value = value;
+    form.append(input);
   }
-  document.body.appendChild(form);
+  document.body.append(form);
   form.submit();
   form.remove();
 }
