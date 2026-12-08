@@ -103,8 +103,8 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
     if (!phone) {
       // the palette reads the ticket doc, whose tags follow live changes; the tick is its only svg
       await watcher.keyboard.press("Control+k");
-      await watcher.getByRole("combobox", { name: /Search commands/ }).fill("Tags");
-      await watcher.getByRole("option", { name: /^Tags/ }).click();
+      await watcher.getByRole("textbox", { name: /Search commands/ }).fill("Edit tags");
+      await watcher.getByRole("option", { name: /^Edit tags/ }).click();
       await expect(watcher.getByRole("option", { name: tag, exact: true }).locator("svg")).toHaveCount(1);
       await watcher.keyboard.press("Escape");
     }
