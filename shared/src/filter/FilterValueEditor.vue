@@ -141,7 +141,7 @@
 
 <script setup lang="ts">
 import BackButton from "./BackButton.vue";
-import { useDevice } from "../device";
+import { isMac } from "../utils";
 import { __ } from "../translation";
 import { useDebounceFn, useEventListener } from "@vueuse/core";
 import {
@@ -202,7 +202,6 @@ const operatorLabel = computed(
     operators.value.find((option) => option.value === operator.value)?.label ||
     operator.value
 );
-const { isMac } = useDevice();
 const operatorTooltip = __("Change operator ({0})", isMac ? "⌥↓/↑" : "Alt+↓/↑");
 const operatorOptions = computed(() =>
   operators.value.map((option) => ({
