@@ -10,9 +10,8 @@
 <script setup lang="ts">
 import { KeyboardShortcut } from "frappe-ui";
 
-/** frappe-ui's key chips in their upcoming `variant="outline"` look and sizes (frappe/frappe-ui#1408). */
-// #1408 centres key text with `text-box` trimming; 1.3.0 has no text element to
-// trim, so `pt-px` stands in and icons, centred already, go back up.
+/** Stand-in for frappe-ui#1408's outline `KeyboardShortcut`; delete once it ships. */
+// `pt-px` centres the text; icons move back up.
 withDefaults(defineProps<{ combo: string; size?: "sm" | "md" | "lg" }>(), {
   size: "md",
 });
