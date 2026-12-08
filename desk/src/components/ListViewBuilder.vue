@@ -189,6 +189,9 @@
       class="list-rows"
     >
       <ListRowItem :item="item" :column="column" :row="row">
+        <template v-if="idx === 0 && options.rowPrefix" #prefix>
+          <component :is="options.rowPrefix(row)" />
+        </template>
         <component
           :is="listCell(column, row, item, idx)"
           :key="column.key"
@@ -356,6 +359,8 @@ interface P {
     doctype: string;
     defaultFilters?: Record<string, any>;
     columnConfig?: Record<string, any>;
+    // drawn before the first column, whichever column an agent puts first
+    rowPrefix?: (row: any) => VNode | null;
     // what a Link quick filter shows for its value, by fieldname
     quickFilterTitles?: Record<string, (value: string) => string | undefined>;
     emptyState?: {

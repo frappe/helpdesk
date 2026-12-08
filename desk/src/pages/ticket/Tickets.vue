@@ -85,7 +85,10 @@ import { useTicketStatusStore } from "@/stores/ticketStatus";
 import { __ } from "@/translation";
 import { View } from "@/types";
 import { resolutionBadge, responseBadge } from "@helpdesk/shared/ticketCells";
-import { Badge, usePageMeta } from "frappe-ui";
+import WhatsAppIcon from "@/components/whatsapp/WhatsAppIcon.vue";
+import { Badge, Tooltip, usePageMeta } from "frappe-ui";
+import LucideGlobe from "~icons/lucide/globe";
+import LucideMail from "~icons/lucide/mail";
 import { computed, h, onMounted, onUnmounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
@@ -170,8 +173,26 @@ function whatsAppReplyBlock(rows: { name: string; source?: string }[]) {
   };
 }
 
+const SOURCE_ICONS = {
+  Email: LucideMail,
+  Portal: LucideGlobe,
+  WhatsApp: WhatsAppIcon,
+};
+
+function sourceIcon(row: { source?: string }) {
+  const icon = SOURCE_ICONS[row.source as keyof typeof SOURCE_ICONS];
+  if (!icon) return null;
+  return h(Tooltip, { text: __(row.source as string) }, () =>
+    h(icon, {
+      class: "size-4 shrink-0 text-ink-gray-5",
+      "data-source": row.source,
+    })
+  );
+}
+
 const options = computed(() => ({
   doctype: "HD Ticket",
+  rowPrefix: sourceIcon,
   groupBy: true,
   // two fields Helpdesk never fills in, and the per-ticket feedback-link token
   groupByExclude: ["avg_response_time", "user_resolution_time", "key"],

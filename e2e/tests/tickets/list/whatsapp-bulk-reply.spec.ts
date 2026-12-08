@@ -33,7 +33,7 @@ for (const viewport of [
   test.describe(viewport.name, () => {
     test.use({ viewport });
 
-    test("bulk reply is disabled while a WhatsApp ticket is selected", async ({
+    test("rows show their source, and bulk reply is disabled while a WhatsApp ticket is selected", async ({
       page,
       context,
       api,
@@ -50,6 +50,9 @@ for (const viewport of [
       await list.goto();
       await narrowTo(page, list, [email.name, whatsapp]);
       await expect(list.rows().filter({ hasText: id })).toHaveCount(2);
+      await expect(list.row(`${id} whatsapp`).locator("[data-source]")).toHaveAttribute("data-source", "WhatsApp");
+      await expect(list.row(`${id} email`).locator("[data-source]")).toHaveAttribute("data-source", "Portal");
+      if (SCREENS) await shoot(page, `ticket-list-source-icons-${viewport.name}`);
       await list.select(`${id} email`, `${id} whatsapp`);
       const bar = list.selectionBar();
       await expect(bar.getByRole("button", { name: "Reply", exact: true })).toBeDisabled();
