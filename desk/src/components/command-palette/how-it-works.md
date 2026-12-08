@@ -12,7 +12,7 @@ All paths are under `desk/src/components/command-palette/`.
 | File | Job |
 |---|---|
 | `useCommandPalette.ts` | The engine. All state, ranking, `run()`, server search. |
-| `CommandPalette.vue` | The dialog: `frappe-ui/experimental`'s `CommandPalette` with `:filterable="false"`. Renders `groups`, adds Esc/Backspace/→ layering, calls `run()`. |
+| `HDCommandPalette.vue` | The dialog: `frappe-ui/experimental`'s `CommandPalette` with `:filterable="false"`. Renders `groups`, adds Esc/Backspace/→ layering, calls `run()`. |
 | `CommandPaletteRow.vue` | One row: icon, title, tick, hint. |
 | `paletteTypes.ts` | The `Command` interface + shared constants. Exists to break import cycles. |
 | `commands.ts` | Global root commands (nav, create, account, recents, `#123` jump). |
@@ -66,7 +66,7 @@ scattered subsequence (`fuzzyScore.ts`), `keywords` match at a penalty,
 bucket by `group`, render.
 
 fui's list owns ↑/↓/Enter over the rendered rows. Picking one emits `select`,
-and `onSelect` in `CommandPalette.vue` hands it to `run(command)`.
+and `onSelect` in `HDCommandPalette.vue` hands it to `run(command)`.
 
 ## Enter: `run()` (useCommandPalette.ts:112)
 
@@ -211,7 +211,7 @@ What consumes it:
    ticket, so a "Ticket" header would repeat it). Each scoped row carries
    `weight: CONTEXT_WEIGHT` (1.2, `paletteTypes.ts:92`) — that's *how* scoped
    rows lead once you type: they outrank, they don't exclude.
-2. **The chip** (the row above the input in `CommandPalette.vue`) — renders
+2. **The chip** (the row above the input in `HDCommandPalette.vue`) — renders
    `label + title` above the input. Inert by design; removal is Backspace, advertised by the footer's
    esc label.
 3. **The command builders** — `ticketCommands(ticketId)` closes over the id,
