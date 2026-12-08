@@ -18,3 +18,10 @@ export function useTags() {
 
   return { tagListResource };
 }
+
+/** Reloads the shared list when it is loaded and lacks one of `tags`; an unloaded list loads fresh on first use. */
+export function reloadTagsIfMissing(tags: string[]) {
+  const known = tagListResource?.data as Tag[] | undefined;
+  if (known && tags.some((tag) => !known.some((r) => r.name === tag)))
+    tagListResource!.reload();
+}
