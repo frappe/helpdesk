@@ -7,7 +7,7 @@ set-based data patches (idempotency, name preservation, collisions).
 
 import frappe
 from frappe.desk.form import activity, load
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from helpdesk.api.comment import get_reactions, toggle_reaction
 from helpdesk.api.tags import update_tags
@@ -90,7 +90,7 @@ def notification_rows(**filters) -> list[dict]:
     )
 
 
-class CoreCommentsTestCase(FrappeTestCase):
+class CoreCommentsTestCase(IntegrationTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -475,7 +475,7 @@ class TestActivityRider(CoreCommentsTestCase):
         self.assertIn("priority", changed)
 
 
-class TestMigrationPatches(FrappeTestCase):
+class TestMigrationPatches(IntegrationTestCase):
     """Seeds legacy rows straight into the tables (the legacy write path is
     gone) and runs the patches over them."""
 

@@ -4,7 +4,7 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from helpdesk.setup.install import add_default_agent_status
 from helpdesk.test_utils import (
@@ -16,7 +16,7 @@ from helpdesk.test_utils import (
 )
 
 
-class TestHDAgentStatus(FrappeTestCase):
+class TestHDAgentStatus(IntegrationTestCase):
     """Integration tests for HD Agent Status."""
 
     DEFAULT_STATUSES = ("Active", "Away", "Unavailable")
