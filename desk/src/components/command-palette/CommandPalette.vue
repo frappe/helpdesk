@@ -64,21 +64,21 @@
     <CommandPaletteFooter class="justify-between text-xs">
       <div class="flex items-center gap-4">
         <div class="flex items-center gap-1">
-          <KeyboardShortcut combo="ArrowDown" bg />
-          <KeyboardShortcut combo="ArrowUp" bg />
+          <ShortcutKey combo="ArrowDown" />
+          <ShortcutKey combo="ArrowUp" />
           <span class="ms-1">{{ __("to navigate") }}</span>
         </div>
         <div class="flex items-center gap-1">
-          <KeyboardShortcut combo="Enter" bg />
+          <ShortcutKey combo="Enter" />
           <span class="ms-1">{{ __("to select") }}</span>
         </div>
         <div class="flex items-center gap-1">
-          <KeyboardShortcut combo="Escape" bg />
+          <ShortcutKey combo="Escape" />
           <span class="ms-1">{{ escapeLabel }}</span>
         </div>
       </div>
       <div class="flex items-center gap-1">
-        <KeyboardShortcut combo="Mod+K" bg />
+        <ShortcutKey combo="Mod+K" />
         <span class="ms-1">{{ __("to open") }}</span>
       </div>
     </CommandPaletteFooter>
@@ -86,14 +86,9 @@
 </template>
 
 <script setup lang="ts">
+import ShortcutKey from "@helpdesk/shared/ShortcutKey.vue";
 import { __ } from "@/translation";
-import {
-  Badge,
-  Button,
-  KeyboardShortcut,
-  Spinner,
-  useKeyboardShortcut,
-} from "frappe-ui";
+import { Badge, Button, Spinner, useKeyboardShortcut } from "frappe-ui";
 import {
   CommandPalette,
   CommandPaletteEmpty,
@@ -126,7 +121,6 @@ import {
   resetPalette,
   run,
 } from "./useCommandPalette";
-
 
 const stepLabel = computed(() => (depth.value ? breadcrumb.value.at(-1) : ""));
 

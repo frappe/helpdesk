@@ -3,8 +3,7 @@
     <ShortcutKey
       v-if="!hideKey"
       class="[@media(pointer:coarse)]:hidden"
-      size="sm"
-      keys="/"
+      combo="Slash"
     />
   </span>
 </template>

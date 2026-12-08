@@ -41,20 +41,15 @@
           {{ command.subtitle }}
         </span>
         <LucideCheck v-if="command.checked" class="size-4 text-ink-gray-7" />
-        <!-- The highlighted row is surface-gray-2 too; keep the caps visible. -->
-        <KeyboardShortcut
-          v-if="command.hint"
-          :combo="command.hint"
-          bg
-          class="[[data-highlighted]_&>kbd]:bg-surface-gray-3"
-        />
+        <ShortcutKey v-if="command.hint" :combo="command.hint" />
       </span>
     </template>
   </CommandPaletteItem>
 </template>
 
 <script setup lang="ts">
-import { Avatar, KeyboardShortcut } from "frappe-ui";
+import ShortcutKey from "@helpdesk/shared/ShortcutKey.vue";
+import { Avatar } from "frappe-ui";
 import { CommandPaletteItem } from "frappe-ui/experimental";
 import { computed } from "vue";
 import LucideCheck from "~icons/lucide/check";

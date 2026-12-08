@@ -29,8 +29,7 @@
             <ShortcutKey
               v-if="searchShortcut && !query && !isFocused"
               class="[@media(pointer:coarse)]:hidden"
-              size="sm"
-              keys="/"
+              combo="Slash"
             />
           </template>
         </TextInput>
