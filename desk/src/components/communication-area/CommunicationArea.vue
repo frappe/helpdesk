@@ -520,9 +520,7 @@ const bcc = ref<Recipient[]>([]);
 // ─── Attachments ──────────────────────────────────────────────
 const { isUploading: mediaUploading, track, dropUnused } = useUploadTracker();
 
-// `options` carries the editor's signal and progress callback, which drive the
-// upload's progress ring and its cancel button. The paperclip passes none: its
-// files are sent as attachments, so they stay out of the tracker's cleanup.
+// the editor passes options for its progress ring and cancel; the paperclip's attachments skip the tracker
 function uploadFile(
   file: File,
   options?: { signal?: AbortSignal; onProgress?: (p: unknown) => void }
