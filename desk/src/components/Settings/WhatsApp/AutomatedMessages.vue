@@ -4,7 +4,7 @@
       v-for="row in rows"
       :key="row.name"
       :data-name="row.name"
-      class="grid gap-3 border-b border-outline-gray-1 py-4 last:border-0 md:grid-cols-[200px_1fr] md:gap-4"
+      class="grid gap-3 border-b border-outline-gray-2 py-4 last:border-0 md:grid-cols-[200px_1fr] md:gap-4"
     >
       <div class="flex flex-col gap-1">
         <span class="text-base font-medium text-ink-gray-8">
