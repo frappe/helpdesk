@@ -106,7 +106,7 @@ const emptyState = computed(() =>
 );
 
 const options = computed(() => ({
-  doctype: "Unhandled Email",
+  doctype: "HD Suspended Email",
   defaultOrderBy: "creation desc",
   selectable: true,
   showSelectBanner: true,
@@ -115,11 +115,12 @@ const options = computed(() => ({
   groupBy: true,
   // mail internals, and document fields that held mail never fills in
   groupByExclude: [
+    "status",
+    "reason",
     "email_account",
     "uid",
-    "reason",
     "message_id",
-    "raw",
+    "raw_email",
     "owner",
     "modified_by",
     "docstatus",
@@ -164,7 +165,7 @@ watch(
     }
     openStillMatches.submit(
       {
-        doctype: "Unhandled Email",
+        doctype: "HD Suspended Email",
         filters: [...filters.value, ["name", "=", name]],
         limit_page_length: 1,
       },

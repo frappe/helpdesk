@@ -1165,13 +1165,14 @@ def make_sent_ticket_communication(ticket) -> str:
     return message_id
 
 
-def pull_mail(account: str, *raws: str) -> list:
+def pull_mail(account: str, *raws: str | bytes) -> list:
     """The mails an Email Account hands on to tickets when its server holds `raws`."""
     # imported here: this module of frappe's holds test cases
     from frappe.email.doctype.email_account import test_email_account
 
     uids = [str(uid).encode() for uid in range(1, len(raws) + 1)]
-    inbox = {"latest_messages": [raw.encode() for raw in raws], "uid_list": uids}
+    messages = [raw.encode() if isinstance(raw, str) else raw for raw in raws]
+    inbox = {"latest_messages": messages, "uid_list": uids}
     # holding a mail commits, which would outlive the test's rollback
     with (
         patch.object(frappe.db, "commit"),
@@ -1278,15 +1279,15 @@ def get_number_cards(agent: str, from_date: str, to_date: str) -> dict[str, dict
     return {card["title"]: card for card in cards}
 
 
-def make_unhandled_email(
+def make_suspended_email(
     reason: str = "Auto-Submitted: auto-generated",
     sender: str = "Alerts <alerts@example.com>",
     subject: str = "Disk almost full",
     to: str = "Support <support@example.com>",
-    raw: str | None = None,
+    raw: str | bytes | None = None,
     email_account: str | None = None,
 ) -> str:
-    """A mail held back from tickets, as get_inbound_mails stores it.
+    """A mail held back from tickets, as CustomEmailAccount.hold_email stores it.
 
     `raw` replaces the whole message; the other header arguments then do nothing.
     """
@@ -1297,20 +1298,22 @@ def make_unhandled_email(
     )
     email = frappe.get_doc(
         {
-            "doctype": "Unhandled Email",
+            "doctype": "HD Suspended Email",
             "reason": reason,
-            "raw": raw,
             "message_id": message_id,
             "email_account": email_account,
         }
     )
+    email.flags.raw = raw.encode() if isinstance(raw, str) else raw
     return email.insert(ignore_permissions=True).name
 
 
-def get_suspended_email_list(filters: list | None = None, page_length: int = 20) -> dict:
+def get_suspended_email_list(
+    filters: list | None = None, page_length: int = 20
+) -> dict:
     """A page of suspended emails, as the list view asks for it."""
     return get_list_data(
-        "Unhandled Email",
+        "HD Suspended Email",
         filters=filters or [],
         order_by="creation desc",
         page_length=page_length,

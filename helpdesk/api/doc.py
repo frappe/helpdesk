@@ -6,7 +6,6 @@ from frappe.model.document import get_controller
 from frappe.query_builder.functions import Date
 
 from helpdesk.api.dashboard import COUNT_NAME
-from helpdesk.overrides.unhandled_email import get_list_fields
 from helpdesk.utils import (
     agent_only,
     call_log_default_columns,
@@ -107,7 +106,6 @@ def get_list_data(
     handle_at_me_support(filters)
     handle_assigned_on_filter(filters, doctype)
     handle_category_filter(filters, doctype)
-    handle_held_email_filter(filters, doctype)
 
     if rows is None:
         rows = []
@@ -178,10 +176,10 @@ def get_list_data(
 
     # the fields Column Settings offers; other lists but tickets offer none
     column_choices = fields if doctype == "HD Ticket" else []
-    if doctype == "Unhandled Email":
+    if list_fields := get_list_fields(doctype):
         column_choices = [
             {"label": f["label"], "type": f["fieldtype"], "value": f["fieldname"]}
-            for f in get_list_fields()
+            for f in list_fields
         ]
 
     if group_by_field and view_type == "group_by":
@@ -301,8 +299,8 @@ def get_filterable_fields(
     Visible fields, custom fields and standard ones. Portal mode keeps only
     customer-visible ones; agent_group drops out under team restrictions. Needs read."""
     check_permissions(doctype, None)
-    if doctype == "Unhandled Email":
-        return get_list_fields()
+    if list_fields := get_list_fields(doctype):
+        return list_fields
     allowed_fieldtypes = [
         "Check",
         "Data",
@@ -426,10 +424,8 @@ def sort_options(doctype: str, show_customer_portal_fields: bool = False):
     """Fields a list of `doctype` can be sorted by, as {label, value}.
     Includes standard fields; only customer-visible ones with
     `show_customer_portal_fields`."""
-    if doctype == "Unhandled Email":
-        return [
-            {"label": f["label"], "value": f["fieldname"]} for f in get_list_fields()
-        ]
+    if list_fields := get_list_fields(doctype):
+        return [{"label": f["label"], "value": f["fieldname"]} for f in list_fields]
     fields = frappe.get_meta(doctype).fields
     fields = [field for field in fields if field.fieldtype not in no_value_fields]
     fields = [
@@ -588,7 +584,6 @@ def get_grouped_list(
     handle_at_me_support(filters)
     handle_assigned_on_filter(filters, doctype)
     handle_category_filter(filters, doctype)
-    handle_held_email_filter(filters, doctype)
     return frappe.get_list(
         doctype,
         fields=frappe.parse_json(fields),
@@ -610,7 +605,6 @@ def export_grouped_list(doctype: str, filters: str | list | dict | None = None):
     handle_at_me_support(filters)
     handle_assigned_on_filter(filters, doctype)
     handle_category_filter(filters, doctype)
-    handle_held_email_filter(filters, doctype)
     frappe.form_dict.update(doctype=doctype, filters=filters)
     return export_query()
 
@@ -638,14 +632,10 @@ def _replace_at_me(container, key):
         container[key] = "%" + frappe.session.user + "%"
 
 
-def handle_held_email_filter(filters, doctype):
-    """Parse failures share Unhandled Email with held mail, and are never listed."""
-    if doctype != "Unhandled Email":
-        return
-    if isinstance(filters, dict):
-        filters.setdefault("held_as", ["is", "set"])
-    else:
-        filters.append(["held_as", "is", "set"])
+def get_list_fields(doctype: str) -> list[dict]:
+    """The fields a doctype's controller limits its list to, if it does."""
+    controller = get_controller(doctype)
+    return controller.list_fields() if hasattr(controller, "list_fields") else []
 
 
 def handle_category_filter(filters, doctype):

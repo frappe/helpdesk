@@ -1,37 +1,35 @@
 from base64 import b64encode
 from email.message import EmailMessage
 
-from bs4 import BeautifulSoup
-
 import frappe
+from bs4 import BeautifulSoup
 from frappe import _
 from frappe.database.database import savepoint
 from frappe.email.receive import SentEmailInInboxError
-from frappe.query_builder import Criterion
-from frappe.query_builder.functions import Count
 from frappe.utils import escape_html
 from frappe.utils.html_utils import sanitize_html
 
-from helpdesk.extends.unhandled_email import get_addresses, parse_mail
 from helpdesk.helpdesk.doctype.hd_blocked_sender.hd_blocked_sender import is_blocked
-from helpdesk.overrides.email_account import (
+from helpdesk.helpdesk.doctype.hd_suspended_email.hd_suspended_email import (
     BLOCKED_SENDER,
     BOUNCE_REASONS,
-    CustomInboundMail,
+    HELD,
+    HDSuspendedEmail,
+    get_addresses,
+    parse_mail,
 )
-from helpdesk.overrides.unhandled_email import HELD_AS
+from helpdesk.overrides.email_account import CustomInboundMail
 from helpdesk.utils import agent_only, get_customers
 
-UnhandledEmail = frappe.qb.DocType("Unhandled Email")
+SuspendedEmail = frappe.qb.DocType("HD Suspended Email")
 INLINE_IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
-REMOVED = "removed by an agent"
 
 
 @frappe.whitelist()
 @agent_only
 def get_suspended_email(name: str) -> dict:
     email = get_held_email(name)
-    msg = parse_mail(email.raw)
+    msg = parse_mail(email.get_raw_email())
     content, inline = get_content(msg)
     return {
         "name": email.name,
@@ -55,7 +53,10 @@ def recover_suspended_email(name: str) -> str:
     # locked, so two agents cannot make two tickets from one mail
     email = get_held_email(name, for_update=True)
     ticket = create_ticket_from(email)
-    remove_held_email(email)
+    # the ticket's mail now keeps a fetched-again copy from being held
+    frappe.delete_doc(
+        email.doctype, email.name, ignore_permissions=True, delete_permanently=True
+    )
     return ticket
 
 
@@ -92,67 +93,49 @@ def block_senders(names: list[str]) -> list[str]:
 def delete_suspended_emails(names: list[str]) -> None:
     if not names:
         return
-    found = frappe.qb.from_(UnhandledEmail).where(
-        UnhandledEmail.name.isin(names) & (UnhandledEmail.reason != REMOVED)
+    held = frappe.get_all(
+        "HD Suspended Email", {"name": ["in", names], "status": HELD}, pluck="name"
     )
-    held = (
-        found.where(is_held())
-        .select(
-            UnhandledEmail.name,
-            UnhandledEmail.email_account,
-            UnhandledEmail.message_id,
-        )
-        .run(as_dict=True)
-    )
-    if len(held) != found.select(Count("*")).run()[0][0]:
-        frappe.throw(_("Only held emails can be deleted."), frappe.PermissionError)
-    for email in held:
-        remove_held_email(email)
-
-
-def is_held() -> Criterion:
-    """Held machine mail; parse failures share the doctype and are left out."""
-    return UnhandledEmail.held_as.isin(HELD_AS)
+    for name in held:
+        frappe.get_doc("HD Suspended Email", name).discard()
 
 
 def get_senders(names: list[str]) -> list[str]:
     if not names:
         return []
     return (
-        frappe.qb.from_(UnhandledEmail)
-        .select(UnhandledEmail.sender)
+        frappe.qb.from_(SuspendedEmail)
+        .select(SuspendedEmail.sender)
         .distinct()
         .where(
-            UnhandledEmail.name.isin(names) & (UnhandledEmail.sender != "") & is_held()
+            SuspendedEmail.name.isin(names)
+            & (SuspendedEmail.sender != "")
+            & (SuspendedEmail.status == HELD)
         )
         .run(pluck=True)
     )
 
 
-def get_held_email(name: str, for_update: bool = False) -> dict:
-    query = (
-        frappe.qb.from_(UnhandledEmail)
-        .select("*")
-        .where((UnhandledEmail.name == name) & is_held())
+def get_held_email(name: str, for_update: bool = False) -> HDSuspendedEmail:
+    status = frappe.db.get_value(
+        "HD Suspended Email", name, "status", for_update=for_update
     )
-    rows = (query.for_update() if for_update else query).run(as_dict=True)
-    if not rows:
+    if status != HELD:
         frappe.throw(_("This email is no longer held."), frappe.DoesNotExistError)
-    return rows[0]
+    return frappe.get_doc("HD Suspended Email", name)
 
 
-def create_ticket_from(email: dict) -> str:
+def create_ticket_from(email: HDSuspendedEmail) -> str:
     """Process a held mail as the inbox would have, had it not been held."""
     if not (
-        email.email_account
-        and frappe.db.exists("Email Account", email.email_account)
+        email.email_account and frappe.db.exists("Email Account", email.email_account)
     ):
         frappe.throw(_("The email account that received this mail no longer exists."))
     account = frappe.get_doc("Email Account", email.email_account)
     # IMAP appends per folder, which is not recorded; other accounts per account
     if not account.use_imap:
         account.append_to = "HD Ticket"
-    mail = CustomInboundMail(email.raw.encode(), account, append_to="HD Ticket")
+    mail = CustomInboundMail(email.get_raw_email(), account, append_to="HD Ticket")
     if not mail.from_email:
         frappe.throw(_("This mail has no sender, so it cannot become a ticket."))
 
@@ -167,32 +150,6 @@ def create_ticket_from(email: dict) -> str:
     if communication.reference_doctype != "HD Ticket":
         frappe.throw(_("This mail is a reply to something other than a ticket."))
     return communication.reference_name
-
-
-def remove_held_email(email: dict) -> None:
-    if not is_fetched_again(email):
-        frappe.delete_doc(
-            "Unhandled Email",
-            email.name,
-            ignore_permissions=True,
-            delete_permanently=True,
-        )
-        return
-    # an empty marker, so the next pull does not hold the same mail again
-    cleared = ("raw", "sender", "sender_full_name", "subject", "held_as")
-    blank = dict.fromkeys(cleared, "")
-    frappe.db.set_value("Unhandled Email", email.name, {**blank, "reason": REMOVED})
-
-
-def is_fetched_again(email: dict) -> bool:
-    """IMAP "ALL" sync pulls held mail again; see CustomEmailAccount.is_parked."""
-    return bool(
-        email.message_id
-        and frappe.db.exists(
-            "Email Account",
-            {"name": email.email_account, "use_imap": 1, "email_sync_option": "ALL"},
-        )
-    )
 
 
 def get_hold_note(reason: str) -> dict:

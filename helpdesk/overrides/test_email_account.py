@@ -244,7 +244,7 @@ class TestParkedMailTicketComment(IntegrationTestCase):
         )
 
         messages = {'"INBOX"': {"latest_messages": [raw.encode()], "uid_list": [b"7"]}}
-        # handle_bad_emails commits; keep the class rollback able to undo it.
+        # holding a mail commits; keep the class rollback able to undo it.
         # No mail server here, and a failed connect now raises.
         with (
             patch.object(frappe.db, "commit"),
@@ -256,7 +256,7 @@ class TestParkedMailTicketComment(IntegrationTestCase):
                 )
 
         self.assertEqual(
-            frappe.db.count("Unhandled Email", {"message_id": f"<{bounce_id}>"}), 1
+            frappe.db.count("HD Suspended Email", {"message_id": f"<{bounce_id}>"}), 1
         )
         self.assertEqual(len(self.ticket_comments()), 1)
 
@@ -264,7 +264,7 @@ class TestParkedMailTicketComment(IntegrationTestCase):
 class TestBlockedSenderMail(IntegrationTestCase):
     def setUp(self):
         super().setUp()
-        frappe.db.delete("Unhandled Email")
+        frappe.db.delete("HD Suspended Email")
         self.account = make_inbox()
 
     def test_mail_from_a_blocked_address_or_domain_is_held(self):
