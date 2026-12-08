@@ -55,8 +55,12 @@ for (const viewport of [
       await expect(bar.getByRole("button", { name: "Reply", exact: true })).toBeDisabled();
 
       const info = bar.getByRole("button", { name: "Bulk reply is unavailable for tickets raised via WhatsApp." });
+      const blocked = page.getByText(`#${whatsapp}`, { exact: true });
+      await info.hover();
+      await expect(blocked).toBeVisible();
+      // a click after the hover opened the card keeps it open
       await info.click();
-      await expect(page.getByText(`#${whatsapp}`, { exact: true })).toBeVisible();
+      await expect(blocked).toBeVisible();
       await expect(page.getByText(`#${email.name}`, { exact: true })).toHaveCount(0);
       if (SCREENS) await shoot(page, `bulk-reply-whatsapp-${viewport.name}`);
 

@@ -211,12 +211,12 @@
               @click="action.onClick"
             />
             <HoverCard v-if="action.unavailable" :hover-delay="150" side="top">
-              <template #trigger="{ open, setOpen }">
+              <template #trigger="{ setOpen }">
                 <button
                   type="button"
                   class="-ms-1 me-1 rounded-4 p-1 text-ink-gray-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
                   :aria-label="action.unavailable.message"
-                  @click="setOpen(!open)"
+                  @click="setOpen(true)"
                 >
                   <LucideInfo class="size-4" />
                 </button>
