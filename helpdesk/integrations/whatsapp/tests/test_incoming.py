@@ -13,6 +13,7 @@ from helpdesk.test_utils import (
     WhatsAppIncomingTestCase,
     create_agent,
     make_number,
+    make_team,
     make_ticket,
     make_whatsapp_account,
     press_button,
@@ -186,6 +187,7 @@ class TestWhatsAppIncoming(WhatsAppIncomingTestCase):
         # the notice links to the new ticket by name, whatever its text or naming series
         self.assertEqual(get_conversation(closed)["later_tickets"], [ticket.name])
         self.assertEqual(get_conversation(ticket.name)["later_tickets"], [])
+        self.assertEqual(self.later_tickets_seen_by_outsider(closed, ticket.name), [])
         self.assertEqual(self.ticket_of(self.receive("Thanks")), ticket.name)
         # a second press on the same prompt only follows up on the new ticket
         self.assertEqual(self.ticket_of(self.press(NEW_TICKET_BUTTON)), ticket.name)
@@ -338,6 +340,18 @@ class TestWhatsAppIncoming(WhatsAppIncomingTestCase):
         self.assertFalse(frappe.has_permission("WA Profile", "read", user=agent))
         self.assertFalse(frappe.has_permission("WA Template", "write", user=agent))
         self.assertFalse(frappe.has_permission("WA Account", "read", user=agent))
+
+    def later_tickets_seen_by_outsider(self, closed: str, later: str) -> list[str]:
+        # the later ticket goes to a team the agent isn't in; the closed one has none, so it stays readable
+        team = make_team(f"WhatsApp {frappe.generate_hash(length=6)}").name
+        frappe.db.set_value("HD Ticket", later, "agent_group", team)
+        agent = create_agent(unique_email("whatsapp-outsider")).name
+        restricted = {
+            "restrict_tickets_by_agent_group": 1,
+            "do_not_restrict_tickets_without_an_agent_group": 1,
+        }
+        with self.change_settings("HD Settings", restricted), self.set_user(agent):
+            return get_conversation(closed)["later_tickets"]
 
     def post_webhook(self, text: str) -> None:
         """Deliver a text the way Meta does, through the whatsapp app's webhook."""

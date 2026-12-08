@@ -81,7 +81,7 @@ def get_later_tickets(ticket: str, profile: str | None) -> list[str]:
     Message = frappe.qb.DocType("WA Message")
     Ticket = frappe.qb.DocType("HD Ticket")
     created = frappe.db.get_value("HD Ticket", ticket, "creation")
-    return (
+    later = (
         frappe.qb.from_(Message)
         .join(Ticket)
         .on(Ticket.name == Message.reference_docname)
@@ -93,6 +93,12 @@ def get_later_tickets(ticket: str, profile: str | None) -> list[str]:
             & (Ticket.creation > created)
         )
         .run(pluck=True)
+    )
+    # only the ones this agent may read, so a restricted team's ticket stays hidden
+    return (
+        frappe.get_list("HD Ticket", filters={"name": ["in", later]}, pluck="name")
+        if later
+        else []
     )
 
 
