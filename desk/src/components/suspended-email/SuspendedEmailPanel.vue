@@ -34,13 +34,16 @@
       />
       <Button
         variant="ghost"
-        icon="lucide-ticket-plus"
         :label="__('Recover as ticket')"
         :tooltip="__('Recover as ticket')"
         :loading="recovering"
         @click="emit('recover')"
-      />
+      >
+        <template #icon><RecoverTicketIcon class="size-4" /></template>
+      </Button>
+      <!-- beside the list an email is always open, so only a phone closes it -->
       <Button
+        class="lg:hidden"
         variant="ghost"
         icon="lucide-x"
         :label="__('Close')"
@@ -62,6 +65,7 @@
 
 <script setup lang="ts">
 import { __ } from "@/translation";
+import { RecoverTicketIcon } from "@/components/icons";
 import { Button } from "frappe-ui";
 import SuspendedEmailContent from "./SuspendedEmailContent.vue";
 

@@ -114,14 +114,14 @@ class HDSuspendedEmail(Document):
     @staticmethod
     def default_list_data():
         columns = [
-            {"label": "Sender", "key": "sender", "type": "Data", "width": "10rem"},
-            {"label": "Subject", "key": "subject", "type": "Data", "width": "16rem"},
-            {"label": "Held As", "key": "held_as", "type": "Select", "width": "9rem"},
+            {"label": "Sender", "key": "sender", "type": "Data", "width": "9rem"},
+            {"label": "Subject", "key": "subject", "type": "Data", "width": "14rem"},
+            {"label": "Held As", "key": "held_as", "type": "Select", "width": "8rem"},
             {
                 "label": "Received",
                 "key": "creation",
                 "type": "Datetime",
-                "width": "8rem",
+                "width": "7.5rem",
             },
         ]
         rows = ["name", "sender", "sender_full_name", "subject", "held_as", "creation"]

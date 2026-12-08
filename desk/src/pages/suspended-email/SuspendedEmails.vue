@@ -13,29 +13,22 @@
         <ListViewBuilder ref="listView" :options="options" />
       </div>
 
-      <!-- grows beside the list on desktop and slides over it on a phone; the
-        content keeps its width while growing, so its text does not rewrap -->
-      <Transition
-        enter-active-class="overflow-hidden lg:[&>*]:min-w-[26rem] motion-safe:transition-[width,min-width,transform] motion-safe:duration-200 motion-safe:ease-out"
-        enter-from-class="max-lg:translate-x-full max-lg:rtl:-translate-x-full lg:!w-0 lg:!min-w-0"
-        leave-active-class="overflow-hidden lg:[&>*]:min-w-[26rem] motion-safe:transition-[width,min-width,transform] motion-safe:duration-150 motion-safe:ease-in"
-        leave-to-class="max-lg:translate-x-full max-lg:rtl:-translate-x-full lg:!w-0 lg:!min-w-0"
-      >
-        <SuspendedEmailPanel
-          v-if="openName"
-          class="fixed inset-0 z-20 lg:static lg:w-[44%] lg:min-w-[26rem] lg:max-w-[40rem] lg:shrink-0 lg:border-s"
-          :name="openName"
-          :index="openIndex"
-          :total="rows.length"
-          :recovering="recovery.loading"
-          :blocked-at="blockedAt"
-          @move="move"
-          @remove="confirmDelete([openName], true)"
-          @recover="recover"
-          @block="block([openName])"
-          @close="openName = ''"
-        />
-      </Transition>
+      <SuspendedEmailPanel
+        v-if="openName"
+        class="fixed inset-0 z-20 lg:static lg:w-[28rem] lg:shrink-0 lg:border-s"
+        :name="openName"
+        :index="openIndex"
+        :total="rows.length"
+        :recovering="recovery.loading"
+        :blocked-at="blockedAt"
+        @move="move"
+        @remove="confirmDelete([openName], true)"
+        @recover="recover"
+        @block="block([openName])"
+        @close="openName = ''"
+      />
+      <!-- the column keeps its place even with no email to show -->
+      <div v-else class="hidden w-[28rem] shrink-0 border-s lg:block" />
     </div>
   </div>
 </template>
@@ -46,6 +39,7 @@ import ListViewBuilder from "@/components/ListViewBuilder.vue";
 import SuspendedEmailPanel from "@/components/suspended-email/SuspendedEmailPanel.vue";
 import { __ } from "@/translation";
 import { createResource, dialog, toast, usePageMeta } from "frappe-ui";
+import { useMediaQuery } from "@vueuse/core";
 import { computed, h, ref, watch } from "vue";
 import LucideMail from "~icons/lucide/mail";
 import LucideMailCheck from "~icons/lucide/mail-check";
@@ -121,8 +115,6 @@ const options = computed(() => ({
   showSelectBanner: true,
   selectBannerActions: selectBannerActions.value,
   activeRow: openName.value,
-  // the open email's banner says how it was held, and the list needs the room
-  hiddenColumns: openName.value ? ["held_as"] : [],
   onRowClick: (name: string) => (openName.value = name),
   columnConfig: {
     sender: {
@@ -171,6 +163,18 @@ watch(
       }
     );
   }
+);
+
+// beside the list an email is always open, the first one to start with
+const isBesideList = useMediaQuery("(min-width: 1024px)");
+watch(
+  [rows, openName, isBesideList],
+  () => {
+    if (isBesideList.value && !openName.value && rows.value.length) {
+      openName.value = rows.value[0].name;
+    }
+  },
+  { immediate: true }
 );
 
 function move(step: number) {
