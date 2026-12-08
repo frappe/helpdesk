@@ -44,6 +44,9 @@ class TestAutomatedMessages(WhatsAppIncomingTestCase):
             self.assertTrue(meta.get_field(fieldname).hidden, fieldname)
         with self.assertRaises(frappe.CharacterLengthExceededError):
             self.set_texts(**{NO_TICKET_BUTTON_TEXT: "x" * (BUTTON_LENGTH + 1)})
+        # an empty field sends its default, so it counts as that title
+        with self.assertRaises(frappe.ValidationError):
+            self.set_texts(**{NO_TICKET_BUTTON_TEXT: " create NEW ticket "})
 
     @staticmethod
     def set_texts(**texts: str) -> None:

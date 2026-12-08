@@ -40,6 +40,14 @@ def validate_button_titles(doc: Document, method: str | None = None) -> None:
                 ),
                 frappe.CharacterLengthExceededError,
             )
+    # the answer is matched by the tapped button's title, so equal titles can't be told apart
+    defaults = get_defaults()
+    titles = {
+        (doc.get(fieldname) or defaults[fieldname]).strip().casefold()
+        for fieldname in (NEW_TICKET_BUTTON_TEXT, NO_TICKET_BUTTON_TEXT)
+    }
+    if len(titles) == 1:
+        frappe.throw(_("The two buttons need different titles"))
 
 
 @frappe.whitelist()
