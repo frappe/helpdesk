@@ -98,7 +98,7 @@
       </div>
     </div>
   </Sidebar>
-  <CommandPalette v-if="!mobile" />
+  <HDCommandPalette v-if="!mobile" />
   <ViewModal
     v-if="viewDialogConfig.show"
     v-model="viewDialogConfig"
@@ -107,7 +107,7 @@
 </template>
 
 <script setup lang="ts">
-import CommandPalette from "@/components/command-palette/CommandPalette.vue";
+import HDCommandPalette from "@/components/command-palette/HDCommandPalette.vue";
 import { openPalette } from "@/components/command-palette/useCommandPalette";
 import UserMenu from "@/components/UserMenu.vue";
 import ViewModal from "@/components/ViewModal.vue";
