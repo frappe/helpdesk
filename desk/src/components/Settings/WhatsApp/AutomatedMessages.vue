@@ -1,72 +1,52 @@
 <template>
-  <div class="flex flex-col gap-2">
-    <Grid
-      v-if="defaults.data"
-      :model-value="rows"
-      :columns="columns"
-      :disabled="!canWrite"
-      :cell-error="cellError"
-      cannot-add-rows
-      cannot-delete-rows
-      @edit="({ row }) => (editing = row.name)"
+  <div v-if="defaults.data" class="flex flex-col">
+    <div
+      v-for="row in rows"
+      :key="row.name"
+      :data-name="row.name"
+      class="grid gap-3 border-b border-outline-gray-1 py-4 last:border-0 md:grid-cols-[200px_1fr] md:gap-4"
     >
-      <template #cell="{ row, column }">
-        <Tooltip
-          v-if="column.fieldname === 'text'"
-          :text="row.hint"
-          :disabled="!row.hint"
-        >
-          <TextInput
-            :model-value="row.text"
-            :aria-label="row.message"
-            @update:model-value="(text: string) => setText(row.name, text)"
-          />
-        </Tooltip>
-        <div
-          v-else-if="column.fieldname === 'reset'"
-          class="flex items-center px-2"
-        >
+      <div class="flex flex-col gap-1">
+        <span class="text-base font-medium text-ink-gray-8">
+          {{ row.message }}
+        </span>
+        <span class="text-p-sm text-ink-gray-5">{{ row.description }}</span>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <component
+          :is="row.maxLength ? TextInput : Textarea"
+          :model-value="row.text"
+          :rows="3"
+          :maxlength="row.maxLength"
+          :aria-label="row.message"
+          :disabled="!canWrite"
+          @update:model-value="(text: string) => setText(row.name, text)"
+        />
+        <div class="flex items-start gap-2">
+          <span class="flex-1 text-p-xs text-ink-gray-5">{{ row.hint }}</span>
           <Button
             :label="__('Reset')"
-            :disabled="!row.changed"
+            :disabled="!canWrite || !row.changed"
             @click="setText(row.name, null)"
           />
         </div>
-        <div v-else class="flex flex-col gap-1 px-2 py-2 text-sm">
-          <span class="text-ink-gray-8">{{ row.message }}</span>
-          <span class="text-ink-gray-5">{{ row.description }}</span>
-        </div>
-      </template>
-    </Grid>
+      </div>
+    </div>
     <ErrorMessage :message="settings.error" />
-    <Dialog v-model:open="editorOpen" :title="editingRow?.message">
-      <FormControl
-        v-if="editingRow"
-        type="textarea"
-        :rows="5"
-        :model-value="editingRow.text"
-        :description="editingRow.hint"
-        :disabled="!canWrite"
-        @update:model-value="(text: string) => setText(editingRow.name, text)"
-      />
-    </Dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { __ } from "@/translation";
-import { Grid } from "@framework/ui";
 import type { WhatsAppSettingsController } from "@whatsapp/ui";
 import {
   Button,
   createResource,
-  Dialog,
   ErrorMessage,
-  FormControl,
+  Textarea,
   TextInput,
-  Tooltip,
 } from "frappe-ui";
-import { computed, ref } from "vue";
+import { computed } from "vue";
 
 const props = defineProps<{
   settings: WhatsAppSettingsController;
@@ -90,17 +70,15 @@ const MESSAGES = [
   {
     name: "helpdesk_new_ticket_button",
     message: __("Button: yes"),
-    description: __("A tap creates a new ticket. Max {0} characters.", [
-      BUTTON_LENGTH,
-    ]),
+    description: __("A tap creates a new ticket."),
+    hint: __("Max {0} characters.", [BUTTON_LENGTH]),
     maxLength: BUTTON_LENGTH,
   },
   {
     name: "helpdesk_no_ticket_button",
     message: __("Button: no"),
-    description: __("A tap creates no ticket. Max {0} characters.", [
-      BUTTON_LENGTH,
-    ]),
+    description: __("A tap creates no ticket."),
+    hint: __("Max {0} characters.", [BUTTON_LENGTH]),
     maxLength: BUTTON_LENGTH,
   },
   {
@@ -117,17 +95,11 @@ const MESSAGES = [
     ]),
   },
 ];
-const columns = [
-  { fieldname: "message", label: __("Message"), width: 230 },
-  { fieldname: "text", label: __("Text sent") },
-  { fieldname: "reset", label: "", width: 84 },
-];
 
 const defaults = createResource({
   url: "helpdesk.integrations.whatsapp.messages.get_defaults",
   auto: true,
 });
-const editing = ref("");
 
 // an empty field sends the default, so the default is never stored
 const rows = computed(() =>
@@ -140,22 +112,9 @@ const rows = computed(() =>
     };
   })
 );
-const editingRow = computed(() =>
-  rows.value.find((row) => row.name === editing.value)
-);
-const editorOpen = computed({
-  get: () => Boolean(editingRow.value),
-  set: (open: boolean) => !open && (editing.value = ""),
-});
 
 function setText(fieldname: string, text: string | null) {
   props.settings.doc[fieldname] =
     text === defaults.data[fieldname] ? null : text;
-}
-
-function cellError(row: Record<string, any>, column: { fieldname: string }) {
-  if (column.fieldname !== "text" || !row.maxLength) return;
-  if (row.text.length > row.maxLength)
-    return __("Max {0} characters", [row.maxLength]);
 }
 </script>
