@@ -115,7 +115,13 @@ class HDSuspendedEmail(Document):
     def default_list_data():
         columns = [
             {"label": "Sender", "key": "sender", "type": "Data", "width": "12rem"},
-            {"label": "Subject", "key": "subject", "type": "Data", "width": "25rem"},
+            # flexible, so the list still fits beside the open email
+            {
+                "label": "Subject",
+                "key": "subject",
+                "type": "Data",
+                "width": "minmax(10rem, 1fr)",
+            },
             {
                 "label": "Received",
                 "key": "creation",
