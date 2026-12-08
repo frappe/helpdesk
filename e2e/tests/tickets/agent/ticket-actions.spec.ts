@@ -18,7 +18,7 @@ type Ticket = { name: string; subject: string };
 async function mergeFromUi(page: Page, source: Ticket, target: Ticket) {
   const opened = page.context().waitForEvent("page");
   await openMergeDialog(page, source, target);
-  await page.getByRole("button", { name: `Merge with ticket #${target.name}` }).click();
+  await page.getByRole("button", { name: `Merge into #${target.name}` }).click();
   await expect(page.getByText("Ticket merged successfully.")).toBeVisible();
   return opened;
 }
@@ -28,7 +28,7 @@ async function openMergeDialog(page: Page, source: Ticket, target: Ticket) {
   await page.getByRole("banner").getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Merge Ticket" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Ticket", exact: true }).click();
+  await dialog.getByRole("button", { name: "Move into ticket", exact: true }).click();
   await page.getByRole("combobox", { name: "Select Ticket" }).fill(target.subject);
   await page.getByRole("option", { name: `${target.subject} ${target.name},` }).click();
   return dialog;
@@ -63,7 +63,7 @@ test("a merge whose response is lost closes the dialog once the ticket shows mer
   });
 
   const dialog = await openMergeDialog(page, source, target);
-  await dialog.getByRole("button", { name: `Merge with ticket #${target.name}` }).click();
+  await dialog.getByRole("button", { name: `Merge into #${target.name}` }).click();
   await expect(page.getByText("Could not confirm the merge. Reloading the ticket.")).toBeVisible();
   await expect(dialog).toBeHidden();
   expect((await api.get("HD Ticket", source.name)).is_merged).toBe(1);
