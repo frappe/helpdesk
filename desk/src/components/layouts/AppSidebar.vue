@@ -52,13 +52,11 @@
                 </span>
               </template>
               <template #suffix>
-                <span
+                <KeyboardShortcut
                   v-if="item.shortcut"
-                  class="me-2 flex items-center gap-0.5 font-medium text-ink-gray-5"
-                >
-                  <component :is="device.modifierIcon" class="h-3 w-3" />
-                  <span class="text-sm">K</span>
-                </span>
+                  combo="Mod+K"
+                  class="me-2"
+                />
                 <Badge
                   v-else-if="item.badge"
                   class="me-2"
@@ -111,7 +109,6 @@ import HDCommandPalette from "@/components/command-palette/HDCommandPalette.vue"
 import { openPalette } from "@/components/command-palette/useCommandPalette";
 import UserMenu from "@/components/UserMenu.vue";
 import ViewModal from "@/components/ViewModal.vue";
-import { useDevice } from "@/composables";
 import { currentView, useView } from "@/composables/useView";
 import { useNotificationStore } from "@/stores/notification";
 import { useSidebarStore } from "@/stores/sidebar";
@@ -122,6 +119,7 @@ import {
   Badge,
   Button,
   Dropdown,
+  KeyboardShortcut,
   ScrollArea,
   Sidebar,
   SidebarCollapseToggle,
@@ -143,7 +141,6 @@ const props = defineProps<{
 
 const route = useRoute();
 const router = useRouter();
-const device = useDevice();
 const notificationStore = useNotificationStore();
 const sidebarStore = useSidebarStore();
 const { isCallingEnabled } = storeToRefs(useTelephonyStore());
