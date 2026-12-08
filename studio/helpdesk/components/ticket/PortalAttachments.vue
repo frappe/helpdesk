@@ -101,7 +101,7 @@
           class="hidden items-center gap-1.5 text-p-xs text-ink-gray-5 sm:flex [@media(pointer:coarse)]:hidden"
         >
           {{ __("drop, browse or") }}
-          <ShortcutKey :keys="`${metaIcon} V`" />
+          <ShortcutKey combo="Mod+V" />
         </span>
       </button>
       <button
@@ -144,7 +144,6 @@ import type {
   UploadResult,
   UploadTransport,
 } from "@framework/ui/FileUpload";
-import { useDevice } from "@helpdesk/shared/device";
 import ShortcutKey from "@helpdesk/shared/ShortcutKey.vue";
 import { __ } from "@helpdesk/shared/translation";
 import LucideCircleAlert from "~icons/lucide/circle-alert";
@@ -165,7 +164,6 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{ "update:modelValue": [UploadResult[]] }>();
-const { metaIcon } = useDevice();
 // The endpoint already falls back to frappe's 25 MB.
 const maxFileSize = call("frappe.core.api.file.get_max_file_size").catch(
   () => 25 * 1024 * 1024
