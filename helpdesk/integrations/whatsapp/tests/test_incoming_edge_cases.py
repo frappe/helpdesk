@@ -12,6 +12,7 @@ from helpdesk.test_utils import (
     make_number,
     press_button,
     requires_whatsapp,
+    send_whatsapp_message,
     unique_email,
 )
 
@@ -94,6 +95,20 @@ class TestWhatsAppIncomingEdgeCases(WhatsAppIncomingTestCase):
         self.assertEqual(
             frappe.db.get_value("HD Ticket", ticket, "subject"), "New problem"
         )
+
+    def test_an_agent_reply_between_prompts_keeps_the_earlier_held_messages(
+        self,
+    ) -> None:
+        closed = self.close(self.ticket_of(self.receive("First problem")))
+        first = self.receive("New problem")
+        send_whatsapp_message(closed, "Can you share a screenshot?")
+        second = self.receive("Here it is")
+        self.assertEqual(len(self.prompts()), 2)
+
+        ticket = self.create_new_ticket()
+        for held in (first, second):
+            held.reload()
+            self.assertEqual(held.reference_docname, ticket)
 
     def test_a_prompt_created_ticket_closed_without_reply_prompts_again(
         self,

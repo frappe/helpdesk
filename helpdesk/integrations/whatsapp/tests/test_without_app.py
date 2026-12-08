@@ -10,6 +10,7 @@ from helpdesk.integrations.whatsapp.setup import (
     WHATSAPP_APP,
     add_whatsapp_source,
     before_app_uninstall,
+    is_whatsapp_installed,
     setup_whatsapp,
 )
 from helpdesk.test_utils import (
@@ -31,7 +32,9 @@ class TestWithoutWhatsApp(IntegrationTestCase):
     """Helpdesk on a site without the whatsapp app, or after it was uninstalled."""
 
     def setUp(self) -> None:
-        self.enterContext(mock_meta())
+        # mock_meta patches the whatsapp package, which a bench without the app doesn't have
+        if is_whatsapp_installed():
+            self.enterContext(mock_meta())
 
     def tearDown(self) -> None:
         frappe.set_user("Administrator")

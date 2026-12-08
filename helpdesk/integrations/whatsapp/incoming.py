@@ -207,32 +207,51 @@ class IncomingMessage:
         )
 
     def get_held_since(self, closed_ticket: str) -> str | None:
-        # the message that triggered the prompt came in just before it, so look past the prompt
-        prompts = frappe.get_all(
-            "WA Message",
-            filters=[
-                ["WA Message", "direction", "=", "Outgoing"],
-                ["WA Message", "to", "=", self.profile],
-                ["WA Message", "reference_docname", "=", closed_ticket],
-                ["WA Message Interactive Button", "button_id", "=", NEW_TICKET_BUTTON],
-            ],
-            pluck="creation",
-            order_by="creation desc",
-            limit=1,
-        )
-        if not prompts:
+        first_prompt = self.get_first_unanswered_prompt(closed_ticket)
+        if not first_prompt:
             return None
+        # the message that triggered the prompt came in just before it, so look past the prompt
         return frappe.db.get_value(
             "WA Message",
             {
                 "reference_doctype": "HD Ticket",
                 "reference_docname": closed_ticket,
                 "reaction": ["is", "not set"],
-                "creation": ["<", prompts[0]],
+                "creation": ["<", first_prompt],
             },
             "creation",
             order_by="creation desc",
         )
+
+    def get_first_unanswered_prompt(self, closed_ticket: str) -> str | None:
+        # an agent reply after a prompt starts a new prompt, but only the customer ends the hold
+        answered = frappe.db.get_value(
+            "WA Message",
+            {
+                "reference_doctype": "HD Ticket",
+                "reference_docname": closed_ticket,
+                "direction": "Incoming",
+                "reaction": ["is", "not set"],
+            },
+            "creation",
+            order_by="creation desc",
+        )
+        filters = [
+            ["WA Message", "direction", "=", "Outgoing"],
+            ["WA Message", "to", "=", self.profile],
+            ["WA Message", "reference_docname", "=", closed_ticket],
+            ["WA Message Interactive Button", "button_id", "=", NEW_TICKET_BUTTON],
+        ]
+        if answered:
+            filters.append(["WA Message", "creation", ">", answered])
+        prompts = frappe.get_all(
+            "WA Message",
+            filters=filters,
+            pluck="creation",
+            order_by="creation asc",
+            limit=1,
+        )
+        return prompts[0] if prompts else None
 
     def open_ticket(self, held: list[dict], answered: bool = False) -> str:
         # a button answer is not part of the customer's problem
