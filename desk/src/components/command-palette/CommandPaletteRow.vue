@@ -30,7 +30,7 @@
       :key="index"
       :class="{ 'text-ink-gray-6': command.marked && !run.match }"
       >{{ run.text }}</span
-    ><span v-if="command.children">…</span>
+    ><span v-if="command.children && !command.hideEllipsis">…</span>
     <span v-if="command.titleSuffix" class="ms-1 text-ink-gray-5">{{
       command.titleSuffix
     }}</span>
