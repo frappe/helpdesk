@@ -1,4 +1,4 @@
-import { useDevice } from "@/composables";
+import { isMac } from "@helpdesk/shared/utils";
 import { useScreenSize } from "@/composables/screen";
 import { useAuthStore } from "@/stores/auth";
 import { useUserStore } from "@/stores/user";
@@ -41,7 +41,6 @@ export function useComposerSend(options: {
   onCommentFailed: () => void;
 }) {
   const { doctype, ticketId, drafts, uploads, outgoingEmails } = options;
-  const { isMac } = useDevice();
   const { isMobileView } = useScreenSize();
   const { updateOnboardingStep } = useOnboarding("helpdesk") ?? {};
   const authStore = useAuthStore();

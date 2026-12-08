@@ -129,14 +129,13 @@ assert.equal(
 );
 
 // --- a root row must not outrank the category it belongs to ----------------
-// "Saved Replies" leads with the word both rows share, which is what keeps the
-// category on top. The rule this pins: a category title must not bury its own
-// distinguishing word mid-title, because prefix (1000) vs word-boundary (~950)
-// is a wider gap than CONTEXT_WEIGHT 1.2 vs FLAT_OPTION_WEIGHT 1.15 can close.
+// "Open saved replies" carries "saved" mid-title (word boundary, ~950). It still
+// wins because each reply carries "Saved Reply" in its subtitle (−100), not its
+// title.
 
 const savedReplies: Command = {
   id: "ticket-saved-reply",
-  title: "Saved Replies",
+  title: "Open saved replies",
   group: "Ticket",
   weight: CONTEXT_WEIGHT,
   keywords: "reply template canned macro snippet",
@@ -173,27 +172,17 @@ for (const term of ["refund", "polic"]) {
   );
 }
 
-// The hazard this arrangement avoids, worth pinning because it is not obvious:
-// a category row that carries its distinguishing word *mid-title* loses to a
-// root row that leads with it. Prefix (1000) vs word-boundary (~950) is a bigger
-// gap than CONTEXT_WEIGHT 1.2 vs FLAT_OPTION_WEIGHT 1.15 can close.
-const midTitleCategory: Command = { ...savedReplies, title: "Insert saved reply" };
+// Why the replies must keep that word out of their titles: prefix (1000) vs
+// word-boundary (~950) is a wider gap than CONTEXT_WEIGHT 1.2 vs
+// FLAT_OPTION_WEIGHT 1.15 can close, so a "Saved Reply: X" title would bury the
+// category.
 const titlePrefixedRow: Command = {
   ...oneSavedReply,
   title: "Saved Reply: Refund policy",
 };
 assert.ok(
-  scoreCommand(titlePrefixedRow, "saved") > scoreCommand(midTitleCategory, "saved"),
-  "a mid-title category is buried by a root row that leads with the same word"
-);
-
-// Leading with that word is what makes the category safe — both score a prefix
-// match, so the weights decide and the category wins. Note this means the
-// subtitle is chosen for readability, not to escape the hazard above: a
-// "Saved reply: X" title would rank correctly under "Saved replies" too.
-assert.ok(
-  scoreCommand(savedReplies, "saved") > scoreCommand(titlePrefixedRow, "saved"),
-  "a category leading with the shared word outranks a root row on weight alone"
+  scoreCommand(titlePrefixedRow, "saved") > scoreCommand(savedReplies, "saved"),
+  "a reply titled with the category's word buries the mid-title category"
 );
 
 // --- server highlighting -------------------------------------------------
