@@ -9,7 +9,7 @@
     @change="onChange"
   >
     <template #search-suffix="{ query }">
-      <ShortcutKey v-if="!query" keys="G" />
+      <ShortcutKey v-if="!query" combo="G" size="sm" />
     </template>
   </TagPicker>
 </template>

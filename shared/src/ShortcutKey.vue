@@ -1,25 +1,24 @@
 <template>
-  <span class="inline-flex items-center gap-1">
-    <kbd
-      v-for="(key, index) in keyList"
-      :key="index"
-      class="flex items-center justify-center border border-outline-gray-2 bg-surface-base pt-px text-ink-gray-5"
-      :class="
-        size === 'sm'
-          ? 'h-4 min-w-4 rounded-[4px] px-0.5 text-[10px]'
-          : 'h-5 min-w-5 rounded-[5px] px-1 text-xs'
-      "
-    >
-      {{ key }}
-    </kbd>
-  </span>
+  <KeyboardShortcut
+    :combo="combo"
+    bg
+    class="[&>kbd]:rounded-1 [&>kbd]:border [&>kbd]:border-outline-gray-2 [&>kbd]:bg-transparent [&>kbd]:font-[inherit] [&>kbd]:text-ink-gray-5 [&>kbd]:pt-px [&>kbd>span]:-translate-y-px"
+    :class="SIZES[size]"
+  />
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { KeyboardShortcut } from "frappe-ui";
 
-/** Space-separated keys render as separate caps: "L A" -> [L][A]. */
-const props = defineProps<{ keys: string; size?: "sm" }>();
+/** Stand-in for frappe-ui#1408's outline `KeyboardShortcut`; delete once it ships. */
+// `pt-px` centres the text; icons move back up.
+withDefaults(defineProps<{ combo: string; size?: "sm" | "md" | "lg" }>(), {
+  size: "md",
+});
 
-const keyList = computed(() => props.keys.trim().split(/\s+/));
+const SIZES = {
+  sm: "[&>kbd]:h-4 [&>kbd]:min-w-4 [&>kbd]:px-0.5 [&>kbd]:text-2xs",
+  md: "[&>kbd]:h-5 [&>kbd]:min-w-5 [&>kbd]:px-1 [&>kbd]:text-xs",
+  lg: "[&>kbd]:h-6 [&>kbd]:min-w-6 [&>kbd]:px-1.5 [&>kbd]:text-sm",
+};
 </script>
