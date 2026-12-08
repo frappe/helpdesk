@@ -9,7 +9,7 @@
     @select="onSelect"
   >
     <div v-if="context" class="px-4.5 pt-3">
-      <Badge class="max-w-[30%]">
+      <Badge size="sm" class="max-w-[30%]">
         <span class="shrink-0 text-ink-gray-7">{{ context.label }}</span>
         <span class="shrink-0 text-ink-gray-4">⋅</span>
         <span class="truncate text-ink-gray-5">{{
