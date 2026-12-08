@@ -176,6 +176,9 @@ doc_events = {
         "before_submit": "helpdesk.integrations.whatsapp.incoming.before_submit",
         "after_insert": "helpdesk.integrations.whatsapp.incoming.after_insert",
     },
+    "WA Settings": {
+        "validate": "helpdesk.integrations.whatsapp.messages.validate_button_titles",
+    },
     "WA Profile": {
         "validate": "helpdesk.integrations.whatsapp.account.keep_tickets_off_profiles",
     },

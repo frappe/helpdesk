@@ -37,6 +37,33 @@ test("a new account creates tickets until an admin unticks Create tickets", asyn
   }
 });
 
+test("an admin changes an automated message and resets it to the default", async ({ page, api }) => {
+  const field = "helpdesk_no_ticket_button";
+  await page.goto("/helpdesk/tickets");
+  const dialog = await openSettings(page, "WhatsApp");
+  await dialog.getByRole("tab", { name: "Automated messages" }).click();
+  const text = dialog.getByLabel("Button: no", { exact: true });
+  await expect(text).toHaveValue("No, thanks");
+  const reset = dialog.locator(`[data-name="${field}"]`).getByRole("button", { name: "Reset" });
+  await expect(reset).toBeDisabled();
+  try {
+    await text.fill("Not now");
+    await expect(reset).toBeEnabled();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Settings saved")).toBeVisible();
+    expect((await api.get("WA Settings", "WA Settings"))[field]).toBe("Not now");
+
+    // the default is never stored, so a later language or wording change still reaches the site
+    await reset.click();
+    await expect(text).toHaveValue("No, thanks");
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(reset).toBeDisabled();
+    expect((await api.get("WA Settings", "WA Settings"))[field]).toBeFalsy();
+  } finally {
+    await api.update("WA Settings", "WA Settings", { [field]: null }).catch(() => {});
+  }
+});
+
 test.describe("as an agent manager", () => {
   usePersona("manager");
 

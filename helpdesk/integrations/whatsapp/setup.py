@@ -3,6 +3,11 @@ from frappe import _
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.permissions import add_permission
 
+from helpdesk.integrations.whatsapp.messages import (
+    add_message_fields,
+    remove_message_fields,
+)
+
 WHATSAPP_APP = "whatsapp"
 WHATSAPP_SOURCE = "WhatsApp"
 AGENT_ROLES = ("Agent", "Agent Manager")
@@ -17,6 +22,7 @@ def setup_whatsapp(app_name: str | None = None) -> None:
     add_whatsapp_source()
     grant_agent_roles()
     index_whatsapp_messages()
+    add_message_fields()
 
 
 def add_whatsapp_source() -> None:
@@ -68,6 +74,7 @@ def before_app_uninstall(app_name: str) -> None:
             ).format(count)
         )
     remove_whatsapp_source()
+    remove_message_fields()
 
 
 def remove_whatsapp_source() -> None:

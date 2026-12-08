@@ -6,6 +6,14 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_to_date, get_datetime, now_datetime
 
+from helpdesk.integrations.whatsapp.messages import (
+    CLOSED_TICKET_PROMPT,
+    NEW_TICKET_BUTTON_TEXT,
+    NEW_TICKET_REPLY,
+    NO_TICKET_BUTTON_TEXT,
+    NO_TICKET_REPLY,
+    get_message,
+)
 from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE, is_whatsapp_installed
 from helpdesk.utils import is_agent
 
@@ -216,10 +224,9 @@ def send_system_message(to: str, account: str, **fields) -> None:
 
 
 def get_prompt_buttons() -> dict[str, str]:
-    # Meta caps button titles at 20 characters
     return {
-        NEW_TICKET_BUTTON: _("Create new ticket"),
-        NO_TICKET_BUTTON: _("No, thanks"),
+        NEW_TICKET_BUTTON: get_message(NEW_TICKET_BUTTON_TEXT),
+        NO_TICKET_BUTTON: get_message(NO_TICKET_BUTTON_TEXT),
     }
 
 
@@ -230,9 +237,7 @@ def send_closed_ticket_prompt(to: str, account: str, closed_ticket: str) -> None
         account,
         reference_doctype="HD Ticket",
         reference_docname=closed_ticket,
-        message=_(
-            "Your previous ticket #{0} is closed. Do you want to raise a new one?"
-        ).format(closed_ticket),
+        message=get_message(CLOSED_TICKET_PROMPT, closed_ticket=closed_ticket),
         interactive_buttons=[
             {"button_id": button_id, "title": title}
             for button_id, title in get_prompt_buttons().items()
@@ -247,9 +252,7 @@ def send_no_ticket_acknowledgement(to: str, account: str, closed_ticket: str) ->
         account,
         reference_doctype="HD Ticket",
         reference_docname=closed_ticket,
-        message=_(
-            "Okay, we won't open a new ticket. Message us anytime if you need help."
-        ),
+        message=get_message(NO_TICKET_REPLY),
     )
 
 
@@ -262,9 +265,7 @@ def send_new_ticket_acknowledgement(
         account,
         reference_doctype="HD Ticket",
         reference_docname=closed_ticket,
-        message=_(
-            "A new ticket #{0} has been created. We will reply to you shortly."
-        ).format(new_ticket),
+        message=get_message(NEW_TICKET_REPLY, new_ticket=new_ticket),
     )
 
 
