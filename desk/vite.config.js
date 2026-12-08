@@ -1,7 +1,6 @@
 import frameworkUI from "@framework/ui/vite";
 import vue from "@vitejs/plugin-vue";
 import vueJsx from "@vitejs/plugin-vue-jsx";
-import { existsSync } from "node:fs";
 import path from "path";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
@@ -9,12 +8,7 @@ import {
   getLocalFrappeUIDevConfig,
   importFrappeUIPlugin,
 } from "./vite-helpers";
-
-// the whatsapp app is a soft dependency: without it on the bench, @whatsapp/ui is an inert stub
-const whatsappUI = path.resolve(__dirname, "../../whatsapp/ui/src");
-const whatsappUIPath = existsSync(whatsappUI)
-  ? whatsappUI
-  : path.resolve(__dirname, "src/components/whatsapp/uiStub.ts");
+import { whatsappUISource } from "./whatsapp-ui";
 
 export default defineConfig(async ({ mode }) => {
   const { useLocalFrappeUI, localFrappeUIAliases } = getLocalFrappeUIDevConfig({
@@ -110,7 +104,7 @@ export default defineConfig(async ({ mode }) => {
       alias: {
         "@": path.resolve(__dirname, "src"),
         "tailwind.config.js": path.resolve(__dirname, "tailwind.config.js"),
-        "@whatsapp/ui": whatsappUIPath,
+        "@whatsapp/ui": whatsappUISource(),
         // @whatsapp/ui imports @framework/ui source paths its exports map leaves out
         "@framework/ui/components": path.resolve(
           __dirname,
@@ -159,7 +153,7 @@ export default defineConfig(async ({ mode }) => {
         "prosemirror-tables",
         // shared/ imports it from outside desk/
         "vuedraggable",
-        // @whatsapp/ui imports these from apps/whatsapp, which has no node_modules
+        // @whatsapp/ui imports these from a whatsapp checkout, which has no node_modules
         "@vueuse/core",
         "@codemirror/autocomplete",
         "@codemirror/state",
