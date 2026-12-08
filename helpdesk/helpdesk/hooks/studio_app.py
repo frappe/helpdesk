@@ -1,9 +1,13 @@
+import re
+
 import frappe
 from frappe.utils import escape_html, get_system_timezone
 from frappe.website.utils import get_home_page
 
 from helpdesk.api.config import get_favicon
 from helpdesk.utils import can_read_knowledge_base, capture_customer_event
+
+BOT_USER_AGENT = re.compile(r"bot|crawl|spider|slurp|preview|monitor|uptime", re.I)
 
 
 def get_boot() -> dict:
@@ -33,9 +37,23 @@ def update_website_context(context):
     if doc and doc.doctype == "Studio App" and doc.name == "helpdesk":
         context.app_title = escape_for_shell(get_brand_name())
         context.favicon = context.favicon or escape_for_shell(get_favicon())
-        # Once a day per customer, for daily active customers
-        if frappe.session.user != "Guest":
-            capture_customer_event("customer_portal_visited", interval="1d")
+        capture_portal_visit()
+
+
+def capture_portal_visit():
+    """Daily visitors, guests included: any portal page loaded from the server,
+    and the /help home page. Client-side navigation inside the portal is not seen."""
+    user_agent = frappe.get_request_header("User-Agent") or ""
+    if BOT_USER_AGENT.search(user_agent):
+        return
+    is_guest = frappe.session.user == "Guest"
+    # Pulse dedupes per user, and every guest is "Guest"; it hashes the IP
+    visitor = f"guest:{frappe.local.request_ip}" if is_guest else None
+    path = "/" + frappe.request.path.strip("/")
+    properties = {"path": path, "is_guest": is_guest}
+    capture_customer_event("portal_visited", properties, "1d", visitor)
+    if path == "/help":
+        capture_customer_event("help_home_visited", properties, "1d", visitor)
 
 
 def escape_for_shell(value: str | None) -> str:

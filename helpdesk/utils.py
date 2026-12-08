@@ -100,17 +100,25 @@ def get_doc_room(doctype: str, name: str) -> str:
 
 
 def capture_event(
-    event: str, properties: dict | None = None, interval: str | None = None
+    event: str,
+    properties: dict | None = None,
+    interval: str | None = None,
+    user: str | None = None,
 ):
-    return _capture(event, "helpdesk", properties=properties, interval=interval)
+    return _capture(
+        event, "helpdesk", properties=properties, interval=interval, user=user
+    )
 
 
 def capture_customer_event(
-    event: str, properties: dict | None = None, interval: str | None = None
+    event: str,
+    properties: dict | None = None,
+    interval: str | None = None,
+    user: str | None = None,
 ):
     """Customer portal success metrics; skipped for agents, who also use the portal."""
     if not is_agent():
-        capture_event(event, properties, interval)
+        capture_event(event, properties, interval, user)
 
 
 def get_user_contact(user: str | None = None) -> str | None:
