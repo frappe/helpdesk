@@ -450,9 +450,9 @@ test("the command palette inserts a saved reply into the WhatsApp composer", asy
   await openWhatsApp(page, ticket);
   // Desktop Chrome's user agent is Windows, where Mod is Control
   await page.keyboard.press("Control+k");
-  const search = page.getByRole("combobox", { name: /Search commands/ });
-  await search.fill("Saved Replies");
-  await page.getByRole("option", { name: /^Saved Replies/ }).click();
+  const search = page.getByRole("textbox", { name: /Search commands/ });
+  await search.fill("Open saved replies");
+  await page.getByRole("option", { name: /^Open saved replies/ }).click();
   await search.fill(title);
   await page.getByRole("option", { name: new RegExp(title) }).first().click();
   await expect(composerBox(page)).toHaveValue("Thanks for *waiting*");
@@ -485,9 +485,9 @@ test("after the reply window closes only a template can be sent", async ({ page,
   if (!PHONE) {
     // no text box to fill, so the palette refuses instead of staging a hidden draft
     await page.keyboard.press("Control+k");
-    const search = page.getByRole("combobox", { name: /Search commands/ });
-    await search.fill("Saved Replies");
-    await page.getByRole("option", { name: /^Saved Replies/ }).click();
+    const search = page.getByRole("textbox", { name: /Search commands/ });
+    await search.fill("Open saved replies");
+    await page.getByRole("option", { name: /^Open saved replies/ }).click();
     await search.fill(title);
     await page.getByRole("option", { name: new RegExp(title) }).first().click();
     await expect(page.getByText("Could not open the reply box")).toBeVisible();
