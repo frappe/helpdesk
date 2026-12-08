@@ -147,7 +147,7 @@
   <!-- Loading State -->
   <ListViewSkeleton
     v-else-if="isLoadingRows"
-    :columns="columns"
+    :columns="visibleColumns"
     :row-count="Math.min(defaultParams.page_length_count, 20)"
     :selectable="options.selectable"
     :footer="false"
@@ -157,7 +157,7 @@
   <ListView
     v-else-if="list.data?.data.length > 0"
     class="flex-1"
-    :columns="columns"
+    :columns="visibleColumns"
     :rows="rows"
     row-key="name"
     :options="{
@@ -177,7 +177,7 @@
   >
     <ListHeader class="sm:mx-5 mx-3">
       <ListHeaderItem
-        v-for="column in columns"
+        v-for="column in visibleColumns"
         :key="column.key"
         :item="column"
         @columnWidthUpdated="handleColumnResize"
@@ -364,6 +364,8 @@ interface P {
     // opens a row in place, instead of routing to it
     onRowClick?: (name: string) => void;
     activeRow?: string;
+    // left out of the list without changing its saved columns
+    hiddenColumns?: string[];
     defaultOrderBy?: string;
   };
 }
@@ -611,6 +613,11 @@ const rows = computed(() => {
   return list.data?.data;
 });
 const columns = ref([]);
+const visibleColumns = computed(() =>
+  columns.value.filter(
+    (column) => !options.value.hiddenColumns?.includes(column.key)
+  )
+);
 
 function getGroupedByRows(listRows, groupByField) {
   let groupedRows = [];

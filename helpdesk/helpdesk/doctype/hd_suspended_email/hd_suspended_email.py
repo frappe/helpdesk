@@ -114,14 +114,9 @@ class HDSuspendedEmail(Document):
     @staticmethod
     def default_list_data():
         columns = [
-            {"label": "Sender", "key": "sender", "type": "Data", "width": "12rem"},
-            # flexible, so the list still fits beside the open email
-            {
-                "label": "Subject",
-                "key": "subject",
-                "type": "Data",
-                "width": "minmax(10rem, 1fr)",
-            },
+            {"label": "Sender", "key": "sender", "type": "Data", "width": "10rem"},
+            {"label": "Subject", "key": "subject", "type": "Data", "width": "16rem"},
+            {"label": "Held As", "key": "held_as", "type": "Select", "width": "9rem"},
             {
                 "label": "Received",
                 "key": "creation",
@@ -129,7 +124,7 @@ class HDSuspendedEmail(Document):
                 "width": "8rem",
             },
         ]
-        rows = ["name", "sender", "sender_full_name", "subject", "creation"]
+        rows = ["name", "sender", "sender_full_name", "subject", "held_as", "creation"]
         return {"columns": columns, "rows": rows}
 
     @staticmethod

@@ -174,14 +174,6 @@ def get_list_data(
     if show_customer_portal_fields:
         fields = get_customer_portal_fields(doctype, fields)
 
-    # the fields Column Settings offers; other lists but tickets offer none
-    column_choices = fields if doctype == "HD Ticket" else []
-    if list_fields := get_list_fields(doctype):
-        column_choices = [
-            {"label": f["label"], "type": f["fieldtype"], "value": f["fieldname"]}
-            for f in list_fields
-        ]
-
     if group_by_field and view_type == "group_by":
 
         def get_options(fieldtype, options):
@@ -256,7 +248,7 @@ def get_list_data(
         "data": data,
         "columns": columns,
         "rows": rows,
-        "fields": column_choices,
+        "fields": fields if doctype == "HD Ticket" else [],
         "total_count": frappe.get_list(doctype, fields=[COUNT_NAME], filters=filters)[
             0
         ].get("count", 0),

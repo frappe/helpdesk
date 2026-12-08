@@ -120,23 +120,9 @@ const options = computed(() => ({
   selectable: true,
   showSelectBanner: true,
   selectBannerActions: selectBannerActions.value,
-  hideColumnSetting: false,
-  groupBy: true,
-  // mail internals, and document fields that held mail never fills in
-  groupByExclude: [
-    "status",
-    "reason",
-    "email_account",
-    "uid",
-    "message_id",
-    "raw_email",
-    "owner",
-    "modified_by",
-    "docstatus",
-    "_assign",
-    "_user_tags",
-  ],
   activeRow: openName.value,
+  // the open email's banner says how it was held, and the list needs the room
+  hiddenColumns: openName.value ? ["held_as"] : [],
   onRowClick: (name: string) => (openName.value = name),
   columnConfig: {
     sender: {

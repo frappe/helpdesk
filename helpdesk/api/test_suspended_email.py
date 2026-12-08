@@ -3,7 +3,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from helpdesk.api.doc import get_filterable_fields, get_grouped_list, sort_options
+from helpdesk.api.doc import get_filterable_fields, sort_options
 from helpdesk.api.suspended_email import (
     block_senders,
     delete_suspended_emails,
@@ -110,7 +110,7 @@ class TestSuspendedEmail(IntegrationTestCase):
 
         self.assertEqual(
             [column["label"] for column in emails["columns"]],
-            ["Sender", "Subject", "Received"],
+            ["Sender", "Subject", "Held As", "Received"],
         )
         newest = emails["data"][0]
         self.assertEqual(newest.sender, "mailer-daemon@example.com")
@@ -157,20 +157,6 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertEqual([row.name for row in first_page["data"]], [alert, bounce])
         self.assertEqual(first_page["total_count"], 3)
 
-    def test_grouping_counts_held_mail_only(self):
-        make_suspended_email()
-        make_suspended_email(reason="null return-path")
-        make_deleted_placeholder()
-
-        groups = get_grouped_list(
-            "HD Suspended Email", fields=["held_as"], group_by="held_as"
-        )
-
-        self.assertCountEqual(
-            [group.held_as for group in groups],
-            ["Automated mail", "Delivery failure"],
-        )
-
     def test_the_list_offers_only_the_mail_headers(self):
         offered = ["sender_full_name", "sender", "subject", "held_as", "creation"]
 
@@ -183,9 +169,6 @@ class TestSuspendedEmail(IntegrationTestCase):
         )
         self.assertEqual(
             [field["value"] for field in sort_options("HD Suspended Email")], offered
-        )
-        self.assertEqual(
-            [field["value"] for field in get_suspended_email_list()["fields"]], offered
         )
 
     def test_agents_read_held_mail_and_customers_none(self):
