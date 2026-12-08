@@ -2,7 +2,7 @@
 # See license.txt
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from helpdesk.test_utils import create_field_dependency
 
@@ -11,7 +11,7 @@ PARENT_FIELD = "ticket_type"
 CHILD_FIELD = "priority"
 
 
-class TestHDFormScript(FrappeTestCase):
+class TestHDFormScript(IntegrationTestCase):
     def setUp(self):
         # Set up any necessary test data or state
         create_field_dependency()

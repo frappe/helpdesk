@@ -90,7 +90,7 @@
             @keydown="handleInputKeydown"
           >
             <template #suffix>
-              <ShortcutKey v-if="!searchText" keys="A" />
+              <ShortcutKey v-if="!searchText" combo="A" size="sm" />
             </template>
           </TextInput>
         </div>

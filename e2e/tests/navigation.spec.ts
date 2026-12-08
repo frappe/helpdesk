@@ -124,7 +124,7 @@ test("the command palette finds a ticket and opens it", async ({ page, api, apiA
   // The Desktop Chrome device reports a Windows user agent, so Mod is Control.
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "Command Palette" });
-  await palette.getByRole("combobox").fill(token);
+  await palette.getByRole("textbox", { name: "Search commands" }).fill(token);
   await palette.getByRole("option", { name: new RegExp(`${token} subject`) }).click();
   await expect(page).toHaveURL(new RegExp(`/helpdesk/tickets/${ticket.name}`));
 });
