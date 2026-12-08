@@ -134,8 +134,10 @@ function onTemplateSent() {
 
 /** Insert a saved reply as WhatsApp text and stage its actions for the send. */
 async function applySavedReply(reply: RenderedSavedReply) {
+  const ticket = props.whatsapp.ticketName;
   const text = reply.name && (await renderSavedReply(reply.name));
-  if (!text) return;
+  // a ticket switch while it renders resets the draft, so the reply must not land in the next one
+  if (!text || ticket !== props.whatsapp.ticketName) return;
   const draft = props.whatsapp.messages.draft;
   props.whatsapp.messages.setDraft(draft ? `${draft}\n${text}` : text);
   savedReplyActions.value?.add(reply);

@@ -580,7 +580,7 @@ test.describe("on a touch phone", () => {
     await expectDefaultTabs(page, api, "Details");
   });
 
-  test("the phone ticket page has the WhatsApp tab and composer", async ({ page, api }) => {
+  test("the phone ticket page has the WhatsApp tab and composer", async ({ page, api, apiAs }) => {
     const { ticket, account, number } = await seedTicket(api, "Sent from my phone");
     for (let index = 1; index <= 8; index++) {
       await receiveWhatsApp(api, account, number, { message: `Follow up number ${index}` });
@@ -612,6 +612,29 @@ test.describe("on a touch phone", () => {
     const next = await seedTicket(api, "A different customer");
     await navigateInApp(page, `/tickets/${next.ticket}#whatsapp`);
     await expect(bubble(page, "A different customer")).toBeVisible();
+    await expect(composerBox(page)).toHaveValue("");
+
+    // a saved reply still rendering when the agent moves on stays out of the next draft
+    const title = `Moved on ${uid()}`;
+    await (await apiAs("agent")).insert("HD Saved Reply", {
+      title,
+      scope: "Personal",
+      message: "<p>Meant for the previous customer</p>",
+    });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/render_saved_reply/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await composer(page).getByRole("button", { name: "Saved replies" }).click();
+    await page.getByRole("dialog").getByText(title).click();
+    const last = await seedTicket(api, "A third customer");
+    await navigateInApp(page, `/tickets/${last.ticket}#whatsapp`);
+    await expect(bubble(page, "A third customer")).toBeVisible();
+    const rendered = page.waitForResponse(/render_saved_reply/);
+    release();
+    await rendered;
     await expect(composerBox(page)).toHaveValue("");
   });
 });
