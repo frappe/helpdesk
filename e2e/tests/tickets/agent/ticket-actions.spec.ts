@@ -122,7 +122,7 @@ test("next and previous ticket show that ticket's own timeline", async ({ api, a
   const runCommand = async (title: string) => {
     // Desktop Chrome's user agent is Windows, where Mod is Control
     await page.keyboard.press("Control+k");
-    await page.getByRole("combobox", { name: /Search commands/ }).fill(title);
+    await page.getByRole("textbox", { name: /Search commands/ }).fill(title);
     await page.getByRole("option", { name: new RegExp(`^${title}`) }).click();
   };
   await runCommand("Next ticket");
