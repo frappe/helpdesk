@@ -271,13 +271,38 @@ async function exportRows(
     pageLength = listSelections.value.size;
     conditions.push(["name", "in", Array.from(listSelections.value)]);
   }
-  const filters = JSON.stringify(conditions);
-
-  window.location.href = `/api/method/frappe.desk.reportview.export_query?file_format_type=${export_type}&title=HD Ticket&doctype=HD Ticket&fields=${fields}&filters=${encodeURIComponent(
-    filters
-  )}&order_by=${order_by}&page_length=${pageLength}&start=0&view=Report&with_comment_count=1`;
+  postDownload("/api/method/frappe.desk.reportview.export_query", {
+    file_format_type: export_type,
+    title: "HD Ticket",
+    doctype: "HD Ticket",
+    fields,
+    filters: JSON.stringify(conditions),
+    order_by,
+    page_length: String(pageLength),
+    start: "0",
+    view: "Report",
+    with_comment_count: "1",
+  });
   reset();
   showExportModal.value = false;
+}
+
+/** `export_query` takes POST only, so submit a form and let the browser download. */
+function postDownload(url: string, params: Record<string, string>) {
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = url;
+  const fields = { ...params, csrf_token: window.csrf_token ?? "" };
+  for (const [name, value] of Object.entries(fields)) {
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = name;
+    input.value = value;
+    form.append(input);
+  }
+  document.body.append(form);
+  form.submit();
+  form.remove();
 }
 
 function reset(reload = false) {
