@@ -37,6 +37,7 @@ async function availabilityChildren(): Promise<Command[]> {
     checked: status === store.myStatus,
     ...(store.statusCanExpire(status)
       ? {
+          hideEllipsis: true,
           children: () => {
             store.setMyStatus(status);
             return expiryChildren();

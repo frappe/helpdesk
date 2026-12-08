@@ -30,6 +30,8 @@ export interface Command {
   /** Hidden until typed, and only a substring-or-better match reveals it. */
   hideWhenEmpty?: boolean;
   children?: () => Command[] | Promise<Command[]>;
+  /** Picking the row is the action and `children` only follow up, so no trailing "…". */
+  hideEllipsis?: boolean;
   perform?: () => void;
 }
 
