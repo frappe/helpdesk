@@ -36,7 +36,7 @@
           :label="stepLabel"
           :icon-right="LucideChevronRight"
           @mousedown.prevent
-          @click="back"
+          @click="backToInput"
         />
         <LucideSearch class="size-4 shrink-0 text-ink-gray-6" />
       </template>
@@ -152,9 +152,37 @@ function onSelect(
 }
 
 function onKeydown(event: KeyboardEvent, active: CommandPaletteValue) {
-  if (event.key === "Escape") peelOnEscape(event);
+  if (READLINE_KEYS[event.key] && isOnlyControl(event)) moveWithReadline(event);
+  else if (event.key === "Escape") peelOnEscape(event);
   else if (event.key === "Backspace" && !query.value) peelOnBackspace(event);
   else if (event.key === "ArrowRight") drillIn(event, active as Command);
+}
+
+/** The button is gone after `back()`, so hand focus to the input or typing is lost. */
+function backToInput(event: MouseEvent) {
+  const input = (event.currentTarget as HTMLElement)
+    .closest('[data-slot="command-palette-input"]')
+    ?.querySelector("input");
+  back();
+  input?.focus();
+}
+
+// Ctrl+N/P are what readline-shaped hands reach for, and Raycast honours them.
+const READLINE_KEYS: Record<string, string> = { n: "ArrowDown", p: "ArrowUp" };
+
+function isOnlyControl(event: KeyboardEvent) {
+  return event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+}
+
+/** The listbox only reads arrow keys, so replay the press as one. */
+function moveWithReadline(event: KeyboardEvent) {
+  event.preventDefault();
+  event.target?.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: READLINE_KEYS[event.key],
+      bubbles: true,
+    })
+  );
 }
 
 function peelOnEscape(event: KeyboardEvent) {
