@@ -153,6 +153,7 @@ class TestWithoutWhatsApp(IntegrationTestCase):
                     "business_number": None,
                     "templates": [],
                     "follow_up_ticket": None,
+                    "later_tickets": [],
                 },
             )
         self.assertTrue(get_conversation(ticket)["installed"])

@@ -183,6 +183,9 @@ class TestWhatsAppIncoming(WhatsAppIncomingTestCase):
         # agents answer on the new ticket, so the closed one stops offering Reply
         self.assertEqual(get_conversation(closed)["follow_up_ticket"], ticket.name)
         self.assertIsNone(get_conversation(ticket.name)["follow_up_ticket"])
+        # the notice links to the new ticket by name, whatever its text or naming series
+        self.assertEqual(get_conversation(closed)["later_tickets"], [ticket.name])
+        self.assertEqual(get_conversation(ticket.name)["later_tickets"], [])
         self.assertEqual(self.ticket_of(self.receive("Thanks")), ticket.name)
         # a second press on the same prompt only follows up on the new ticket
         self.assertEqual(self.ticket_of(self.press(NEW_TICKET_BUTTON)), ticket.name)

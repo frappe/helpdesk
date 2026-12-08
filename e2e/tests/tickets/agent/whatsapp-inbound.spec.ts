@@ -104,7 +104,11 @@ for (const viewport of [
       const customer = await Customer.writingTo(api);
       const closed = (await customer.text(`Refund ${uid()} please`)).reference_docname;
       const held = `Card ${uid()} charged twice`;
-      const ticket = await reopenAfterClosing(api, customer, closed, held);
+      // an admin's own text, without the default's "#", still links to the new ticket
+      await api.update("WA Settings", "WA Settings", { helpdesk_new_ticket_reply: "Follow {{ new_ticket }} for updates" });
+      const ticket = await reopenAfterClosing(api, customer, closed, held).finally(() =>
+        api.update("WA Settings", "WA Settings", { helpdesk_new_ticket_reply: null }),
+      );
 
       expect(await api.get("HD Ticket", ticket)).toMatchObject({ source: "WhatsApp", subject: held });
       expect((await api.get("HD Ticket", closed)).status).toBe("Closed");
@@ -113,15 +117,16 @@ for (const viewport of [
         closed,
         "is closed. Do you want to raise a new one?",
         "Create new ticket",
-        `A new ticket #${ticket} has been created.`,
+        `Follow ${ticket} for updates`,
       );
       await shoot(page, "closed-prompt");
       // agents answer on the new ticket, so the tab offers no reply box, Comment or bubble Reply here
       await expect(page.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Comment", exact: true })).toHaveCount(0);
       await expect(page.getByTestId("whatsapp-composer")).toHaveCount(0);
-      const notice = page.getByTestId("whatsapp-thread").getByRole("listitem").filter({ hasText: "A new ticket" });
-      await notice.hover();
+      const notice = page.getByTestId("whatsapp-thread").getByRole("listitem").filter({ hasText: `Follow ${ticket}` });
+      // the actions show on hovering the bubble, not the empty side of its row
+      await bubble(page, `Follow ${ticket}`).hover();
       await shoot(page, "new-ticket-link");
       await notice.getByRole("link", { name: `Open ticket #${ticket}` }).click();
       await expect(page).toHaveURL(new RegExp(`/tickets/${ticket}`));

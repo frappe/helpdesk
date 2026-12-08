@@ -49,6 +49,7 @@ def get_conversation(ticket: str) -> dict:
             "business_number": None,
             "templates": [],
             "follow_up_ticket": None,
+            "later_tickets": [],
         }
     last_incoming = get_last_incoming(ticket)
     sender = last_incoming or {}
@@ -61,6 +62,7 @@ def get_conversation(ticket: str) -> dict:
         "business_number": get_business_number(last_incoming),
         "templates": get_sendable_template_names(sender.get("whatsapp_account")),
         "follow_up_ticket": get_follow_up_ticket(ticket, sender.get("to")),
+        "later_tickets": get_later_tickets(ticket, sender.get("to")),
     }
 
 
@@ -70,6 +72,28 @@ def get_follow_up_ticket(ticket: str, profile: str | None) -> str | None:
         return None
     latest = get_latest_ticket(profile)
     return latest if latest != ticket else None
+
+
+def get_later_tickets(ticket: str, profile: str | None) -> list[str]:
+    """Tickets the customer opened on WhatsApp after this one, so a message naming one can link to it."""
+    if not profile:
+        return []
+    Message = frappe.qb.DocType("WA Message")
+    Ticket = frappe.qb.DocType("HD Ticket")
+    created = frappe.db.get_value("HD Ticket", ticket, "creation")
+    return (
+        frappe.qb.from_(Message)
+        .join(Ticket)
+        .on(Ticket.name == Message.reference_docname)
+        .select(Ticket.name)
+        .distinct()
+        .where(
+            (Message.to == profile)
+            & (Message.reference_doctype == "HD Ticket")
+            & (Ticket.creation > created)
+        )
+        .run(pluck=True)
+    )
 
 
 @frappe.whitelist()

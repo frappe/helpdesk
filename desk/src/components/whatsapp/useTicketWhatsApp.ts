@@ -16,6 +16,8 @@ export interface Conversation {
   templates: string[];
   /** the newer ticket the customer moved to after this one closed; agents answer there */
   follow_up_ticket: string | null;
+  /** tickets the customer opened on WhatsApp after this one */
+  later_tickets: string[];
 }
 
 interface TicketLike {
@@ -55,9 +57,7 @@ export function useTicketWhatsApp(
     conversation: computed(() => conversation.data as Conversation | undefined),
     windowOpen,
     enabled: computed(enabled),
-    canReply: computed(
-      () => enabled() && !conversation.data?.follow_up_ticket
-    ),
+    canReply: computed(() => enabled() && !conversation.data?.follow_up_ticket),
     ticketName: computed(ticketName),
     contactName: computed(() => toValue(ticket)?.contact || ""),
   });

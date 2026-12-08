@@ -105,11 +105,20 @@ function keepPinned() {
   };
 }
 
-// our own messages naming another ticket, like the new-ticket notice on a closed one
+// our own messages naming a later ticket, like the new-ticket notice on a closed one; names can be any naming series
 function mentionedTicket(message: WhatsAppMessage): string | undefined {
-  if (message.direction !== "Outgoing") return;
-  const ticket = message.message?.match(/#(\d+)/)?.[1];
-  return ticket && ticket !== props.whatsapp.ticketName ? ticket : undefined;
+  const text = message.message;
+  if (message.direction !== "Outgoing" || !text) return;
+  return props.whatsapp.conversation?.later_tickets.find((ticket) =>
+    namesTicket(text, ticket)
+  );
+}
+
+// a whole name, so ticket 12 doesn't match inside IS-0112
+function namesTicket(text: string, ticket: string): boolean {
+  const name = ticket.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const edge = "[\\p{L}\\p{N}_-]";
+  return new RegExp(`(?<!${edge})${name}(?!${edge})`, "u").test(text);
 }
 
 function scrollToLatest() {
