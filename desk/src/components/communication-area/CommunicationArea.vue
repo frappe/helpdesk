@@ -15,7 +15,7 @@
     <!-- minimized pill, the default state, opens the composer window -->
     <div
       v-show="!windowOpen && !inConversation"
-      class="flex items-center gap-2 px-4 py-3"
+      class="flex items-center gap-2 px-5 py-3"
     >
       <div
         ref="pillRef"
@@ -75,7 +75,7 @@
       :enter-from-class="isResizing ? '' : 'opacity-0'"
       @leave="(_, done) => done()"
     >
-      <div v-show="windowOpen" class="px-4 pb-3">
+      <div v-show="windowOpen" class="px-[9px] pb-3">
         <FloatingWindow
           v-model:mode="windowMode"
           :storage-key="WINDOW_STORAGE_KEY"
@@ -120,7 +120,7 @@
                 <TypingIndicator :ticketId="ticketId" />
               </div>
 
-              <div class="mr-px flex shrink-0 items-center gap-1">
+              <div class="mr-px flex shrink-0 items-center">
                 <Button
                   v-if="!isMobileView"
                   variant="ghost"
@@ -153,7 +153,7 @@
           >
             <div
               v-if="!commentOnly"
-              class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col px-[9px] pt-2"
+              class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col pt-2"
               :class="showEmailBox ? '' : 'invisible'"
             >
               <EmailComposer
@@ -185,12 +185,12 @@
                 <template #actions>
                   <Button
                     variant="ghost"
-                    size="sm"
+                    size="xs"
                     :label="__('Saved replies')"
                     :tooltip="__('Saved replies')"
                     @click="showSavedRepliesSelectorModal = true"
                   >
-                    <template #icon><ZapIcon class="size-4" /></template>
+                    <template #icon><ZapIcon class="size-3.5" /></template>
                   </Button>
                 </template>
                 <!-- Saved reply actions, applied once the reply is sent -->
@@ -205,7 +205,7 @@
               </EmailComposer>
             </div>
             <div
-              class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col px-[9px] pt-2"
+              class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col pt-2"
               :class="showCommentBox ? '' : 'invisible'"
             >
               <CommentComposer
@@ -717,20 +717,6 @@ defineExpose({
 <style>
 .ticket-composer-window[data-state="docked"] {
   border: 1px solid var(--outline-gray-2);
-}
-
-/* stretch the composer's full-width dividers across the column's 9px inset */
-.ticket-composer-window[data-state] .composer-body {
-  margin-inline: -9px;
-  padding-inline: calc(0.625rem + 9px);
-}
-
-.ticket-composer-window[data-state]
-  div:has(> .composer-body)
-  > div:first-child
-  > .border-b:last-child {
-  margin-left: calc(-0.625rem - 9px);
-  margin-right: calc(-0.25rem - 9px);
 }
 
 .ticket-composer-window[data-state="floating"] .composer-body {

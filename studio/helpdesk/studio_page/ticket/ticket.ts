@@ -6,6 +6,7 @@ import LucideCircleCheck from '~icons/lucide/circle-check'
 import LucideRotateCcw from '~icons/lucide/rotate-ccw'
 import { __ } from '@helpdesk/shared/translation'
 import { useDrawer } from '@app/composables/useDrawer'
+import { usePage } from '@app/composables/usePage'
 import { useOutsideHoursBanner } from '@app/composables/useOutsideHoursBanner'
 import { useReplyComposer } from '@app/composables/useReplyComposer'
 import { useTicketDetails } from '@app/composables/useTicketDetails'
@@ -13,16 +14,17 @@ import { useTicketFeedback } from '@app/composables/useTicketFeedback'
 import { useTicketThread } from '@app/composables/useTicketThread'
 import { ROUTES } from '@helpdesk/shared/portalRoutes'
 import { navigateTo } from '@app/stores/router'
-import { useSettingsModal } from '@app/stores/settings'
+import { useSession } from '@app/stores/session'
+import { ensureSettings, settingsUser } from '@app/stores/settings'
 import { CLOSED_STATUS, isClosedStatus, loadTicketMeta } from '@app/stores/ticketMeta'
 import { askConfirm, copyToClipboard, runAction, runFormScripts, updateTicket, type ActionOptions } from '@helpdesk/shared/utils'
 
 export default function setup(context) {
   const { route } = context
-  const settings = useSettingsModal(context)
-  const { config } = settings
+  const session = useSession()
+  const { config } = session
   // The composer's avatar comes with the settings payload.
-  settings.ensureSettings()
+  ensureSettings()
   loadTicketMeta()
 
   const ticketId = computed(() => String(route?.params?.name || ''))
@@ -121,7 +123,7 @@ export default function setup(context) {
   const thread = useTicketThread(ticket)
   const isClosed = computed(() => isClosedStatus(ticket.data?.status))
   // As on the server: customers cannot touch closed or rated tickets.
-  const isLocked = computed(() => isClosed.value || (!settings.isAgent.value && Boolean(ticket.data?.feedback)))
+  const isLocked = computed(() => isClosed.value || (!session.isAgent.value && Boolean(ticket.data?.feedback)))
   const isUpdatingStatus = ref(false)
   const isWhatsApp = computed(() => Boolean(ticket.data?.is_whatsapp))
   // WhatsApp customers reply on WhatsApp, where the agents answer.
@@ -184,7 +186,7 @@ export default function setup(context) {
   )
   // As on the server: a required rating blocks the status write; agents exempt.
   const wantsFeedback = computed(
-    () => canRate.value && Boolean(config.value?.is_feedback_mandatory) && !settings.isAgent.value,
+    () => canRate.value && Boolean(config.value?.is_feedback_mandatory) && !session.isAgent.value,
   )
 
   function onPageAction() {
@@ -205,9 +207,10 @@ export default function setup(context) {
   }
 
   return {
-    ...settings,
+    ...usePage(),
+    settingsUser,
     ...useTicketDetails(ticket, thread, timelineChanges),
-    ...useReplyComposer(ticket, { ticketId, canReply, isAgent: settings.isAgent }),
+    ...useReplyComposer(ticket, { ticketId, canReply, isAgent: session.isAgent }),
     ...useOutsideHoursBanner(ticket),
     ...feedback,
     drawer: useDrawer(route),
@@ -223,7 +226,7 @@ export default function setup(context) {
     pageActionLabel: computed(() => {
       if (!ticket.data) return ''
       if (!isLocked.value) return __('Close')
-      return settings.canCreateTicket.value ? settings.raiseTicketLabel.value : ''
+      return session.canCreateTicket.value ? session.raiseTicketLabel.value : ''
     }),
     pageActionIcon: computed(() => {
       if (!ticket.data) return ''

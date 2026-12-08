@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { Api } from "./api";
+import { expect } from "./fixtures";
 import { uid } from "./factories";
 
 export const TEMPLATE = "E2E Form Script";
@@ -82,4 +83,13 @@ export async function ensureTemplate(api: Api) {
     template_name: TEMPLATE,
     fields: CUSTOM_FIELDS.map(({ fieldname }) => ({ fieldname })),
   });
+}
+
+/** A read-only field shows its value as text under its label, with no control left to use. */
+export async function expectReadOnly(page: Page, label: string) {
+  const name = new RegExp(`^${label}\\b`);
+  const field = page.locator('div:has(> [data-slot="read-value"])').filter({ has: page.getByText(name) });
+  await expect(field).toBeVisible();
+  await expect(page.getByRole("combobox", { name })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name })).toHaveCount(0);
 }

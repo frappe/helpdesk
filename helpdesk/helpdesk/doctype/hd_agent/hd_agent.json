@@ -44,18 +44,21 @@
    "label": "Image"
   },
   {
+   "depends_on": "eval:!doc.__islocal",
    "fieldname": "availability",
    "fieldtype": "Link",
    "label": "Availability",
    "options": "HD Agent Status"
   },
   {
+   "depends_on": "eval:!doc.__islocal",
    "fieldname": "availability_changed_on",
    "fieldtype": "Datetime",
    "label": "Availability Changed On",
    "read_only": 1
   },
   {
+   "depends_on": "eval:!doc.__islocal",
    "fieldname": "availability_changed_by",
    "fieldtype": "Link",
    "label": "Availability Changed By",
@@ -63,6 +66,7 @@
    "read_only": 1
   },
   {
+   "depends_on": "availability_expires_on",
    "fieldname": "availability_expires_on",
    "fieldtype": "Datetime",
    "label": "Availability Expires On"
@@ -70,7 +74,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-09-29 12:00:00.000000",
+ "modified": "2026-12-02 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
  "name": "HD Agent",
