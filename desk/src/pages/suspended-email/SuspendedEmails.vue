@@ -13,20 +13,28 @@
         <ListViewBuilder ref="listView" :options="options" />
       </div>
 
-      <SuspendedEmailPanel
-        v-if="openName"
-        class="fixed inset-0 z-20 lg:static lg:w-[44%] lg:min-w-[26rem] lg:max-w-[40rem] lg:shrink-0 lg:border-s"
-        :name="openName"
-        :index="openIndex"
-        :total="rows.length"
-        :recovering="recovery.loading"
-        :blocked-at="blockedAt"
-        @move="move"
-        @remove="confirmDelete([openName], true)"
-        @recover="recover"
-        @block="block([openName])"
-        @close="openName = ''"
-      />
+      <!-- moving between emails keeps the panel, so only opening and closing animate -->
+      <Transition
+        enter-active-class="motion-safe:transition-[opacity,transform] motion-safe:duration-200 motion-safe:ease-out"
+        enter-from-class="translate-x-4 opacity-0 rtl:-translate-x-4"
+        leave-active-class="motion-safe:transition-opacity motion-safe:duration-150 motion-safe:ease-in"
+        leave-to-class="opacity-0"
+      >
+        <SuspendedEmailPanel
+          v-if="openName"
+          class="fixed inset-0 z-20 lg:static lg:w-[44%] lg:min-w-[26rem] lg:max-w-[40rem] lg:shrink-0 lg:border-s"
+          :name="openName"
+          :index="openIndex"
+          :total="rows.length"
+          :recovering="recovery.loading"
+          :blocked-at="blockedAt"
+          @move="move"
+          @remove="confirmDelete([openName], true)"
+          @recover="recover"
+          @block="block([openName])"
+          @close="openName = ''"
+        />
+      </Transition>
     </div>
   </div>
 </template>
