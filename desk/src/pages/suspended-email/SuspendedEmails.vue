@@ -13,12 +13,13 @@
         <ListViewBuilder ref="listView" :options="options" />
       </div>
 
-      <!-- moving between emails keeps the panel, so only opening and closing animate -->
+      <!-- grows beside the list on desktop and slides over it on a phone; the
+        content keeps its width while growing, so its text does not rewrap -->
       <Transition
-        enter-active-class="motion-safe:transition-[opacity,transform] motion-safe:duration-200 motion-safe:ease-out"
-        enter-from-class="translate-x-4 opacity-0 rtl:-translate-x-4"
-        leave-active-class="motion-safe:transition-opacity motion-safe:duration-150 motion-safe:ease-in"
-        leave-to-class="opacity-0"
+        enter-active-class="overflow-hidden lg:[&>*]:min-w-[26rem] motion-safe:transition-[width,min-width,transform] motion-safe:duration-200 motion-safe:ease-out"
+        enter-from-class="max-lg:translate-x-full max-lg:rtl:-translate-x-full lg:!w-0 lg:!min-w-0"
+        leave-active-class="overflow-hidden lg:[&>*]:min-w-[26rem] motion-safe:transition-[width,min-width,transform] motion-safe:duration-150 motion-safe:ease-in"
+        leave-to-class="max-lg:translate-x-full max-lg:rtl:-translate-x-full lg:!w-0 lg:!min-w-0"
       >
         <SuspendedEmailPanel
           v-if="openName"
