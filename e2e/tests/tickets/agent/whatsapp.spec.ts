@@ -627,9 +627,11 @@ test.describe("on a touch phone", () => {
       await held;
       await route.continue();
     });
-    await composer(page).getByRole("button", { name: "Saved replies" }).click();
-    await page.getByRole("dialog").getByText(title).click();
     const last = await seedTicket(api, "A third customer");
+    await composer(page).getByRole("button", { name: "Saved replies" }).click();
+    const rendering = page.waitForRequest(/render_saved_reply/);
+    await page.getByRole("dialog").getByText(title).click();
+    await rendering;
     await navigateInApp(page, `/tickets/${last.ticket}#whatsapp`);
     await expect(bubble(page, "A third customer")).toBeVisible();
     const rendered = page.waitForResponse(/render_saved_reply/);
