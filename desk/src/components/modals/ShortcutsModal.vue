@@ -20,19 +20,7 @@
               <div class="text-ink-gray-7 text-base flex-1">
                 {{ shortcut.description }}
               </div>
-              <div class="flex gap-1 justify-end">
-                <span
-                  v-for="(key, kIndex) in shortcut.keys"
-                  :key="kIndex"
-                  class="bg-surface-gray-2 border border-outline-gray-2 text-xs rounded-1 text-ink-gray-8 shadow-sm min-w-5 h-5 flex items-center justify-center"
-                  :class="[
-                    ![metaIcon, shiftKey].includes(key) && 'w-5 ',
-                    key === shiftKey && '!px-2',
-                  ]"
-                >
-                  {{ key }}
-                </span>
-              </div>
+              <ShortcutKey :combo="shortcut.combo" />
             </li>
           </ul>
         </div>
@@ -42,7 +30,7 @@
 </template>
 
 <script setup lang="ts">
-import { useDevice } from "@helpdesk/shared/device";
+import ShortcutKey from "@helpdesk/shared/ShortcutKey.vue";
 import { useShortcut } from "@helpdesk/shared/shortcuts";
 import { Dialog } from "frappe-ui";
 import { computed, onMounted } from "vue";
@@ -54,13 +42,8 @@ const props = defineProps({
 const emit = defineEmits(["update:modelValue"]);
 const open = defineModel<boolean>();
 
-const { metaIcon } = useDevice();
-
-// const shiftKey = "⇧";
-const shiftKey = "Shift";
-
 interface Shortcut {
-  keys: string[];
+  combo: string;
   description: string;
 }
 
@@ -74,39 +57,39 @@ const shortcutGroups = computed<ShortcutGroup[]>(() => [
   {
     title: __("General"),
     shortcuts: [
-      { keys: [metaIcon, "K"], description: __("Open command palette") },
-      { keys: [metaIcon, ","], description: __("Open settings") },
-      { keys: [metaIcon, "/"], description: __("Show keyboard shortcuts") },
-      { keys: [metaIcon, "H"], description: __("Open help") },
+      { combo: "Mod+K", description: __("Open command palette") },
+      { combo: "Mod+Comma", description: __("Open settings") },
+      { combo: "Mod+Slash", description: __("Show keyboard shortcuts") },
+      { combo: "Mod+H", description: __("Open help") },
     ],
   },
   {
     title: __("Ticket Management"),
     shortcuts: [
-      { keys: ["T"], description: __("Change ticket type") },
-      { keys: ["P"], description: __("Change priority") },
-      { keys: [shiftKey, "T"], description: __("Change team") },
-      { keys: ["A"], description: __("Assign ticket") },
-      { keys: ["S"], description: __("Change status") },
-      { keys: ["G"], description: __("Add tags") },
-      { keys: [metaIcon, "."], description: __("Copy ticket id") },
-      { keys: [metaIcon, shiftKey, "."], description: __("Copy ticket URL") },
+      { combo: "T", description: __("Change ticket type") },
+      { combo: "P", description: __("Change priority") },
+      { combo: "Shift+T", description: __("Change team") },
+      { combo: "A", description: __("Assign ticket") },
+      { combo: "S", description: __("Change status") },
+      { combo: "G", description: __("Add tags") },
+      { combo: "Mod+Period", description: __("Copy ticket id") },
+      { combo: "Mod+Shift+Period", description: __("Copy ticket URL") },
     ],
   },
   {
     title: __("Communication"),
     shortcuts: [
-      { keys: ["R"], description: __("Open reply box") },
-      { keys: ["C"], description: __("Open comment box") },
-      { keys: ["E"], description: __("Expand reply box") },
+      { combo: "R", description: __("Open reply box") },
+      { combo: "C", description: __("Open comment box") },
+      { combo: "E", description: __("Expand reply box") },
     ],
     hideBorder: true,
   },
   {
     title: __("Navigation"),
     shortcuts: [
-      { keys: [shiftKey, ">"], description: __("Next ticket") },
-      { keys: [shiftKey, "<"], description: __("Previous ticket") },
+      { combo: "Shift+Period", description: __("Next ticket") },
+      { combo: "Shift+Comma", description: __("Previous ticket") },
     ],
     hideBorder: true,
   },

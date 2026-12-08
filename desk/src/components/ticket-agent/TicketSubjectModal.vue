@@ -32,13 +32,12 @@
 
 <script setup lang="ts">
 import { Textarea } from "frappe-ui";
-import { useDevice } from "@/composables";
+import { isMac } from "@helpdesk/shared/utils";
 import { useScreenSize } from "@/composables/screen";
 import { TicketSymbol } from "@/types";
 import { computed, inject, nextTick, ref, watch } from "vue";
 
 const ticket = inject(TicketSymbol)!;
-const { isMac } = useDevice();
 const { isMobileView } = useScreenSize();
 const showSubjectDialog = defineModel<boolean>({ default: false });
 const renameSubject = ref(ticket.value?.doc?.subject || "");

@@ -1,4 +1,4 @@
-import { useDevice } from "./device";
+import { isMac } from "./utils";
 import { useEventListener } from "@vueuse/core";
 import { ref } from "vue";
 
@@ -30,9 +30,12 @@ export const useShortcut = (
     // Flow renders its composer inside Shadow DOM, so document.activeElement
     // may be the launcher instead of the focused editable element.
     if (
-      e.composedPath().some(
-        (target) => target instanceof Element && target.matches("flow-launcher")
-      )
+      e
+        .composedPath()
+        .some(
+          (target) =>
+            target instanceof Element && target.matches("flow-launcher")
+        )
     ) {
       return;
     }
@@ -74,7 +77,6 @@ function parseBinding(binding: string | ShortcutBinding): ShortcutBinding {
   }
 
   if (!binding.meta) return binding;
-  const { isMac } = useDevice();
   if (isMac) {
     // on Mac, treat ctrl as meta
     if (binding.ctrl) {
