@@ -58,10 +58,7 @@ export async function makeWhatsAppAccount(api: Api, url: string): Promise<string
   return account.name;
 }
 
-/**
- * Post a customer's message to the webhook as Guest, the way Meta does, and return the stored WA Message.
- * `message` is the text; other values are Meta message fields, such as `type` and `interactive`.
- */
+/** Post a customer's message to the webhook as Guest, like Meta, and return the stored WA Message. */
 export async function receiveWhatsApp(
   api: Api,
   account: string,

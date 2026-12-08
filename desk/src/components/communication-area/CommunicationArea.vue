@@ -687,9 +687,7 @@ watch(showEmailBox, (open) => {
 });
 
 onMounted(() => {
-  // Published for the command palette, which opens the email box itself
-  // before inserting. See modalStates.ts.
-  // the WhatsApp box publishes its own
+  // Published for the command palette (see modalStates.ts); the WhatsApp box publishes its own.
   if (!props.whatsapp) replyComposer.value = applySavedReplies;
   agentStore.loadOnce();
 });
