@@ -64,6 +64,7 @@
 </template>
 
 <script setup lang="ts">
+// TODO: use TemplateContent and TemplateButtons from @whatsapp/ui once Studio can alias it (frappe/frappe#49204)
 import { computed } from "vue";
 import { __ } from "@helpdesk/shared/translation";
 import { formatWhatsAppText } from "@helpdesk/shared/whatsapp/format";
