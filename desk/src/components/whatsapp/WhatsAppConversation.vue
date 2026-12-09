@@ -39,23 +39,6 @@
             whatsapp.messages.react(messageName, emoji)
         "
       >
-        <template #actions="{ message }">
-          <Button
-            v-if="mentionedTicket(message)"
-            variant="ghost"
-            size="xs"
-            :tooltip="__('Open ticket #{0}', [mentionedTicket(message)])"
-            :aria-label="__('Open ticket #{0}', [mentionedTicket(message)])"
-            :route="{
-              name: 'TicketAgent',
-              params: { ticketId: mentionedTicket(message) },
-            }"
-          >
-            <template #icon>
-              <LucideArrowUpRight class="size-4 text-ink-gray-7" />
-            </template>
-          </Button>
-        </template>
       </MessageList>
       <div
         v-if="whatsapp.messages.error && !whatsapp.messages.messages.length"
@@ -72,7 +55,6 @@ import { __ } from "@/translation";
 import { useResizeObserver } from "@vueuse/core";
 import { MessageList, type WhatsAppMessage } from "@whatsapp/ui";
 import { Button } from "frappe-ui";
-import LucideArrowUpRight from "~icons/lucide/arrow-up-right";
 import { computed, nextTick, onMounted, useTemplateRef, watch } from "vue";
 import type { TicketWhatsApp } from "./useTicketWhatsApp";
 import WhatsAppIcon from "./WhatsAppIcon.vue";
@@ -103,22 +85,6 @@ function keepPinned() {
     scrollHeight: element.scrollHeight,
     clientHeight: element.clientHeight,
   };
-}
-
-// our own messages naming a later ticket, like the new-ticket notice on a closed one; names can be any naming series
-function mentionedTicket(message: WhatsAppMessage): string | undefined {
-  const text = message.message;
-  if (message.direction !== "Outgoing" || !text) return;
-  return props.whatsapp.conversation?.later_tickets.find((ticket) =>
-    namesTicket(text, ticket)
-  );
-}
-
-// a whole name, so ticket 12 doesn't match inside IS-0112
-function namesTicket(text: string, ticket: string): boolean {
-  const name = ticket.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const edge = "[\\p{L}\\p{N}_-]";
-  return new RegExp(`(?<!${edge})${name}(?!${edge})`, "u").test(text);
 }
 
 function scrollToLatest() {

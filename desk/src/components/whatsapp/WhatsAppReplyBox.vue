@@ -2,8 +2,34 @@
   <div data-testid="whatsapp-composer">
     <!-- wait for the conversation, so the box does not flash before the window state is known -->
     <template v-if="whatsapp.conversation">
+      <div v-if="whatsapp.conversation.has_follow_up" class="px-6 py-3 md:px-5">
+        <div
+          role="status"
+          class="flex items-center gap-2 rounded-6 bg-surface-gray-2 px-3 py-2 text-sm text-ink-gray-7"
+          data-testid="whatsapp-follow-up"
+        >
+          <span
+            class="lucide-info size-4 shrink-0 text-ink-gray-5"
+            aria-hidden="true"
+          />
+          <span class="min-w-0 flex-1">
+            {{ followUpText(whatsapp.conversation.follow_up_ticket) }}
+          </span>
+          <Button
+            v-if="whatsapp.conversation.follow_up_ticket"
+            class="shrink-0"
+            size="sm"
+            variant="solid"
+            :label="__('Open ticket')"
+            :route="{
+              name: 'TicketAgent',
+              params: { ticketId: whatsapp.conversation.follow_up_ticket },
+            }"
+          />
+        </div>
+      </div>
       <p
-        v-if="!whatsapp.conversation.to"
+        v-else-if="!whatsapp.conversation.to"
         class="flex items-center gap-2 px-6 py-4 text-p-base text-ink-gray-7 md:px-5"
         data-testid="whatsapp-no-recipient"
       >
@@ -120,6 +146,13 @@ const savedReplyActions =
   useTemplateRef<InstanceType<typeof SavedReplyActions>>("savedReplyActions");
 const showTemplates = ref(false);
 const showSavedReplies = ref(false);
+
+// the name is left out when the agent can't read the newer ticket
+function followUpText(ticket: string | null): string {
+  return ticket
+    ? __("The customer opened ticket #{0}. Reply there.", [ticket])
+    : __("The customer opened a newer ticket.");
+}
 
 function onSent() {
   savedReplyActions.value?.submit();

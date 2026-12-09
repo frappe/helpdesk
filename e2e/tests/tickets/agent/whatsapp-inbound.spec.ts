@@ -104,7 +104,6 @@ for (const viewport of [
       const customer = await Customer.writingTo(api);
       const closed = (await customer.text(`Refund ${uid()} please`)).reference_docname;
       const held = `Card ${uid()} charged twice`;
-      // an admin's own text, without the default's "#", still links to the new ticket
       await api.update("WA Settings", "WA Settings", { helpdesk_new_ticket_reply: "Follow {{ new_ticket }} for updates" });
       const ticket = await reopenAfterClosing(api, customer, closed, held).finally(() =>
         api.update("WA Settings", "WA Settings", { helpdesk_new_ticket_reply: null }),
@@ -119,16 +118,13 @@ for (const viewport of [
         "Create new ticket",
         `Follow ${ticket} for updates`,
       );
-      await shoot(page, "closed-prompt");
-      // agents answer on the new ticket, so the tab offers no reply box, Comment or bubble Reply here
+      // agents answer on the new ticket, so the tab offers a notice in place of the reply box, Comment or bubble Reply
       await expect(page.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Comment", exact: true })).toHaveCount(0);
-      await expect(page.getByTestId("whatsapp-composer")).toHaveCount(0);
-      const notice = page.getByTestId("whatsapp-thread").getByRole("listitem").filter({ hasText: `Follow ${ticket}` });
-      // the actions show on hovering the bubble, not the empty side of its row
-      await bubble(page, `Follow ${ticket}`).hover();
-      await shoot(page, "new-ticket-link");
-      await notice.getByRole("link", { name: `Open ticket #${ticket}` }).click();
+      const notice = page.getByTestId("whatsapp-follow-up");
+      await expect(notice).toHaveText(new RegExp(`The customer opened ticket #${ticket}\\. Reply there\\.`));
+      await shoot(page, "closed-prompt");
+      await notice.getByRole("link", { name: "Open ticket" }).click();
       await expect(page).toHaveURL(new RegExp(`/tickets/${ticket}`));
       await seeConversation(page, ticket, held);
       await expect(bubble(page, "Create new ticket")).toHaveCount(0);

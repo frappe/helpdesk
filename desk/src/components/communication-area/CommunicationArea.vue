@@ -4,8 +4,8 @@
     class="max-sm:w-screen"
     :class="{ 'cursor-ns-resize': isResizing }"
   >
-    <!-- the WhatsApp tab replies from its own open box; a moved-on customer gets none -->
-    <div v-if="inConversation && whatsapp?.canReply" class="bg-surface-white">
+    <!-- the WhatsApp tab replies from its own open box -->
+    <div v-if="inConversation && whatsapp?.enabled" class="bg-surface-white">
       <WhatsAppReplyBox
         ref="inlineReplyBoxRef"
         :whatsapp="whatsapp"

@@ -183,11 +183,14 @@ class TestWhatsAppIncoming(WhatsAppIncomingTestCase):
         self.assertGreater(notice.creation, answer.creation)
         # agents answer on the new ticket, so the closed one stops offering Reply
         self.assertEqual(get_conversation(closed)["follow_up_ticket"], ticket.name)
+        self.assertTrue(get_conversation(closed)["has_follow_up"])
+        self.assertFalse(get_conversation(ticket.name)["has_follow_up"])
         self.assertIsNone(get_conversation(ticket.name)["follow_up_ticket"])
-        # the notice links to the new ticket by name, whatever its text or naming series
-        self.assertEqual(get_conversation(closed)["later_tickets"], [ticket.name])
-        self.assertEqual(get_conversation(ticket.name)["later_tickets"], [])
-        self.assertEqual(self.later_tickets_seen_by_outsider(closed, ticket.name), [])
+        # an agent who can't read the new ticket still loses Reply, but never learns its name
+        self.assertEqual(
+            self.follow_up_seen_by_outsider(closed, ticket.name),
+            {"has_follow_up": True, "follow_up_ticket": None},
+        )
         self.assertEqual(self.ticket_of(self.receive("Thanks")), ticket.name)
         # a second press on the same prompt only follows up on the new ticket
         self.assertEqual(self.ticket_of(self.press(NEW_TICKET_BUTTON)), ticket.name)
@@ -341,7 +344,7 @@ class TestWhatsAppIncoming(WhatsAppIncomingTestCase):
         self.assertFalse(frappe.has_permission("WA Template", "write", user=agent))
         self.assertFalse(frappe.has_permission("WA Account", "read", user=agent))
 
-    def later_tickets_seen_by_outsider(self, closed: str, later: str) -> list[str]:
+    def follow_up_seen_by_outsider(self, closed: str, later: str) -> dict:
         # the later ticket goes to a team the agent isn't in; the closed one has none, so it stays readable
         team = make_team(f"WhatsApp {frappe.generate_hash(length=6)}").name
         frappe.db.set_value("HD Ticket", later, "agent_group", team)
@@ -351,7 +354,10 @@ class TestWhatsAppIncoming(WhatsAppIncomingTestCase):
             "do_not_restrict_tickets_without_an_agent_group": 1,
         }
         with self.change_settings("HD Settings", restricted), self.set_user(agent):
-            return get_conversation(closed)["later_tickets"]
+            conversation = get_conversation(closed)
+            return {
+                key: conversation[key] for key in ("has_follow_up", "follow_up_ticket")
+            }
 
     def post_webhook(self, text: str) -> None:
         """Deliver a text the way Meta does, through the whatsapp app's webhook."""

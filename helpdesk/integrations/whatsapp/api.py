@@ -48,8 +48,8 @@ def get_conversation(ticket: str) -> dict:
             "reply_window_closes_at": None,
             "business_number": None,
             "templates": [],
+            "has_follow_up": False,
             "follow_up_ticket": None,
-            "later_tickets": [],
         }
     last_incoming = get_last_incoming(ticket)
     sender = last_incoming or {}
@@ -61,9 +61,16 @@ def get_conversation(ticket: str) -> dict:
         "reply_window_closes_at": closes_at,
         "business_number": get_business_number(last_incoming),
         "templates": get_sendable_template_names(sender.get("whatsapp_account")),
-        "follow_up_ticket": get_follow_up_ticket(ticket, sender.get("to")),
-        "later_tickets": get_later_tickets(ticket, sender.get("to")),
+        **get_follow_up(ticket, sender.get("to")),
     }
+
+
+def get_follow_up(ticket: str, profile: str | None) -> dict:
+    """Whether the customer moved to a newer ticket after this one closed, and its name if the agent may read it."""
+    follow_up = get_follow_up_ticket(ticket, profile)
+    if follow_up and not frappe.has_permission("HD Ticket", "read", follow_up):
+        return {"has_follow_up": True, "follow_up_ticket": None}
+    return {"has_follow_up": bool(follow_up), "follow_up_ticket": follow_up}
 
 
 def get_follow_up_ticket(ticket: str, profile: str | None) -> str | None:
@@ -72,34 +79,6 @@ def get_follow_up_ticket(ticket: str, profile: str | None) -> str | None:
         return None
     latest = get_latest_ticket(profile)
     return latest if latest != ticket else None
-
-
-def get_later_tickets(ticket: str, profile: str | None) -> list[str]:
-    """Tickets the customer opened on WhatsApp after this one, so a message naming one can link to it."""
-    if not profile:
-        return []
-    Message = frappe.qb.DocType("WA Message")
-    Ticket = frappe.qb.DocType("HD Ticket")
-    created = frappe.db.get_value("HD Ticket", ticket, "creation")
-    later = (
-        frappe.qb.from_(Message)
-        .join(Ticket)
-        .on(Ticket.name == Message.reference_docname)
-        .select(Ticket.name)
-        .distinct()
-        .where(
-            (Message.to == profile)
-            & (Message.reference_doctype == "HD Ticket")
-            & (Ticket.creation > created)
-        )
-        .run(pluck=True)
-    )
-    # only the ones this agent may read, so a restricted team's ticket stays hidden
-    return (
-        frappe.get_list("HD Ticket", filters={"name": ["in", later]}, pluck="name")
-        if later
-        else []
-    )
 
 
 @frappe.whitelist()
