@@ -234,3 +234,4 @@ setup_wizard_complete = "helpdesk.setup.setup_wizard.setup_complete"
 
 before_tests = "helpdesk.test_utils.before_tests"
 auth_hooks = ["helpdesk.auth.authenticate"]
+before_request = ["helpdesk.helpdesk.hooks.portal.remember_oauth_redirect"]

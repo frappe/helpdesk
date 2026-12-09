@@ -4,6 +4,7 @@ import frappe
 from frappe.apps import get_default_app
 from frappe.model.document import Document
 from frappe.utils import has_common
+from frappe.utils.oauth import OAUTH_LOGIN_FLOW_CACHE_PREFIX
 from frappe.utils.user import is_website_user
 
 from helpdesk.helpdesk.doctype.hd_customer.hd_customer import (
@@ -27,9 +28,19 @@ def get_website_user_home_page(user: str) -> str | None:
         return AGENT_PORTAL_ROOT
 
 
+def remember_oauth_redirect() -> None:
+    """Frappe drops an OAuth login's redirect-to before it creates the user, so keep a copy for the signup hook."""
+    state = frappe.form_dict.get("state")
+    if not state:
+        return
+    login_attempt = frappe.cache.get_value(f"{OAUTH_LOGIN_FLOW_CACHE_PREFIX}:{state}")
+    if isinstance(login_attempt, dict):
+        frappe.flags.oauth_redirect_to = login_attempt.get("redirect_to")
+
+
 def grant_customer_role_on_signup(user_doc: Document, method=None) -> None:
-    """Helpdesk sends signups to /login?redirect-to=/helpdesk, and Frappe's signup passes it on."""
-    redirect_to = frappe.form_dict.get("redirect_to")
+    """Helpdesk sends signups to /login?redirect-to=/helpdesk; Frappe passes it on, or keeps it in the OAuth state."""
+    redirect_to = frappe.form_dict.get("redirect_to") or frappe.flags.oauth_redirect_to
     if user_doc.user_type == "Website User" and is_helpdesk_path(redirect_to):
         user_doc.append_roles("HD Customer")
 
@@ -43,27 +54,19 @@ def is_helpdesk_path(path: str | None) -> bool:
 
 
 def grant_customer_role(user: str) -> None:
-    """For OAuth signups: their redirect-to never reaches the User hooks, so the first portal visit adds the role."""
+    """For OAuth signups: their redirect-to never reaches the User hooks, so the first portal visit adds the role.
+    Only where Helpdesk is the only app; elsewhere a website user may belong to another app.
+    """
     if user == "Guest" or not is_website_user(user) or has_customer_role(user):
+        return
+    if not is_helpdesk_only_app():
         return
     # lock the user, so a first visit from two tabs adds the role once
     user_doc = frappe.get_doc("User", user, for_update=True)
     if has_common(CUSTOMER_ROLES, [row.role for row in user_doc.roles]):
         return
-    add_customer_role(user_doc)
-
-
-def add_customer_role(user_doc: Document) -> None:
-    """A failed save must not take the portal down with it; the next visit tries again."""
     user_doc.flags.ignore_permissions = True
-    try:
-        user_doc.add_roles("HD Customer")
-    except Exception:
-        frappe.db.rollback()
-        frappe.log_error(
-            title="Could not grant the HD Customer role", defer_insert=True
-        )
-        return
+    user_doc.add_roles("HD Customer")
     # portal pages are GET requests, which Frappe rolls back unless asked to commit
     frappe.local.flags.commit = True
 
