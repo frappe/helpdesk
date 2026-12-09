@@ -1,13 +1,16 @@
-import re
-
 import frappe
-from frappe.utils import escape_html, get_system_timezone
+from frappe.utils import add_days, escape_html, get_system_timezone, today
+from frappe.utils.logging import connection_for
+from frappe.utils.telemetry import is_pulse_enabled
+from frappe.website.doctype.web_page_view.web_page_view import is_tracking_enabled
 from frappe.website.utils import get_home_page
 
 from helpdesk.api.config import get_favicon
-from helpdesk.utils import can_read_knowledge_base, capture_customer_event
-
-BOT_USER_AGENT = re.compile(r"bot|crawl|spider|slurp|preview|monitor|uptime", re.I)
+from helpdesk.utils import (
+    can_read_knowledge_base,
+    capture_customer_event,
+    capture_event,
+)
 
 
 def get_boot() -> dict:
@@ -27,6 +30,7 @@ def get_boot() -> dict:
         "home_page": "/" + get_home_page().lstrip("/"),
         # Pages put it in their tab title before get_config answers
         "brand_name": get_brand_name(),
+        "enable_view_tracking": bool(is_tracking_enabled()),
     }
 
 
@@ -37,23 +41,9 @@ def update_website_context(context):
     if doc and doc.doctype == "Studio App" and doc.name == "helpdesk":
         context.app_title = escape_for_shell(get_brand_name())
         context.favicon = context.favicon or escape_for_shell(get_favicon())
-        capture_portal_visit()
-
-
-def capture_portal_visit():
-    """Daily visitors, guests included: any portal page loaded from the server,
-    and the /help home page. Client-side navigation inside the portal is not seen."""
-    user_agent = frappe.get_request_header("User-Agent") or ""
-    if BOT_USER_AGENT.search(user_agent):
-        return
-    is_guest = frappe.session.user == "Guest"
-    # Pulse dedupes per user, and every guest is "Guest"; it hashes the IP
-    visitor = f"guest:{frappe.local.request_ip}" if is_guest else None
-    path = "/" + frappe.request.path.strip("/")
-    properties = {"path": path, "is_guest": is_guest}
-    capture_customer_event("portal_visited", properties, "1d", visitor)
-    if path == "/help":
-        capture_customer_event("help_home_visited", properties, "1d", visitor)
+        # Once a day per customer, for daily active customers
+        if frappe.session.user != "Guest":
+            capture_customer_event("customer_portal_visited", interval="1d")
 
 
 def escape_for_shell(value: str | None) -> str:
@@ -64,3 +54,25 @@ def escape_for_shell(value: str | None) -> str:
 
 def get_brand_name() -> str:
     return frappe.db.get_single_value("HD Settings", "brand_name") or "Helpdesk"
+
+
+def send_help_landings():
+    """Daily: yesterday's page loads of /help, counted from Web Page View, which the
+    portal fills only when the site turns on view tracking."""
+    if not is_pulse_enabled():
+        return
+    day = add_days(today(), -1)
+    landings, visitors = connection_for("Web Page View").sql(
+        """SELECT COUNT(*), COUNT(DISTINCT visitor_id) FROM `tabWeb Page View`
+        WHERE path IN ('help', 'help/') AND creation >= %s AND creation < %s""",
+        (day, today()),
+    )[0]
+    capture_event(
+        "help_home_daily_landings",
+        {
+            "day": day,
+            "landings": landings,
+            "visitors": visitors,
+            "view_tracking": bool(is_tracking_enabled()),
+        },
+    )

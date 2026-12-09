@@ -79,6 +79,7 @@ The stores are module-level singletons, not Pinia.
 - `settings/index.ts`: `useSettingsModal(context)`. Every page spreads it into its return value. It binds the router and socket, and it exposes `t` (translate) and `routes` (`ROUTES`) to the blocks.
 - `session.ts`: user and site flags from `helpdesk.api.config.get_config` (`isGuest`, `isAgent`, `isPublicKnowledgeBase`, brand).
 - `router.ts`: holds the router, because page scripts get it only through `context`. Use `navigateTo()` from here.
+- `viewTracking.ts`: `logLanding()`, called from the root `router.ts`, logs the page load in `Web Page View`. See Telemetry.
 - `knowledgeBase.ts`: the KB sidebar, an article cache and hover prefetch.
 - `views.ts`: saved ticket list views (`HD View`).
 - `ticketMeta.ts`: ticket statuses and priorities, loaded lazily because guests cannot read them.
@@ -179,12 +180,12 @@ Keep `page_name` the same. Move the `.json` and `.ts` to the new folder name tog
 
 ## Telemetry
 
-The portal sends no browser telemetry, so a page reached by navigating inside the portal is not counted as a visit. Its success metrics are captured on the server with `capture_customer_event` (`helpdesk/utils.py`), which skips agents, so the numbers count customers only. `category_created` is the one agent event here. Events go to Pulse with app `helpdesk`.
+The portal sends no browser telemetry. Its success metrics are captured on the server with `capture_customer_event` (`helpdesk/utils.py`), which skips agents, so the numbers count customers only. `category_created` is the one agent event here. Events go to Pulse with app `helpdesk`.
 
 | Event | Where | Measures |
 | --- | --- | --- |
-| `portal_visited` (`path`, `is_guest`) | `capture_portal_visit`, once a day per visitor, guests included (by IP), bots skipped | Daily portal visitors, and the page they landed on |
-| `help_home_visited` (`path`, `is_guest`) | same, only for `/help` | Daily visitors to the help home page |
+| `customer_portal_visited` | `update_website_context`, once a day per signed-in customer | Daily active customers |
+| `help_home_daily_landings` (`day`, `landings`, `visitors`, `view_tracking`) | `send_help_landings`, a daily job. It counts yesterday's `/help` rows in frappe's `Web Page View`, which `stores/viewTracking.ts` fills on each page load, for everyone but agents, only when Website Settings > Enable View Tracking is on. Only the counts reach Pulse | Visitors who land on `/help`, guests included |
 | `ticket_created_via_customer` (`entry_point`) | `HDTicket.capture_ticket_created_telemetry_events` | Tickets raised in the portal, and from where |
 | `ticket_created_from_article` (`article`) | same | Articles that did not answer the question |
 | `customer_replied` | `HDTicket.create_communication_via_contact` | Replies from the portal |
