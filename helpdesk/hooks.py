@@ -236,4 +236,6 @@ setup_wizard_auto_complete = True
 # ---------------
 
 before_tests = "helpdesk.test_utils.before_tests"
+# Helpdesk tests still find users by email; Frappe 17 gives new users random IDs
+email_as_user_id_in_tests = True
 auth_hooks = ["helpdesk.auth.authenticate"]
