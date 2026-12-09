@@ -11,7 +11,11 @@
         leave-to="-translate-x-full rtl:translate-x-full"
       >
         <div class="relative z-10 h-full w-fit">
-          <AppSidebar mobile :profile-settings="profileSettings" />
+          <AppSidebar
+            mobile
+            :profile-settings="profileSettings"
+            :user-settings="userSettings"
+          />
         </div>
       </TransitionChild>
       <TransitionChild
@@ -37,7 +41,7 @@ import {
   TransitionChild,
   TransitionRoot,
 } from "@headlessui/vue";
-import { computed, h, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
 import { useAuthStore } from "@/stores/auth";
@@ -48,34 +52,19 @@ import { mobileSidebarOpened as sidebarOpened } from "@/composables/mobile";
 import { useApps } from "@/composables/useApps";
 import { __ } from "@/translation";
 import AppSidebar from "./AppSidebar.vue";
-import { useAgentStatusStore } from "@/stores/agentStatus";
+import { useAvailabilityMenu } from "@/composables/availabilityMenu";
 import AvailabilityDialog from "../AvailabilityDialog.vue";
 
 const { appsMenuOption } = useApps();
 const route = useRoute();
 const authStore = useAuthStore();
 
-const agentStatusStore = useAgentStatusStore();
+const { availabilityRow } = useAvailabilityMenu();
 const availabilityDialogOpen = ref(false);
 
-// The menu injects `size-4` onto icon components; keep that as the outer
-// footprint (so it lines up with the lucide icons) and center the actual
-// 2.5 dot inside it, same as the availability indicator elsewhere.
-const statusDot = (status: string) =>
-  h("span", { class: "flex items-center justify-center" }, [
-    h("span", {
-      class: [
-        "size-2.5 shrink-0 rounded-full",
-        agentStatusStore.statusColor(status),
-      ],
-    }),
-  ]);
-
+// a phone gets the dialog: it has room for the timer a submenu cannot hold
 const availabilityMenuOption = computed(() => ({
-  label: agentStatusStore.myStatus
-    ? __(agentStatusStore.myStatus)
-    : __("Set status"),
-  icon: () => statusDot(agentStatusStore.myStatus),
+  ...availabilityRow.value,
   onClick: () => {
     availabilityDialogPending = true;
     sidebarOpened.value = false;
@@ -101,7 +90,6 @@ const themeMenuItem = useThemeMenuItem();
 
 const profileSettings = computed(() => [
   appsMenuOption.value,
-  ...(authStore.hasAgentRecord ? [availabilityMenuOption.value] : []),
   {
     label: __("Customer portal"),
     icon: "lucide-users",
@@ -117,12 +105,11 @@ const profileSettings = computed(() => [
     label: __("Docs"),
     onClick: () => window.open("https://docs.frappe.io/helpdesk"),
   },
+]);
+
+const userSettings = computed(() => [
   themeMenuItem.value,
-  {
-    label: __("Log out"),
-    icon: "lucide-log-out",
-    onClick: () => authStore.logout(),
-  },
+  ...(authStore.hasAgentRecord ? [availabilityMenuOption.value] : []),
 ]);
 
 watch(

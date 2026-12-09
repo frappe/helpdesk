@@ -63,7 +63,7 @@ for (const [viewport, size] of [
 
     test("the collapsed sidebar names its notice button", async ({ page }) => {
       await page.goto("/helpdesk/tickets");
-      await page.getByRole("button", { name: "Collapse" }).click();
+      await page.getByRole("button", { name: "Collapse sidebar" }).click();
       await page.getByRole("button", { name: "Fieldname changed" }).click();
       await expect(
         page.getByRole("dialog", { name: "Via Customer Portal is now Source" })

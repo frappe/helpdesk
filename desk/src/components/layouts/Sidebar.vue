@@ -1,5 +1,5 @@
 <template>
-  <AppSidebar :profile-settings="profileSettings">
+  <AppSidebar :profile-settings="profileSettings" :user-settings="userSettings">
     <template #footer="{ isCollapsed }">
       <!-- The Sidebar container already has p-2; the extra px-2 only fits when
       expanded. Collapsed, it would squeeze the banners' icon buttons to 0. -->
@@ -46,6 +46,7 @@
   </AppSidebar>
 
   <SettingsModal v-model="showSettingsModal" />
+  <AvailabilityDialog v-model:open="showAvailabilityDialog" start-custom />
   <ShortcutsModal v-model="showShortcutsModal" />
   <HelpModal
     v-if="showHelpModal"
@@ -76,6 +77,7 @@ import {
 import CustomerPortalPermissionBanner from "@/components/banners/CustomerPortalPermissionBanner.vue";
 import TicketFieldPermissionBanner from "@/components/banners/TicketFieldPermissionBanner.vue";
 import TicketSourceBanner from "@/components/banners/TicketSourceBanner.vue";
+import AvailabilityDialog from "@/components/AvailabilityDialog.vue";
 import ShortcutsModal from "@/components/modals/ShortcutsModal.vue";
 import SettingsModal from "@/components/Settings/SettingsModal.vue";
 import {
@@ -83,6 +85,7 @@ import {
   isCloudSettingsAvailable,
 } from "@/composables/fc";
 import { useApps } from "@/composables/useApps";
+import { useAvailabilityMenu } from "@/composables/availabilityMenu";
 import { useBanners } from "@/composables/useBanners";
 import { useScreenSize } from "@/composables/screen";
 import { showNewContactModal } from "@/pages/contact/dialogState";
@@ -139,6 +142,10 @@ const { isVisible: isBannerVisible } = useBanners();
 
 const { appsMenuOption } = useApps();
 const themeMenuItem = useThemeMenuItem();
+const showAvailabilityDialog = ref(false);
+const { availabilityMenuItem } = useAvailabilityMenu(
+  () => (showAvailabilityDialog.value = true)
+);
 
 const isFCSite = ref(window.is_fc_site);
 
@@ -181,18 +188,19 @@ const profileSettings = computed(() => [
     icon: "lucide-settings",
     onClick: () => (showSettingsModal.value = true),
   },
-  themeMenuItem.value,
+]);
+
+const userSettings = computed(() => [
   {
-    group: __("Danger"),
-    hideLabel: true,
-    options: [
-      {
-        label: __("Log out"),
-        icon: "lucide-log-out",
-        onClick: () => authStore.logout(),
-      },
-    ],
+    label: __("My settings"),
+    icon: "lucide-circle-user",
+    onClick: () => {
+      setActiveSettingsTab("Profile");
+      showSettingsModal.value = true;
+    },
   },
+  themeMenuItem.value,
+  ...(authStore.hasAgentRecord ? [availabilityMenuItem.value] : []),
 ]);
 
 const logo = h(
