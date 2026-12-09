@@ -174,22 +174,25 @@ export interface TrialFeedback {
   contact_requested: boolean;
 }
 
-// `value` is what the event carries, the same English text CRM sends
+// `value` is what the event carries, in English whatever the display language
 const REASONS = [
   {
     value: "A feature I need is missing",
     label: __("A feature I need is missing"),
   },
   {
-    value: "Setting it up is taking too long",
-    label: __("Setting it up is taking too long"),
+    value: "Connecting my support email is taking too long",
+    label: __("Connecting my support email is taking too long"),
   },
   {
-    value: "I need to import my existing data",
-    label: __("I need to import my existing data"),
+    value: "I need to bring tickets from my current helpdesk",
+    label: __("I need to bring tickets from my current helpdesk"),
+  },
+  {
+    value: "I am not sure how to set up my team and SLAs",
+    label: __("I am not sure how to set up my team and SLAs"),
   },
   { value: "Pricing is not clear", label: __("Pricing is not clear") },
-  { value: "I am still exploring", label: __("I am still exploring") },
 ];
 
 const emit = defineEmits<{ submit: [feedback: TrialFeedback]; close: [] }>();
