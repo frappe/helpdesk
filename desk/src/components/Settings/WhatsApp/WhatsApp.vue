@@ -6,7 +6,7 @@
       v-model:builder-open="builderOpen"
       app="helpdesk"
       :show-append-actions="false"
-      :host-tabs="hostTabs"
+      :custom-tabs="customTabs"
     >
       <template #header="{ title, dirty: unsaved }">
         <div class="flex items-center gap-2">
@@ -22,7 +22,7 @@
       <template #account-settings="{ controller }">
         <WhatsAppTicketToggle :controller="controller" />
       </template>
-      <template #host-tab="{ settings, canWrite }">
+      <template #custom-tab="{ settings, canWrite }">
         <AutomatedMessages :settings="settings" :can-write="canWrite" />
       </template>
     </WhatsAppSettings>
@@ -40,7 +40,7 @@ import WhatsAppTicketToggle from "./WhatsAppTicketToggle.vue";
 
 const dirty = ref(false);
 const builderOpen = ref(false);
-const hostTabs = [{ value: "messages", label: __("Automated messages") }];
+const customTabs = [{ value: "messages", label: __("Automated messages") }];
 
 watchEffect(() => {
   disableSettingModalOutsideClick.value = dirty.value || builderOpen.value;
