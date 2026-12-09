@@ -1,3 +1,5 @@
+"""Saved replies are editor HTML, but WhatsApp takes plain text with *bold* marks that html2text's Markdown (**bold**) does not match."""
+
 import re
 
 from bs4 import BeautifulSoup, NavigableString, Tag
