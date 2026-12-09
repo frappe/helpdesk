@@ -32,6 +32,7 @@
         />
       </div>
       <SidebarItem
+<<<<<<< HEAD
         v-if="isOnboardingStepsCompleted"
         :label="__('Help')"
         :icon="HelpIcon"
@@ -41,12 +42,22 @@
             minimize = !showHelpModal;
           }
         "
+=======
+        v-if="canSendTrialFeedback"
+        :label="__('Feedback')"
+        icon="lucide-message-square"
+        :on-click="() => (showTrialFeedbackModal = true)"
+>>>>>>> 3e5f46e (feat(sidebar): trial feedback dialog for v2 sites)
       />
     </template>
   </AppSidebar>
 
   <SettingsModal v-model="showSettingsModal" />
   <ShortcutsModal v-model="showShortcutsModal" />
+  <TrialFeedbackModal
+    v-if="showTrialFeedbackModal"
+    v-model="showTrialFeedbackModal"
+  />
   <HelpModal
     v-if="showHelpModal"
     v-model="showHelpModal"
@@ -77,6 +88,7 @@ import CustomerPortalPermissionBanner from "@/components/banners/CustomerPortalP
 import TicketFieldPermissionBanner from "@/components/banners/TicketFieldPermissionBanner.vue";
 import TicketSourceBanner from "@/components/banners/TicketSourceBanner.vue";
 import ShortcutsModal from "@/components/modals/ShortcutsModal.vue";
+import TrialFeedbackModal from "@/components/modals/TrialFeedbackModal.vue";
 import SettingsModal from "@/components/Settings/SettingsModal.vue";
 import {
   confirmLoginToFrappeCloud,
@@ -103,6 +115,7 @@ import {
   showHelpModal,
   TrialBanner,
   useOnboarding,
+  useTelemetry,
 } from "@framework/ui";
 
 import { HelpIcon } from "frappe-ui/icons";
@@ -135,7 +148,15 @@ const { isMobileView } = useScreenSize();
 
 const router = useRouter();
 const authStore = useAuthStore();
-const { isVisible: isBannerVisible } = useBanners();
+const { isVisible: isBannerVisible, banner } = useBanners();
+
+// during a running trial; feedback is sent through Pulse, so it needs telemetry on
+const telemetry = useTelemetry();
+const showTrialFeedbackModal = ref(false);
+const canSendTrialFeedback = computed(() => {
+  const trial = banner("trial")?.trial;
+  return Boolean(trial) && trial.state !== "Ended" && telemetry.isEnabled;
+});
 
 const { appsMenuOption } = useApps();
 const themeMenuItem = useThemeMenuItem();
