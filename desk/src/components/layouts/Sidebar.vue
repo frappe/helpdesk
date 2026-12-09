@@ -31,17 +31,6 @@
           :isSidebarCollapsed="isCollapsed"
         />
       </div>
-      <SidebarItem
-        v-if="isOnboardingStepsCompleted"
-        :label="__('Help')"
-        :icon="HelpIcon"
-        :on-click="
-          () => {
-            showHelpModal = minimize ? true : !showHelpModal;
-            minimize = !showHelpModal;
-          }
-        "
-      />
     </template>
   </AppSidebar>
 
@@ -149,46 +138,67 @@ const { availabilityMenuItem } = useAvailabilityMenu(
 
 const isFCSite = ref(window.is_fc_site);
 
-const profileSettings = computed(() => [
-  appsMenuOption.value,
-  {
-    label: __("Customer portal"),
-    icon: "lucide-users",
-    onClick: () => window.open(CUSTOMER_PORTAL_ROOT),
-  },
-  {
-    icon: "lucide-life-buoy",
-    label: __("Support"),
-    onClick: () => window.open("https://t.me/frappedesk"),
-  },
-  {
-    icon: "lucide-book-open",
-    label: __("Docs"),
-    onClick: () => window.open("https://docs.frappe.io/helpdesk"),
-  },
-  isCloudSettingsAvailable()
-    ? {
-        label: __("Manage billing"),
-        icon: "lucide-credit-card",
-        onClick: openBillingSettings,
-      }
-    : {
-        label: __("Login to Frappe Cloud"),
-        icon: FrappeCloudIcon,
-        onClick: () => confirmLoginToFrappeCloud(),
-        condition: () => !isMobileView.value && window.is_fc_site,
+const helpMenuOption = computed(() => ({
+  label: __("Help"),
+  icon: HelpIcon,
+  submenu: [
+    {
+      label: __("Help center"),
+      icon: "lucide-graduation-cap",
+      condition: () => isOnboardingStepsCompleted.value,
+      onClick: () => {
+        showHelpModal.value = minimize.value ? true : !showHelpModal.value;
+        minimize.value = !showHelpModal.value;
       },
-  {
-    label: __("Shortcuts"),
-    icon: h(LucideKeyboard),
-    onClick: () => (showShortcutsModal.value = true),
-  },
-  {
-    label: __("Settings"),
-    icon: "lucide-settings",
-    onClick: () => (showSettingsModal.value = true),
-  },
-]);
+    },
+    {
+      label: __("Docs"),
+      icon: "lucide-book-open",
+      onClick: () => window.open("https://docs.frappe.io/helpdesk"),
+    },
+    {
+      label: __("Support"),
+      icon: "lucide-life-buoy",
+      onClick: () => window.open("https://t.me/frappedesk"),
+    },
+  ],
+}));
+
+const profileSettings = computed(() =>
+  [
+    [
+      appsMenuOption.value,
+      {
+        label: __("Customer portal"),
+        icon: "lucide-users",
+        onClick: () => window.open(CUSTOMER_PORTAL_ROOT),
+      },
+      isCloudSettingsAvailable()
+        ? {
+            label: __("Manage billing"),
+            icon: "lucide-credit-card",
+            onClick: openBillingSettings,
+          }
+        : {
+            label: __("Login to Frappe Cloud"),
+            icon: FrappeCloudIcon,
+            onClick: () => confirmLoginToFrappeCloud(),
+            condition: () => !isMobileView.value && window.is_fc_site,
+          },
+      {
+        label: __("Shortcuts"),
+        icon: h(LucideKeyboard),
+        onClick: () => (showShortcutsModal.value = true),
+      },
+      {
+        label: __("Settings"),
+        icon: "lucide-settings",
+        onClick: () => (showSettingsModal.value = true),
+      },
+    ],
+    [helpMenuOption.value],
+  ].map((options) => ({ group: "", hideLabel: true, options }))
+);
 
 const userSettings = computed(() => [
   {
