@@ -32,7 +32,7 @@ studio/helpdesk/
   helpdesk.json          Studio App record: route "help", app_home = public_kb
   router.ts              opens the Settings dialog at <page>/settings/<screen>[/<tab>]
   studio_page/<page>/    <page>.json (block tree) + <page>.ts (setup script)
-  studio_components/     Studio Components: reusable block trees with inputs
+  studio_components/     Studio Components: <id>.json (block tree) + <id>.ts (props, events, setup)
   components/            custom Vue components, by area
   stores/                module-level state shared between pages
   composables/           page logic, one concern per file
@@ -58,11 +58,16 @@ The `article` URL param is `<name>-<slug>`. `articleName()` in `stores/knowledge
 
 Every page embeds `header` and `kb_settings`. The four KB pages also embed `footer`.
 
-- `header`: the top bar. It has the brand, breadcrumbs, quick links, the theme toggle and the account menu. Its inputs (`crumb`, `parentRoute`, `drawerToggle` and others) are listed in the JSON.
-- `footer`: the KB footer: brand, tagline, link columns, social icons and copyright. It has no inputs and binds to `footer` from `useKnowledgeBaseHeader`, which is null when the footer is off. Edit its layout in Studio; edit its content in Settings > Knowledge Base > Footer.
-- `kb_settings`: the portal Settings dialog. It has profile, members, knowledge base and portal settings tabs. It has no inputs and binds to `useSettingsModal`.
+Each component has a script, `<id>.ts`, that declares its props and events and imports the stores it needs. Its blocks bind only to its props (`{{ props.x }}`) and to what its `setup` returns, never to the page.
+
+- `header`: the top bar. It has the brand, breadcrumbs, quick links, the theme toggle and the account menu.
+  - `knowledgeBase` adds the KB links, the theme toggle, the KB form script actions and Raise a ticket. The four KB pages set it.
+  - On other pages, `actionLabel` and `actionIcon` set the main button, and the page handles its `action` event. `actions` takes the page's custom actions.
+  - `hideActions` hides Log in and the main button. `drawerToggle` shows a button that emits `toggleDrawer`.
+- `footer`: the KB footer: brand, tagline, link columns, social icons and copyright. It has no props and renders nothing when the footer is off. Edit its layout in Studio; edit its content in Settings > Knowledge Base > Footer.
+- `kb_settings`: the portal Settings dialog. It has profile, members, knowledge base and portal settings tabs. It has no props; its script returns `useSettingsDialog()`.
 - `category_grid`: a Repeater of category cards. `public_kb` and `categories` use it.
-- `home_article_list`: the bordered list of article rows on `public_kb`. Its `articles` input feeds both the tabbed list and the Featured list above a lone category.
+- `home_article_list`: the bordered list of article rows on `public_kb`. Its `articles` prop feeds both the tabbed list and the Featured list above a lone category.
 
 ### Custom Vue components
 
@@ -76,9 +81,9 @@ Under `components/`, by area: `ui`, `header`, `list`, `ticket`, `knowledge_base`
 
 The stores are module-level singletons, not Pinia.
 
-- `settings/index.ts`: `useSettingsModal(context)`. Every page spreads it into its return value. It binds the router and socket, and it exposes `t` (translate) and `routes` (`ROUTES`) to the blocks.
+- `settings/index.ts`: the Settings dialog's state. `useSettingsDialog()` is what `kb_settings` binds. Pages import the account from here (`settingsUser`, `organizations`, `ensureSettings`).
 - `session.ts`: user and site flags from `helpdesk.api.config.get_config` (`isGuest`, `isAgent`, `isPublicKnowledgeBase`, brand).
-- `router.ts`: holds the router, because page scripts get it only through `context`. Use `navigateTo()` from here.
+- `router.ts`: holds the router, bound once by the app's `router.ts`. Use `navigateTo()` from here.
 - `knowledgeBase.ts`: the KB sidebar, an article cache and hover prefetch.
 - `views.ts`: saved ticket list views (`HD View`).
 - `ticketMeta.ts`: ticket statuses and priorities, loaded lazily because guests cannot read them.
@@ -86,7 +91,8 @@ The stores are module-level singletons, not Pinia.
 
 ### Composables
 
-- `useKnowledgeBaseHeader`: the header for the four KB pages. It runs KB form scripts into header links and custom actions, and returns `footer`: the saved footer, or the Settings Preview one, null when off.
+- `usePage`: `t` (translate), `routes` (`ROUTES`) and `brandName`. Every page spreads it into its return value.
+- `useKnowledgeBaseHeader`: what `header` shows on a KB page. It runs KB form scripts into header links and custom actions. It also exports `footer`: the saved footer, or the Settings Preview one, null when off.
 - `useArticleSearch`: debounced article search, used by the search box and the new ticket form.
 - `useDrawer`: the ticket page's mobile side drawer. `useBottomSheet`: open state for the knowledge base sidebar, a frappe-ui `BottomSheet` on phones.
 - `useTicketThread`, `useReplyComposer`, `useTicketDetails`, `useTicketFeedback`, `useOutsideHoursBanner`, `useChatRows`: the parts of the `ticket` page.
@@ -137,7 +143,7 @@ Do not run `bench migrate` or `build-studio-app` in the edit loop. Build only to
 
 ### Change a page
 
-1. Read the page's `.json` and `.ts` together. The blocks bind only to what `setup` returns, to `route`, to `inputs` (inside a Studio Component) and to `dataItem` (inside a Repeater).
+1. Read the page's `.json` and `.ts` together. The blocks bind only to what `setup` returns, to `route` and to `dataItem` (inside a Repeater).
 2. Put the logic in the `.ts` file, a composable or a store. Keep each `{{ }}` expression to a name or a short call.
 3. Edit the block tree in the Studio editor or in the JSON file. If you edit the JSON while the page is open in the editor, refresh the editor before you save there.
 4. Check the page at `/dev/help` as a guest, a customer and an agent where they apply.
@@ -145,8 +151,8 @@ Do not run `bench migrate` or `build-studio-app` in the edit loop. Build only to
 ### Add a page
 
 1. Make the page in the Studio editor, inside the Helpdesk app. In developer mode the save writes `studio_page/<page>/<page>.json`.
-2. Add `<page>.ts` next to it with `export default function setup(context)`. Spread `useSettingsModal(context)` (or `useKnowledgeBaseHeader(context)` on a KB page) into the return value.
-3. Add `header` and `kb_settings` blocks, like the other pages, and `footer` on a KB page.
+2. Add `<page>.ts` next to it with `export default function setup(context)`. Spread `usePage()` into the return value.
+3. Add `header` and `kb_settings` blocks, like the other pages, and `footer` on a KB page. Set `knowledgeBase` on a KB page's `header`.
 4. Add the path to `ROUTES` in `shared/src/portalRoutes.ts`.
 5. Set `allow_guest` only if guests must see the page.
 

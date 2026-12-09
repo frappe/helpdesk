@@ -15,6 +15,8 @@ const YEAR = 365 * DAY;
 // Studio portal, outside the desk SPA.
 export const CUSTOMER_PORTAL_ROOT = "/help";
 
+export const isMac = navigator.userAgent.includes("Mac OS X");
+
 /**
  * Delete in its own red group, so the menu draws a divider above it, as
  * frappe-ui marks a danger action.

@@ -14,7 +14,7 @@
           <LucideSearch class="size-4 text-ink-gray-5" />
         </template>
         <template #suffix>
-          <ShortcutKey v-if="showShortcutHint && !query" keys="F" />
+          <ShortcutKey v-if="showShortcutHint && !query" combo="F" size="sm" />
         </template>
       </TextInput>
     </div>

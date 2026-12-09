@@ -1,6 +1,6 @@
 import frappe
 from frappe.desk.doctype.tag.tag import add_tag
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from helpdesk.api.tags import FIRST_TICKET_TAG, apply_tag, update_tags
 from helpdesk.test_utils import create_agent, make_ticket
@@ -8,7 +8,7 @@ from helpdesk.test_utils import create_agent, make_ticket
 AGENT_EMAIL = "helpdesk-tag-agent@example.com"
 
 
-class TestTicketTags(FrappeTestCase):
+class TestTicketTags(IntegrationTestCase):
     """The tag picker sends one batch per edit session to
     `helpdesk.api.tags.update_tags`, which builds on core Tag permissions
     and core add_tag/remove_tag for linking. These tests guard that contract."""

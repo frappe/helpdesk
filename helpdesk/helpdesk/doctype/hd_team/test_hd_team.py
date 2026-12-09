@@ -3,12 +3,12 @@
 
 import frappe
 from frappe.cache_manager import clear_doctype_map
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from helpdesk.test_utils import make_agent, make_team, make_ticket
 
 
-class TestHDTeam(FrappeTestCase):
+class TestHDTeam(IntegrationTestCase):
     def test_assignment_rule_created_on_team_insert(self):
         team = make_team("Test AR Creation")
         self.assertTrue(team.assignment_rule)

@@ -1,11 +1,11 @@
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from helpdesk.api.permission import has_app_permission
 from helpdesk.test_utils import create_agent
 
 
-class TestPermission(FrappeTestCase):
+class TestPermission(IntegrationTestCase):
     website_user = "helpdesk-website-user@example.com"
     manager_user = "helpdesk-manager@example.com"
     customer_user = "helpdesk-customer@example.com"

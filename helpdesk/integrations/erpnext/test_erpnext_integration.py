@@ -3,7 +3,7 @@
 
 import frappe
 from frappe.model.rename_doc import rename_doc
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from helpdesk.integrations.erpnext.api import in_sync, sync_all_customers
 from helpdesk.integrations.erpnext.user_permission import sync_user_permissions
@@ -32,7 +32,7 @@ def fake_value(field: str, suffix: str) -> str:
     return f"/files/{field}-{suffix}.png"
 
 
-class TestERPNextIntegration(FrappeTestCase):
+class TestERPNextIntegration(IntegrationTestCase):
     def setUp(self):
         disable_erpnext_sync()
 

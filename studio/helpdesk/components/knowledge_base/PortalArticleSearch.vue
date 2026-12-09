@@ -27,7 +27,7 @@
       <ShortcutKey
         v-else-if="!query && !isFocused"
         class="[@media(pointer:coarse)]:hidden"
-        keys="/"
+        combo="Slash"
       />
       <span v-else />
     </template>
@@ -112,7 +112,11 @@
           :key="hint.label"
           class="flex items-center gap-1.5 last:ml-auto"
         >
-          <ShortcutKey :keys="hint.keys" />
+          <ShortcutKey
+            v-for="combo in hint.combos"
+            :key="combo"
+            :combo="combo"
+          />
           {{ hint.label }}
         </span>
       </div>
@@ -146,9 +150,9 @@ import { articleMeta, countLabel } from "@helpdesk/shared/utils";
 
 const MAX_RESULTS = 6;
 const KEY_HINTS = [
-  { keys: "↑ ↓", label: __("Navigate") },
-  { keys: "↵", label: __("Open") },
-  { keys: "esc", label: __("Close") },
+  { combos: ["ArrowUp", "ArrowDown"], label: __("Navigate") },
+  { combos: ["Enter"], label: __("Open") },
+  { combos: ["Escape"], label: __("Close") },
 ];
 
 withDefaults(defineProps<{ placeholder?: string }>(), {

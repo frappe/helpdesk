@@ -1,11 +1,12 @@
 import { computed, ref } from 'vue'
 import { ROUTES } from '@helpdesk/shared/portalRoutes'
+import { usePage } from '@app/composables/usePage'
 import { navigateTo } from '@app/stores/router'
-import { useSettingsModal } from '@app/stores/settings'
+import { useSession } from '@app/stores/session'
 
 export default function setup(context) {
   const { route } = context
-  const settings = useSettingsModal(context)
+  const session = useSession()
 
   // Sent even when empty: an origin marks a portal ticket. Not `origin`: that is
   // window.origin (the site URL) whenever this script fails to load.
@@ -15,10 +16,12 @@ export default function setup(context) {
   const initialSubject = String(q || '').trim().slice(0, 140)
 
   const customActions = ref([])
-  const timeFormat = computed(() => settings.config.value?.time_format)
+  const timeFormat = computed(() => session.config.value?.time_format)
 
   return {
-    ...settings,
+    ...usePage(),
+    isAgent: session.isAgent,
+    dateFormat: session.dateFormat,
     initialSubject,
     ticketOrigin,
     timeFormat,

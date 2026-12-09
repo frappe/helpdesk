@@ -71,3 +71,4 @@ helpdesk.patches.mark_existing_sites_set_up
 helpdesk.patches.move_banner_presets
 helpdesk.patches.sanitize_welcome_ticket_description
 helpdesk.patches.drop_hd_ticket_fulltext_indexes
+helpdesk.patches.move_portal_components_to_app
