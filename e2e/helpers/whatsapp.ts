@@ -11,6 +11,7 @@ export const FAKE_DISPLAY_NUMBER = "+1 555-010-0199";
 
 const WEBHOOK = "/api/method/whatsapp.whatsapp.webhook.handler";
 const SETTINGS = "WA Settings";
+const WEBHOOK_SECRET = "e2e-webhook-secret";
 
 /** Stands in for Meta's Graph API: records every message sent, uploads media and answers number lookups. */
 export class FakeMeta {
@@ -132,13 +133,14 @@ export async function approveTemplate(api: Api, template: string) {
   );
 }
 
-/** Sign the body with the site's webhook secret when it has one, as Meta does. */
+/** Sign the body as Meta does, with a known secret: the site never returns its saved one. */
 async function postToWebhook(api: Api, body: string) {
-  const secret = (await api.get(SETTINGS, SETTINGS)).webhook_secret;
-  const headers: Record<string, string> = { ...siteHeader(), "content-type": "application/json" };
-  if (secret) {
-    headers["X-Hub-Signature-256"] = `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
-  }
+  await api.update(SETTINGS, SETTINGS, { webhook_secret: WEBHOOK_SECRET });
+  const headers: Record<string, string> = {
+    ...siteHeader(),
+    "content-type": "application/json",
+    "X-Hub-Signature-256": `sha256=${createHmac("sha256", WEBHOOK_SECRET).update(body).digest("hex")}`,
+  };
   const baseURL = process.env.BASE_URL || "http://localhost:8000";
   // the runner hands every new context the spec's persona session, so clear it to post as Guest
   const guest = await request.newContext({
