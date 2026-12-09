@@ -1,6 +1,7 @@
 import { expect, skipGettingStarted, test, uid, usePersona } from "../../helpers/fixtures";
 import { expectDenied } from "../../helpers/api";
 import { openSettings } from "../../helpers/settings";
+import { FakeMeta } from "../../helpers/whatsapp";
 
 usePersona("admin");
 
@@ -8,6 +9,9 @@ test.beforeEach(({ page }) => skipGettingStarted(page, "Administrator"));
 
 test("a new account creates tickets until an admin unticks Create tickets", async ({ page, api }) => {
   const name = `E2E Sales ${uid()}`;
+  // a new account with a Messaging ID subscribes the app at Meta when it is saved
+  const meta = new FakeMeta();
+  await api.update("WA Settings", "WA Settings", { whatsapp_api_url: await meta.start() });
   await page.goto("/helpdesk/tickets");
   const dialog = await openSettings(page, "WhatsApp");
   // a site with no account shows the setup screen, which has its own New button and no tabs
@@ -16,11 +20,15 @@ test("a new account creates tickets until an admin unticks Create tickets", asyn
   if (await accountsTab.isVisible()) await accountsTab.click();
   await dialog.getByRole("button", { name: "New", exact: true }).click();
   await dialog.getByLabel("Account name").fill(name);
+  await dialog.getByLabel("App ID").fill("987654321012345");
+  await dialog.getByLabel("Messaging ID").fill("112233445566778");
   await dialog.getByLabel("Phone ID").fill(`${Date.now()}`);
+  await dialog.getByLabel("Access token").fill("e2e-token");
   await expect(dialog.getByLabel("Create tickets")).toBeChecked();
   await expect(dialog.getByText("Append action")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(page.getByText("Account created")).toBeVisible();
+  // the save waits for the app's subscription at Meta
+  await expect(page.getByText("Account created")).toBeVisible({ timeout: 30_000 });
   try {
     expect(await api.get("WA Account", name)).toMatchObject({ app: "helpdesk", append_to: "HD Ticket" });
 
@@ -34,6 +42,7 @@ test("a new account creates tickets until an admin unticks Create tickets", asyn
     expect((await api.get("WA Account", name)).append_to).toBeFalsy();
   } finally {
     await api.delete("WA Account", name).catch(() => {});
+    meta.stop();
   }
 });
 
