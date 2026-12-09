@@ -34,6 +34,9 @@ export const useConfigStore = defineStore("config", () => {
   const enableCommentReactions = computed(
     () => !!parseInt(config.value.enable_comment_reactions)
   );
+  const allowResolutionWithOpenTasks = computed(
+    () => !!parseInt(config.value.allow_resolution_with_open_tasks)
+  );
 
   $socket.on("helpdesk:settings-updated", () => configResource.reload());
 
@@ -49,5 +52,6 @@ export const useConfigStore = defineStore("config", () => {
     assignWithinTeam,
     disableGlobalScopeForSavedReplies,
     enableCommentReactions,
+    allowResolutionWithOpenTasks,
   };
 });

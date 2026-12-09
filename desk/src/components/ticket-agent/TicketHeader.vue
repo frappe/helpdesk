@@ -77,6 +77,14 @@
     @update="ticket.reload()"
   />
   <TicketSubjectModal v-model="showSubjectDialog" />
+  <TicketResolveGuard
+    ref="resolveGuard"
+    :ticket-id="ticket.doc.name"
+    :current-status="ticket.doc.status"
+    :submit-status="submitStatus"
+    can-view-tasks
+    @view-tasks="router.push({ hash: '#task', query: route.query })"
+  />
 </template>
 
 <script setup lang="ts">
@@ -86,6 +94,7 @@ import Icon from "@helpdesk/shared/Icon.vue";
 import { MultipleAvatar } from "@/components";
 import LayoutHeader from "@/components/LayoutHeader.vue";
 import TicketMergeModal from "@/components/ticket/TicketMergeModal.vue";
+import TicketResolveGuard from "@/components/ticket-agent/tasks/TicketResolveGuard.vue";
 import { showMergeModal } from "@/pages/ticket/modalStates";
 import { setupCustomizations } from "@helpdesk/shared/formScripts";
 import { useNotifyTicketUpdate } from "@/composables/realtime";
@@ -148,20 +157,27 @@ const statusDropdown = computed(() => {
   return statuses.map((o: HDTicketStatus) => ({
     label: __(o.label_agent),
     value: o.label_agent,
-    onClick: () => {
-      notifyTicketUpdate("Status", o.label_agent);
-      if (ticket.value.doc.status === o.label_agent) return;
-      ticket.value.setValue.submit(
-        { status: o.label_agent },
-        { onSuccess: () => reloadTicketFeed(ticket.value.name) }
-      );
-    },
+    onClick: () => changeStatus(o),
     icon: () =>
       h(IndicatorIcon, {
         class: o.parsed_color,
       }),
   }));
 });
+function submitStatus(status: string) {
+  ticket.value.setValue.submit(
+    { status },
+    { onSuccess: () => reloadTicketFeed(ticket.value.name) }
+  );
+}
+
+const resolveGuard = useTemplateRef("resolveGuard");
+
+function changeStatus(o: HDTicketStatus) {
+  notifyTicketUpdate("Status", o.label_agent);
+  resolveGuard.value?.changeStatus(o);
+}
+
 const breadcrumbs = computed(() => {
   let items = [{ label: __("Tickets"), route: { name: "TicketsAgent" } }];
   if (route.query.view) {

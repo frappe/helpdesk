@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 import frappe
 from frappe.cache_manager import clear_doctype_map
 from frappe.core.doctype.communication.test_communication import create_email_account
+from frappe.model.document import Document
 from frappe.permissions import rights
 from frappe.tests.classes.context_managers import freeze_time
 from frappe.utils import add_to_date, getdate, now_datetime
@@ -1219,3 +1220,18 @@ def get_number_cards(agent: str, from_date: str, to_date: str) -> dict[str, dict
     filters = frappe._dict(from_date=from_date, to_date=to_date, agent=agent)
     cards = HelpdeskDashboard(filters).get_number_card_data()
     return {card["title"]: card for card in cards}
+
+
+def make_ticket_task(ticket: str, title: str = "Test Task", **fields: Any) -> Document:
+    """Create an HD Ticket Task on `ticket`; `fields` sets any other task field."""
+    return frappe.get_doc(
+        {"doctype": "HD Ticket Task", "ticket": ticket, "title": title, **fields}
+    ).insert()
+
+
+def resolve_ticket(ticket: Document) -> None:
+    """Move `ticket` to Resolved, skipping the open-tasks guard so it works with open tasks."""
+    ticket.reload()
+    ticket.status = "Resolved"
+    ticket.flags.ignore_task_check = True
+    ticket.save()
