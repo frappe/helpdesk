@@ -179,6 +179,7 @@ permission_query_conditions = {
     "HD Article Category": "helpdesk.helpdesk.doctype.hd_article_category.hd_article_category.permission_query",
     "HD Saved Reply": "helpdesk.helpdesk.doctype.hd_saved_reply.hd_saved_reply.permission_query",
     "HD Customer": "helpdesk.helpdesk.doctype.hd_customer.hd_customer.permission_query",
+    "HD Suspended Email": "helpdesk.helpdesk.doctype.hd_suspended_email.hd_suspended_email.permission_query",
 }
 
 

@@ -291,6 +291,8 @@ def get_filterable_fields(
     Visible fields, custom fields and standard ones. Portal mode keeps only
     customer-visible ones; agent_group drops out under team restrictions. Needs read."""
     check_permissions(doctype, None)
+    if list_fields := get_list_fields(doctype):
+        return list_fields
     allowed_fieldtypes = [
         "Check",
         "Data",
@@ -414,6 +416,8 @@ def sort_options(doctype: str, show_customer_portal_fields: bool = False):
     """Fields a list of `doctype` can be sorted by, as {label, value}.
     Includes standard fields; only customer-visible ones with
     `show_customer_portal_fields`."""
+    if list_fields := get_list_fields(doctype):
+        return [{"label": f["label"], "value": f["fieldname"]} for f in list_fields]
     fields = frappe.get_meta(doctype).fields
     fields = [field for field in fields if field.fieldtype not in no_value_fields]
     fields = [
@@ -618,6 +622,12 @@ def _replace_at_me(container, key):
         container[key] = frappe.session.user
     elif value == "%@me%":
         container[key] = "%" + frappe.session.user + "%"
+
+
+def get_list_fields(doctype: str) -> list[dict]:
+    """The fields a doctype's controller limits its list to, if it does."""
+    controller = get_controller(doctype)
+    return controller.list_fields() if hasattr(controller, "list_fields") else []
 
 
 def handle_category_filter(filters, doctype):

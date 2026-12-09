@@ -1,0 +1,148 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-08 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "sender_search",
+  "sender_full_name",
+  "sender",
+  "subject",
+  "held_as",
+  "status",
+  "reason",
+  "email_account",
+  "uid",
+  "message_id",
+  "raw_email"
+ ],
+ "fields": [
+  {
+   "fieldname": "sender_search",
+   "fieldtype": "Small Text",
+   "label": "Sender",
+   "description": "The sender's name and address, so one filter matches either",
+   "hidden": 1,
+   "in_standard_filter": 1,
+   "ignore_xss_filter": 1
+  },
+  {
+   "fieldname": "sender_full_name",
+   "fieldtype": "Small Text",
+   "label": "Sender Name",
+   "read_only": 1,
+   "ignore_xss_filter": 1
+  },
+  {
+   "fieldname": "sender",
+   "fieldtype": "Small Text",
+   "label": "Sender Email",
+   "read_only": 1,
+   "ignore_xss_filter": 1
+  },
+  {
+   "fieldname": "subject",
+   "fieldtype": "Small Text",
+   "label": "Subject",
+   "read_only": 1,
+   "in_standard_filter": 1,
+   "ignore_xss_filter": 1
+  },
+  {
+   "fieldname": "held_as",
+   "fieldtype": "Select",
+   "label": "Held As",
+   "options": "Automated mail\nDelivery failure\nBlocked sender",
+   "reqd": 1,
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Held\nDeleted",
+   "default": "Held",
+   "reqd": 1,
+   "read_only": 1,
+   "hidden": 1,
+   "description": "Deleted keeps an empty placeholder, so a server that sends the mail again does not hold it twice"
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Reason",
+   "read_only": 1,
+   "hidden": 1,
+   "ignore_xss_filter": 1
+  },
+  {
+   "fieldname": "email_account",
+   "fieldtype": "Link",
+   "label": "Email Account",
+   "options": "Email Account",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "uid",
+   "fieldtype": "Data",
+   "label": "UID",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "message_id",
+   "fieldtype": "Code",
+   "label": "Message ID",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "raw_email",
+   "fieldtype": "Attach",
+   "label": "Raw Email",
+   "read_only": 1,
+   "hidden": 1
+  }
+ ],
+ "in_create": 1,
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-08 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Helpdesk",
+ "name": "HD Suspended Email",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Agent Manager"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Agent"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "subject"
+}

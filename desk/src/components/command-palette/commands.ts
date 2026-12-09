@@ -87,6 +87,7 @@ function navigateCommands(): Command[] {
   return [
     ...agentPortalSidebarOptions
       .filter((option) => callingEnabled || option.label !== __("Call Logs"))
+      .filter((option) => !option.agentOnly || useAuthStore().isAgent)
       .map((option) => ({
         id: `go-${option.to}`,
         title: __(option.label),

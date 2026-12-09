@@ -6,12 +6,14 @@ from unittest.mock import MagicMock, patch
 import frappe
 from frappe.cache_manager import clear_doctype_map
 from frappe.core.doctype.communication.test_communication import create_email_account
+from frappe.email.receive import EmailServer
 from frappe.permissions import rights
 from frappe.tests.classes.context_managers import freeze_time
 from frappe.utils import add_to_date, getdate, now_datetime
 
 from helpdesk.api.banners import BANNERS, dismiss_banner
 from helpdesk.api.dashboard import HelpdeskDashboard
+from helpdesk.api.doc import get_list_data
 from helpdesk.api.settings.field_dependency import create_update_field_dependency
 from helpdesk.consts import DEFAULT_SLA, DEFAULT_TICKET_TEMPLATE
 from helpdesk.integrations.erpnext.utils import create_customer_field
@@ -1125,6 +1127,62 @@ def make_email_account(**overrides: Any) -> str:
     return account.insert().name
 
 
+def make_inbox(**overrides: Any) -> str:
+    """An incoming Email Account that can be saved without a mail server."""
+    with patch.object(EmailServer, "connect", return_value=True):
+        return make_email_account(**overrides)
+
+
+def make_blocked_sender(sender: str) -> str:
+    """Block an exact address, or a whole domain such as @example.com."""
+    return (
+        frappe.get_doc({"doctype": "HD Blocked Sender", "sender": sender}).insert().name
+    )
+
+
+def make_raw_mail(sender: str, headers: str = "") -> str:
+    """A plain-text sales mail from `sender`, with a fresh Message-ID and `headers`."""
+    message_id = frappe.generate_hash(length=12)
+    return (
+        f"Message-ID: <{message_id}@example.com>\nFrom: {sender}\n"
+        f"{headers}Subject: Cheap licences {message_id}\n\nBuy now.\n"
+    )
+
+
+def make_sent_ticket_communication(ticket) -> str:
+    """A reply sent on `ticket`; return its Message-ID, for mail answering it."""
+    message_id = f"sent-{ticket.name}@test.local"
+    frappe.get_doc(
+        {
+            "doctype": "Communication",
+            "sent_or_received": "Sent",
+            "subject": f"Re: {ticket.subject}",
+            "reference_doctype": "HD Ticket",
+            "reference_name": ticket.name,
+            "message_id": message_id,
+        }
+    ).insert(ignore_permissions=True)
+    return message_id
+
+
+def pull_mail(account: str, *raws: str | bytes) -> list:
+    """The mails an Email Account hands on to tickets when its server holds `raws`."""
+    # imported here: this module of frappe's holds test cases
+    from frappe.email.doctype.email_account import test_email_account
+
+    uids = [str(uid).encode() for uid in range(1, len(raws) + 1)]
+    messages = [raw.encode() if isinstance(raw, str) else raw for raw in raws]
+    inbox = {"latest_messages": messages, "uid_list": uids}
+    # holding a mail commits, which would outlive the test's rollback
+    with (
+        patch.object(frappe.db, "commit"),
+        patch.object(EmailServer, "connect", return_value=True),
+    ):
+        return test_email_account.TestEmailAccount.mocked_get_inbound_mails(
+            frappe.get_doc("Email Account", account), {'"INBOX"': inbox}
+        )
+
+
 def get_linked_email_accounts(user: str) -> set[str]:
     """The Email Accounts linked to a user through their User Emails table."""
     return set(
@@ -1219,3 +1277,50 @@ def get_number_cards(agent: str, from_date: str, to_date: str) -> dict[str, dict
     filters = frappe._dict(from_date=from_date, to_date=to_date, agent=agent)
     cards = HelpdeskDashboard(filters).get_number_card_data()
     return {card["title"]: card for card in cards}
+
+
+def make_suspended_email(
+    reason: str = "Auto-Submitted: auto-generated",
+    sender: str = "Alerts <alerts@example.com>",
+    subject: str = "Disk almost full",
+    to: str = "Support <support@example.com>",
+    raw: str | bytes | None = None,
+    email_account: str | None = None,
+) -> str:
+    """A mail held back from tickets, as CustomEmailAccount.hold_email stores it.
+
+    `raw` replaces the whole message; the other header arguments then do nothing.
+    """
+    message_id = f"<{frappe.generate_hash(length=12)}@example.com>"
+    raw = raw or (
+        f"Message-ID: {message_id}\nFrom: {sender}\nTo: {to}\nSubject: {subject}\n"
+        "Content-Type: text/plain; charset=utf-8\n\nThe disk is 91% full.\n"
+    )
+    email = frappe.get_doc(
+        {
+            "doctype": "HD Suspended Email",
+            "reason": reason,
+            "message_id": message_id,
+            "email_account": email_account,
+        }
+    )
+    email.flags.raw = raw.encode() if isinstance(raw, str) else raw
+    return email.insert(ignore_permissions=True).name
+
+
+def get_suspended_email_list(
+    filters: list | None = None, page_length: int = 20
+) -> dict:
+    """A page of suspended emails, as the list view asks for it."""
+    return get_list_data(
+        "HD Suspended Email",
+        filters=filters or [],
+        order_by="creation desc",
+        page_length=page_length,
+        is_default=True,
+    )
+
+
+def get_suspended_email_names(filters: list | None = None) -> list[str]:
+    """The names on the first page of suspended emails matching `filters`."""
+    return [row.name for row in get_suspended_email_list(filters)["data"]]

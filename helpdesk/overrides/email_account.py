@@ -7,7 +7,18 @@ from frappe.core.doctype.communication.communication import Communication
 from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.email.doctype.email_queue.email_queue import EmailQueue
 from frappe.email.receive import InboundMail
-from frappe.utils import parse_addr
+from frappe.utils import get_string_between, parse_addr
+
+from helpdesk.helpdesk.doctype.hd_blocked_sender.hd_blocked_sender import is_blocked
+from helpdesk.helpdesk.doctype.hd_suspended_email.hd_suspended_email import (
+    AUTO_SUBMITTED_PREFIX,
+    BLOCKED_SENDER,
+    BOUNCE_REASONS,
+    DELIVERY_REPORT,
+    NULL_RETURN_PATH,
+    X_AUTO_GENERATED,
+    get_header_fields,
+)
 
 
 def auto_generated_reason(msg) -> str | None:
@@ -19,7 +30,7 @@ def auto_generated_reason(msg) -> str | None:
     it, and agents should see it on the ticket.
     """
     if msg.get("X-Auto-Generated"):
-        return "X-Auto-Generated"
+        return X_AUTO_GENERATED
 
     # bounce markers first: a DSN usually carries Auto-Submitted too
 
@@ -28,16 +39,16 @@ def auto_generated_reason(msg) -> str | None:
         msg.get_content_type() == "multipart/report"
         and msg.get_param("report-type") == "delivery-status"
     ):
-        return "delivery status notification"
+        return DELIVERY_REPORT
 
     # bounces must use an empty sender (RFC 5321)
     if (msg.get("Return-Path") or "").strip() == "<>":
-        return "null return-path"
+        return NULL_RETURN_PATH
 
     # RFC 3834; "no" means a human sent it and may carry parameters
     auto_submitted = (msg.get("Auto-Submitted") or "no").split(";")[0].strip().lower()
     if auto_submitted not in ("no", "auto-replied"):
-        return f"Auto-Submitted: {auto_submitted}"
+        return f"{AUTO_SUBMITTED_PREFIX}{auto_submitted}"
 
     return None
 
@@ -128,13 +139,51 @@ class CustomEmailAccount(EmailAccount):
         # keep the record even if a later mail in this batch fails
         frappe.db.commit()  # nosemgrep
 
+    def hold_email(self, uid, raw: bytes, reason: str, message_id: str | None):
+        """Keep the mail out of tickets, for agents to review as a suspended email."""
+        email = frappe.get_doc(
+            {
+                "doctype": "HD Suspended Email",
+                "email_account": self.name,
+                "uid": frappe.safe_decode(uid),
+                "message_id": message_id,
+                "reason": reason,
+            }
+        )
+        email.flags.raw = raw
+        # no half-held mail: on failure the pull records it as unhandled instead
+        frappe.db.savepoint("hold_email")
+        try:
+            email.insert(ignore_permissions=True)
+        except Exception:
+            frappe.db.rollback(save_point="hold_email")
+            raise
+        # keep the mail even if a later mail in this batch fails
+        frappe.db.commit()  # nosemgrep
+
     def is_parked(self, message_id: str | None) -> bool:
         """A mail without a Message-ID cannot be matched, so it is parked again."""
         return bool(
             message_id
             and frappe.db.exists(
-                "Unhandled Email",
+                "HD Suspended Email",
                 {"email_account": self.name, "message_id": message_id},
+            )
+        )
+
+    def is_received(self, message_id: str | None) -> bool:
+        """Whether this mail is already on a ticket: it came in before its sender
+        was blocked, or an agent recovered it."""
+        message_id = get_string_between("<", message_id or "", ">")
+        return bool(
+            message_id
+            and frappe.db.exists(
+                "Communication",
+                {
+                    "email_account": self.name,
+                    "message_id": message_id,
+                    "sent_or_received": "Received",
+                },
             )
         )
 
@@ -183,16 +232,25 @@ class CustomEmailAccount(EmailAccount):
                         else None
                     )
 
+                    machine_reason = auto_generated_reason(_msg)
+                    blocked = is_blocked(get_header_fields(message)["sender"])
+                    reason = BLOCKED_SENDER if blocked else machine_reason
+
                     # machine mail starts loops -- park it, with a trace
-                    if reason := auto_generated_reason(_msg):
+                    if reason:
+                        message_id = _msg.get("Message-ID")
                         # IMAP "ALL" sync fetches parked mail again on every pull
-                        if self.is_parked(_msg.get("Message-ID")):
+                        if self.is_parked(message_id) or self.is_received(message_id):
                             continue
-                        self.handle_bad_emails(uid, message, reason)
-                        # our own looped-back ack is not news for agents
-                        if reason != "X-Auto-Generated":
+                        self.hold_email(uid, message, reason, message_id)
+                        # no note for our own ack; from a blocked sender, only bounces
+                        if machine_reason in BOUNCE_REASONS or (
+                            not blocked and reason != X_AUTO_GENERATED
+                        ):
                             try:
-                                self.notify_ticket_of_parked_mail(message, _msg, reason)
+                                self.notify_ticket_of_parked_mail(
+                                    message, _msg, machine_reason
+                                )
                             except Exception:
                                 frappe.log_error(
                                     title=_("Could not note parked mail on ticket"),
