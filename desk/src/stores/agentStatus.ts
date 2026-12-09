@@ -200,11 +200,14 @@ export const useAgentStatusStore = defineStore("agentStatus", () => {
       .map((s: HDAgentStatus) => s.agent_status)
   );
 
-  function setMyStatus(status: string, { quiet = false } = {}) {
+  function setMyStatus(
+    status: string,
+    { quiet = false, timer }: { quiet?: boolean; timer?: ExpiryPreset } = {}
+  ) {
     if (!status || status === myStatus.value) return;
-    // a status that can expire starts on the end-of-day timer, as the server does
+    // without a timer, a status that can expire starts on the end-of-day one, as the server does
     const preset = statusCanExpire(status)
-      ? expiryPresets().find((preset) => preset.isDefault)
+      ? timer ?? expiryPresets().find((preset) => preset.isDefault)
       : undefined;
     const expiresOn = toSystemTime(preset?.expiresOn() ?? null);
     if (preset) pickedPreset.value = { label: preset.label, expiresOn };
