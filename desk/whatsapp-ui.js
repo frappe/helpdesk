@@ -4,7 +4,7 @@ import path from "path";
 
 // The whatsapp release Helpdesk builds @whatsapp/ui from when the app is not beside Helpdesk,
 // as in the prebuilt assets. Bump it when Helpdesk starts using code from a newer release.
-const WHATSAPP_TAG = "v1.6.1";
+const WHATSAPP_TAG = "v1.7.0";
 
 const sibling = path.resolve(import.meta.dirname, "../../whatsapp");
 const pinned = path.resolve(
