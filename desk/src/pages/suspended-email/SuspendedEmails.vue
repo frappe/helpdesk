@@ -23,11 +23,13 @@
         :index="openIndex"
         :total="rows.length"
         :recovering="recovery.loading"
+        :unblocking="unblocking.loading"
         :blocked-at="blockedAt"
         @move="move"
         @remove="confirmDelete([openName], true)"
         @recover="recover"
         @block="block([openName])"
+        @unblock="unblock"
         @close="openName = ''"
       />
       <!-- the column keeps its place even with no email to show -->
@@ -272,6 +274,22 @@ function block(names: string[]) {
             ? __("{0} blocked", [senders[0]])
             : __("{0} senders blocked", [senders.length])
         );
+      },
+    }
+  );
+}
+
+const unblocking = createResource({
+  url: "helpdesk.api.suspended_email.unblock_sender",
+});
+
+function unblock() {
+  unblocking.submit(
+    { name: openName.value },
+    {
+      onSuccess(sender: string) {
+        blockedAt.value++;
+        toast.success(__("{0} unblocked", [sender]));
       },
     }
   );

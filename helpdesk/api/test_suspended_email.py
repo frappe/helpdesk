@@ -10,6 +10,7 @@ from helpdesk.api.suspended_email import (
     get_suspended_email,
     recover_suspended_email,
     recover_suspended_emails,
+    unblock_sender,
 )
 from helpdesk.helpdesk.doctype.hd_suspended_email.hd_suspended_email import DELETED
 from helpdesk.patches.move_held_mail_to_suspended_email import execute as move_held_mail
@@ -362,6 +363,7 @@ class TestSuspendedEmail(IntegrationTestCase):
                 lambda: recover_suspended_email(name),
                 lambda: recover_suspended_emails([name]),
                 lambda: block_senders([name]),
+                lambda: unblock_sender(name),
             ):
                 with self.assertRaises(frappe.PermissionError):
                     call()
@@ -506,6 +508,31 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertTrue(get_suspended_email(second)["blocked"])
         self.assertFalse(get_suspended_email(untouched)["blocked"])
         self.assertCountEqual(get_suspended_email_names(), [first, second, untouched])
+
+    def test_agent_unblocks_the_sender_of_held_mail(self):
+        agent = create_agent(unique_email("agent")).name
+        sender = unique_email("spam")
+        other = make_blocked_sender(unique_email("other"))
+        name = make_suspended_email(sender=sender)
+        make_blocked_sender(sender)
+
+        with self.set_user(agent):
+            self.assertEqual(unblock_sender(name), sender)
+            # a second agent may have got there first
+            self.assertEqual(unblock_sender(name), sender)
+
+        self.assertFalse(get_suspended_email(name)["blocked"])
+        self.assertTrue(frappe.db.exists("HD Blocked Sender", other))
+
+    def test_agent_cannot_unblock_a_whole_domain(self):
+        agent = create_agent(unique_email("agent")).name
+        domain = make_blocked_sender(f"@{unique_name('spam').lower()}.example")
+        name = make_suspended_email(sender=f"deals{domain}")
+
+        with self.set_user(agent), self.assertRaises(frappe.ValidationError):
+            unblock_sender(name)
+
+        self.assertTrue(frappe.db.exists("HD Blocked Sender", domain))
 
     def test_mail_with_no_sender_has_nothing_to_block(self):
         name = make_suspended_email(raw="Subject: no sender\n\nhi")

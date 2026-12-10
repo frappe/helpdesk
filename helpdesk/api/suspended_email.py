@@ -90,6 +90,24 @@ def block_senders(names: list[str]) -> list[str]:
 
 @frappe.whitelist(methods=["POST"])
 @agent_only
+def unblock_sender(name: str) -> str:
+    """Unblock the exact address behind a held mail, and return that address."""
+    sender = get_held_email(name).sender
+    domain = "@" + (sender or "").rpartition("@")[2]
+    # a domain covers other senders too, so it stays an admin's call
+    if frappe.db.exists("HD Blocked Sender", domain):
+        frappe.throw(
+            _(
+                "Everyone at {0} is blocked. An admin can remove it in Settings > Blocked Senders."
+            ).format(domain)
+        )
+    if entry := frappe.db.exists("HD Blocked Sender", sender):
+        frappe.delete_doc("HD Blocked Sender", entry, ignore_permissions=True)
+    return sender
+
+
+@frappe.whitelist(methods=["POST"])
+@agent_only
 def delete_suspended_emails(names: list[str]) -> None:
     if not names:
         return

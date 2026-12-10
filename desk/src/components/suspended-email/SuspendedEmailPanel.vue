@@ -32,15 +32,6 @@
         :tooltip="__('Delete permanently')"
         @click="emit('remove')"
       />
-      <Button
-        variant="ghost"
-        :label="__('Recover as ticket')"
-        :tooltip="__('Recover as ticket')"
-        :loading="recovering"
-        @click="emit('recover')"
-      >
-        <template #icon><RecoverTicketIcon class="size-4" /></template>
-      </Button>
       <!-- beside the list an email is always open, so only a phone closes it -->
       <Button
         class="lg:hidden"
@@ -56,16 +47,17 @@
       :key="name"
       :name="name"
       :recovering="recovering"
+      :unblocking="unblocking"
       :blocked-at="blockedAt"
       @recover="emit('recover')"
       @block="emit('block')"
+      @unblock="emit('unblock')"
     />
   </aside>
 </template>
 
 <script setup lang="ts">
 import { __ } from "@/translation";
-import { RecoverTicketIcon } from "@/components/icons";
 import { Button } from "frappe-ui";
 import SuspendedEmailContent from "./SuspendedEmailContent.vue";
 
@@ -74,6 +66,7 @@ defineProps<{
   index: number;
   total: number;
   recovering: boolean;
+  unblocking: boolean;
   blockedAt: number;
 }>();
 const emit = defineEmits<{
@@ -81,6 +74,7 @@ const emit = defineEmits<{
   remove: [];
   recover: [];
   block: [];
+  unblock: [];
   close: [];
 }>();
 </script>

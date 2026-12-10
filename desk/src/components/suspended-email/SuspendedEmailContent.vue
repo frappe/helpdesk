@@ -98,7 +98,7 @@
     <Alert
       :title="email.data.hold_title"
       :description="email.data.hold_description"
-      :primary-action="recoverAction"
+      :primary-action="email.data.blocked ? unblockAction : recoverAction"
       :secondary-action="blockAction"
     />
 
@@ -151,9 +151,10 @@ import { computed, ref, watch } from "vue";
 const props = defineProps<{
   name: string;
   recovering: boolean;
+  unblocking: boolean;
   blockedAt: number;
 }>();
-const emit = defineEmits<{ recover: []; block: [] }>();
+const emit = defineEmits<{ recover: []; block: []; unblock: [] }>();
 
 const email = createResource({
   url: "helpdesk.api.suspended_email.get_suspended_email",
@@ -161,17 +162,21 @@ const email = createResource({
   auto: true,
 });
 
-// a block, from here or the list, may have changed this sender's mark
+// a block or unblock, from here or the list, may have changed this sender's mark
 watch(
   () => props.blockedAt,
   () => email.reload()
 );
 
-// a blocked sender's mail, or one with no sender, offers neither
+// the standard button, not Alert's raised one
+const actionStyle = { variant: "outline", size: "sm" } as const;
+
+// a blocked sender's mail only offers to unblock them; one with no sender, nothing
 const canAct = computed(() => email.data.sender && !email.data.blocked);
 const recoverAction = computed(() =>
   canAct.value
     ? {
+        ...actionStyle,
         label: __("Recover as ticket"),
         loading: props.recovering,
         onClick: () => emit("recover"),
@@ -180,9 +185,20 @@ const recoverAction = computed(() =>
 );
 const blockAction = computed(() =>
   canAct.value
-    ? { label: __("Block sender"), onClick: () => emit("block") }
+    ? {
+        size: "sm" as const,
+        label: __("Block sender"),
+        onClick: () => emit("block"),
+      }
     : undefined
 );
+
+const unblockAction = computed(() => ({
+  ...actionStyle,
+  label: __("Unblock sender"),
+  loading: props.unblocking,
+  onClick: () => emit("unblock"),
+}));
 
 const senderName = computed(
   () => email.data.sender_full_name || email.data.sender || __("Unknown sender")
