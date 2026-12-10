@@ -10,7 +10,12 @@ import type {
   TicketContact,
 } from "@/types";
 import type { HDTicket } from "@/types/doctypes";
-import { createDocumentResource, createResource, toast } from "frappe-ui";
+import {
+  call,
+  createDocumentResource,
+  createResource,
+  toast,
+} from "frappe-ui";
 import { reactive } from "vue";
 
 interface MapValue {
@@ -122,6 +127,31 @@ export function registerTicketFeed(ticketId: string, reload: () => void) {
 
 export function reloadTicketFeed(ticketId: string) {
   ticketMap[ticketId]?.reloadFeed?.();
+}
+
+const tagFetchSeq: Record<string, number> = {};
+
+/** Reads only `_user_tags`: a full doc reload per doc_update would be heavy. */
+export async function reloadTicketTags(ticketId: string) {
+  const ticket = ticketMap[ticketId]?.ticket;
+  if (!ticket?.doc) return;
+  // only the newest read lands; reads can answer out of order
+  const seq = (tagFetchSeq[ticketId] = (tagFetchSeq[ticketId] ?? 0) + 1);
+  const row = await call("frappe.client.get_value", {
+    doctype: "HD Ticket",
+    fieldname: "_user_tags",
+    filters: ticketId,
+  });
+  if (seq === tagFetchSeq[ticketId] && ticket.doc)
+    ticket.doc._user_tags = row?._user_tags ?? "";
+}
+
+/** Local tag writes go through here: a read already in flight is older and must not land. */
+export function setTicketTags(ticketId: string, userTags: string) {
+  const ticket = ticketMap[ticketId]?.ticket;
+  if (!ticket?.doc) return;
+  tagFetchSeq[ticketId] = (tagFetchSeq[ticketId] ?? 0) + 1;
+  ticket.doc._user_tags = userTags;
 }
 
 // Refresh a ticket that may have gone stale

@@ -212,11 +212,12 @@ class HDTicket(Document, CustomerEditController):
         # Telemetry Event
         self.capture_ticket_created_telemetry_events()
         publish_event("helpdesk:new-ticket")
-        self.tag_first_ticket()
 
         if self.get("description"):
             self.create_communication_via_contact(self.description, new_ticket=True)
             self.handle_inline_media_new_ticket()
+        # after the first message, so its tag row follows that message in the timeline
+        self.tag_first_ticket()
 
         send_ack_email = frappe.db.get_single_value(
             "HD Settings", "send_acknowledgement_email"
@@ -262,6 +263,22 @@ class HDTicket(Document, CustomerEditController):
             return
 
         self.add_tag(FIRST_TICKET_TAG, FIRST_TICKET_TAG_COLOR)
+        # The system adds this tag, but its Tag comment took the session user (often the customer).
+        frappe.db.set_value(
+            "Comment",
+            {
+                "reference_doctype": self.doctype,
+                "reference_name": self.name,
+                "comment_type": "Tag",
+                "content": FIRST_TICKET_TAG,
+            },
+            {
+                "owner": "Administrator",
+                "comment_email": "Administrator",
+                "comment_by": frappe.utils.get_fullname("Administrator"),
+            },
+            update_modified=False,
+        )
 
     def on_update(self):
         # flake8: noqa
@@ -527,18 +544,6 @@ class HDTicket(Document, CustomerEditController):
         # core assign_to notifies and emails the agent (self-assign suppressed);
         # its Notification Log row derives app="helpdesk" from the ticket
         assign({"assign_to": [agent], "doctype": "HD Ticket", "name": self.name})
-
-    def add_tag(self, tag: str, color: str = "Gray"):
-        """Tag this ticket, claiming the Tag master for helpdesk.
-
-        Overrides ``Document.add_tag``, which links the tag but leaves the
-        master without app/color, so it never lists in the tag picker.
-        ``remove_tag`` needs no override: core's already ignores a tag that
-        is not applied.
-        """
-        from helpdesk.api.tags import apply_tag
-
-        apply_tag(self.doctype, self.name, tag, color)
 
     def get_assigned_agents(self):
         assignees = get_assignees({"doctype": "HD Ticket", "name": self.name})
