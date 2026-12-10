@@ -110,7 +110,6 @@ import { openPalette } from "@/components/command-palette/useCommandPalette";
 import UserMenu from "@/components/UserMenu.vue";
 import ViewModal from "@/components/ViewModal.vue";
 import { currentView, useView } from "@/composables/useView";
-import { useAuthStore } from "@/stores/auth";
 import { useNotificationStore } from "@/stores/notification";
 import { useSidebarStore } from "@/stores/sidebar";
 import { useTelephonyStore } from "@/stores/telephony";
@@ -144,7 +143,6 @@ const route = useRoute();
 const router = useRouter();
 const notificationStore = useNotificationStore();
 const sidebarStore = useSidebarStore();
-const authStore = useAuthStore();
 const { isCallingEnabled } = storeToRefs(useTelephonyStore());
 const { pinnedViews, publicViews, viewActions, handleView } = useView();
 
@@ -181,6 +179,8 @@ function toggleSection(label: string) {
 const activeItem = ref<string | null>(currentRouteKey());
 
 function currentRouteKey(): string | null {
+  // reached from the ticket views, so Tickets stays highlighted
+  if (route.name === "SuspendedEmails") return "TicketsAgent";
   return (route.query.view as string) || (route.name as string) || null;
 }
 
@@ -193,7 +193,6 @@ function selectItem(key: string, to: RouteLocationRaw, onSelect?: () => void) {
 const navItems = computed(() => {
   return agentPortalSidebarOptions
     .filter((item) => isCallingEnabled.value || item.label !== __("Call Logs"))
-    .filter((item) => !item.agentOnly || authStore.isAgent)
     .map((option, index) => ({
       label: option.label,
       icon: option.icon,

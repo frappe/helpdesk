@@ -2,12 +2,9 @@
   <div>
     <LayoutHeader>
       <template #left-header>
-        <ViewBreadcrumbs
-          :label="__('Tickets')"
-          route-name="TicketsAgent"
-          :options="dropdownOptions"
-          :dropdown-actions="(view) => viewActions(view, viewDialogConfig)"
+        <TicketViewBreadcrumbs
           :current-view="currentView"
+          :get-list="() => listViewRef?.list"
         />
       </template>
       <template #right-header>
@@ -43,11 +40,6 @@
         ({ export_type, export_all }) => exportRows(export_type, export_all)
       "
     />
-    <ViewModal
-      v-if="viewDialogConfig.show"
-      v-model="viewDialogConfig"
-      @update="onViewModalUpdate"
-    />
     <BulkReplyModal
       v-model="showBulkReplyModal"
       :selections="listSelections"
@@ -75,33 +67,22 @@ import BulkAssignModal from "@/components/ticket-agent/BulkAssignModal.vue";
 import BulkEditModal from "@/components/ticket-agent/BulkEditModal.vue";
 import BulkReplyModal from "@/components/ticket-agent/BulkReplyModal.vue";
 import ExportModal from "@helpdesk/shared/ExportModal.vue";
-import ViewBreadcrumbs from "@/components/ViewBreadcrumbs.vue";
+import TicketViewBreadcrumbs from "@/components/TicketViewBreadcrumbs.vue";
 import { normalizeFilters } from "@helpdesk/shared/filter";
-import ViewModal from "@/components/ViewModal.vue";
 import { currentView, useView } from "@/composables/useView";
 import { useAuthStore } from "@/stores/auth";
 import { globalStore } from "@/stores/globalStore";
 import { useTicketStatusStore } from "@/stores/ticketStatus";
 import { __ } from "@/translation";
-import { View } from "@/types";
 import { resolutionBadge, responseBadge } from "@helpdesk/shared/ticketCells";
 import { Badge, usePageMeta } from "frappe-ui";
-import { computed, h, onMounted, onUnmounted, reactive, ref } from "vue";
+import { computed, h, onMounted, onUnmounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 const router = useRouter();
 const route = useRoute();
 
-const {
-  getCurrentUserViews,
-  publicViews,
-  pinnedViews,
-  findView,
-  standardViews,
-  viewActions,
-  handleView,
-  resetViewDialog,
-} = useView("HD Ticket");
+const { findView } = useView("HD Ticket");
 
 const activeView = computed(() => findView(route.query.view as string).value);
 const hasActiveFilters = computed(
@@ -293,103 +274,6 @@ const slaStatusColorMap = {
   "First Response Due": "amber",
   Paused: "blue",
 };
-
-let viewDialogConfig = reactive({
-  show: false,
-  view: {
-    label: "",
-    icon: "",
-    name: "",
-  },
-  mode: "create",
-});
-
-const dropdownOptions = computed(() => {
-  const items = [
-    {
-      group: __("Default Views"),
-      options: [
-        {
-          label: __("List View"),
-          icon: "lucide-text-align-justify",
-          onClick: () =>
-            router.push({
-              name: "TicketsAgent",
-            }),
-        },
-      ],
-    },
-  ];
-
-  // Saved Views
-  if (getCurrentUserViews.value?.length !== 0) {
-    items.push({
-      group: __("Saved Views"),
-      options: parseViews(getCurrentUserViews.value),
-    });
-  }
-  if (pinnedViews.value?.length !== 0) {
-    items.push({
-      group: __("Private Views"),
-      options: parseViews(pinnedViews.value),
-    });
-  }
-
-  const allPublicViews = [
-    ...(standardViews.value || []),
-    ...(publicViews.value || []),
-  ];
-
-  const uniquePublicViews = Array.from(
-    new Map(allPublicViews.map((v) => [v.name, v])).values()
-  );
-
-  items.push({
-    group: __("Public Views"),
-    options: parseViews(uniquePublicViews),
-  });
-
-  items.push({
-    group: __("Create View"),
-    hideLabel: true,
-    options: [
-      {
-        label: __("Create View"),
-        icon: "lucide-plus",
-        onClick: () => {
-          resetViewDialog(viewDialogConfig);
-          viewDialogConfig.show = true;
-        },
-      },
-    ],
-  });
-
-  return items;
-});
-
-function parseViews(views: View[]) {
-  return views?.map((view) => {
-    return {
-      ...view,
-      onClick: () => {
-        currentView.value = {
-          label: view.label,
-          icon: view.icon,
-        };
-        router.push({
-          name: view.route_name,
-          query: {
-            view: view.name,
-          },
-        });
-      },
-    };
-  });
-}
-
-function onViewModalUpdate(viewInfo: any, action: string) {
-  handleView(viewInfo, action, viewDialogConfig, () => listViewRef.value?.list);
-}
 
 onMounted(() => {
   if (!route.query.view) {

@@ -6,7 +6,6 @@ import LucideLayoutDashboard from "~icons/lucide/layout-dashboard";
 import { OrganizationsIcon } from "../icons";
 import PhoneIcon from "../icons/PhoneIcon.vue";
 import LucideHome from "~icons/lucide/home";
-import LucideMailWarning from "~icons/lucide/mail-warning";
 import { __ } from "@/translation";
 
 /**
@@ -30,13 +29,6 @@ export const agentPortalSidebarOptions = [
     label: __("Tickets"),
     icon: LucideTicket,
     to: "TicketsAgent",
-  },
-  {
-    label: __("Suspended emails"),
-    icon: LucideMailWarning,
-    to: "SuspendedEmails",
-    // a System Manager gets into the desk without being an agent
-    agentOnly: true,
   },
   {
     label: __("Knowledge Base"),

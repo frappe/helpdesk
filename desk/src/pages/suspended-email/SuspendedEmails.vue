@@ -2,9 +2,12 @@
   <div class="flex min-h-0 flex-col">
     <LayoutHeader>
       <template #left-header>
-        <div class="text-lg-medium text-ink-gray-9">
-          {{ __("Suspended emails") }}
-        </div>
+        <TicketViewBreadcrumbs
+          :current-view="{
+            label: __('Suspended emails'),
+            icon: LucideMailWarning,
+          }"
+        />
       </template>
     </LayoutHeader>
 
@@ -36,6 +39,7 @@
 <script setup lang="ts">
 import LayoutHeader from "@/components/LayoutHeader.vue";
 import ListViewBuilder from "@/components/ListViewBuilder.vue";
+import TicketViewBreadcrumbs from "@/components/TicketViewBreadcrumbs.vue";
 import SuspendedEmailPanel from "@/components/suspended-email/SuspendedEmailPanel.vue";
 import { __ } from "@/translation";
 import { createResource, dialog, toast, usePageMeta } from "frappe-ui";
@@ -43,6 +47,7 @@ import { useMediaQuery } from "@vueuse/core";
 import { computed, h, ref, watch } from "vue";
 import LucideMail from "~icons/lucide/mail";
 import LucideMailCheck from "~icons/lucide/mail-check";
+import LucideMailWarning from "~icons/lucide/mail-warning";
 
 interface HeldEmailRow {
   name: string;

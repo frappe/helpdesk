@@ -23,6 +23,7 @@ import LucideFileSearch from "~icons/lucide/file-search";
 import LucideGlobe from "~icons/lucide/globe";
 import LucideKeyboard from "~icons/lucide/keyboard";
 import LucideLogOut from "~icons/lucide/log-out";
+import LucideMailWarning from "~icons/lucide/mail-warning";
 import LucideMoon from "~icons/lucide/moon";
 import LucidePlus from "~icons/lucide/plus";
 import LucideSettings from "~icons/lucide/settings";
@@ -87,7 +88,6 @@ function navigateCommands(): Command[] {
   return [
     ...agentPortalSidebarOptions
       .filter((option) => callingEnabled || option.label !== __("Call Logs"))
-      .filter((option) => !option.agentOnly || useAuthStore().isAgent)
       .map((option) => ({
         id: `go-${option.to}`,
         title: __(option.label),
@@ -96,6 +96,18 @@ function navigateCommands(): Command[] {
         weight: 0.7, // nav links are noise once the user has typed something real
         perform: () => router.push({ name: option.to }),
       })),
+    ...(useAuthStore().isAgent
+      ? [
+          {
+            id: "go-SuspendedEmails",
+            title: __("Suspended emails"),
+            group: GROUP.navigate,
+            icon: LucideMailWarning,
+            weight: 0.7,
+            perform: () => router.push({ name: "SuspendedEmails" }),
+          },
+        ]
+      : []),
     {
       id: "go-customer-portal",
       title: __("Customer portal"),
