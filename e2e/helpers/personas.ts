@@ -57,19 +57,29 @@ function customer(slug: string, firstName: string, roles: string[]): Persona {
 
 async function ensureUser(api: Api, persona: Persona) {
   const roles = persona.roles.map((role) => ({ role }));
-  if (await api.exists("User", { name: persona.email })) {
-    await api.update("User", persona.email, { roles, enabled: 1 });
-    return;
+  let name = await api.exists("User", { email: persona.email });
+  if (name) {
+    await api.update("User", name, { roles, enabled: 1 });
+  } else {
+    const user = await api.insert("User", {
+      email: persona.email,
+      first_name: persona.firstName,
+      last_name: "E2E",
+      send_welcome_email: 0,
+      user_type: persona.kind === "agent" ? "System User" : "Website User",
+      new_password: PASSWORD,
+      roles,
+    });
+    name = user.name;
   }
-  await api.insert("User", {
-    email: persona.email,
-    first_name: persona.firstName,
-    last_name: "E2E",
-    send_welcome_email: 0,
-    user_type: persona.kind === "agent" ? "System User" : "Website User",
-    new_password: PASSWORD,
-    roles,
-  });
+  // Frappe 17 gives new users a random ID; the suite addresses personas by email
+  if (name !== persona.email) {
+    await api.call("frappe.client.rename_doc", {
+      doctype: "User",
+      old_name: name,
+      new_name: persona.email,
+    });
+  }
 }
 
 async function ensureAgent(api: Api, persona: Persona) {
