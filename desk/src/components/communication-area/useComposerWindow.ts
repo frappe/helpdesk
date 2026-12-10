@@ -1,5 +1,5 @@
 import { showCommentBox, showEmailBox } from "@/pages/ticket/modalStates";
-import { onClickOutside, useEventListener, useStorage } from "@vueuse/core";
+import { onClickOutside, useEventListener } from "@vueuse/core";
 import type { WindowMode } from "frappe-ui/experimental";
 import { computed, nextTick, ref, watch, type Ref } from "vue";
 import { useDockedResize } from "./useDockedResize";
@@ -35,8 +35,8 @@ const OPEN_POPUP = `${OPEN_MENU}, ${EDITOR_POPUP}`;
 
 /**
  * Whether the composer window is open, docked or floating, and how it moves
- * between those: remembered across reloads, docked on mobile, collapsed to the
- * pill on Escape or an outside click.
+ * between those: always opens docked, collapsed to the pill on Escape or an
+ * outside click.
  */
 export function useComposerWindow(options: {
   ticketId: string;
@@ -49,7 +49,6 @@ export function useComposerWindow(options: {
 
   const windowOpen = computed(() => showEmailBox.value || showCommentBox.value);
   const windowMode = ref<WindowMode>("docked");
-  const lastWindowMode = useStorage<WindowMode>("composerWindowMode", "docked");
 
   // a closed composer must not restore as floating
   const savedWindow = localStorage.getItem(WINDOW_STORAGE_KEY);
@@ -79,15 +78,10 @@ export function useComposerWindow(options: {
     () => tabsKey.value++
   );
 
-  // preserve last state while reopening
+  // reset on close, so a reopen is docked unless popOut asks for floating
   watch(windowOpen, (open) => {
-    if (!open) {
-      lastWindowMode.value = windowMode.value;
-      windowMode.value = "docked";
-      return;
-    }
-    windowMode.value = isMobileView.value ? "docked" : lastWindowMode.value;
-    if (windowMode.value === "docked") nextTick(docked.growFromPill);
+    if (!open) windowMode.value = "docked";
+    else if (windowMode.value === "docked") nextTick(docked.growFromPill);
   });
 
   // if mobile view switch to docked
@@ -103,7 +97,6 @@ export function useComposerWindow(options: {
   }
 
   function popOut() {
-    lastWindowMode.value = "floating";
     windowMode.value = "floating";
   }
 
