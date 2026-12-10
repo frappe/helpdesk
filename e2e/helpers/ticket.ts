@@ -12,8 +12,8 @@ export function composer(page: Page) {
   return page.locator(".ProseMirror[contenteditable=true]").locator("visible=true").last();
 }
 
-/** Open the composer from its pill on the email or comment channel. */
-export async function openComposer(page: Page, channel: "Email" | "Comment") {
+/** Open the composer from its pill on one channel; a WhatsApp ticket's Email channel is WhatsApp. */
+export async function openComposer(page: Page, channel: "Email" | "Comment" | "WhatsApp") {
   await page.getByRole("button", { name: /Send a reply/ }).click();
   await page
     .locator(".ticket-composer-window")

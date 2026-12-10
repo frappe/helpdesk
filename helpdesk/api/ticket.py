@@ -1,6 +1,7 @@
 import frappe
 from frappe import _
 
+from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
 from helpdesk.utils import agent_only, is_admin
 
 
@@ -10,7 +11,7 @@ def bulk_reply(ticket_ids: list, message: str, attachments: list | None = None):
     """Send the same agent reply by email to each of the given tickets.
     Goes to each ticket's raised_by, attachments (File names) copied onto every
     ticket. Checks write access on all tickets first; a failed send is logged, not
-    raised. Agents only."""
+    raised. Refuses WhatsApp tickets, which are answered on WhatsApp. Agents only."""
 
     if not ticket_ids:
         return
@@ -25,6 +26,14 @@ def bulk_reply(ticket_ids: list, message: str, attachments: list | None = None):
     for ticket_id in ticket_ids:
         frappe.has_permission("HD Ticket", "write", doc=ticket_id, throw=True)
         tickets.append(frappe.get_doc("HD Ticket", ticket_id))
+
+    whatsapp = [doc.name for doc in tickets if doc.source == WHATSAPP_SOURCE]
+    if whatsapp:
+        frappe.throw(
+            _("Bulk reply is unavailable for tickets raised via WhatsApp: {0}").format(
+                ", ".join(whatsapp)
+            )
+        )
 
     link_attachments_to_tickets(attachments, ticket_ids)
 

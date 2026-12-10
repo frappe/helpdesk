@@ -36,6 +36,8 @@ from helpdesk.helpdesk.utils.email import (
     default_outgoing_email_account,
     default_ticket_outgoing_email_account,
 )
+from helpdesk.integrations.whatsapp.outgoing import get_first_agent_reply_on
+from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
 from helpdesk.notifications import clear as clear_notifications
 from helpdesk.notifications import notify_ticket_reopened
 from helpdesk.utils import (
@@ -130,6 +132,7 @@ class HDTicket(Document, CustomerEditController):
         self.set_ticket_origin()
 
     def validate(self):
+        self.validate_source()
         self.validate_feedback()
 
     def before_save(self):
@@ -214,7 +217,8 @@ class HDTicket(Document, CustomerEditController):
         publish_event("helpdesk:new-ticket")
         self.tag_first_ticket()
 
-        if self.get("description"):
+        # a WhatsApp ticket's first message lives in its WhatsApp thread
+        if self.get("description") and self.source != "WhatsApp":
             self.create_communication_via_contact(self.description, new_ticket=True)
             self.handle_inline_media_new_ticket()
 
@@ -231,6 +235,8 @@ class HDTicket(Document, CustomerEditController):
         capture_event("ticket_created")
         if self.source == "Email":
             capture_event("ticket_created_via_email")
+        if self.source == "WhatsApp":
+            capture_event("ticket_created_via_whatsapp")
         if self.source == "Portal" and not is_agent():
             capture_event(
                 "ticket_created_via_customer", {"entry_point": self.entry_point}
@@ -306,7 +312,8 @@ class HDTicket(Document, CustomerEditController):
         )
 
     def set_raised_by(self):
-        if self.raised_by:
+        # a WhatsApp customer may have no email; never fall back to the session user
+        if self.raised_by or self.source == "WhatsApp":
             return
         self.raised_by = frappe.session.user
 
@@ -434,15 +441,24 @@ class HDTicket(Document, CustomerEditController):
         self.feedback_rating = feedback_option.rating
 
     @property
-    def has_agent_replied(self):
-        return frappe.db.exists(
-            "Communication",
-            {
-                "reference_doctype": "HD Ticket",
-                "reference_name": self.name,
-                "sent_or_received": "Sent",
-            },
+    def has_agent_replied(self) -> bool:
+        if self.source == WHATSAPP_SOURCE:
+            return bool(get_first_agent_reply_on(self.name))
+        return bool(
+            frappe.db.exists(
+                "Communication",
+                {
+                    "reference_doctype": "HD Ticket",
+                    "reference_name": self.name,
+                    "sent_or_received": "Sent",
+                },
+            )
         )
+
+    def validate_source(self) -> None:
+        """The channel a ticket came in through is fixed once it exists."""
+        if not self.is_new() and self.has_value_changed("source"):
+            frappe.throw(_("The ticket source cannot be changed."))
 
     def validate_feedback(self):
         is_feedback_mandatory = frappe.get_cached_value(
@@ -736,6 +752,8 @@ class HDTicket(Document, CustomerEditController):
             frappe.throw(
                 _("You are not permitted to reply as an agent"), frappe.PermissionError
             )
+        if self.source == "WhatsApp":
+            frappe.throw(_("Reply to this ticket on WhatsApp."))
         skip_email_workflow = self.skip_email_workflow()
         medium = "" if skip_email_workflow else "Email"
         in_reply_to = self._last_threadable_communication()
@@ -877,6 +895,8 @@ class HDTicket(Document, CustomerEditController):
         Unless `new_ticket`, reopens the ticket and, if HD Settings says so, emails
         the assigned agents. `attachments` are File records (`name`) the caller
         uploaded; they move onto the reply."""
+        if not new_ticket and self.source == "WhatsApp":
+            frappe.throw(_("Reply to this ticket on WhatsApp."), frappe.PermissionError)
         if not new_ticket and frappe.db.get_single_value(
             "HD Settings", "enable_reply_email_to_agent"
         ):
@@ -1152,6 +1172,15 @@ class HDTicket(Document, CustomerEditController):
             current_ticket_name = ticket.merged_with
         return None
 
+    def record_agent_response(self):
+        """Stamp an agent's reply, by email or WhatsApp, for SLA and status."""
+        self.first_responded_on = self.first_responded_on or frappe.utils.now_datetime()
+        self.last_agent_response = frappe.utils.now_datetime()
+
+        # TODO: remove this feature once we add automation feature
+        if frappe.db.get_single_value("HD Settings", "auto_update_status"):
+            self.status = frappe.db.get_single_value("HD Settings", "update_status_to")
+
     def redirect_communication_to_merge_target(self, communication):
         merge_target_name = self.get_merge_target()
         if not merge_target_name:
@@ -1193,17 +1222,7 @@ class HDTicket(Document, CustomerEditController):
                 # no save follows to notify open pages
                 self.publish_update()
                 return
-            # Set first response date if not set already
-            self.first_responded_on = (
-                self.first_responded_on or frappe.utils.now_datetime()
-            )
-            self.last_agent_response = frappe.utils.now_datetime()
-
-            # TODO: remove this feature once we add automation feature
-            if frappe.db.get_single_value("HD Settings", "auto_update_status"):
-                self.status = frappe.db.get_single_value(
-                    "HD Settings", "update_status_to"
-                )
+            self.record_agent_response()
 
         # email tickets are inserted blank; set_only_once refuses the save that
         # would fill it, so write it already sanitized the way that save would

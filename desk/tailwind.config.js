@@ -11,6 +11,10 @@ export default {
     "./node_modules/frappe-ui/experimental/ListView/**/*.{vue,js,ts,jsx,tsx}",
     "../../frappe/ui/src/**/*.{vue,js,ts,jsx,tsx}",
     "../shared/src/**/*.{vue,js,ts}",
+    // @whatsapp/ui's icons are lucide-* classes, generated only when scanned;
+    // it comes from the app beside Helpdesk, else from the release whatsapp-ui.js pins
+    "../../whatsapp/ui/src/**/*.{vue,js,ts}",
+    "./.cache/whatsapp/*/ui/src/**/*.{vue,js,ts}",
     // studio's NewTicketForm, rendered by the desk
     "../studio/helpdesk/components/**/*.vue",
   ],

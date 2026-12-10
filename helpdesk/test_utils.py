@@ -1,20 +1,34 @@
+import importlib
 import json
+import pkgutil
+import random
+import sys
+import unittest
+from contextlib import contextmanager
 from datetime import datetime
-from typing import Any
+from typing import Any, Iterator
 from unittest.mock import MagicMock, patch
 
 import frappe
+import requests
 from frappe.cache_manager import clear_doctype_map
 from frappe.core.doctype.communication.test_communication import create_email_account
+from frappe.model.document import Document
 from frappe.permissions import rights
+from frappe.tests import IntegrationTestCase
 from frappe.tests.classes.context_managers import freeze_time
-from frappe.utils import add_to_date, getdate, now_datetime
+from frappe.utils import add_to_date, getdate, now_datetime, random_string
 
 from helpdesk.api.banners import BANNERS, dismiss_banner
 from helpdesk.api.dashboard import HelpdeskDashboard
 from helpdesk.api.settings.field_dependency import create_update_field_dependency
+from helpdesk.auth import authenticate
 from helpdesk.consts import DEFAULT_SLA, DEFAULT_TICKET_TEMPLATE
 from helpdesk.integrations.erpnext.utils import create_customer_field
+from helpdesk.integrations.whatsapp.account import APP, TICKET_DOCTYPE
+from helpdesk.integrations.whatsapp.api import get_messages
+from helpdesk.integrations.whatsapp.outgoing import NEW_TICKET_BUTTON
+from helpdesk.integrations.whatsapp.setup import WHATSAPP_APP, is_whatsapp_installed
 from helpdesk.utils import CUSTOMER_PORTAL_ROOT, get_customers, is_frappe_version
 
 if is_frappe_version("16", above=True):
@@ -1219,3 +1233,365 @@ def get_number_cards(agent: str, from_date: str, to_date: str) -> dict[str, dict
     filters = frappe._dict(from_date=from_date, to_date=to_date, agent=agent)
     cards = HelpdeskDashboard(filters).get_number_card_data()
     return {card["title"]: card for card in cards}
+
+
+WHATSAPP_PACKAGE = "helpdesk.integrations.whatsapp"
+WHATSAPP_GET_MESSAGES = "helpdesk.integrations.whatsapp.api.get_messages"
+
+# every Graph API call the whatsapp app makes goes through these
+META_REQUEST = "whatsapp.whatsapp.api.whatsapp.WhatsApp._request"
+META_UPLOAD = "whatsapp.whatsapp.api.whatsapp.WhatsApp.upload_media"
+
+requires_whatsapp = unittest.skipUnless(
+    is_whatsapp_installed(), "needs the whatsapp app"
+)
+
+
+def make_whatsapp_account(**values) -> str:
+    """Insert an Active WA Account and return its name."""
+    doc = frappe.get_doc(
+        {
+            "doctype": "WA Account",
+            "account_name": f"Test {random_string(6)}",
+            "phone_id": random_string(10),
+            "business_id": random_string(10),
+            "status": "Active",
+            "access_token": "test-token",
+            "app": APP,
+            "append_to": TICKET_DOCTYPE,
+            **values,
+        }
+    )
+    return doc.insert(ignore_permissions=True).name
+
+
+def receive_message(
+    sender: str, text: str, account: str, profile_name: str = "Test Customer", **msg
+) -> Document:
+    """Deliver a text the way Meta's webhook does, and return the stored WA Message."""
+    from whatsapp.whatsapp.webhook import _create_incoming_message
+
+    message = {
+        "from": sender,
+        "id": f"wamid.{random_string(16)}",
+        "type": "text",
+        "text": {"body": text},
+        **msg,
+    }
+    _create_incoming_message(message, account, {"name": profile_name})
+    return frappe.get_doc("WA Message", {"message_id": message["id"]})
+
+
+def press_button(sender: str, account: str, prompt: str, button_id: str) -> Document:
+    """Answer an interactive message by pressing one of its buttons, as WhatsApp sends it."""
+    prompt_doc = frappe.get_doc("WA Message", prompt)
+    title = next(
+        row.title
+        for row in prompt_doc.interactive_buttons
+        if row.button_id == button_id
+    )
+    return receive_message(
+        sender,
+        "",
+        account,
+        type="interactive",
+        interactive={"button_reply": {"id": button_id, "title": title}},
+        context={"id": prompt_doc.message_id},
+    )
+
+
+def react_to(sender: str, account: str, message_id: str, emoji: str) -> Document:
+    return receive_message(
+        sender,
+        "",
+        account,
+        type="reaction",
+        reaction={"emoji": emoji, "message_id": message_id},
+    )
+
+
+@contextmanager
+def mock_meta() -> Iterator[MagicMock]:
+    """Patch the Graph API so sends and number lookups never leave the test."""
+    with (
+        patch(META_REQUEST, side_effect=meta_response) as request,
+        patch(META_UPLOAD, side_effect=lambda *args: {"id": random_string(12)}),
+    ):
+        yield request
+
+
+def meta_response(method: str, endpoint: str, **kwargs) -> dict:
+    # a fresh id per send, so replies and reactions find the right message
+    if method == "POST" and endpoint.endswith("/messages"):
+        return {"messages": [{"id": f"wamid.{random_string(16)}"}]}
+    return {}
+
+
+def make_whatsapp_template(**values) -> str:
+    """Store an Approved WA Template for tickets without registering it with Meta."""
+    name = f"test_{random_string(8).lower()}"
+    doc = frappe.get_doc(
+        {
+            "doctype": "WA Template",
+            "template_label": name,
+            "template_name": name,
+            "message": "Hello, your ticket is {{subject}}",
+            "status": "Approved",
+            "template_type": "Utility",
+            "reference_doctype": "HD Ticket",
+            "template_variables": [
+                {
+                    "variable_name": "subject",
+                    "variable_example": "Order late",
+                    "variable_field": "subject",
+                }
+            ],
+            **values,
+        }
+    )
+    doc.flags.from_sync = True
+    return doc.insert(ignore_permissions=True).name
+
+
+def make_number() -> str:
+    """A random valid Indian mobile number in WhatsApp's format, without the plus."""
+    return f"9198{random.randint(10**7, 10**8 - 1)}"
+
+
+def sent_payloads(meta: MagicMock) -> list[dict]:
+    """The message payloads posted to Meta, oldest first."""
+    return [
+        call.kwargs["json"]
+        for call in meta.call_args_list
+        if call.args[0] == "POST" and call.args[1].endswith("/messages")
+    ]
+
+
+def get_whatsapp_app_api(method: str):
+    """The whatsapp app's messages endpoint `method`, imported late so the module loads without the app."""
+    from whatsapp.whatsapp.api import messages
+
+    return getattr(messages, method)
+
+
+@contextmanager
+def as_request(cmd: str, **form) -> Iterator[None]:
+    """Run as a request to `cmd`, which is what the access guard reads."""
+    with patch.dict(frappe.form_dict, {"cmd": cmd, **form}):
+        yield
+
+
+def refuse_sends(method: str, endpoint: str, **kwargs) -> dict:
+    """A fake Meta that refuses every message send and answers the rest."""
+    if method == "POST" and endpoint.endswith("/messages"):
+        raise requests.HTTPError("Meta refused the message")
+    return meta_response(method, endpoint, **kwargs)
+
+
+def make_inbound_account() -> "frappe.model.document.Document":
+    """Insert an Email Account that appends incoming mail to HD Ticket."""
+    return frappe.get_doc(
+        doctype="Email Account",
+        email_account_name=f"WhatsApp Guard {frappe.generate_hash(length=6)}",
+        email_id=f"guard-{frappe.generate_hash(length=6)}@example.com",
+        append_to="HD Ticket",
+    ).insert(ignore_permissions=True)
+
+
+def raw_mail(headers: str) -> str:
+    """A raw customer email with the extra `headers`, for Email Account inbound tests."""
+    return (
+        "From: Mail Customer <mail.customer@example.com>\n"
+        "To: support@example.com\n"
+        f"{headers}\n"
+        f"Message-ID: <{frappe.generate_hash()}@example.com>\n"
+        "Content-Type: text/plain\n\n"
+        "Any update on my order?\n"
+    )
+
+
+def get_ticket_communications(ticket: str) -> list[str]:
+    """Names of the ticket's Communications."""
+    return frappe.get_all(
+        "Communication",
+        filters={"reference_doctype": "HD Ticket", "reference_name": ticket},
+        pluck="name",
+    )
+
+
+def relink_to_contact(doc, method: str | None = None) -> None:
+    """Stands in for CRM's validate, which links messages to its own records."""
+    doc.reference_doctype, doc.reference_docname = "Contact", "Anyone"
+
+
+def send_whatsapp_message(ticket: str, message: str) -> str:
+    """Send `message` through the whatsapp app to the ticket's WhatsApp contact; returns the WA Message."""
+    from whatsapp.whatsapp.api.messages import send_message as send
+
+    to = frappe.db.get_value("WA Message", {"reference_docname": ticket}, "to")
+    return send(to, message, reference_doctype="HD Ticket", reference_docname=ticket)
+
+
+def read_whatsapp_thread(ticket: str) -> dict:
+    """The ticket's WhatsApp thread, read through the portal endpoint."""
+    # set_user clears the request form, so set the endpoint per call
+    with as_request(WHATSAPP_GET_MESSAGES):
+        return get_messages(ticket)
+
+
+def update_whatsapp_status(status: dict, account: str) -> None:
+    """Apply a Meta delivery status webhook entry to the account's messages."""
+    from whatsapp.whatsapp.webhook import _update_message_status
+
+    _update_message_status(status, account)
+
+
+def customer_pings(publish, user: str) -> int:
+    """How many ticket-update events the mocked `publish` sent to `user`."""
+    return sum(
+        1
+        for call in publish.call_args_list
+        if call.args[0] == "helpdesk:ticket-update" and call.kwargs.get("user") == user
+    )
+
+
+def call_through_gate(cmd: str) -> None:
+    """Run the block_endpoints gate as a request to `cmd` would."""
+    with patch.dict(frappe.form_dict, {"cmd": cmd}):
+        return authenticate()
+
+
+@contextmanager
+def fresh_test_modules() -> Iterator[None]:
+    """Re-import the WhatsApp test modules and this module from scratch, putting the loaded ones back afterwards."""
+    loaded = {
+        name: module
+        for name, module in sys.modules.items()
+        # this module too: requires_whatsapp is decided when it is imported
+        if name.startswith(f"{WHATSAPP_PACKAGE}.test") or name == __name__
+    }
+    with patch.dict(sys.modules):
+        for name in loaded:
+            del sys.modules[name]
+        yield
+    for name, module in loaded.items():
+        parent, child = name.rsplit(".", 1)
+        setattr(sys.modules[parent], child, module)
+
+
+@contextmanager
+def without_whatsapp() -> Iterator[None]:
+    """Pretend the whatsapp app is not installed: gone from the app list, its doc events unhooked."""
+    apps = [app for app in frappe.get_installed_apps() if app != WHATSAPP_APP]
+    hooks = {
+        doctype: {
+            event: [m for m in methods if not m.startswith(f"{WHATSAPP_APP}.")]
+            for event, methods in events.items()
+        }
+        for doctype, events in frappe.get_doc_hooks().items()
+    }
+    with (
+        patch("frappe.get_installed_apps", return_value=apps),
+        patch.object(frappe.local, "doc_events_hooks", hooks),
+    ):
+        yield
+
+
+def whatsapp_test_classes() -> list[type]:
+    """Every test class in the WhatsApp test package, freshly imported."""
+    package = importlib.import_module(f"{WHATSAPP_PACKAGE}.tests")
+    modules = [
+        importlib.import_module(f"{WHATSAPP_PACKAGE}.tests.{info.name}")
+        for info in pkgutil.iter_modules(package.__path__)
+    ]
+    return [
+        value
+        for module in modules
+        for value in vars(module).values()
+        if isinstance(value, type)
+        and issubclass(value, unittest.TestCase)
+        and value.__module__ == module.__name__
+    ]
+
+
+def get_ticket_source_options() -> list[str]:
+    """The HD Ticket source field's options, from fresh meta."""
+    frappe.clear_cache(doctype="HD Ticket")
+    return frappe.get_meta("HD Ticket").get_field("source").options.split("\n")
+
+
+@requires_whatsapp
+class WhatsAppIncomingTestCase(IntegrationTestCase):
+    """Base for WhatsApp intake tests: a fresh account and number per test, with Meta mocked."""
+
+    def setUp(self) -> None:
+        self.meta = self.enterContext(mock_meta())
+        self.account = make_whatsapp_account()
+        self.number = make_number()
+
+    def tearDown(self) -> None:
+        frappe.set_user("Administrator")
+        frappe.db.rollback()
+
+    def receive(
+        self, text: str, number: str | None = None, account: str | None = None, **msg
+    ):
+        return receive_message(
+            number or self.number, text, account or self.account, **msg
+        )
+
+    def press(self, button: str):
+        return press_button(self.number, self.account, self.prompts()[-1].name, button)
+
+    def create_new_ticket(self) -> str:
+        """Press Create new ticket and return the ticket it opened, which its answer isn't on."""
+        self.press(NEW_TICKET_BUTTON)
+        return frappe.get_last_doc("HD Ticket", {"contact": self.contact()}).name
+
+    def contact(self) -> str:
+        message = frappe.get_last_doc(
+            "WA Message", {"to": self.profile(), "direction": "Incoming"}
+        )
+        return frappe.db.get_value("HD Ticket", message.reference_docname, "contact")
+
+    def profile(self) -> str:
+        return frappe.db.get_value(
+            "WA Profile",
+            {"phone_number": f"+{self.number}", "whatsapp_account": self.account},
+        )
+
+    def prompts(self) -> list:
+        return frappe.get_all(
+            "WA Message",
+            filters=[
+                ["WA Message", "direction", "=", "Outgoing"],
+                ["WA Message", "to", "=", self.profile()],
+                ["WA Message Interactive Button", "button_id", "=", NEW_TICKET_BUTTON],
+            ],
+            fields=["name", "reference_docname"],
+            order_by="creation asc",
+        )
+
+    @staticmethod
+    def ticket_of(message) -> str:
+        return message.reference_docname
+
+    @staticmethod
+    def close(ticket: str) -> str:
+        doc = frappe.get_doc("HD Ticket", ticket)
+        doc.status = "Closed"
+        doc.save()
+        return ticket
+
+    @staticmethod
+    def make_contact(email: str, phone: str, primary_field: str) -> str:
+        contact = frappe.get_doc({"doctype": "Contact", "first_name": "Known"})
+        contact.add_email(email, is_primary=1)
+        contact.add_phone(phone, **{primary_field: 1})
+        return contact.insert(ignore_permissions=True).name
+
+    @staticmethod
+    def clear_assignment_rule_cache() -> None:
+        from frappe.cache_manager import clear_doctype_map
+
+        clear_doctype_map("Assignment Rule", "HD Ticket")
