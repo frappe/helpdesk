@@ -36,9 +36,12 @@
           :href="`https://wa.me/${businessNumber}`"
           target="_blank"
           rel="noopener"
-          class="text-ink-gray-8 underline underline-offset-2 hover:text-ink-gray-9"
+          class="inline-flex items-center gap-1 text-ink-gray-8 hover:text-ink-gray-9"
         >
-          {{ __("Reply to this ticket on WhatsApp.") }}
+          <span class="underline underline-offset-2">
+            {{ __("Reply to this ticket on WhatsApp.") }}
+          </span>
+          <LucideArrowUpRight class="size-3.5" aria-hidden="true" />
         </a>
         <template v-else>
           {{ __("Reply to this ticket on WhatsApp.") }}
@@ -56,6 +59,7 @@ import { useSession } from "@app/stores/session";
 import { useChatRows } from "@app/composables/useChatRows";
 import PortalChatList from "@app/components/ticket/PortalChatList.vue";
 import PortalSkeleton from "@app/components/ui/PortalSkeleton.vue";
+import LucideArrowUpRight from "~icons/lucide/arrow-up-right";
 
 type Activity = {
   type?: string;
