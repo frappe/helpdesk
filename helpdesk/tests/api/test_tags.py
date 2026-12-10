@@ -3,7 +3,7 @@ from unittest.mock import patch
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.desk.doctype.tag.tag import add_tag, get_tags_for_app
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from helpdesk.api.tags import (
     FIRST_TICKET_TAG,
@@ -17,7 +17,7 @@ from helpdesk.test_utils import comment_contents, create_agent, make_ticket, tag
 AGENT_EMAIL = "helpdesk-tag-agent@example.com"
 
 
-class TestTicketTags(FrappeTestCase):
+class TestTicketTags(IntegrationTestCase):
     """The tag picker sends one batch per edit session to
     `helpdesk.api.tags.update_tags`, which wraps frappe's update_document_tags
     with app=helpdesk. These tests guard that contract."""
@@ -195,7 +195,7 @@ class TestTicketTags(FrappeTestCase):
         self.assertEqual(tag_apps("kb-topic"), ["helpdesk"])
 
 
-class TestMoveTagAppPatch(FrappeTestCase):
+class TestMoveTagAppPatch(IntegrationTestCase):
     def test_moves_app_into_tag_apps_and_keeps_colour(self):
         # an old site still has helpdesk's custom `app` field on Tag
         create_custom_fields(
