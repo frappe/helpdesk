@@ -5,16 +5,16 @@ import {
   TicketList,
   resetDefaultTicketView,
 } from "../../../helpers/list";
-import { personas } from "../../../helpers/personas";
+import { personas, userOf } from "../../../helpers/personas";
 
 usePersona("manager");
 
 test.beforeEach(async ({ api }) => {
-  await resetDefaultTicketView(api, personas.manager.email);
+  await resetDefaultTicketView(api, userOf("manager"));
 });
 
 test.afterEach(async ({ api }) => {
-  await resetDefaultTicketView(api, personas.manager.email);
+  await resetDefaultTicketView(api, userOf("manager"));
 });
 
 test("filters and quick filters narrow the list and clear back", async ({
@@ -247,7 +247,7 @@ test("bulk edit, assign and reply act on every selected ticket", async ({
   await assignDialog.getByRole("button", { name: "Assign 2 tickets" }).click();
   await expect(page.getByText("Assigned 2 ticket(s)")).toHaveCount(1);
   for (const name of names) {
-    await expect.poll(() => assignees(api, name)).toContain(personas.agent2.email);
+    await expect.poll(() => assignees(api, name)).toContain(userOf("agent2"));
   }
 
   await list.select(`${id} first`, `${id} second`);

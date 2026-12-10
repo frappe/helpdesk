@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test, uid, usePersona } from "../../helpers/fixtures";
-import { personas } from "../../helpers/personas";
+import { userOf } from "../../helpers/personas";
 import { openSettings } from "../../helpers/settings";
 
 const REPLY = "HD Saved Reply";
@@ -118,7 +118,7 @@ test("a reply is renamed and restricted to a team only once a team is picked", a
   const title = track(`E2E Scoped ${uid()}`);
   const renamed = track(`${title} Renamed`);
   const team = `E2E Reply Team ${uid()}`;
-  await api.insert("HD Team", { team_name: team, users: [{ user: personas.agent.email }] });
+  await api.insert("HD Team", { team_name: team, users: [{ user: userOf("agent") }] });
   await api.insert(REPLY, { title, message: "<p>Scoped</p>", scope: "Personal" });
   try {
     await page.goto("/helpdesk/tickets");

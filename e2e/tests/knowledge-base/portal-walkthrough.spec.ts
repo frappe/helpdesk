@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test as base, uid, usePersona } from "../../helpers/fixtures";
 import { raiseTicket } from "../../helpers/factories";
-import { PASSWORD, personas } from "../../helpers/personas";
+import { PASSWORD, personas, userOf } from "../../helpers/personas";
 import { createArticle, createCategory } from "../../helpers/portal";
 import { snapshotSettings } from "../../helpers/settings";
 import { siteHeader } from "../../helpers/site";
@@ -417,7 +417,7 @@ test.describe("knowledge base home", () => {
     const lists = await page.evaluate(() =>
       Object.fromEntries(Object.keys(localStorage).filter((key) => key.startsWith("helpdesk-kb-recent")).map((key) => [key, JSON.parse(localStorage.getItem(key) || "[]")]))
     );
-    expect(lists[`helpdesk-kb-recent-articles:${personas.customer.email}`][0].name).toBe(article.name);
+    expect(lists[`helpdesk-kb-recent-articles:${userOf("customer")}`][0].name).toBe(article.name);
     // The guest list, written during session load, must stay empty.
     expect.soft(lists["helpdesk-kb-recent-articles:Guest"] || []).toEqual([]);
   });
@@ -717,7 +717,7 @@ test.describe("article page", () => {
     const no = page.getByRole("button", { name: "No, it wasn't helpful" });
     const yes = page.getByRole("button", { name: "Yes, it was helpful" });
     const feedback = async () =>
-      (await api.list("HD Article Feedback", { filters: { article: article.name, user: personas.customer.email }, fields: ["feedback"] }))[0]?.feedback;
+      (await api.list("HD Article Feedback", { filters: { article: article.name, user: userOf("customer") }, fields: ["feedback"] }))[0]?.feedback;
     await page.goto(`/help/articles/${article.name}`);
     await no.click();
     await expect(no).toHaveAttribute("aria-pressed", "true");

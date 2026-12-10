@@ -1,12 +1,12 @@
 import { raiseTicket } from "../../../helpers/factories";
 import { expect, test, uid, usePersona } from "../../../helpers/fixtures";
 import { TicketList, resetDefaultTicketView } from "../../../helpers/list";
-import { personas } from "../../../helpers/personas";
+import { userOf } from "../../../helpers/personas";
 
 usePersona("manager");
 
 test.afterEach(async ({ api }) => {
-  await resetDefaultTicketView(api, personas.manager.email);
+  await resetDefaultTicketView(api, userOf("manager"));
 });
 
 test("a saved view can be pinned and unpinned, made public and deleted", async ({

@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import type { Api } from "../../../helpers/api";
 import { raiseTicket } from "../../../helpers/factories";
 import { expect, test, uid, usePersona } from "../../../helpers/fixtures";
-import { personas, type PersonaKey } from "../../../helpers/personas";
+import { type PersonaKey, userOf } from "../../../helpers/personas";
 
 type PageAs = (key: PersonaKey) => Promise<Page>;
 
@@ -96,7 +96,7 @@ function summaryValue(page: Page, label: string) {
 /** The ticket's list row, seen by the manager with their saved view reset. */
 async function listRow(api: Api, pageAs: PageAs, ticket: string) {
   const saved = await api.list("HD View", {
-    filters: { user: personas.manager.email, dt: "HD Ticket", is_default: 1 },
+    filters: { user: userOf("manager"), dt: "HD Ticket", is_default: 1 },
   });
   for (const view of saved) await api.delete("HD View", view.name);
   const page = await pageAs("manager");

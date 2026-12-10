@@ -1,5 +1,5 @@
 import type { Api } from "./api";
-import { emailOf, personas, seedPersonas, type PersonaKey } from "./personas";
+import { personas, seedPersonas, userOf, type PersonaKey } from "./personas";
 
 export const OUTGOING_EMAIL = "e2e-support@example.com";
 
@@ -31,7 +31,7 @@ async function ensureOutgoingEmailAccount(api: Api) {
 async function resetDefaultTicketViews(api: Api) {
   const keys = ["admin", ...Object.keys(personas)] as PersonaKey[];
   const views = await api.list("HD View", {
-    filters: { dt: "HD Ticket", is_default: 1, user: ["in", keys.map(emailOf)] },
+    filters: { dt: "HD Ticket", is_default: 1, user: ["in", keys.map(userOf)] },
   });
   for (const view of views) await api.delete("HD View", view.name);
 }

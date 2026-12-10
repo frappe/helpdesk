@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { Api } from "../../../helpers/api";
 import { expect, test, uid, usePersona } from "../../../helpers/fixtures";
-import { personas } from "../../../helpers/personas";
+import { userOf } from "../../../helpers/personas";
 import {
   composer,
   openComposer,
@@ -15,7 +15,7 @@ usePersona("agent");
 
 test("sidebar fields save once per change and persist", async ({ page, api, ticket }) => {
   const team = `E2E Team ${uid()}`;
-  await createTeam(api, team, [personas.agent.email]);
+  await createTeam(api, team, [userOf("agent")]);
   const setValue = recordCalls(page, "frappe.client.set_value");
   await openTicket(page, ticket.name);
 
@@ -76,7 +76,7 @@ test("agents are assigned and unassigned from the sidebar", async ({ page, api, 
   await page.getByPlaceholder("Search agents...").fill("Bela");
   await page.getByRole("button", { name: "Bela E2E" }).click();
   await page.keyboard.press("Escape");
-  await expect.poll(assignees).toEqual([personas.agent2.email]);
+  await expect.poll(assignees).toEqual([userOf("agent2")]);
 
   await page.locator("body").click();
   await page.keyboard.press("a");
@@ -101,7 +101,7 @@ test.describe("assign within team", () => {
 
   test("only the ticket team's agents are offered", async ({ page, api, ticket }) => {
     const team = `E2E Team ${uid()}`;
-    await createTeam(api, team, [personas.agent.email, personas.manager.email]);
+    await createTeam(api, team, [userOf("agent"), userOf("manager")]);
     await api.update("HD Ticket", ticket.name, { agent_group: team });
     await openTicket(page, ticket.name);
 
@@ -167,7 +167,7 @@ async function applySavedReply(page: Page, title: string) {
 test("saved reply chips can be repointed and apply after sending", async ({ page, api, apiAs, ticket }) => {
   const team = `E2E Team ${uid()}`;
   const tag = `e2e-${uid()}`;
-  await createTeam(api, team, [personas.agent.email]);
+  await createTeam(api, team, [userOf("agent")]);
   const reply = await stagingReply(apiAs, tag);
   await openTicket(page, ticket.name);
   await applySavedReply(page, reply.title);

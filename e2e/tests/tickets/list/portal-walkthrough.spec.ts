@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { raiseTicket } from "../../../helpers/factories";
 import { expect, test, uid, usePersona } from "../../../helpers/fixtures";
-import { PASSWORD, personas } from "../../../helpers/personas";
+import { PASSWORD, personas, userOf } from "../../../helpers/personas";
 import { siteHeader } from "../../../helpers/site";
 
 usePersona("customer");
@@ -503,7 +503,7 @@ test.describe("saved views", () => {
     await expect(page).toHaveURL(/\?view=/);
     const name = new URL(page.url()).searchParams.get("view")!;
     const saved = await api.get("HD View", name);
-    expect(saved).toMatchObject({ is_customer_portal: 1, owner: personas.customer.email, icon: "text-align-justify" });
+    expect(saved).toMatchObject({ is_customer_portal: 1, owner: userOf("customer"), icon: "text-align-justify" });
     expect(saved.filters).toContain(token);
 
     await openViews(page, label);
@@ -549,7 +549,7 @@ test.describe("saved views", () => {
       dt: "HD Ticket",
       type: "list",
       is_customer_portal: 1,
-      user: personas.customerManager.email,
+      user: userOf("customerManager"),
       filters: "[]",
     });
     try {

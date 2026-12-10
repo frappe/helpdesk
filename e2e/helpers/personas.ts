@@ -1,3 +1,5 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import type { Api } from "./api";
 
 export const PASSWORD = "E2e-Helpdesk-2026!";
@@ -33,18 +35,34 @@ export function emailOf(key: PersonaKey) {
   return key === "admin" ? "Administrator" : personas[key].email;
 }
 
+// Written by the setup project, read by every spec worker after it.
+const USER_IDS = "e2e/.auth/users.json";
+let userIds: Record<string, string> | undefined;
+
+/** A persona's User ID: Frappe names users by a random ID, not their email. */
+export function userOf(key: PersonaKey): string {
+  if (key === "admin") return "Administrator";
+  userIds ??= JSON.parse(readFileSync(USER_IDS, "utf8"));
+  return userIds![key];
+}
+
 export function storageStateOf(key: PersonaKey) {
   return `e2e/.auth/${key}.json`;
 }
 
 /** Idempotently create every persona with its roles, HD Agent or Contact. */
 export async function seedPersonas(api: Api) {
-  for (const persona of Object.values(personas)) {
-    await ensureUser(api, persona);
-    if (persona.kind === "agent") await ensureAgent(api, persona);
-    else await ensureContact(api, persona);
+  const ids: Record<string, string> = {};
+  for (const [key, persona] of Object.entries(personas)) {
+    const user = await ensureUser(api, persona);
+    ids[key] = user;
+    if (persona.kind === "agent") await ensureAgent(api, persona, user);
+    else await ensureContact(api, persona, user);
   }
   await ensureCustomerOrg(api);
+  mkdirSync(dirname(USER_IDS), { recursive: true });
+  writeFileSync(USER_IDS, JSON.stringify(ids));
+  userIds = ids;
 }
 
 function agent(slug: string, firstName: string, roles: string[]): Persona {
@@ -55,13 +73,14 @@ function customer(slug: string, firstName: string, roles: string[]): Persona {
   return { email: `e2e-${slug}@example.com`, firstName, roles, kind: "customer" };
 }
 
-async function ensureUser(api: Api, persona: Persona) {
+async function ensureUser(api: Api, persona: Persona): Promise<string> {
   const roles = persona.roles.map((role) => ({ role }));
-  if (await api.exists("User", { name: persona.email })) {
-    await api.update("User", persona.email, { roles, enabled: 1 });
-    return;
+  const name = await api.exists("User", { email: persona.email });
+  if (name) {
+    await api.update("User", name, { roles, enabled: 1 });
+    return name;
   }
-  await api.insert("User", {
+  const user = await api.insert("User", {
     email: persona.email,
     first_name: persona.firstName,
     last_name: "E2E",
@@ -70,25 +89,26 @@ async function ensureUser(api: Api, persona: Persona) {
     new_password: PASSWORD,
     roles,
   });
+  return user.name;
 }
 
-async function ensureAgent(api: Api, persona: Persona) {
-  const name = await api.exists("HD Agent", { user: persona.email });
+async function ensureAgent(api: Api, persona: Persona, user: string) {
+  const name = await api.exists("HD Agent", { user });
   if (name) return api.update("HD Agent", name, { is_active: 1 });
   await api.insert("HD Agent", {
-    user: persona.email,
+    user,
     agent_name: `${persona.firstName} E2E`,
     is_active: 1,
   });
 }
 
-async function ensureContact(api: Api, persona: Persona) {
+async function ensureContact(api: Api, persona: Persona, user: string) {
   if (await api.exists("Contact", { email_id: persona.email })) return;
   await api.insert("Contact", {
     first_name: persona.firstName,
     last_name: "E2E",
     email_id: persona.email,
-    user: persona.email,
+    user,
     email_ids: [{ email_id: persona.email, is_primary: 1 }],
   });
 }

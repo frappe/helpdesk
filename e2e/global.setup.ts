@@ -7,6 +7,7 @@ import {
   PASSWORD,
   emailOf,
   storageStateOf,
+  userOf,
   type PersonaKey,
 } from "./helpers/personas";
 
@@ -35,7 +36,7 @@ setup("seed site and log every persona in", async ({ browser, baseURL }) => {
     });
     expect(response.ok(), `login as ${key}`).toBeTruthy();
     const page = await context.newPage();
-    await skipGettingStarted(page, emailOf(key));
+    await skipGettingStarted(page, userOf(key));
     await page.goto("/api/method/ping");
     await context.storageState({ path: storageStateOf(key) });
     await context.close();

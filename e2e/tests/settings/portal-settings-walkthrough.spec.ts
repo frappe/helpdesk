@@ -17,6 +17,7 @@ const PORTAL_TOGGLES = [
 
 interface Person {
   email: string;
+  user: string;
   contact: string;
   fullName: string;
 }
@@ -29,7 +30,7 @@ test.afterEach(async () => {
 async function newPerson(api: Api, domain: string, roles = ["HD Customer"], label = "Person"): Promise<Person> {
   const id = uid();
   const email = `${label.toLowerCase()}-${id}@${domain}`;
-  await api.insert("User", {
+  const user = await api.insert("User", {
     email,
     first_name: label,
     last_name: id,
@@ -42,10 +43,10 @@ async function newPerson(api: Api, domain: string, roles = ["HD Customer"], labe
     first_name: label,
     last_name: id,
     email_id: email,
-    user: email,
+    user: user.name,
     email_ids: [{ email_id: email, is_primary: 1 }],
   });
-  return { email, contact: contact.name, fullName: `${label} ${id}` };
+  return { email, user: user.name, contact: contact.name, fullName: `${label} ${id}` };
 }
 
 async function newOrg(api: Api) {
@@ -194,8 +195,8 @@ test.describe("profile", () => {
     await dialog.getByRole("textbox").fill("Renamed Walker Person");
     await page.keyboard.press("Enter");
     await expect(toast(page, "Profile updated")).toBeVisible();
-    await expect.poll(async () => (await api.get("User", person.email)).first_name).toBe("Renamed");
-    expect((await api.get("User", person.email)).last_name).toBe("Walker Person");
+    await expect.poll(async () => (await api.get("User", person.user)).first_name).toBe("Renamed");
+    expect((await api.get("User", person.user)).last_name).toBe("Walker Person");
 
     // S6 photo, failing upload first
     const profileSaves: string[] = [];
@@ -211,7 +212,7 @@ test.describe("profile", () => {
     await dialog.getByRole("button", { name: "Upload photo" }).click();
     await (await chooser).setFiles(PIXEL);
     await expect(toast(page, "Photo updated")).toBeVisible();
-    await expect.poll(async () => (await api.get("User", person.email)).user_image).toContain("/files/");
+    await expect.poll(async () => (await api.get("User", person.user)).user_image).toContain("/files/");
     const self = await loginContext(baseURL!, person.email, PASSWORD);
     const linked = await self.post("/api/method/helpdesk.api.auth.update_profile", { data: { image: "https://example.com/x.png" } });
     expect(linked.ok()).toBeFalsy();
@@ -222,26 +223,26 @@ test.describe("profile", () => {
     await dialog.getByRole("button", { name: "Change photo" }).hover();
     await dialog.getByRole("button", { name: "Remove photo" }).click();
     await expect(toast(page, "Photo removed")).toBeVisible();
-    await expect.poll(async () => (await api.get("User", person.email)).user_image).toBeFalsy();
+    await expect.poll(async () => (await api.get("User", person.user)).user_image).toBeFalsy();
 
     // S9 timezone
     await dialog.getByRole("button", { name: /Asia\/Kolkata|Select timezone/ }).click();
     await page.getByRole("combobox").last().fill("Europe/Berlin");
     await page.getByRole("option", { name: "Europe/Berlin" }).click();
-    await expect.poll(async () => (await api.get("User", person.email)).time_zone).toBe("Europe/Berlin");
+    await expect.poll(async () => (await api.get("User", person.user)).time_zone).toBe("Europe/Berlin");
     await expect(dialog.getByRole("button", { name: /Europe\/Berlin/ })).toBeVisible();
 
     // S8 language
     await dialog.getByRole("button", { name: "Select language" }).click();
     await page.getByRole("combobox").last().fill("Deutsch");
     await page.getByRole("option", { name: /Deutsch/ }).first().click();
-    await expect.poll(async () => (await api.get("User", person.email)).language).toBe("de");
+    await expect.poll(async () => (await api.get("User", person.user)).language).toBe("de");
     const german = page.getByRole("dialog", { name: "Einstellungen" });
     await expect(german.getByRole("heading", { name: "Profil", exact: true })).toBeVisible();
     await german.getByRole("button", { name: /Deutsch/ }).click();
     await page.getByRole("combobox").last().fill("English");
     await page.getByRole("option", { name: "English", exact: true }).click();
-    await expect.poll(async () => (await api.get("User", person.email)).language).toBe("en");
+    await expect.poll(async () => (await api.get("User", person.user)).language).toBe("en");
     await expect(dialog.getByRole("heading", { name: "Profile" })).toBeVisible();
 
     // S10 theme
@@ -455,12 +456,12 @@ test.describe("organization", () => {
     await confirm(page, "Grant manager access", "Confirm");
     await expect(toast(page, "Role updated")).toBeVisible();
     await expect
-      .poll(async () => (await api.get("User", org.member.email)).roles.map((row: any) => row.role))
+      .poll(async () => (await api.get("User", org.member.user)).roles.map((row: any) => row.role))
       .toContain("HD Customer Manager");
     await changeRole(page, memberRow(dialog, org.member.email), "Member");
     await confirm(page, "Revoke manager access", "Confirm");
     await expect
-      .poll(async () => (await api.get("User", org.member.email)).roles.map((row: any) => row.role))
+      .poll(async () => (await api.get("User", org.member.user)).roles.map((row: any) => row.role))
       .not.toContain("HD Customer Manager");
 
     const managerApi = await loginContext(baseURL!, org.manager.email, PASSWORD);
@@ -675,11 +676,11 @@ test.describe("customer portal settings", () => {
     try {
       const org = await newOrg(api);
       const agent = await newPerson(api, org.domain, ["Agent"], "Agent");
-      await api.update("User", agent.email, { user_type: "System User" });
-      await api.insert("HD Agent", { user: agent.email, agent_name: agent.fullName, is_active: 1 });
+      await api.update("User", agent.user, { user_type: "System User" });
+      await api.insert("HD Agent", { user: agent.user, agent_name: agent.fullName, is_active: 1 });
       const plain = await newPerson(api, "example.com", ["Agent"], "Plainagent");
-      await api.update("User", plain.email, { user_type: "System User" });
-      await api.insert("HD Agent", { user: plain.email, agent_name: plain.fullName, is_active: 1 });
+      await api.update("User", plain.user, { user_type: "System User" });
+      await api.insert("HD Agent", { user: plain.user, agent_name: plain.fullName, is_active: 1 });
       const customer = await api.get("HD Customer", org.name);
       await api.update("HD Customer", org.name, {
         contacts: [...customer.contacts.map((row: any) => ({ contact_name: row.contact_name, is_manager: row.is_manager })), { contact_name: agent.contact, is_manager: 0 }],
@@ -696,7 +697,7 @@ test.describe("customer portal settings", () => {
       await expect(dialog.getByRole("button", { name: "Invite people" })).toHaveCount(0);
 
       // With HD Customer write (Agent Manager) the agent manages it.
-      await api.update("User", agent.email, { roles: [{ role: "Agent" }, { role: "Agent Manager" }] });
+      await api.update("User", agent.user, { roles: [{ role: "Agent" }, { role: "Agent Manager" }] });
       await page.reload();
       await dialog.getByRole("tab", { name: /Organization/ }).click();
       await expect(dialog.getByRole("button", { name: "Invite people" })).toBeVisible();

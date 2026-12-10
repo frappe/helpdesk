@@ -10,7 +10,7 @@ import {
   openSettings,
   snapshotSettings,
 } from "../../helpers/settings";
-import { PASSWORD, personas } from "../../helpers/personas";
+import { PASSWORD, userOf } from "../../helpers/personas";
 import type { Locator, Page } from "@playwright/test";
 import type { Api } from "../../helpers/api";
 
@@ -75,7 +75,7 @@ test("a business holiday list is created with a holiday", async ({ page, api }) 
 test("an assignment rule for a team auto-assigns and notifies", async ({ page, api }) => {
   const team = `E2E Rule Team ${uid()}`;
   const rule = `E2E Rule ${uid()}`;
-  await api.insert("HD Team", { team_name: team, users: [{ user: personas.agent.email }] });
+  await api.insert("HD Team", { team_name: team, users: [{ user: userOf("agent") }] });
   let ticket: { name: string } | undefined;
   try {
     await page.goto("/helpdesk/tickets");
@@ -98,9 +98,9 @@ test("an assignment rule for a team auto-assigns and notifies", async ({ page, a
       ticket = await api.insert("HD Ticket", { subject: `Routed ${uid()}`, description: "x", agent_group: team });
     await expect
       .poll(async () => (await assignees(api, ticket!.name)) || "")
-      .toContain(personas.agent2.email);
+      .toContain(userOf("agent2"));
     await expect
-      .poll(() => api.exists("Notification Log", { for_user: personas.agent2.email, document_name: ticket!.name }))
+      .poll(() => api.exists("Notification Log", { for_user: userOf("agent2"), document_name: ticket!.name }))
       .toBeTruthy();
   } finally {
     if (await api.exists("Assignment Rule", { name: rule })) await api.delete("Assignment Rule", rule);

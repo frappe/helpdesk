@@ -15,8 +15,8 @@ export async function createContact(api: Api, firstName: string) {
 /** A contact linked to a website user, which a customer adds without an invite. */
 export async function createContactWithUser(api: Api, firstName: string) {
   const contact = await createContact(api, firstName);
-  await api.insert("User", { email: contact.email, first_name: firstName, send_welcome_email: 0 });
-  await api.update("Contact", contact.name, { user: contact.email });
+  const user = await api.insert("User", { email: contact.email, first_name: firstName, send_welcome_email: 0 });
+  await api.update("Contact", contact.name, { user: user.name });
   return contact;
 }
 

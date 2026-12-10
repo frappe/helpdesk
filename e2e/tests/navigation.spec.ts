@@ -3,7 +3,7 @@ import { runScheduledJob, type Api } from "../helpers/api";
 import { raiseTicket } from "../helpers/factories";
 import { expect, test, uid, usePersona } from "../helpers/fixtures";
 import { TicketList } from "../helpers/list";
-import { type PersonaKey, personas } from "../helpers/personas";
+import { type PersonaKey, personas, userOf } from "../helpers/personas";
 import { addComment } from "../helpers/ticket";
 
 usePersona("agent2");
@@ -174,13 +174,13 @@ test("a notification opens its ticket and mark all as read clears it", async ({
     await api.call("frappe.desk.form.assign_to.add", {
       doctype: "HD Ticket",
       name: ticket.name,
-      assign_to: JSON.stringify([personas.agent2.email]),
+      assign_to: JSON.stringify([userOf("agent2")]),
     });
   }
   const log = (ticket: { name: string }) =>
     api.list("Notification Log", {
       fields: ["name", "read"],
-      filters: { for_user: personas.agent2.email, document_name: ticket.name },
+      filters: { for_user: userOf("agent2"), document_name: ticket.name },
     });
   await expect.poll(async () => (await log(second)).length).toBe(1);
 
@@ -272,22 +272,23 @@ async function seedFilterNotifications(api: Api, apiAs: (key: PersonaKey) => Pro
     await api.call("frappe.desk.form.assign_to.add", {
       doctype: "HD Ticket",
       name: ticket.name,
-      assign_to: JSON.stringify([personas.agent2.email]),
+      assign_to: JSON.stringify([userOf("agent2")]),
     });
   }
   const mentioned = await raiseTicket(customer);
   const note = `Filter mention ${uid()}`;
   const email = personas.agent2.email;
+  const user = userOf("agent2");
   await addComment(
     await apiAs("agent"),
     mentioned.name,
-    `<span class="mention" data-type="mention" data-id="${email}" data-label="${email}">@${email}</span> ${note}`
+    `<span class="mention" data-type="mention" data-id="${user}" data-label="${email}">@${email}</span> ${note}`
   );
   const logs = () =>
     api.list("Notification Log", {
       fields: ["name", "document_name"],
       filters: {
-        for_user: email,
+        for_user: user,
         document_name: ["in", [read.name, unread.name, mentioned.name]],
       },
     });
@@ -311,7 +312,7 @@ function chartBoxes(layout: any[]) {
 }
 
 async function dropHomeLayout(api: Api) {
-  const name = await api.exists("HD Field Layout", { user: personas.agent2.email });
+  const name = await api.exists("HD Field Layout", { user: userOf("agent2") });
   if (name) await api.delete("HD Field Layout", name);
 }
 

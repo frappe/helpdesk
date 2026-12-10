@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { Api } from "../../helpers/api";
 import { expect, skipGettingStarted, test, uid, usePersona } from "../../helpers/fixtures";
-import { PASSWORD, personas } from "../../helpers/personas";
+import { PASSWORD, personas, userOf } from "../../helpers/personas";
 import { createThrowawayAgent, openSettings, snapshotSettings } from "../../helpers/settings";
 
 const PIXEL = "e2e/fixtures/pixel.png";
@@ -16,21 +16,21 @@ test.describe("my settings", () => {
     api,
     baseURL,
   }) => {
-    const email = await loginAsNewAgent(page, api);
+    const { email, user } = await loginAsNewAgent(page, api);
     const dialog = await openSettings(page, / Profile$/);
 
     await dialog.getByText(email.split("@")[0], { exact: true }).locator("xpath=following-sibling::button").click();
     await dialog.getByRole("textbox").fill("Renamed Person");
     await page.keyboard.press("Enter");
-    await expect.poll(async () => (await api.get("User", email)).last_name).toBe("Person");
-    expect((await api.get("User", email)).first_name).toBe("Renamed");
+    await expect.poll(async () => (await api.get("User", user)).last_name).toBe("Person");
+    expect((await api.get("User", user)).first_name).toBe("Renamed");
 
     const chooser = page.waitForEvent("filechooser");
     await dialog.getByRole("button", { name: "Upload Photo" }).click();
     await (await chooser).setFiles(PIXEL);
-    await expect.poll(async () => (await api.get("User", email)).user_image).toContain("/files/");
+    await expect.poll(async () => (await api.get("User", user)).user_image).toContain("/files/");
     await dialog.getByRole("button", { name: "Remove Photo" }).click();
-    await expect.poll(async () => (await api.get("User", email)).user_image).toBeFalsy();
+    await expect.poll(async () => (await api.get("User", user)).user_image).toBeFalsy();
 
     const newPassword = `E2e-Changed-${uid()}!`;
     await dialog.getByRole("button", { name: "Change Password" }).click();
@@ -50,19 +50,19 @@ test.describe("my settings", () => {
   });
 
   test("an agent sets a signature, and leaving unsaved changes asks first", async ({ page, api }) => {
-    const email = await loginAsNewAgent(page, api);
+    const { user } = await loginAsNewAgent(page, api);
     const dialog = await openSettings(page, / Profile$/);
     await dialog.getByRole("button", { name: "Configure" }).click();
 
     await dialog.locator(".ProseMirror").fill("Regards from E2E");
     await dialog.getByRole("button", { name: "Update" }).click();
-    await expect.poll(async () => (await api.get("User", email)).email_signature).toContain("Regards from E2E");
+    await expect.poll(async () => (await api.get("User", user)).email_signature).toContain("Regards from E2E");
 
     await dialog.locator(".ProseMirror").fill("Unsaved signature");
     await dialog.getByRole("button", { name: "Email Settings" }).click();
     await page.getByRole("dialog", { name: "Unsaved changes" }).getByRole("button", { name: "Confirm" }).click();
     await expect(dialog.getByRole("button", { name: "Change Password" })).toBeVisible();
-    expect((await api.get("User", email)).email_signature).not.toContain("Unsaved signature");
+    expect((await api.get("User", user)).email_signature).not.toContain("Unsaved signature");
   });
 });
 
@@ -181,8 +181,8 @@ test("the brand logo uploads and removes, and signup can be disabled", async ({ 
 
 test("agents can be filtered, re-enabled and promoted to manager", async ({ page, api }) => {
   const email = `e2e-role-${uid()}@example.com`;
-  await createThrowawayAgent(api, email);
-  await api.update("HD Agent", email, { is_active: 0 });
+  const agent = await createThrowawayAgent(api, email);
+  await api.update("HD Agent", agent.name, { is_active: 0 });
   await page.goto("/helpdesk/tickets");
   const dialog = await openSettings(page, "Agents");
 
@@ -193,16 +193,16 @@ test("agents can be filtered, re-enabled and promoted to manager", async ({ page
   await expect(row.getByText("Inactive", { exact: true })).toBeVisible();
   await row.getByRole("button").last().click();
   await page.getByRole("menuitem", { name: "Enable Agent" }).click();
-  await expect.poll(async () => (await api.get("HD Agent", email)).is_active).toBe(1);
+  await expect.poll(async () => (await api.get("HD Agent", agent.name)).is_active).toBe(1);
 
   await dialog.getByRole("button", { name: "Inactive", exact: true }).click();
   await page.getByRole("menuitem", { name: "All" }).click();
   await row.getByRole("button", { name: "Agent" }).click();
   await page.getByRole("menuitem", { name: "Manager" }).click();
-  await expect.poll(() => roles(api, email)).toContain("Agent Manager");
+  await expect.poll(() => roles(api, agent.user)).toContain("Agent Manager");
   await row.getByRole("button", { name: "Manager" }).click();
   await page.getByRole("menuitem", { name: "Agent" }).click();
-  await expect.poll(() => roles(api, email)).not.toContain("Agent Manager");
+  await expect.poll(() => roles(api, agent.user)).not.toContain("Agent Manager");
 
   await dialog.getByRole("button", { name: "New", exact: true }).click();
   await expect(dialog.getByRole("heading", { name: "Invite Agents" })).toBeVisible();
@@ -226,7 +226,7 @@ test("a new team needs a member, can start disabled, and warns before discarding
     await dialog.getByRole("switch").click();
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect.poll(async () => (await api.exists("HD Team", { name })) && (await api.get("HD Team", name)).disabled).toBe(1);
-    expect((await api.get("HD Team", name)).users.map((row) => row.user)).toEqual([member]);
+    expect((await api.get("HD Team", name)).users.map((row) => row.user)).toEqual([userOf("agent2")]);
 
     await dialog.getByRole("button", { name, exact: true }).click();
     await dialog.getByRole("button", { name: "New" }).click();
@@ -243,11 +243,11 @@ test("a new team needs a member, can start disabled, and warns before discarding
 
 async function loginAsNewAgent(page: Page, api: Api) {
   const email = `e2e-profile-${uid()}@example.com`;
-  await createThrowawayAgent(api, email, PASSWORD);
+  const agent = await createThrowawayAgent(api, email, PASSWORD);
   await page.request.post("/api/method/login", { form: { usr: email, pwd: PASSWORD } });
-  await skipGettingStarted(page, email);
+  await skipGettingStarted(page, agent.user);
   await page.goto("/helpdesk/tickets");
-  return email;
+  return { email, user: agent.user as string };
 }
 
 function settingRow(dialog: Locator, label: string) {
@@ -264,6 +264,6 @@ async function pickAgent(page: Page, dialog: Locator, agentName: string) {
   await page.getByRole("option", { name: agentName }).click();
 }
 
-async function roles(api: Api, email: string) {
-  return (await api.get("User", email)).roles.map((row) => row.role);
+async function roles(api: Api, user: string) {
+  return (await api.get("User", user)).roles.map((row) => row.role);
 }

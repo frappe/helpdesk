@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test, uid, usePersona } from "../helpers/fixtures";
 import { raiseTicket } from "../helpers/factories";
-import { PASSWORD, personas } from "../helpers/personas";
+import { PASSWORD, personas, userOf } from "../helpers/personas";
 import { expectDenied, type Api } from "../helpers/api";
 import { loginContext, openTicketInList } from "../helpers/portal";
 
@@ -29,7 +29,7 @@ test.describe("plain agent", () => {
     await expect(page.getByRole("menuitem", { name: "Delete" })).toHaveCount(0);
     await page.keyboard.press("Escape");
 
-    await selectRow(page, api, personas.agent.email, ticket.name);
+    await selectRow(page, api, userOf("agent"), ticket.name);
     await openSelectionMenu(page);
     await expect(page.getByRole("menuitem", { name: "Edit" })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Delete" })).toHaveCount(0);
@@ -48,7 +48,7 @@ test.describe("agent manager", () => {
   usePersona("manager");
 
   test("bulk deletes tickets from the list", async ({ page, api, ticket }) => {
-    await selectRow(page, api, personas.manager.email, ticket.name);
+    await selectRow(page, api, userOf("manager"), ticket.name);
     await openSelectionMenu(page);
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();

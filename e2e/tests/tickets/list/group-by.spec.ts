@@ -3,12 +3,12 @@ import type { Api } from "../../../helpers/api";
 import { raiseTicket } from "../../../helpers/factories";
 import { expect, test, uid, usePersona } from "../../../helpers/fixtures";
 import { TicketList, resetDefaultTicketView } from "../../../helpers/list";
-import { personas } from "../../../helpers/personas";
+import { userOf } from "../../../helpers/personas";
 
 usePersona("manager");
 
 test.afterEach(async ({ api }) => {
-  await resetDefaultTicketView(api, personas.manager.email);
+  await resetDefaultTicketView(api, userOf("manager"));
 });
 
 test("tickets group by priority with a count per group and a total, kept on reload", async ({
@@ -157,7 +157,7 @@ function groupRow(page: Page, value: string) {
 async function savedView(api: Api, field: string) {
   const [view] = await api.list("HD View", {
     fields: [field],
-    filters: { user: personas.manager.email, dt: "HD Ticket", is_default: 1 },
+    filters: { user: userOf("manager"), dt: "HD Ticket", is_default: 1 },
   });
   return view?.[field];
 }

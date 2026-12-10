@@ -49,6 +49,14 @@ export class Api {
     await this.send("delete", this.path(doctype, name));
   }
 
+  /** Frappe names users by a random ID, so look one up by its email. */
+  async userId(email: string): Promise<string> {
+    if (email === "Administrator") return email;
+    const name = await this.exists("User", { email });
+    if (!name) throw new Error(`No user with email ${email}`);
+    return name;
+  }
+
   async exists(doctype: string, filters: Doc): Promise<string | undefined> {
     const rows = await this.list(doctype, { filters, limit: 1 });
     return rows[0]?.name;

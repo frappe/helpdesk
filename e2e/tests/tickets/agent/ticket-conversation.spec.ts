@@ -1,5 +1,5 @@
 import { expect, test, uid, usePersona } from "../../../helpers/fixtures";
-import { personas } from "../../../helpers/personas";
+import { personas, userOf } from "../../../helpers/personas";
 import {
   addComment,
   comments,
@@ -181,7 +181,7 @@ test("an @mention notifies the agent and the notification opens the comment", as
   await expect
     .poll(() =>
       api.list("Notification Log", {
-        filters: { for_user: personas.agent2.email, document_name: ticket.name, type: "Mention" },
+        filters: { for_user: userOf("agent2"), document_name: ticket.name, type: "Mention" },
       })
     )
     .toHaveLength(1);
@@ -239,7 +239,7 @@ test.describe("reactions", () => {
     const reactionLogs = () =>
       api.list("Notification Log", {
         fields: ["subject"],
-        filters: { for_user: personas.agent.email, type: "Reaction", source_name: name },
+        filters: { for_user: userOf("agent"), type: "Reaction", source_name: name },
       });
 
     const agent2 = await pageAs("agent2");
