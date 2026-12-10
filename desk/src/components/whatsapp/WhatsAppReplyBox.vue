@@ -21,6 +21,7 @@
             size="sm"
             variant="solid"
             :label="__('Open ticket')"
+            icon-right="lucide-arrow-up-right"
             :route="{
               name: 'TicketAgent',
               params: { ticketId: whatsapp.conversation.follow_up_ticket },
