@@ -2,9 +2,9 @@ import { execFileSync } from "child_process";
 import fs from "fs";
 import path from "path";
 
-// The whatsapp release Helpdesk builds @whatsapp/ui from when the app is not beside Helpdesk,
-// as in the prebuilt assets. Bump it when Helpdesk starts using code from a newer release.
-const WHATSAPP_TAG = "v1.7.0";
+// The oldest whatsapp release Helpdesk works with, from pyproject.toml's
+// optional-frappe-dependencies; Frappe Cloud checks an installed whatsapp against it.
+const WHATSAPP_TAG = minimumWhatsAppTag();
 
 const sibling = path.resolve(import.meta.dirname, "../../whatsapp");
 const pinned = path.resolve(
@@ -41,4 +41,18 @@ function clonePinnedRelease() {
     );
   }
   return pinned;
+}
+
+function minimumWhatsAppTag() {
+  const pyproject = fs.readFileSync(
+    path.resolve(import.meta.dirname, "../pyproject.toml"),
+    "utf8"
+  );
+  const minimum = pyproject.match(
+    /^\[tool\.bench\.optional-frappe-dependencies\][^[]*?^whatsapp\s*=\s*"[^"]*>=\s*([\d.]+)/ms
+  )?.[1];
+  if (!minimum) {
+    throw new Error("pyproject.toml names no minimum whatsapp version");
+  }
+  return `v${minimum}`;
 }

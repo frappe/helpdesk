@@ -19,6 +19,9 @@ build-backend = "flit_core.buildapi"
 frappe = ">=17.0.0-dev,<18.0.0"
 telephony = ">=0.0.1,<1.0.0"
 
+[tool.bench.optional-frappe-dependencies]
+whatsapp = ">=1.7.0,<2.0.0"
+
 [tool.bench.assets]
 build_dir = "./desk"
 out_dir = "./helpdesk/public/desk"
