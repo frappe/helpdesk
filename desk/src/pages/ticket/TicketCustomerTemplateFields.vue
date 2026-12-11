@@ -88,6 +88,7 @@ const customFields = computed(() =>
   ticket.data.template.fields.filter(
     (f: Field) =>
       f.fieldname !== "priority" &&
+      f.fieldname !== "contact" &&
       ticket.data[f.fieldname] != null &&
       ticket.data[f.fieldname] !== ""
   )
