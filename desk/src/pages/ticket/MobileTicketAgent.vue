@@ -155,6 +155,18 @@
                     {{ __(ticket.doc?.source || "Email") }}
                   </div>
                 </div>
+                <div
+                  class="flex items-start border-b px-6 py-3 text-base leading-5"
+                >
+                  <div
+                    class="w-[126px] shrink-0 pt-0.5 text-sm text-ink-gray-5"
+                  >
+                    {{ __("Tags") }}
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <TicketTags />
+                  </div>
+                </div>
                 <!-- Ticket Fields -->
                 <h3 class="px-6 pt-3 text-base-semibold">
                   {{ __("Details") }}
@@ -282,6 +294,7 @@ import CustomActions from "../../../../studio/helpdesk/components/header/CustomA
 import AssignTo from "@/components/ticket-agent/AssignTo.vue";
 import SetContactPhoneModal from "@/components/ticket/SetContactPhoneModal.vue";
 import TicketSLA from "@/components/ticket-agent/TicketSLA.vue";
+import TicketTags from "@/components/ticket-agent/TicketTags.vue";
 import TicketAgentFields from "@/components/ticket/TicketAgentFields.vue";
 import { parseField } from "@/composables/fieldDependsOn";
 import { setupCustomizations } from "@helpdesk/shared/formScripts";

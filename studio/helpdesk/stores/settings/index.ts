@@ -2,7 +2,7 @@ import { computed } from 'vue'
 import { useColorScheme } from 'frappe-ui'
 import { __, fetchTranslations } from '@helpdesk/shared/translation'
 import { ROUTES } from '@helpdesk/shared/portalRoutes'
-import { bindRouter, navigateTo } from '@app/stores/router'
+import { navigateTo } from '@app/stores/router'
 import { askConfirm } from '@helpdesk/shared/utils'
 import { useThemeMenuItem } from '@helpdesk/shared/themeMenu'
 import { useSession } from '@app/stores/session'
@@ -34,6 +34,8 @@ const theme = computed({
 export const themeIcon = computed(() => (resolvedColorScheme.value === 'dark' ? 'lucide-sun' : 'lucide-moon-star'))
 export const toggleTheme = toggleColorScheme
 export const knowledgeBaseTab = core.knowledgeBaseTab
+// The signed-in account, for pages.
+export const { settingsUser, organizations, settingsLoaded, ensureSettings } = core
 const themeMenuItem = useThemeMenuItem()
 
 const themeOptions = computed(() => [
@@ -94,65 +96,56 @@ const homeMenuItem = computed(() => ({
   onClick: () => navigateTo(ROUTES.home),
 }))
 
-export const accountMenuOptions = computed(() =>
-  session.isGuest.value
-    ? session.isPhone.value
-      ? [homeMenuItem.value]
-      : []
-    : [
-        homeMenuItem.value,
-        { icon: 'lucide-ticket', label: __('My tickets'), onClick: () => navigateTo(ROUTES.ticketList) },
-        {
-          icon: 'lucide-headphones',
-          label: __('Agent portal'),
-          condition: () => session.isAgent.value,
-          onClick: () => (window.location.href = AGENT_PORTAL_ROOT),
-        },
-        {
-          icon: 'lucide-settings',
-          label: __('Settings'),
-          // As in the desk: the settings dialog is desktop-only.
-          condition: () => !session.isPhone.value,
-          onClick: () => dialog.openSettings('profile'),
-        },
-        themeMenuItem.value,
-        {
-          group: __('Log out'),
-          hideLabel: true,
-          options: [{ icon: 'lucide-log-out', label: __('Log out'), onClick: session.signOut }],
-        },
-      ],
-)
-
-const store = {
-  themeOptions,
-  theme,
-  conversationLayout,
-  conversationLayoutOptions,
-  t: __,
-  routes: ROUTES,
-  accountMenuOptions,
-  // Placeholders the pages override.
-  showLogin: session.isGuest,
-  customActions: [],
-  headerLinks: [],
-  themeIcon: '',
-  isSettingsOpen,
-  settingsTab,
-  isSettingsBusy: core.isSettingsBusy,
-  settingsUser: core.settingsUser,
-  organizations: core.organizations,
-  settingsLoaded: core.settingsLoaded,
-  loadSettings: core.loadSettings,
-  ensureSettings: core.ensureSettings,
-  ...organization,
-  ...profile,
-  ...knowledgeBase,
+// `links` sit just above Toggle theme.
+export function getAccountMenuOptions(links = []) {
+  if (session.isGuest.value) return session.isPhone.value ? [homeMenuItem.value, ...links] : []
+  return [
+    homeMenuItem.value,
+    { icon: 'lucide-ticket', label: __('My tickets'), onClick: () => navigateTo(ROUTES.ticketList) },
+    {
+      icon: 'lucide-headphones',
+      label: __('Agent portal'),
+      condition: () => session.isAgent.value,
+      onClick: () => (window.location.href = AGENT_PORTAL_ROOT),
+    },
+    {
+      icon: 'lucide-settings',
+      label: __('Settings'),
+      // As in the desk: the settings dialog is desktop-only.
+      condition: () => !session.isPhone.value,
+      onClick: () => dialog.openSettings('profile'),
+    },
+    ...links,
+    themeMenuItem.value,
+    {
+      group: __('Log out'),
+      hideLabel: true,
+      options: [{ icon: 'lucide-log-out', label: __('Log out'), onClick: session.signOut }],
+    },
+  ]
 }
 
-export function useSettingsModal(context) {
-  bindRouter(context?.router)
-  session.reloadOnSettingsUpdate(context?.socket)
+export const accountMenuOptions = computed(() => getAccountMenuOptions())
+
+// What the `kb_settings` blocks bind by name.
+export function useSettingsDialog(socket) {
+  session.reloadOnSettingsUpdate(socket)
   dialog.watchRoute()
-  return { ...store, ...session }
+  return {
+    t: __,
+    canEditSettings: session.canEditSettings,
+    themeOptions,
+    theme,
+    conversationLayout,
+    conversationLayoutOptions,
+    isSettingsOpen,
+    settingsTab,
+    isSettingsBusy: core.isSettingsBusy,
+    settingsUser,
+    organizations,
+    settingsLoaded,
+    ...organization,
+    ...profile,
+    ...knowledgeBase,
+  }
 }

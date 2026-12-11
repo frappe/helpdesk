@@ -1,11 +1,11 @@
 import { computed } from 'vue'
 import { __ } from '@helpdesk/shared/translation'
-import { useKnowledgeBaseHeader } from '@app/composables/useKnowledgeBaseHeader'
+import { usePage } from '@app/composables/usePage'
 import { useBottomSheet } from '@app/composables/useDrawer'
 import { useMoreArticles } from '@app/composables/useMoreArticles'
 import { dayjsLocal } from '@helpdesk/shared/timezone'
 import { DATE_FORMATS } from '@helpdesk/shared/utils'
-import { articleCountLabel, prefetchOnHover, useKnowledgeBase } from '@app/stores/knowledgeBase'
+import { articleCountLabel, useKnowledgeBase } from '@app/stores/knowledgeBase'
 
 export default function setup(context) {
   const { route } = context
@@ -48,10 +48,9 @@ export default function setup(context) {
   const loadFailed = computed(() => Boolean(sidebar.error || context.articles.error))
 
   return {
-    ...useKnowledgeBaseHeader(context),
+    ...usePage(),
     drawer: useBottomSheet(route),
     sidebar,
-    prefetchOnHover,
     moreArticles: useMoreArticles(context.articles, () => route.params.category),
     category,
     notFound,

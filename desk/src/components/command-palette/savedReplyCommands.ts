@@ -45,7 +45,7 @@ export function savedReplyCommands(ticketId: string): Command[] {
   return [
     {
       id: "ticket-saved-reply",
-      title: __(GROUP_TITLE),
+      title: __("Open saved replies"),
       group: GROUP.ticket,
       weight: CONTEXT_WEIGHT,
       icon: LucideMessageSquareQuote,

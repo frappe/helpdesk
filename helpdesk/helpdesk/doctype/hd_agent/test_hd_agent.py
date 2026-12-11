@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 import frappe
 from frappe.client import set_value as client_set_value
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, get_datetime, get_system_timezone, now_datetime
 
 from helpdesk.api.auth import get_user
@@ -26,7 +26,7 @@ from helpdesk.test_utils import (
 from helpdesk.utils import is_agent_manager
 
 
-class TestHDAgent(FrappeTestCase):
+class TestHDAgent(IntegrationTestCase):
     test_user = "test_user@test.com"
 
     def setUp(self):

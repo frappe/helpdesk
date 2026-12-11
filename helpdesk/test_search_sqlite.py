@@ -1,7 +1,7 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase, UnitTestCase
 
 from helpdesk.patches import relabel_comment_search_index
 from helpdesk.search_sqlite import HelpdeskSearch
@@ -10,7 +10,7 @@ from helpdesk.test_utils import create_user, make_ticket, use_test_index
 RESTRICTED_USER = "helpdesk-search-user@example.com"
 
 
-class TestSearchPermissionFilter(FrappeTestCase):
+class TestSearchPermissionFilter(IntegrationTestCase):
     """Under PREFILTER_LIMIT the permission filter binds exactly; over it,
     _drop_unpermitted gates the results instead."""
 
@@ -70,7 +70,7 @@ class TestSearchPermissionFilter(FrappeTestCase):
         )
 
 
-class TestSearchIndexRelabel(FrappeTestCase):
+class TestSearchIndexRelabel(UnitTestCase):
     """The patch rewrites the FTS rows in place instead of rebuilding, which
     would cost hours with search down. Runs against a throwaway index so the
     site's real one is never touched."""

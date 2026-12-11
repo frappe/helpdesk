@@ -2,7 +2,7 @@ import json
 
 import frappe
 from frappe.desk.form import assign_to
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date
 
 from helpdesk.api.ticket_analytics import get_ticket_analytics
@@ -21,7 +21,7 @@ AGENT_TWO = "analytics-agent-two@example.com"
 CUSTOMER = "analytics-customer@example.com"
 
 
-class TestTicketAnalytics(FrappeTestCase):
+class TestTicketAnalytics(IntegrationTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()

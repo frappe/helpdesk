@@ -13,9 +13,24 @@
       "parentCrumb": "{{ t('Tickets') }}",
       "parentRoute": "{{ routes.ticketList }}",
       "drawerToggle": "end",
-      "drawerLabel": "{{ t('Ticket details') }}"
+      "drawerLabel": "{{ t('Ticket details') }}",
+      "actions": "{{ customActions }}",
+      "actionLabel": "{{ pageActionLabel }}",
+      "actionIcon": "{{ pageActionIcon }}"
      },
-     "isStudioComponent": true
+     "isStudioComponent": true,
+     "componentEvents": {
+      "action": {
+       "action": "Run Script",
+       "event": "action",
+       "script": "onPageAction()"
+      },
+      "toggleDrawer": {
+       "action": "Run Script",
+       "event": "toggleDrawer",
+       "script": "drawer.toggle()"
+      }
+     }
     },
     {
      "blockName": "content",
@@ -1082,7 +1097,7 @@
  "frappe_app": "helpdesk",
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-10-24 02:53:04.000000",
+ "modified": "2026-12-02 12:00:00.000000",
  "modified_by": "Administrator",
  "name": "ticket",
  "owner": "Administrator",
