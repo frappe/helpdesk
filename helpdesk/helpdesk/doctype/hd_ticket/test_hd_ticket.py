@@ -10,7 +10,13 @@ from frappe.client import save as client_save
 from frappe.client import set_value as client_set_value
 from frappe.desk.form.utils import add_comment as desk_add_comment
 from frappe.tests import IntegrationTestCase, change_settings
-from frappe.utils import add_to_date, get_datetime, getdate, now_datetime
+from frappe.utils import (
+    add_to_date,
+    get_datetime,
+    get_user_by_email,
+    getdate,
+    now_datetime,
+)
 
 from helpdesk.api.doc import get_quick_filters
 from helpdesk.api.ticket import bulk_reply
@@ -126,24 +132,23 @@ CUSTOMERS = ["Test Org 1", "Test Org 2"]
 class TestHDTicket(IntegrationTestCase):
     def setUp(self):
         frappe.db.delete("HD Ticket")
-        frappe.get_doc(
-            {"doctype": "User", "first_name": "Non Agent", "email": non_agent}
-        ).insert(ignore_if_duplicate=True)
-
-        frappe.get_doc(
-            {"doctype": "User", "first_name": "Agent", "email": agent}
-        ).insert(ignore_if_duplicate=True)
-
-        frappe.get_doc(
-            {"doctype": "HD Agent", "user": agent, "agent_name": "agent"}
-        ).insert(ignore_if_duplicate=True)
-
-        frappe.get_doc(
-            {"doctype": "User", "first_name": "Agent2", "email": agent2}
-        ).insert(ignore_if_duplicate=True)
-        frappe.get_doc(
-            {"doctype": "HD Agent", "user": agent2, "agent_name": "agent2"}
-        ).insert(ignore_if_duplicate=True)
+        # a user's ID is not their email, so find them by email and link by ID
+        for first_name, email, agent_name in (
+            ("Non Agent", non_agent, None),
+            ("Agent", agent, "agent"),
+            ("Agent2", agent2, "agent2"),
+        ):
+            user = get_user_by_email(email) or (
+                frappe.get_doc(
+                    {"doctype": "User", "first_name": first_name, "email": email}
+                )
+                .insert()
+                .name
+            )
+            if agent_name and not frappe.db.exists("HD Agent", {"user": user}):
+                frappe.get_doc(
+                    {"doctype": "HD Agent", "user": user, "agent_name": agent_name}
+                ).insert()
         frappe.set_value("HD Settings", "HD Settings", "enable_outside_hours_banner", 1)
 
     def test_ticket_creation(self):
@@ -154,7 +159,7 @@ class TestHDTicket(IntegrationTestCase):
     def test_update_perms_skipped_without_a_previous_version(self):
         # a before_insert hook that persists the ticket clears __islocal, so is_new()
         # can be False on create while there is still no previous version to check
-        frappe.set_user(non_agent)
+        frappe.set_user(get_user_by_email(non_agent))
         ticket = frappe.get_doc({**get_ticket_obj(), "source": "Portal"})
         ticket.set("__islocal", False)
         ticket.check_update_perms()
@@ -176,7 +181,7 @@ class TestHDTicket(IntegrationTestCase):
     def _edit_as_customer(self, status: str, **values):
         ticket = frappe.get_doc({**get_ticket_obj(), "source": "Portal"}).insert()
         ticket.db_set({"status": status, **values})
-        frappe.set_user(non_agent)
+        frappe.set_user(get_user_by_email(non_agent))
         self.addCleanup(frappe.set_user, "Administrator")
         edited = frappe.get_doc("HD Ticket", ticket.name)
         edited.subject = "Edited by the customer"
@@ -186,7 +191,8 @@ class TestHDTicket(IntegrationTestCase):
     def test_a_message_is_marked_by_its_author_s_role(self):
         """A deactivated agent keeps the role; the HD Agent record decides."""
         # own agent: deactivating the shared one leaks into later tests
-        sender = create_agent(unique_email("marked-agent")).name
+        agent_user = create_agent(unique_email("marked-agent"))
+        sender = agent_user.email
         ticket = make_ticket()
         add_message(ticket.name, "Received", sender)
         add_message(ticket.name, "Received", non_agent)
@@ -195,7 +201,7 @@ class TestHDTicket(IntegrationTestCase):
             self.agent_senders(ticket.name) & {sender, non_agent}, {sender}
         )
 
-        frappe.db.set_value("HD Agent", sender, "is_active", 0)
+        frappe.db.set_value("HD Agent", agent_user.name, "is_active", 0)
         self.assertNotIn(sender, self.agent_senders(ticket.name))
 
     def agent_senders(self, ticket_name: str) -> set[str]:
@@ -217,8 +223,8 @@ class TestHDTicket(IntegrationTestCase):
         ticket = frappe.get_doc(get_ticket_obj())
         ticket.insert()
 
-        ticket.assign_agent(agent)
-        ticket.assign_agent(agent2)
+        ticket.assign_agent(get_user_by_email(agent))
+        ticket.assign_agent(get_user_by_email(agent2))
         notification = frappe.get_all(
             "Notification Log",
             filters={
@@ -226,7 +232,10 @@ class TestHDTicket(IntegrationTestCase):
                 "document_name": ticket.name,
                 "type": "Assignment",
                 "app": "helpdesk",
-                "for_user": ["in", [agent, agent2]],
+                "for_user": [
+                    "in",
+                    [get_user_by_email(agent), get_user_by_email(agent2)],
+                ],
                 "from_user": "Administrator",
             },
         )
@@ -246,7 +255,10 @@ class TestHDTicket(IntegrationTestCase):
                 "document_name": ticket.name,
                 "type": "Ticket Reopened",
                 "app": "helpdesk",
-                "for_user": ["in", [agent, agent2]],
+                "for_user": [
+                    "in",
+                    [get_user_by_email(agent), get_user_by_email(agent2)],
+                ],
                 "from_user": "Administrator",
             },
         )
@@ -264,7 +276,7 @@ class TestHDTicket(IntegrationTestCase):
         ticket = frappe.get_doc(get_ticket_obj())
         ticket.insert()
 
-        ticket.assign_agent(non_agent)
+        ticket.assign_agent(get_user_by_email(non_agent))
         notification = frappe.get_all(
             "Notification Log",
             filters={
@@ -272,7 +284,7 @@ class TestHDTicket(IntegrationTestCase):
                 "document_name": ticket.name,
                 "type": "Assignment",
                 "app": "helpdesk",
-                "for_user": non_agent,
+                "for_user": get_user_by_email(non_agent),
                 "from_user": "Administrator",
             },
         )
@@ -993,8 +1005,8 @@ class TestHDTicket(IntegrationTestCase):
         )
 
     def test_split_needs_write_on_the_ticket(self):
-        make_team("Split Team A", members=[agent])
-        make_team("Split Team B", members=[agent2])
+        make_team("Split Team A", members=[get_user_by_email(agent)])
+        make_team("Split Team B", members=[get_user_by_email(agent2)])
         frappe.db.set_single_value("HD Settings", "restrict_tickets_by_agent_group", 1)
         self.addCleanup(
             frappe.db.set_single_value,
@@ -1007,7 +1019,7 @@ class TestHDTicket(IntegrationTestCase):
         ticket.reply_via_agent(message="Reply to split")
         email = get_latest_ticket_communication(ticket.name).name
 
-        frappe.set_user(agent)
+        frappe.set_user(get_user_by_email(agent))
         with self.assertRaises(frappe.PermissionError):
             split_ticket(subject="Split", communication_id=email)
         frappe.set_user("Administrator")
@@ -1019,7 +1031,7 @@ class TestHDTicket(IntegrationTestCase):
             frappe.db.exists("HD Ticket", {"ticket_split_from": ticket.name})
         )
 
-        frappe.set_user(agent2)
+        frappe.set_user(get_user_by_email(agent2))
         new_ticket = split_ticket(subject="Split", communication_id=email)
         frappe.set_user("Administrator")
         self.assertEqual(
@@ -1039,7 +1051,7 @@ class TestHDTicket(IntegrationTestCase):
         ).insert(ignore_permissions=True)
         email.db_set({"reference_doctype": "Contact", "reference_name": ticket.name})
 
-        frappe.set_user(agent)
+        frappe.set_user(get_user_by_email(agent))
         with self.assertRaises(frappe.DoesNotExistError):
             split_ticket(subject="Split", communication_id=email.name)
         with self.assertRaises(frappe.DoesNotExistError):
@@ -1188,7 +1200,10 @@ class TestHDTicket(IntegrationTestCase):
 
     def test_customer_keeps_tickets_raised_from_an_old_email(self):
         user = make_contact()["user"]
-        old_ticket = make_ticket(raised_by=frappe.db.get_value("User", user, "email"))
+        old_email = frappe.db.get_value("User", user, "email")
+        # the case this guards: a Frappe 17 user, whose ID is not an address
+        self.assertNotEqual(user, old_email)
+        old_ticket = make_ticket(raised_by=old_email)
         new_email = unique_email("customer-new")
         frappe.db.set_value("User", user, "email", new_email)
         new_ticket = make_ticket(raised_by=new_email)
@@ -1721,7 +1736,7 @@ class TestHDTicket(IntegrationTestCase):
     def test_reply_notice_to_agents_has_no_re_prefix(self):
         """The notice is not a reply to a mail the agents got."""
         ticket = make_ticket()
-        ticket.assign_agent(agent)
+        ticket.assign_agent(get_user_by_email(agent))
 
         with patch("frappe.sendmail") as sendmail:
             ticket.send_reply_email_to_agent("Customer reply")
@@ -1735,7 +1750,7 @@ class TestHDTicket(IntegrationTestCase):
         """With In-Reply-To lost (mail client, purged Email Queue), Frappe reads the
         ticket from the subject's last `#`."""
         ticket = make_ticket()
-        ticket.assign_agent(agent)
+        ticket.assign_agent(get_user_by_email(agent))
         with patch("frappe.sendmail") as sendmail:
             ticket.send_reply_email_to_agent("Customer reply")
         subject = sendmail.call_args.kwargs["subject"]
@@ -1798,7 +1813,7 @@ class TestHDTicket(IntegrationTestCase):
 
     def test_security_unauthorized_reply_via_agent(self):
         ticket = make_ticket()
-        frappe.set_user(non_agent)
+        frappe.set_user(get_user_by_email(non_agent))
 
         with self.assertRaises(frappe.PermissionError):
             ticket.reply_via_agent(message="Test unauthorized reply")
@@ -1807,10 +1822,10 @@ class TestHDTicket(IntegrationTestCase):
 
     def test_security_unauthorized_assign_agent(self):
         ticket = make_ticket()
-        frappe.set_user(non_agent)
+        frappe.set_user(get_user_by_email(non_agent))
 
         with self.assertRaises(frappe.PermissionError):
-            ticket.assign_agent(agent)
+            ticket.assign_agent(get_user_by_email(agent))
 
         frappe.set_user("Administrator")
 
@@ -1819,7 +1834,7 @@ class TestHDTicket(IntegrationTestCase):
 
         ticket = make_ticket()
 
-        frappe.set_user(non_agent)
+        frappe.set_user(get_user_by_email(non_agent))
 
         with self.assertRaises(frappe.PermissionError):
             get_recent_similar_tickets(ticket.name)
@@ -2001,7 +2016,7 @@ class TestHDTicket(IntegrationTestCase):
             ticket = make_ticket(priority="Urgent")
 
         with self.freeze_time(add_to_date(date, minutes=39)):
-            frappe.set_user(agent)
+            frappe.set_user(get_user_by_email(agent))
             ticket.reply_via_agent(message="Test reply after response by")
             ticket.reload()
 
@@ -2022,7 +2037,7 @@ class TestHDTicket(IntegrationTestCase):
             ticket2 = make_ticket(priority="Urgent")
 
         with self.freeze_time(add_to_date(date2, hours=1, minutes=5)):
-            frappe.set_user(agent)
+            frappe.set_user(get_user_by_email(agent))
             ticket2.reply_via_agent(message="Test reply after response by")
             ticket2.reload()
 
@@ -2055,7 +2070,7 @@ class TestHDTicket(IntegrationTestCase):
             ticket = make_ticket(priority="Urgent")
 
         with self.freeze_time(add_to_date(date, minutes=39)):
-            frappe.set_user(agent)
+            frappe.set_user(get_user_by_email(agent))
             ticket.reply_via_agent(message="Late reply")
             frappe.set_user("Administrator")
             ticket.reload()
@@ -2088,7 +2103,7 @@ class TestHDTicket(IntegrationTestCase):
         """Without `from_email`, sender on the Communication is the session user."""
         ticket = make_ticket()
 
-        frappe.set_user(agent)
+        frappe.set_user(get_user_by_email(agent))
         try:
             ticket.reply_via_agent(message="Reply with default sender")
         finally:
@@ -2115,7 +2130,7 @@ class TestHDTicket(IntegrationTestCase):
         ).insert(ignore_if_duplicate=True, ignore_permissions=True)
 
         ticket = make_ticket()
-        frappe.set_user(agent)
+        frappe.set_user(get_user_by_email(agent))
         try:
             ticket.reply_via_agent(
                 message="Reply with switched from email",
@@ -2133,13 +2148,15 @@ class TestHDTicket(IntegrationTestCase):
         )
         self.assertEqual(comm.sender, email_account.email_id)
         self.assertEqual(comm.email_account, email_account.name)
-        self.assertEqual(comm.sender_full_name, frappe.utils.get_fullname(agent))
+        self.assertEqual(
+            comm.sender_full_name, frappe.utils.get_fullname(get_user_by_email(agent))
+        )
 
     def test_reply_via_agent_with_invalid_from_email_account(self):
         """If `from_email.email_account` does not exist, reply_via_agent should throw."""
         ticket = make_ticket()
 
-        frappe.set_user(agent)
+        frappe.set_user(get_user_by_email(agent))
         try:
             with self.assertRaises(frappe.ValidationError):
                 ticket.reply_via_agent(
@@ -2158,7 +2175,7 @@ class TestHDTicket(IntegrationTestCase):
         ticket and attach the files to both the resulting communications and the
         tickets.
         """
-        frappe.set_user(agent)
+        frappe.set_user(get_user_by_email(agent))
 
         file1 = upload_test_file("article.png")
         file2 = upload_test_file("desk.png")
@@ -2218,7 +2235,7 @@ class TestHDTicket(IntegrationTestCase):
     def test_bulk_reply_writes_nothing_if_one_ticket_is_off_limits(self):
         """Everything is checked before anything is written, so a ticket the agent
         cannot reply to stops the batch instead of half completing it."""
-        frappe.set_user(agent)
+        frappe.set_user(get_user_by_email(agent))
         allowed = make_ticket(raised_by="customer1@test.com")
         forbidden = make_ticket(raised_by="customer2@test.com")
 
@@ -2240,7 +2257,7 @@ class TestHDTicket(IntegrationTestCase):
     def test_bulk_reply_replies_once_per_duplicated_ticket(self):
         """Ids are deduped before anything is written, so a ticket listed twice gets
         one reply and one copy of each file."""
-        frappe.set_user(agent)
+        frappe.set_user(get_user_by_email(agent))
         file1 = upload_test_file("article.png")
         ticket = make_ticket(raised_by="customer1@test.com")
 
@@ -2474,7 +2491,7 @@ class TestHDTicket(IntegrationTestCase):
             ticket = make_ticket(priority="Urgent")
 
         with self.freeze_time(add_to_date(raised_at, minutes=39)):
-            frappe.set_user(agent)
+            frappe.set_user(get_user_by_email(agent))
             ticket.reply_via_agent(message="Late reply")
             ticket.reload()
             ticket.status = "Replied"
@@ -2757,8 +2774,8 @@ class TestHDTicket(IntegrationTestCase):
         Session is an agent on the ticket's team, the checked user is not, so a
         session-bound lookup would wrongly grant access.
         """
-        make_team("Team A", members=[agent])
-        make_team("Team B", members=[agent2])
+        make_team("Team A", members=[get_user_by_email(agent)])
+        make_team("Team B", members=[get_user_by_email(agent2)])
         frappe.db.set_single_value("HD Settings", "restrict_tickets_by_agent_group", 1)
         self.addCleanup(
             frappe.db.set_single_value,
@@ -2769,17 +2786,17 @@ class TestHDTicket(IntegrationTestCase):
 
         ticket = make_ticket(agent_group="Team B", raised_by=non_agent)
 
-        frappe.set_user(agent2)
-        self.assertTrue(has_permission(ticket, user=agent2))
-        self.assertFalse(has_permission(ticket, user=agent))
-        self.assertNotIn("Team B", permission_query(agent))
+        frappe.set_user(get_user_by_email(agent2))
+        self.assertTrue(has_permission(ticket, user=get_user_by_email(agent2)))
+        self.assertFalse(has_permission(ticket, user=get_user_by_email(agent)))
+        self.assertNotIn("Team B", permission_query(get_user_by_email(agent)))
 
     def test_only_managers_can_delete_a_ticket(self):
         manager = make_agent("ticket_manager@test.com", first_name="Ticket Manager")
         frappe.get_doc("User", manager).add_roles("Agent Manager")
         ticket = make_ticket(raised_by=non_agent)
 
-        frappe.set_user(agent)
+        frappe.set_user(get_user_by_email(agent))
         with self.assertRaises(frappe.PermissionError):
             frappe.delete_doc("HD Ticket", ticket.name)
 
@@ -2798,7 +2815,7 @@ class TestHDTicket(IntegrationTestCase):
         with self.assertRaises(frappe.PermissionError):
             desk_add_comment("HD Ticket", ticket.name, "sneaky", customer, "Commenter")
 
-        frappe.set_user(agent)
+        frappe.set_user(get_user_by_email(agent))
         comment = desk_add_comment("HD Ticket", ticket.name, "internal", agent, "agent")
         self.assertTrue(frappe.db.exists("Comment", comment.name))
 
@@ -2964,7 +2981,7 @@ class TestTicketTimelineChanges(IntegrationTestCase):
 
     def test_a_stranger_cannot_read_them(self) -> None:
         ticket = make_ticket(raised_by="Administrator")
-        frappe.set_user(non_agent)
+        frappe.set_user(get_user_by_email(non_agent))
 
         self.assertRaises(frappe.PermissionError, get_timeline_changes, ticket.name)
 
@@ -2982,12 +2999,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
         frappe.set_user("Administrator")
         create_contact("Perms Customer", PERMS_CUSTOMER)
         create_contact("Perms Other", PERMS_OTHER_CUSTOMER)
-        frappe.get_doc(
-            {"doctype": "User", "first_name": "Perms Agent", "email": PERMS_AGENT}
-        ).insert(ignore_if_duplicate=True)
-        frappe.get_doc(
-            {"doctype": "HD Agent", "user": PERMS_AGENT, "agent_name": "Perms Agent"}
-        ).insert(ignore_if_duplicate=True)
+        make_agent(PERMS_AGENT, "Perms Agent")
         self.original_default_fields = default_template_rows()
         if self.original_default_fields:
             # tests assume a clean default template
@@ -2999,7 +3011,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
 
     def test_customer_cannot_edit_ticket_after_creation(self):
         """Level-0 fields stay writable to raise a ticket; freezing them is the guard's job."""
-        ticket = get_customer_ticket(PERMS_CUSTOMER)
+        ticket = get_customer_ticket(get_user_by_email(PERMS_CUSTOMER))
         original_subject = ticket.subject
         ticket.subject = "Updated by customer"
         ticket.description = "Updated description"
@@ -3012,7 +3024,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
         """Frappe resets fields a user cannot write before any hook runs, so
         without the guard a faulty portal script would fail silently."""
         ticket = make_ticket(raised_by=PERMS_CUSTOMER)
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         for fieldname, value in (
             ("priority", other_priority(ticket.priority)),
             ("resolution_details", "set by a portal script"),
@@ -3031,7 +3043,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
         set_default_template_rows([{"fieldname": "priority", "visible_to": "Everyone"}])
         ticket = make_ticket(raised_by=PERMS_CUSTOMER)
         new_priority = other_priority(ticket.priority)
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         client_set_value("HD Ticket", ticket.name, "priority", new_priority)
         self.assertEqual(
             frappe.db.get_value("HD Ticket", ticket.name, "priority"), new_priority
@@ -3048,7 +3060,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
             ]
         )
         ticket = make_ticket(raised_by=PERMS_CUSTOMER)
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         with self.assertRaises(frappe.PermissionError):
             client_set_value(
                 "HD Ticket", ticket.name, "priority", other_priority(ticket.priority)
@@ -3061,7 +3073,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
         frappe.db.set_value(
             "HD Ticket", ticket.name, "resolution_details", "agent notes"
         )
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         seen = client_get("HD Ticket", ticket.name)
         self.assertFalse(seen.get("resolution_details"))
         client_save(seen)
@@ -3073,7 +3085,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
     def test_customer_can_close_own_ticket_but_not_resolve_it(self):
         """Closing also flips status_category via fetch_from; the guard must allow both."""
         ticket = make_ticket(raised_by=PERMS_CUSTOMER)
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         with self.assertRaises(frappe.PermissionError):
             client_set_value("HD Ticket", ticket.name, "status", "Resolved")
         client_set_value("HD Ticket", ticket.name, "status", "Closed")
@@ -3083,7 +3095,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
 
     def test_rules_and_templates_read_the_whole_ticket(self):
         """Assignment rules and mail templates evaluate as_dict as the customer."""
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         ticket = frappe.get_doc(get_ticket_obj()).insert()
         self.assertEqual(ticket.as_dict().get("source"), "Portal")
 
@@ -3120,7 +3132,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
         # agreement_status is a poor probe: the SLA engine recomputes it on every save
         before = frappe.db.get_value("HD Ticket", ticket.name, "resolution_details")
 
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         payload = frappe.get_doc("HD Ticket", ticket.name).as_dict()
         payload["resolution_details"] = "injected by customer"
         tampered = frappe.get_doc(payload)
@@ -3134,7 +3146,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
 
     def test_agent_can_write_agent_fields(self):
         ticket = make_ticket(raised_by=PERMS_CUSTOMER)
-        frappe.set_user(PERMS_AGENT)
+        frappe.set_user(get_user_by_email(PERMS_AGENT))
         ticket = frappe.get_doc("HD Ticket", ticket.name)
         new_priority = other_priority(ticket.priority)
         ticket.priority = new_priority
@@ -3146,7 +3158,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
         other_contact = frappe.db.get_value(
             "Contact", {"email_id": PERMS_OTHER_CUSTOMER}
         )
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         baseline = frappe.get_doc(get_ticket_obj()).insert()
         self.assertEqual(baseline.raised_by, PERMS_CUSTOMER)
         # the server-set portal source survives the permission reset
@@ -3183,7 +3195,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
             set_default_template_rows(
                 [{"fieldname": fieldname, "visible_to": "Agents"}]
             )
-            frappe.set_user(PERMS_CUSTOMER)
+            frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
             hidden = frappe.get_doc(
                 {**get_ticket_obj(), fieldname: "sneaky value"}
             ).insert()
@@ -3201,7 +3213,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
                     }
                 ]
             )
-            frappe.set_user(PERMS_CUSTOMER)
+            frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
             visible = frappe.get_doc(
                 {**get_ticket_obj(), fieldname: "customer value"}
             ).insert()
@@ -3267,7 +3279,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
     def test_customer_cannot_set_agent_side_status(self):
         """Replied means an agent answered; a customer may only close."""
         ticket = make_ticket(raised_by=PERMS_CUSTOMER)
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         with self.assertRaises(frappe.PermissionError):
             client_set_value("HD Ticket", ticket.name, "status", "Replied")
 
@@ -3286,7 +3298,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
                 "source": "Email",
             },
         )
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         with self.assertRaises(frappe.PermissionError):
             client_set_value("HD Ticket", ticket.name, "feedback", other.name)
 
@@ -3298,13 +3310,13 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
         frappe.db.set_value(
             "HD Ticket", ticket.name, {"status": "Resolved", "feedback": option.name}
         )
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         with self.assertRaises(frappe.PermissionError):
             client_set_value("HD Ticket", ticket.name, "feedback", other.name)
 
     def test_customer_cannot_read_form_scripts(self):
         """Agent form scripts carry internal URLs and method names."""
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         with self.assertRaises(frappe.PermissionError):
             frappe.get_list("HD Form Script", fields=["name", "script"])
 
@@ -3328,7 +3340,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
             ).insert()
         ticket = make_ticket(raised_by=PERMS_CUSTOMER)
         try:
-            frappe.set_user(PERMS_CUSTOMER)
+            frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
             customer_view = get_one(ticket.name)
             forced = customer_view.get("_form_script")
             self.assertTrue(any("PORTAL" in s for s in forced))
@@ -3338,7 +3350,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
             self.assertNotIn("AGENT", frappe.as_json(customer_view))
 
             # an agent opening the portal gets the portal's scripts too
-            frappe.set_user(PERMS_AGENT)
+            frappe.set_user(get_user_by_email(PERMS_AGENT))
             agent_view = get_one(ticket.name).get("_form_script")
             self.assertTrue(any("PORTAL" in s for s in agent_view))
             self.assertFalse(any("AGENT" in s for s in agent_view))
@@ -3355,7 +3367,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
         make_form_script(
             self, "Perms New Page Script", "NEW_PAGE", apply_on_new_page=True
         )
-        for user in (PERMS_CUSTOMER, PERMS_AGENT):
+        for user in (get_user_by_email(PERMS_CUSTOMER), get_user_by_email(PERMS_AGENT)):
             frappe.set_user(user)
             scripts = get_ticket_form(DEFAULT_TICKET_TEMPLATE)["_form_script"]
             self.assertTrue(any("NEW_PAGE" in s for s in scripts))
@@ -3367,7 +3379,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
             "HD Ticket Feedback Option", fields=["name", "rating"], limit=1
         )[0]
         ticket = make_ticket(raised_by=PERMS_CUSTOMER)
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         client_set_value(
             "HD Ticket",
             ticket.name,
@@ -3392,7 +3404,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
     def test_customer_cannot_set_own_feedback_rating(self):
         """feedback_rating is derived from feedback, never accepted raw."""
         ticket = make_ticket(raised_by=PERMS_CUSTOMER)
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         with self.assertRaises(frappe.PermissionError):
             client_set_value("HD Ticket", ticket.name, "feedback_rating", 1)
 
@@ -3443,14 +3455,14 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
         set_default_template_rows([{"fieldname": "sla", "visible_to": "Agents"}])
 
     def test_portal_activity_stamps_last_customer_response(self):
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         ticket = frappe.get_doc(get_ticket_obj()).insert()
         ticket.reload()
         self.assertTrue(ticket.last_customer_response)
 
         frappe.set_user("Administrator")
         frappe.db.set_value("HD Ticket", ticket.name, "last_customer_response", None)
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         ticket = frappe.get_doc("HD Ticket", ticket.name)
         ticket.create_communication_via_contact("customer follow-up")
         self.assertTrue(
@@ -3469,7 +3481,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
                 }
             ]
         )
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         default_priority = frappe.get_doc(get_ticket_obj()).insert().priority
         chosen = other_priority(default_priority)
         ticket = frappe.get_doc({**get_ticket_obj(), "priority": chosen}).insert()
@@ -3485,7 +3497,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
     def test_response_stamp_not_fillable_at_creation(self):
         """`first_responded_on` is server-stamped, so a customer-supplied
         value at creation is dropped."""
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         ticket = frappe.get_doc(
             {**get_ticket_obj(), "first_responded_on": now_datetime()}
         ).insert()
@@ -3502,7 +3514,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
         make_property_setter("HD Ticket", "priority", "permlevel", 3, "Int")
         frappe.clear_cache(doctype="HD Ticket")
         try:
-            frappe.set_user(PERMS_CUSTOMER)
+            frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
             baseline_priority = frappe.get_doc(get_ticket_obj()).insert().priority
             ticket = frappe.get_doc(
                 {**get_ticket_obj(), "priority": other_priority(baseline_priority)}
@@ -3525,7 +3537,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
         # the portal SLA card needs sla to render at all: it gates on it
         display = ("priority", "raised_by", "response_by", "resolution_by", "sla")
 
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         ticket = frappe.get_doc(get_ticket_obj()).insert()
         # stripped fields are gone entirely, name included
         data = get_one(ticket.name)
@@ -3546,13 +3558,13 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
         for field in internal:
             self.assertNotIn(field, created)
 
-        frappe.set_user(PERMS_AGENT)
+        frappe.set_user(get_user_by_email(PERMS_AGENT))
         self.assertTrue(get_one(ticket.name).get("agreement_status"))
 
     def test_sla_output_not_fillable_at_creation(self):
         """SLA outputs are readable, but the engine owns their values and recomputes them."""
         supplied = "2000-01-01 00:00:00"
-        frappe.set_user(PERMS_CUSTOMER)
+        frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
         ticket = frappe.get_doc({**get_ticket_obj(), "response_by": supplied}).insert()
         self.assertTrue(ticket.response_by)
         self.assertNotEqual(str(ticket.response_by), supplied)
@@ -3564,7 +3576,7 @@ class TestHDTicketFieldPermissions(IntegrationTestCase):
         original = frappe.db.get_single_value("HD Settings", setting)
         frappe.db.set_single_value("HD Settings", setting, 0)
         try:
-            frappe.set_user(PERMS_CUSTOMER)
+            frappe.set_user(get_user_by_email(PERMS_CUSTOMER))
             with self.assertRaises(frappe.ValidationError):
                 frappe.get_doc(
                     {**get_ticket_obj(), "customer": "Perms Unlinked Corp"}
@@ -3589,8 +3601,7 @@ class TestTicketSource(IntegrationTestCase):
 
     def test_agent_raised_ticket_counts_as_portal(self):
         email = f"source.agent.{frappe.generate_hash(length=6)}@example.com"
-        create_agent(email)
-        with self.set_user(email):
+        with self.set_user(create_agent(email).name):
             ticket = new({"subject": "Raised by an agent", "description": "x"})
         self.assertEqual(ticket["source"], "Portal")
 
