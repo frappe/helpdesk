@@ -2,15 +2,16 @@ import { execFileSync } from "child_process";
 import fs from "fs";
 import path from "path";
 
-// The oldest whatsapp release Helpdesk works with, from pyproject.toml's
-// optional-frappe-dependencies; Frappe Cloud checks an installed whatsapp against it.
-const WHATSAPP_TAG = minimumWhatsAppTag();
+// The oldest whatsapp Helpdesk works with, from pyproject.toml's optional-frappe-dependencies;
+// Frappe Cloud checks an installed whatsapp against it. A -dev minimum means whatsapp develop.
+const WHATSAPP_REF = minimumWhatsAppRef();
+const ON_BRANCH = !WHATSAPP_REF.startsWith("v");
 
 const sibling = path.resolve(import.meta.dirname, "../../whatsapp");
 const pinned = path.resolve(
   import.meta.dirname,
   ".cache/whatsapp",
-  WHATSAPP_TAG
+  WHATSAPP_REF
 );
 
 // The whatsapp app is optional on a site, so Helpdesk always builds its WhatsApp screens and
@@ -23,7 +24,8 @@ export function whatsappUISource() {
 }
 
 function clonePinnedRelease() {
-  if (!fs.existsSync(path.join(pinned, "ui/src"))) {
+  // A branch moves, so its clone is fetched again on every build.
+  if (ON_BRANCH || !fs.existsSync(path.join(pinned, "ui/src"))) {
     fs.rmSync(pinned, { recursive: true, force: true });
     execFileSync(
       "git",
@@ -33,7 +35,7 @@ function clonePinnedRelease() {
         "--depth",
         "1",
         "--branch",
-        WHATSAPP_TAG,
+        WHATSAPP_REF,
         "https://github.com/frappe/whatsapp",
         pinned,
       ],
@@ -43,16 +45,16 @@ function clonePinnedRelease() {
   return pinned;
 }
 
-function minimumWhatsAppTag() {
+function minimumWhatsAppRef() {
   const pyproject = fs.readFileSync(
     path.resolve(import.meta.dirname, "../pyproject.toml"),
     "utf8"
   );
   const minimum = pyproject.match(
-    /^\[tool\.bench\.optional-frappe-dependencies\][^[]*?^whatsapp\s*=\s*"[^"]*>=\s*([\d.]+)/ms
-  )?.[1];
+    /^\[tool\.bench\.optional-frappe-dependencies\][^[]*?^whatsapp\s*=\s*"[^"]*>=\s*([\d.]+(-dev)?)/ms
+  );
   if (!minimum) {
     throw new Error("pyproject.toml names no minimum whatsapp version");
   }
-  return `v${minimum}`;
+  return minimum[2] ? "develop" : `v${minimum[1]}`;
 }
