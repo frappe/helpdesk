@@ -36,6 +36,8 @@ export type TicketRow = {
   status: string;
   response: string;
   assigned: string;
+  /** The assignee's full name; sample rows have none. */
+  assignedName?: string;
   priority: string;
   created: string;
 };

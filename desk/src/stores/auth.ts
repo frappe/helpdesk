@@ -35,6 +35,9 @@ export const useAuthStore = defineStore("auth", () => {
   );
 
   const userId: ComputedRef<string> = computed(() => user__.value.user_id);
+  const userEmail: ComputedRef<string> = computed(
+    () => user__.value.user_email
+  );
   const userImage: ComputedRef<string> = computed(
     () => user__.value.user_image
   );
@@ -95,6 +98,7 @@ export const useAuthStore = defineStore("auth", () => {
     reloadUser,
     userFirstName,
     userId,
+    userEmail,
     userImage,
     userName,
     username,

@@ -7,7 +7,14 @@ const PAGE_LENGTH = 20;
 
 export const agents: ListResource<HDAgent> = createListResource({
   doctype: "HD Agent",
-  fields: ["name", "user_image", "agent_name", "is_active", "user"],
+  fields: [
+    "name",
+    "user_image",
+    "agent_name",
+    "is_active",
+    "user",
+    "user.email",
+  ],
   cache: ["HD Agent", "List"],
   start: 0,
   pageLength: PAGE_LENGTH,

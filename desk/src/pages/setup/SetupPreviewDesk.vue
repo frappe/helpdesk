@@ -239,7 +239,7 @@
                             class="flex min-w-0 items-center gap-1.5 text-base text-ink-gray-8"
                           >
                             <Avatar
-                              :label="item.assigned"
+                              :label="assigneeName(item)"
                               :image="
                                 item.assigned === authStore.userId
                                   ? authStore.userImage
@@ -248,7 +248,7 @@
                               size="sm"
                             />
                             <span class="truncate">{{
-                              nameOf(item.assigned)
+                              assigneeName(item)
                             }}</span>
                           </span>
                         </Transition>
@@ -623,7 +623,7 @@ import {
 } from "frappe-ui/list";
 import { computed, defineAsyncComponent, defineComponent, h } from "vue";
 import { SAMPLE_TICKET, avatarUrl, nameOf } from "./preview";
-import { useSetupFlow } from "./setup";
+import { type TicketRow, useSetupFlow } from "./setup";
 
 const { brand, invitees, setup } = useSetupFlow();
 const TicketAgent = defineAsyncComponent(
@@ -636,6 +636,10 @@ const authStore = useAuthStore();
 
 const agent = computed(() => invitees.value[0]);
 const replied = computed(() => !!agent.value?.sent);
+const assigneeName = (item: TicketRow) =>
+  item.assigned === authStore.userId
+    ? authStore.userName
+    : item.assignedName || nameOf(item.assigned);
 const done = computed(
   () => Number(!!setup.mailbox) + Number(invitees.value.some((a) => a.sent))
 );

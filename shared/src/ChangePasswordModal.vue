@@ -8,7 +8,7 @@
         <input
           type="text"
           autocomplete="username"
-          :value="user"
+          :value="email"
           readonly
           hidden
         />
@@ -76,7 +76,7 @@ import { createResource, Dialog, Password, toast } from "frappe-ui";
 import { ref, watch } from "vue";
 import { __ } from "./translation";
 
-const props = defineProps<{ user: string }>();
+const props = defineProps<{ user: string; email: string }>();
 
 const show = defineModel<boolean>();
 
