@@ -10,9 +10,13 @@
     "postinstall": "patch-package"
   },
   "dependencies": {
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/lang-python": "^6.2.1",
+    "@codemirror/lint": "^6.9.7",
     "@framework/ui": "link:../../frappe/ui",
     "@frappe/cloud-sdk": "0.6.0",
     "@headlessui/vue": "^1.7.22",
+    "@lobehub/icons-static-svg": "^1.94.0",
     "@tailwindcss/typography": "^0.5.9",
     "@tiptap/core": "^3.26.0",
     "@tiptap/extension-table": "^3.26.0",
