@@ -1485,7 +1485,7 @@ def get_customers_to_notify(ticket) -> set[str]:
     """
     candidates = {ticket.owner}
     if ticket.raised_by:
-        candidates.add(get_user_by_email(ticket.raised_by))
+        candidates.update({get_user_by_email(ticket.raised_by), ticket.raised_by})
     contacts = [ticket.contact] if ticket.contact else []
     if ticket.customer:
         contacts += frappe.get_all(
@@ -1538,7 +1538,8 @@ def has_permission(doc, user=None):
         return True
     if user == doc.owner:
         return True
-    if doc.raised_by and doc.raised_by == get_email_address(user):
+    # a user from before Frappe 17 has the address they raised it from as their ID
+    if doc.raised_by and doc.raised_by in (get_email_address(user), user):
         return True
     if doc.contact and frappe.db.get_value("Contact", doc.contact, "user") == user:
         return True
@@ -1631,9 +1632,10 @@ def _agent_query(user: str) -> str | None:
 def _get_base_visibility(user: str) -> str:
     """WHERE fragment for tickets a user is directly tied to: owner, contact, or raiser."""
 
-    query = "(`tabHD Ticket`.owner = {u} OR `tabHD Ticket`.raised_by = {email}".format(
-        u=frappe.db.escape(user), email=frappe.db.escape(get_email_address(user))
-    )
+    # raised_by also matches the ID: before Frappe 17 that was the user's address
+    query = (
+        "(`tabHD Ticket`.owner = {u} OR `tabHD Ticket`.raised_by in ({u}, {email})"
+    ).format(u=frappe.db.escape(user), email=frappe.db.escape(get_email_address(user)))
     if contacts := frappe.get_all("Contact", filters={"user": user}, pluck="name"):
         query += " OR " + _build_in_clause("contact", contacts)
     return query + ")"

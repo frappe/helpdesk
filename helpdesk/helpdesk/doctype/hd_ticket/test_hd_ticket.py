@@ -1200,6 +1200,25 @@ class TestHDTicket(IntegrationTestCase):
             {old_ticket.name, new_ticket.name},
         )
 
+    def test_old_user_keeps_tickets_raised_from_an_old_email(self):
+        # before Frappe 17 the ID was the address, and a mailed ticket's contact
+        # may never have been linked to the user
+        old_email = unique_email("customer-old")
+        user = frappe.get_doc(
+            doctype="User", email=old_email, first_name="Old", send_welcome_email=0
+        )
+        user.flags.email_as_id = True
+        user.insert()
+        user.add_roles("HD Customer")
+        self.assertEqual(user.name, old_email)
+        ticket = make_ticket(raised_by=old_email)
+        ticket.db_set("contact", None)
+        frappe.db.set_value("User", user.name, "email", unique_email("customer-new"))
+
+        frappe.set_user(user.name)
+        self.assertTrue(has_permission(ticket))
+        self.assertEqual(frappe.get_list("HD Ticket", pluck="name"), [ticket.name])
+
     def test_ticket_visibility_within_customer(self):
         """
         Test case to validate ticket visibility for contacts linked with same customer
