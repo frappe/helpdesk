@@ -95,7 +95,7 @@ test("Advanced switches between its tabs, and the open tab's text sits under the
     ["Tools", "Actions agents can take."],
     ["Triggers", "Run an agent when a document changes or on a schedule."],
     ["Memories", "What agents have remembered."],
-    ["General", /^Your account and/],
+    ["General", "Your preferences and site settings."],
     ["Skills", "Instructions agents can use for specific tasks."],
   ];
   for (const [name, text] of tabs) {
@@ -109,6 +109,13 @@ test("Advanced switches between its tabs, and the open tab's text sits under the
     const tabBox = await tab.boundingBox();
     expect(lineBox!.y + lineBox!.height).toBeLessThan(tabBox!.y);
   }
+
+  // Helpdesk shows who is signed in, so General leaves it out
+  await dialog.getByRole("tab", { name: "General", exact: true }).click();
+  await expect(
+    dialog.getByRole("switch", { name: "Show each step separately" }),
+  ).toBeVisible();
+  await expect(dialog.getByText("Signed in as")).toHaveCount(0);
 });
 
 test("unsaved changes in a Flow form keep Settings open, and switching items asks first", async ({
