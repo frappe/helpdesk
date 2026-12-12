@@ -40,9 +40,9 @@ export function storageStateOf(key: PersonaKey) {
 /** Idempotently create every persona with its roles, HD Agent or Contact. */
 export async function seedPersonas(api: Api) {
   for (const persona of Object.values(personas)) {
-    await ensureUser(api, persona);
-    if (persona.kind === "agent") await ensureAgent(api, persona);
-    else await ensureContact(api, persona);
+    const user = await ensureUser(api, persona);
+    if (persona.kind === "agent") await ensureAgent(api, persona, user);
+    else await ensureContact(api, persona, user);
   }
   await ensureCustomerOrg(api);
 }
@@ -55,13 +55,15 @@ function customer(slug: string, firstName: string, roles: string[]): Persona {
   return { email: `e2e-${slug}@example.com`, firstName, roles, kind: "customer" };
 }
 
-async function ensureUser(api: Api, persona: Persona) {
+/** Returns the user's ID: Frappe 17 gives new users a random one, not their email. */
+async function ensureUser(api: Api, persona: Persona): Promise<string> {
   const roles = persona.roles.map((role) => ({ role }));
-  if (await api.exists("User", { name: persona.email })) {
-    await api.update("User", persona.email, { roles, enabled: 1 });
-    return;
+  const name = await api.exists("User", { email: persona.email });
+  if (name) {
+    await api.update("User", name, { roles, enabled: 1 });
+    return name;
   }
-  await api.insert("User", {
+  const user = await api.insert("User", {
     email: persona.email,
     first_name: persona.firstName,
     last_name: "E2E",
@@ -70,25 +72,26 @@ async function ensureUser(api: Api, persona: Persona) {
     new_password: PASSWORD,
     roles,
   });
+  return user.name;
 }
 
-async function ensureAgent(api: Api, persona: Persona) {
-  const name = await api.exists("HD Agent", { user: persona.email });
+async function ensureAgent(api: Api, persona: Persona, user: string) {
+  const name = await api.exists("HD Agent", { user });
   if (name) return api.update("HD Agent", name, { is_active: 1 });
   await api.insert("HD Agent", {
-    user: persona.email,
+    user,
     agent_name: `${persona.firstName} E2E`,
     is_active: 1,
   });
 }
 
-async function ensureContact(api: Api, persona: Persona) {
+async function ensureContact(api: Api, persona: Persona, user: string) {
   if (await api.exists("Contact", { email_id: persona.email })) return;
   await api.insert("Contact", {
     first_name: persona.firstName,
     last_name: "E2E",
     email_id: persona.email,
-    user: persona.email,
+    user,
     email_ids: [{ email_id: persona.email, is_primary: 1 }],
   });
 }

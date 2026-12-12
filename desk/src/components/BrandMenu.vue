@@ -27,9 +27,6 @@
           <div class="text-base-medium leading-none text-ink-gray-9 truncate">
             {{ config.brandName || "Helpdesk" }}
           </div>
-          <div class="mt-1 text-sm text-ink-gray-7">
-            {{ authStore.userName }}
-          </div>
         </div>
         <div
           class="duration-300 ease-in-out"
@@ -53,7 +50,6 @@
 import LucideChevronDown from "~icons/lucide/chevron-down";
 import HDLogo from "@/assets/logos/HDLogo.vue";
 import Brand from "../../../studio/helpdesk/components/header/Brand.vue";
-import { useAuthStore } from "@/stores/auth";
 import { useConfigStore } from "@/stores/config";
 import { useSidebarStore } from "@/stores/sidebar";
 import { Dropdown } from "frappe-ui";
@@ -72,7 +68,6 @@ const props = defineProps({
   },
 });
 
-const authStore = useAuthStore();
 const sidebarStore = useSidebarStore();
 
 const collapsed = computed(() => props.isCollapsed ?? !sidebarStore.isExpanded);

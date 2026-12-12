@@ -15,7 +15,7 @@ test.describe("logged out", () => {
     await expect(page).toHaveURL(/\/helpdesk\/tickets$/);
     await expect(page.getByRole("button", { name: "Filter", exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: /^Helpdesk / }).click();
+    await page.getByRole("button", { name: `${personas.agent.firstName} E2E`, exact: true }).click();
     await page.getByRole("menuitem", { name: "Log out" }).click();
     await expect(page).toHaveURL(/\/login/);
   });
