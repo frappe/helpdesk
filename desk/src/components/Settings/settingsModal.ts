@@ -44,6 +44,13 @@ import LucideCreditCard from "~icons/lucide/credit-card";
 import LucideStore from "~icons/lucide/store";
 import LucideGlobe from "~icons/lucide/globe";
 import LucideBolt from "~icons/lucide/bolt";
+import FlowSettings from "./FlowSettings.vue";
+import { isFlowEnabled } from "@framework/ui";
+import type { FlowSettingsPanelName } from "@framework/ui/FlowSettings";
+import LucideBox from "~icons/lucide/box";
+import LucideBot from "~icons/lucide/bot";
+import LucideDatabase from "~icons/lucide/database";
+import LucideSlidersVertical from "~icons/lucide/sliders-vertical";
 
 export const showSettingsModal = ref(false);
 
@@ -53,6 +60,13 @@ const CloudBilling = cloudPanel("billing");
 const CloudMarketplace = cloudPanel("marketplace");
 const CloudDomains = cloudPanel("domains");
 const CloudAdvanced = cloudPanel("advanced");
+
+const flowPanel = (panel: FlowSettingsPanelName, title?: string) =>
+  markRaw(() => h(FlowSettings, { panel, title: title && __(title) }));
+const FlowModels = flowPanel("models");
+const FlowAgents = flowPanel("agents", "AI agents");
+const FlowKnowledge = flowPanel("knowledge");
+const FlowAdvanced = flowPanel("advanced");
 
 const auth = useAuthStore();
 
@@ -208,6 +222,34 @@ export const tabs = computed(() => {
           label: __("Advanced"),
           icon: markRaw(LucideBolt),
           component: CloudAdvanced,
+        },
+      ],
+    },
+    {
+      label: __("Flow"),
+      // Flow's records are site-wide, so only System Managers see them
+      condition: () => auth.isAdmin && isFlowEnabled().value === true,
+      items: [
+        {
+          label: __("Models"),
+          icon: markRaw(LucideBox),
+          component: FlowModels,
+        },
+        {
+          // not "Agents": setActiveSettingsTab finds items by label
+          label: __("AI agents"),
+          icon: markRaw(LucideBot),
+          component: FlowAgents,
+        },
+        {
+          label: __("Knowledge"),
+          icon: markRaw(LucideDatabase),
+          component: FlowKnowledge,
+        },
+        {
+          label: __("Advanced"),
+          icon: markRaw(LucideSlidersVertical),
+          component: FlowAdvanced,
         },
       ],
     },
