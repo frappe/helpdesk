@@ -3,7 +3,7 @@ import {
   showShortcutsModal,
 } from "@/components/layouts/layoutSettings";
 import {
-  setActiveSettingsTab,
+  activeTab as activeSettingsTab,
   tabs as settingsTabs,
   showSettingsModal,
 } from "@/components/Settings/settingsModal";
@@ -171,24 +171,23 @@ function accountCommands(): Command[] {
 function settingsChildren(): Command[] {
   return settingsTabs.value.flatMap((section) =>
     section.items.map((item) => ({
-      id: `settings-${item.label}`,
+      // two sections can share a label, such as "Advanced"
+      id: `settings-${section.label}-${item.label}`,
       title: item.label,
       // Keep the settings modal's own section headers as palette groups.
       group: section.label,
       // Profile's icon is a prebuilt Avatar VNode, which `:is` can't render.
       icon: isVNode(item.icon) ? LucideSettings : item.icon,
-      perform: () => openSettingsTab(item.label),
+      perform: () => {
+        activeSettingsTab.value = item;
+        showSettingsModal.value = true;
+      },
     }))
   );
 }
 
 function isVNode(value: unknown): boolean {
   return Boolean(value && (value as { __v_isVNode?: boolean }).__v_isVNode);
-}
-
-function openSettingsTab(label: string): void {
-  setActiveSettingsTab(label as Parameters<typeof setActiveSettingsTab>[0]);
-  showSettingsModal.value = true;
 }
 
 /** Never a dead end: the typed text carries into whatever the user picks. */

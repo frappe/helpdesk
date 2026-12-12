@@ -146,6 +146,13 @@ export default defineConfig(async ({ mode }) => {
         "prosemirror-tables",
         // shared/ imports it from outside desk/
         "vuedraggable",
+        // lang-python, lint and the lezer grammars nest their own copies; a second copy
+        // drops the syntax colours and lint marks in the code editor
+        "@codemirror/state",
+        "@codemirror/view",
+        "@codemirror/language",
+        "@codemirror/autocomplete",
+        "@lezer/common",
       ],
     },
     optimizeDeps: {
@@ -157,6 +164,18 @@ export default defineConfig(async ({ mode }) => {
         "prosemirror-tables",
         "lowlight",
         "interactjs",
+        // frappe-ui's raw code editor and @framework/ui's languages must share one
+        // @codemirror/state, so both take the pre-bundled copies
+        "@codemirror/state",
+        "@codemirror/view",
+        "@codemirror/language",
+        "@codemirror/commands",
+        "@codemirror/autocomplete",
+        "@codemirror/search",
+        "@codemirror/lint",
+        "@codemirror/lang-json",
+        "@codemirror/lang-python",
+        "@lezer/highlight",
       ],
       exclude: ["frappe-ui", "@framework/ui", "@helpdesk/shared"],
     },

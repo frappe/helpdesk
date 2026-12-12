@@ -37,11 +37,11 @@
                 v-for="item in tab.items"
                 :key="item.label"
                 :aria-current="
-                  activeTab?.label == item.label ? 'page' : undefined
+                  activeTab?.component === item.component ? 'page' : undefined
                 "
                 class="flex h-7 w-full items-center gap-2 rounded-4 px-2 py-[7px]"
                 :class="[
-                  activeTab?.label == item.label
+                  activeTab?.component === item.component
                     ? 'bg-surface-elevation-3 shadow-sm'
                     : 'hover:bg-surface-gray-2',
                 ]"
@@ -121,7 +121,8 @@ function revealActiveGroup(nav) {
 }
 
 function onTabChange(tab) {
-  if (tab.label === activeTab.value?.label) return;
+  // by component: Flow and Frappe Cloud both have an "Advanced" item
+  if (tab.component === activeTab.value?.component) return;
   if (!disableSettingModalOutsideClick.value) {
     activeTab.value = tab;
     return;
