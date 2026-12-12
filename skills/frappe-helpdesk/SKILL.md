@@ -1,6 +1,6 @@
 ---
 name: frappe-helpdesk
-description: Manage a Frappe Helpdesk site from outside the app, through frappectl. Use to find tickets and read their conversations, explain a ticket's SLA, reply, comment, assign, tag, change status or priority, merge or split tickets, look up or create contacts and customers, answer questions about ticket volume, response and resolution times, SLA breaches and feedback, set up agents, teams, SLAs, saved replies and email accounts, or, for a customer's profile, raise, reply to, close and rate their own tickets, when the site runs the Helpdesk app.
+description: Work a Frappe Helpdesk site through frappectl, when the site runs the Helpdesk app. Use for tickets, replies, SLAs, contacts, customers, support metrics, helpdesk setup, or a customer's own tickets.
 ---
 
 # Frappe Helpdesk
