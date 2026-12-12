@@ -5,6 +5,7 @@ import {
   openSettings,
 } from "../../helpers/settings";
 import type { Locator, Page } from "@playwright/test";
+import { siteHeader } from "../../helpers/site";
 import type { Api } from "../../helpers/api";
 
 usePersona("admin");
@@ -29,7 +30,7 @@ test("every settings tab opens without errors", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("inviting an agent shows it pending, and accepting creates the agent", async ({ page, api }) => {
+test("inviting an agent shows it pending, and accepting creates the agent", async ({ page, api, baseURL, playwright }) => {
   const [cancelled, accepted] = [`e2e-cancel-${uid()}@example.com`, `e2e-invite-${uid()}@example.com`];
   await page.goto("/helpdesk/tickets");
   const dialog = await openSettings(page, "Invite Agents");
@@ -47,10 +48,17 @@ test("inviting an agent shows it pending, and accepting creates the agent", asyn
   expect(await invitationStatus(api, cancelled)).toBe("Cancelled");
 
   const key = await invitationKey(api, accepted);
-  const response = await page.request.get(
+  // the invitee opens the link logged out; frappe refuses a link opened by another logged-in user
+  const invitee = await playwright.request.newContext({
+    baseURL,
+    extraHTTPHeaders: siteHeader(),
+    storageState: { cookies: [], origins: [] },
+  });
+  const response = await invitee.get(
     `/api/method/frappe.core.api.user_invitation.accept_invitation?key=${key}`,
     { maxRedirects: 0 }
   );
+  await invitee.dispose();
   expect(response.status()).toBeLessThan(400);
   expect(await invitationStatus(api, accepted)).toBe("Accepted");
   expect(await api.exists("HD Agent", { user: accepted })).toBeTruthy();
