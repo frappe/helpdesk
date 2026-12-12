@@ -234,7 +234,7 @@ test.describe("organisations", () => {
   test("a member of two organisations switches between them", async ({ browser, baseURL, api }) => {
     const id = uid();
     const email = `e2e-two-orgs-${id}@example.com`;
-    await api.insert("User", {
+    const user = await api.insert("User", {
       email,
       first_name: "Twoorgs",
       send_welcome_email: 0,
@@ -245,7 +245,7 @@ test.describe("organisations", () => {
     const contact = await api.insert("Contact", {
       first_name: "Twoorgs",
       email_id: email,
-      user: email,
+      user: user.name,
       email_ids: [{ email_id: email, is_primary: 1 }],
     });
     const orgs = [];
@@ -503,7 +503,7 @@ test.describe("saved views", () => {
     await expect(page).toHaveURL(/\?view=/);
     const name = new URL(page.url()).searchParams.get("view")!;
     const saved = await api.get("HD View", name);
-    expect(saved).toMatchObject({ is_customer_portal: 1, owner: personas.customer.email, icon: "text-align-justify" });
+    expect(saved).toMatchObject({ is_customer_portal: 1, owner: (await api.userId(personas.customer.email)), icon: "text-align-justify" });
     expect(saved.filters).toContain(token);
 
     await openViews(page, label);
@@ -542,14 +542,14 @@ test.describe("saved views", () => {
     await expect.poll(() => api.exists("HD View", { name })).toBeFalsy();
   });
 
-  test("another user's view is not offered and its link falls back to List", async ({ page, apiAs, pageAs }) => {
+  test("another user's view is not offered and its link falls back to List", async ({ page, api, apiAs, pageAs }) => {
     const manager = await apiAs("customerManager");
     const view = await manager.insert("HD View", {
       label: `E2E view ${uid()}`,
       dt: "HD Ticket",
       type: "list",
       is_customer_portal: 1,
-      user: personas.customerManager.email,
+      user: (await api.userId(personas.customerManager.email)),
       filters: "[]",
     });
     try {

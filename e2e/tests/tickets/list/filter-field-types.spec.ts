@@ -260,7 +260,7 @@ for (const filterCase of cases) {
 async function setTeamOnA({ api, id, names }: Context) {
   const team = await api.insert("HD Team", {
     team_name: `E2E Team ${id}`,
-    users: [{ user: personas.manager.email }],
+    users: [{ user: (await api.userId(personas.manager.email)) }],
   });
   await api.update("HD Ticket", names.a, { agent_group: team.name });
 }
@@ -269,7 +269,7 @@ async function assignManagerToA({ api, names }: Context) {
   await api.call("frappe.desk.form.assign_to.add", {
     doctype: "HD Ticket",
     name: names.a,
-    assign_to: JSON.stringify([personas.manager.email]),
+    assign_to: JSON.stringify([(await api.userId(personas.manager.email))]),
   });
 }
 

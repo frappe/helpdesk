@@ -75,7 +75,7 @@ test("a business holiday list is created with a holiday", async ({ page, api }) 
 test("an assignment rule for a team auto-assigns and notifies", async ({ page, api }) => {
   const team = `E2E Rule Team ${uid()}`;
   const rule = `E2E Rule ${uid()}`;
-  await api.insert("HD Team", { team_name: team, users: [{ user: personas.agent.email }] });
+  await api.insert("HD Team", { team_name: team, users: [{ user: (await api.userId(personas.agent.email)) }] });
   let ticket: { name: string } | undefined;
   try {
     await page.goto("/helpdesk/tickets");
@@ -98,9 +98,9 @@ test("an assignment rule for a team auto-assigns and notifies", async ({ page, a
       ticket = await api.insert("HD Ticket", { subject: `Routed ${uid()}`, description: "x", agent_group: team });
     await expect
       .poll(async () => (await assignees(api, ticket!.name)) || "")
-      .toContain(personas.agent2.email);
+      .toContain((await api.userId(personas.agent2.email)));
     await expect
-      .poll(() => api.exists("Notification Log", { for_user: personas.agent2.email, document_name: ticket!.name }))
+      .poll(async () => api.exists("Notification Log", { for_user: (await api.userId(personas.agent2.email)), document_name: ticket!.name }))
       .toBeTruthy();
   } finally {
     if (await api.exists("Assignment Rule", { name: rule })) await api.delete("Assignment Rule", rule);
@@ -230,9 +230,9 @@ test.describe("preferences", () => {
 
   test("language and timezone preferences persist", async ({ page, api }) => {
     const email = `e2e-prefs-${uid()}@example.com`;
-    await createThrowawayAgent(api, email, PASSWORD);
+    const agent = await createThrowawayAgent(api, email, PASSWORD);
     await page.request.post("/api/method/login", { form: { usr: email, pwd: PASSWORD } });
-    await skipGettingStarted(page, email);
+    await skipGettingStarted(page, agent.user);
 
     await page.goto("/helpdesk/tickets");
     const dialog = await openSettings(page, "Preferences");
@@ -248,8 +248,8 @@ test.describe("preferences", () => {
     await page.getByRole("option", { name: "Europe/Berlin" }).click();
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
 
-    await expect.poll(async () => (await api.get("User", email)).time_zone).toBe("Europe/Berlin");
-    expect((await api.get("User", email)).language).toBe("sv");
+    await expect.poll(async () => (await api.get("User", agent.user)).time_zone).toBe("Europe/Berlin");
+    expect((await api.get("User", agent.user)).language).toBe("sv");
   });
 });
 
