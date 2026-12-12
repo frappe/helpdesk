@@ -27,6 +27,7 @@
          "componentName": "NewTicketForm",
          "componentProps": {
           "initialSubject": "{{ initialSubject }}",
+          "initialDescription": "{{ initialDescription }}",
           "origin": "{{ ticketOrigin }}",
           "isAgent": "{{ isAgent }}",
           "suggestArticles": true,
