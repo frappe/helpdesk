@@ -14,7 +14,10 @@
     <div class="flex min-h-0 flex-1">
       <div class="relative flex min-w-0 flex-1 flex-col">
         <div class="flex items-center justify-between gap-2 px-5 pb-4 pt-4">
-          <div class="flex flex-1 items-center gap-2 py-1">
+          <!-- scrolls sideways on a phone, as the ticket list's filters do -->
+          <div
+            class="-ms-1 flex flex-1 items-center gap-2 overflow-x-auto py-1 pe-4 ps-1"
+          >
             <TextInput
               v-model="sender"
               class="!min-w-36 max-w-36"
