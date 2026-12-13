@@ -26,76 +26,80 @@
   </div>
 
   <div v-else class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-    <h2 dir="auto" class="break-words text-xl-semibold text-ink-gray-9">
+    <!-- px-3: the article lines up with the text inside the Alert -->
+    <h2 dir="auto" class="break-words px-3 text-xl-semibold text-ink-gray-9">
       {{ email.data.subject || __("(No subject)") }}
     </h2>
 
-    <div class="flex gap-3">
+    <div class="flex gap-3 px-3 pb-1">
       <Avatar size="2xl" :label="senderName" />
-      <div class="min-w-0 flex-1 space-y-1">
+      <div class="min-w-0 flex-1 space-y-1.5">
         <div class="flex items-baseline gap-3">
-          <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-            <span
-              dir="auto"
-              class="min-w-0 break-words text-p-base font-semibold text-ink-gray-9"
-            >
-              {{ senderName }}
-            </span>
-            <span
-              v-if="email.data.sender_full_name"
-              class="hidden break-all text-p-sm text-ink-gray-5 sm:inline"
-            >
-              {{ email.data.sender }}
-            </span>
-          </div>
+          <span
+            dir="auto"
+            class="min-w-0 flex-1 break-words text-p-base font-semibold text-ink-gray-9"
+          >
+            {{ senderName }}
+          </span>
           <time class="shrink-0 whitespace-nowrap text-p-xs text-ink-gray-5">
             {{ dayjsLocal(email.data.creation).format("ddd, MMM D, h:mm A") }}
           </time>
         </div>
-        <!-- on a phone the address gets its own full line -->
+        <!-- its own full line, so a long address is not squeezed beside the date -->
         <div
           v-if="email.data.sender_full_name"
-          class="break-all text-p-sm text-ink-gray-5 sm:hidden"
+          class="text-p-sm text-ink-gray-5 [overflow-wrap:anywhere]"
         >
           {{ email.data.sender }}
         </div>
         <div
           v-if="email.data.customer || email.data.blocked"
-          class="flex flex-wrap items-center gap-2"
+          class="flex flex-wrap items-center gap-2 pt-1"
         >
           <span
             v-if="email.data.customer"
             class="flex min-w-0 items-center gap-1.5 text-p-sm text-ink-gray-6"
           >
-            <LucideUser class="size-3.5 shrink-0 text-ink-gray-5" />
+            <LucideBuilding2 class="size-3.5 shrink-0 text-ink-gray-5" />
             <span class="sr-only">{{ __("Customer") }}:</span>
             <span dir="auto" class="break-words">{{
               email.data.customer
             }}</span>
           </span>
-          <Badge v-if="email.data.blocked" :label="__('Blocked')" />
+          <!-- first in its row, it pulls out so its text lines up with the name -->
+          <Badge
+            v-if="email.data.blocked"
+            class="first:-ms-1.5"
+            :label="__('Blocked')"
+          />
         </div>
-        <div v-if="recipients.length" class="break-words text-p-sm">
-          <span class="text-ink-gray-5">{{ __("To") }}: </span>
-          <span class="text-ink-gray-6">{{ shownRecipients.join(", ") }}</span>
-          <button
-            v-if="recipients.length > 2"
-            type="button"
-            class="ms-1 text-ink-gray-6 underline"
-            :aria-expanded="showAll"
-            @click="showAll = !showAll"
+        <div
+          v-if="recipients.length"
+          class="flex items-start gap-1.5 break-words text-p-sm"
+        >
+          <span class="shrink-0 text-ink-gray-5">{{ __("To") }}:</span>
+          <span class="min-w-0 text-ink-gray-6"
+            >{{ shownRecipients.join(", ") }}
+            <button
+              v-if="recipients.length > 2"
+              type="button"
+              class="ms-1 text-ink-gray-6 underline"
+              :aria-expanded="showAll"
+              @click="showAll = !showAll"
+            >
+              {{
+                showAll
+                  ? __("Show fewer")
+                  : __("and {0} more", [recipients.length - 2])
+              }}
+            </button></span
           >
-            {{
-              showAll
-                ? __("Show fewer")
-                : __("and {0} more", [recipients.length - 2])
-            }}
-          </button>
         </div>
       </div>
     </div>
 
     <Alert
+      theme="amber"
       :title="email.data.hold_title"
       :description="email.data.hold_description"
       :primary-action="email.data.blocked ? unblockAction : recoverAction"
@@ -105,36 +109,30 @@
     <!-- full height: the panel scrolls, not the mail inside it -->
     <EmailContent
       v-if="email.data.content"
-      class="!max-h-none"
+      class="!max-h-none px-3"
       :content="email.data.content"
     />
-    <p v-else class="text-p-base text-ink-gray-5">
+    <p v-else class="px-3 text-p-base text-ink-gray-5">
       {{ __("This email has no text.") }}
     </p>
 
-    <ul
+    <div
       v-if="email.data.attachments.length"
-      class="flex flex-wrap gap-2"
+      class="flex flex-wrap gap-2 px-3"
       :aria-label="__('Attachments')"
     >
-      <li
-        v-for="(file, i) in email.data.attachments"
-        :key="i"
-        class="flex max-w-full items-center gap-2 rounded-4 border px-2.5 py-1.5 text-sm"
-      >
-        <LucideFile class="size-4 shrink-0 text-ink-gray-5" />
-        <span class="truncate text-ink-gray-8" :title="file.file_name">
-          {{ file.file_name }}
-        </span>
-        <span class="shrink-0 text-ink-gray-5">
-          {{ formatSize(file.file_size) }}
-        </span>
-      </li>
-    </ul>
+      <AttachmentItem
+        v-for="file in email.data.attachments"
+        :key="file.name"
+        :label="file.file_name"
+        :url="getDownloadUrl(file.name)"
+      />
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { AttachmentItem } from "@/components";
 import { __ } from "@/translation";
 import EmailContent from "@framework/ui/components/ActivityTimeline/EmailContent.vue";
 import {
@@ -155,6 +153,11 @@ const props = defineProps<{
   blockedAt: number;
 }>();
 const emit = defineEmits<{ recover: []; block: []; unblock: [] }>();
+
+function getDownloadUrl(file: string) {
+  const query = new URLSearchParams({ name: props.name, file });
+  return `/api/method/helpdesk.api.suspended_email.download_attachment?${query}`;
+}
 
 const email = createResource({
   url: "helpdesk.api.suspended_email.get_suspended_email",
@@ -214,9 +217,4 @@ const recipients = computed<string[]>(() =>
 const shownRecipients = computed(() =>
   showAll.value ? recipients.value : recipients.value.slice(0, 2)
 );
-
-const formatSize = (bytes: number) =>
-  bytes < 1024 * 1024
-    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 </script>

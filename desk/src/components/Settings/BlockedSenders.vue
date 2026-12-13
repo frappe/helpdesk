@@ -1,27 +1,27 @@
 <template>
   <SettingsLayoutBase
     title="Blocked Senders"
-    description="Mail from these is held in Suspended emails. Add an exact address, or a whole domain such as @example.com."
+    description="Mail from these addresses is held in Suspended emails. They are kept in Email Rule, so other apps on this site treat them as spam too."
   >
     <template #header-bottom>
       <form class="flex items-center gap-2" @submit.prevent="add">
         <TextInput
           v-model="entry"
           class="min-w-0 flex-1"
-          :placeholder="__('name@example.com or @example.com')"
-          :aria-label="__('Address or domain')"
+          :placeholder="__('name@example.com')"
+          :aria-label="__('Email address')"
         />
         <Button
           type="submit"
           :label="__('Add')"
-          :loading="senders.insert.loading"
+          :loading="adding.loading"
           :disabled="!entry.trim()"
         />
       </form>
     </template>
     <template #content>
       <div
-        v-if="senders.list.loading && !senders.data"
+        v-if="senders.loading && !senders.data"
         class="flex items-center justify-center absolute inset-x-0 top-5.5 bottom-0"
       >
         <LoadingIndicator class="w-4" />
@@ -37,25 +37,23 @@
         <div
           class="border-b border-outline-gray-2 pb-2 text-sm text-ink-gray-5"
         >
-          {{ __("Address or domain") }}
+          {{ __("Email address") }}
         </div>
         <ul class="divide-y divide-outline-gray-1">
           <li
-            v-for="row in senders.data"
-            :key="row.name"
+            v-for="address in senders.data"
+            :key="address"
             class="flex items-center justify-between gap-2 py-1.5"
           >
-            <span
-              class="truncate text-base text-ink-gray-8"
-              :title="row.name"
-              >{{ row.name }}</span
-            >
+            <span class="truncate text-base text-ink-gray-8" :title="address">{{
+              address
+            }}</span>
             <Button
               variant="ghost"
               icon="lucide-x"
-              :label="__('Remove {0}', [row.name])"
+              :label="__('Remove {0}', [address])"
               :tooltip="__('Remove')"
-              @click="remove(row.name)"
+              @click="remove(address)"
             />
           </li>
         </ul>
@@ -70,7 +68,7 @@ import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
 import { __ } from "@/translation";
 import {
   Button,
-  createListResource,
+  createResource,
   LoadingIndicator,
   TextInput,
   toast,
@@ -79,30 +77,39 @@ import { ref } from "vue";
 import LucideBan from "~icons/lucide/ban";
 
 const entry = ref("");
-const senders = createListResource({
-  doctype: "HD Blocked Sender",
-  fields: ["name"],
-  orderBy: "creation desc",
-  pageLength: 999,
+const senders = createResource({
+  url: "helpdesk.api.suspended_email.get_blocked_senders",
   auto: true,
+});
+const adding = createResource({
+  url: "helpdesk.api.suspended_email.add_blocked_sender",
+});
+const removing = createResource({
+  url: "helpdesk.api.suspended_email.remove_blocked_sender",
 });
 
 function add() {
-  const sender = entry.value.trim().toLowerCase();
-  senders.insert.submit(
-    { sender },
+  adding.submit(
+    { address: entry.value },
     {
-      onSuccess() {
+      onSuccess(address: string) {
         entry.value = "";
-        toast.success(__("{0} blocked", [sender]));
+        senders.reload();
+        toast.success(__("{0} blocked", [address]));
       },
     }
   );
 }
 
-function remove(name: string) {
-  senders.delete.submit(name, {
-    onSuccess: () => toast.success(__("{0} unblocked", [name])),
-  });
+function remove(address: string) {
+  removing.submit(
+    { address },
+    {
+      onSuccess() {
+        senders.reload();
+        toast.success(__("{0} unblocked", [address]));
+      },
+    }
+  );
 }
 </script>

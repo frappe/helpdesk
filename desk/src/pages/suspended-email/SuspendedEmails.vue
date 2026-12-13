@@ -13,7 +13,162 @@
 
     <div class="flex min-h-0 flex-1">
       <div class="relative flex min-w-0 flex-1 flex-col">
-        <ListViewBuilder ref="listView" :options="options" />
+        <div class="flex items-center justify-between gap-2 px-5 pb-4 pt-4">
+          <div class="flex flex-1 items-center gap-2 py-1">
+            <TextInput
+              v-model="sender"
+              class="!min-w-36 max-w-36"
+              type="text"
+              :placeholder="__('Sender')"
+              :aria-label="__('Filter by sender')"
+            />
+            <TextInput
+              v-model="subject"
+              class="!min-w-36 max-w-36"
+              type="text"
+              :placeholder="__('Subject')"
+              :aria-label="__('Filter by subject')"
+            />
+            <Select
+              v-model="heldAs"
+              class="!min-w-36 max-w-36"
+              :options="heldAsOptions"
+              :aria-label="__('Filter by why it was held')"
+            />
+          </div>
+          <div class="-ms-2 h-5 border-s" />
+          <div class="flex items-center gap-2 ps-0.5">
+            <Reload :loading="emails.loading" @click="emails.reload()" />
+            <Button
+              :icon-left="
+                order === 'desc'
+                  ? 'lucide-arrow-down-wide-narrow'
+                  : 'lucide-arrow-up-narrow-wide'
+              "
+              :label="
+                order === 'desc' ? __('Newest first') : __('Oldest first')
+              "
+              @click="order = order === 'desc' ? 'asc' : 'desc'"
+            />
+          </div>
+        </div>
+
+        <ListView
+          v-if="rows.length"
+          ref="listView"
+          class="min-h-0 flex-1 !w-full px-3 sm:px-5"
+          :columns="columns"
+          :rows="rows"
+          row-key="name"
+          :options="{
+            selectable: true,
+            showTooltip: false,
+            onRowClick: (row: HeldEmailRow) => (openName = row.name),
+          }"
+        >
+          <ListHeader>
+            <ListHeaderItem
+              v-for="column in columns"
+              :key="column.key"
+              :item="column"
+            />
+          </ListHeader>
+          <ListRows>
+            <!-- the open email is set by the panel too, so its row is marked here -->
+            <ListRow
+              v-for="row in rows"
+              :key="row.name"
+              :row="row"
+              :class="row.name === openName && '!bg-surface-gray-2'"
+              :aria-current="row.name === openName || undefined"
+              v-slot="{ column }"
+              class="truncate text-base"
+            >
+              <ListRowItem
+                :item="row[column.key]"
+                :column="column"
+                :row="row"
+                :align="column.align"
+              >
+                <span
+                  class="truncate"
+                  :class="column.key === 'sender' && 'text-base-medium'"
+                  :title="
+                    column.key === 'creation'
+                      ? dateFormat(row.creation)
+                      : undefined
+                  "
+                  dir="auto"
+                >
+                  {{ getCellText(row, column.key) }}
+                </span>
+              </ListRowItem>
+            </ListRow>
+          </ListRows>
+          <ListSelectBanner>
+            <template #actions="{ selections }">
+              <div class="flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  icon-left="lucide-ticket-plus"
+                  :label="__('Recover')"
+                  :loading="bulkRecovery.loading"
+                  @click="recoverMany([...selections])"
+                />
+                <Button
+                  variant="ghost"
+                  icon-left="lucide-ban"
+                  :label="__('Block senders')"
+                  :loading="blocking.loading"
+                  @click="block([...selections])"
+                />
+                <Dropdown
+                  :options="[
+                    {
+                      label: __('Delete'),
+                      icon: 'lucide-trash-2',
+                      theme: 'red',
+                      onClick: () => confirmDelete([...selections], false),
+                    },
+                  ]"
+                >
+                  <Button
+                    variant="ghost"
+                    icon="lucide-more-horizontal"
+                    :label="__('More actions')"
+                  />
+                </Dropdown>
+              </div>
+            </template>
+          </ListSelectBanner>
+        </ListView>
+        <ListViewSkeleton
+          v-else-if="emails.loading && !emails.data"
+          :columns="columns"
+        />
+        <EmptyState
+          v-else-if="emails.data"
+          variant="badge"
+          v-bind="emptyState"
+        />
+
+        <div v-if="rows.length" class="border-t px-3 py-2 sm:px-5">
+          <ListFooter
+            v-model="pageLength"
+            :options="{ rowCount: rows.length, totalCount }"
+            @loadMore="limit += pageLength"
+          >
+            <!-- as in ListViewBuilder: the footer's own page size picker renders nothing -->
+            <template #left>
+              <TabButtons
+                v-model="pageLength"
+                :options="
+                  [20, 50, 100].map((o) => ({ label: String(o), value: o }))
+                "
+              />
+            </template>
+          </ListFooter>
+        </div>
       </div>
 
       <SuspendedEmailPanel
@@ -21,7 +176,7 @@
         class="fixed inset-0 z-20 lg:static lg:w-[28rem] lg:shrink-0 lg:border-s"
         :name="openName"
         :index="openIndex"
-        :total="rows.length"
+        :total="totalCount"
         :recovering="recovery.loading"
         :unblocking="unblocking.loading"
         :blocked-at="blockedAt"
@@ -33,22 +188,59 @@
         @close="openName = ''"
       />
       <!-- the column keeps its place even with no email to show -->
-      <div v-else class="hidden w-[28rem] shrink-0 border-s lg:block" />
+      <div v-else class="relative hidden w-[28rem] shrink-0 border-s lg:block">
+        <EmptyState
+          v-if="emails.data"
+          variant="badge"
+          :icon="LucideMailOpen"
+          title="No email open"
+          :description="
+            rows.length
+              ? 'Pick an email in the list to read it here.'
+              : 'Emails open here when there are some to read.'
+          "
+        />
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import EmptyState from "@/components/EmptyState.vue";
+import ListViewSkeleton from "@helpdesk/shared/ListViewSkeleton.vue";
 import LayoutHeader from "@/components/LayoutHeader.vue";
-import ListViewBuilder from "@/components/ListViewBuilder.vue";
 import TicketViewBreadcrumbs from "@/components/TicketViewBreadcrumbs.vue";
+import { Reload } from "@/components/view-controls";
 import SuspendedEmailPanel from "@/components/suspended-email/SuspendedEmailPanel.vue";
 import { __ } from "@/translation";
-import { createResource, dialog, toast, usePageMeta } from "frappe-ui";
-import { useMediaQuery } from "@vueuse/core";
-import { computed, h, ref, watch } from "vue";
+import { dateFormat } from "@/utils";
+import { refDebounced, useMediaQuery } from "@vueuse/core";
+import {
+  Button,
+  createResource,
+  dayjsLocal,
+  dialog,
+  Dropdown,
+  Select,
+  TabButtons,
+  TextInput,
+  toast,
+  usePageMeta,
+} from "frappe-ui";
+import {
+  ListFooter,
+  ListHeader,
+  ListHeaderItem,
+  ListRow,
+  ListRowItem,
+  ListRows,
+  ListSelectBanner,
+  ListView,
+} from "frappe-ui/experimental";
+import { computed, ref, watch } from "vue";
 import LucideMail from "~icons/lucide/mail";
 import LucideMailCheck from "~icons/lucide/mail-check";
+import LucideMailOpen from "~icons/lucide/mail-open";
 import LucideMailWarning from "~icons/lucide/mail-warning";
 
 interface HeldEmailRow {
@@ -56,56 +248,94 @@ interface HeldEmailRow {
   sender: string;
   sender_full_name: string;
   subject: string;
+  held_as: string;
+  creation: string;
 }
 
+const columns = [
+  { key: "sender", label: __("Sender"), width: "12rem" },
+  { key: "subject", label: __("Subject"), width: "minmax(0,1fr)" },
+  { key: "held_as", label: __("Held As"), width: "9rem" },
+  { key: "creation", label: __("Received"), width: "8rem", align: "right" },
+];
+
+const sender = ref("");
+const subject = ref("");
+const heldAs = ref("");
+const order = ref<"asc" | "desc">("desc");
 const listView = ref();
+const pageLength = ref(20);
+const limit = ref(20);
 const openName = ref("");
 
-const rows = computed<HeldEmailRow[]>(
-  () => listView.value?.list?.data?.data ?? []
-);
+const heldAsOptions = [
+  { label: __("Any reason"), value: "" },
+  { label: __("Automated mail"), value: "Automated mail" },
+  { label: __("Delivery failure"), value: "Delivery failure" },
+  { label: __("Blocked sender"), value: "Blocked sender" },
+];
+
+const debouncedSender = refDebounced(sender, 300);
+const debouncedSubject = refDebounced(subject, 300);
+const filters = computed(() => ({
+  sender: debouncedSender.value.trim(),
+  subject: debouncedSubject.value.trim(),
+  held_as: heldAs.value,
+}));
+const isFiltered = computed(() => Object.values(filters.value).some(Boolean));
+
+// a growing page, so reloading after a change keeps what was shown
+const emails = createResource({
+  url: "helpdesk.api.suspended_email.get_suspended_emails",
+  makeParams: () => ({
+    filters: filters.value,
+    order: order.value,
+    page_length: limit.value,
+  }),
+  auto: true,
+});
+
+const rows = computed<HeldEmailRow[]>(() => emails.data?.data ?? []);
+const totalCount = computed<number>(() => emails.data?.total_count ?? 0);
+const hasMore = computed(() => rows.value.length < totalCount.value);
+
+function getCellText(row: HeldEmailRow, key: string) {
+  if (key === "sender") {
+    return row.sender_full_name || row.sender || __("Unknown sender");
+  }
+  if (key === "subject") return row.subject || __("(No subject)");
+  if (key === "held_as") return __(row.held_as);
+  return dayjsLocal(row.creation).fromNow();
+}
 const openIndex = computed(() =>
   rows.value.findIndex((row) => row.name === openName.value)
 );
-const filters = computed(() => listView.value?.list?.params?.filters);
 
-const cell = (text: string, style: string) =>
-  h("span", { class: ["truncate", style], dir: "auto", textContent: text });
+// a new query starts again from one page
+watch([filters, order, pageLength], () => {
+  limit.value = pageLength.value;
+  clearSelection();
+});
+watch([filters, order, limit], () => emails.reload());
 
-const selectBannerActions = computed(() => [
-  {
-    label: __("Recover as tickets"),
-    icon: "lucide-ticket-plus",
-    inline: true,
-    onClick: (names: Set<string>) => recoverMany([...names]),
-  },
-  {
-    label: __("Block senders"),
-    icon: "lucide-ban",
-    inline: true,
-    onClick: (names: Set<string>) => block([...names]),
-  },
-  // the same label replaces the list's own Delete, which only managers get
-  {
-    label: __("Delete"),
-    icon: "lucide-trash-2",
-    onClick: (names: Set<string>) => confirmDelete([...names], false),
-  },
-]);
+function clearSelection() {
+  listView.value?.toggleAllRows(false);
+}
+
+// the open mail leaves when it no longer matches what is listed
+watch(rows, () => {
+  if (openName.value && openIndex.value < 0 && !hasMore.value) {
+    openName.value = "";
+  }
+});
 
 const emptyState = computed(() =>
-  filters.value?.length
+  isFiltered.value
     ? {
         icon: LucideMail,
         title: "No emails match these filters",
         description: "Change or clear the filters to see more emails.",
-        actions: [
-          {
-            label: __("Clear filters"),
-            // the list's own reset would bring back a saved view's filters
-            onClick: () => listView.value.applyFilters([]),
-          },
-        ],
+        actions: [{ label: __("Clear filters"), onClick: clearFilters }],
       }
     : {
         icon: LucideMailCheck,
@@ -115,62 +345,9 @@ const emptyState = computed(() =>
       }
 );
 
-const options = computed(() => ({
-  doctype: "HD Suspended Email",
-  defaultOrderBy: "creation desc",
-  selectable: true,
-  showSelectBanner: true,
-  selectBannerActions: selectBannerActions.value,
-  activeRow: openName.value,
-  onRowClick: (name: string) => (openName.value = name),
-  columnConfig: {
-    sender: {
-      custom: ({ row }: { row: HeldEmailRow }) =>
-        cell(
-          row.sender_full_name || row.sender || __("Unknown sender"),
-          "text-base-medium text-ink-gray-9"
-        ),
-    },
-    subject: {
-      custom: ({ row }: { row: HeldEmailRow }) =>
-        cell(row.subject || __("(No subject)"), "text-base text-ink-gray-8"),
-    },
-  },
-  emptyState: emptyState.value,
-}));
-
-// selected rows may no longer be listed under new filters
-watch(
-  () => JSON.stringify(filters.value),
-  () => listView.value?.unselectAll()
-);
-
-// the open mail may still match on a page not loaded yet
-const openStillMatches = createResource({ url: "frappe.client.get_list" });
-
-watch(
-  () => listView.value?.list?.data,
-  (data) => {
-    const name = openName.value;
-    if (!data || !name || openIndex.value >= 0) return;
-    if (data.total_count <= rows.value.length) {
-      openName.value = "";
-      return;
-    }
-    openStillMatches.submit(
-      {
-        doctype: "HD Suspended Email",
-        filters: [...filters.value, ["name", "=", name]],
-        limit_page_length: 1,
-      },
-      {
-        onSuccess(found: unknown[]) {
-          if (!found.length && openName.value === name) openName.value = "";
-        },
-      }
-    );
-  }
-);
+function clearFilters() {
+  sender.value = subject.value = heldAs.value = "";
+}
 
 // beside the list an email is always open, the first one to start with
 const isBesideList = useMediaQuery("(min-width: 1024px)");
@@ -199,12 +376,11 @@ function confirmDelete(names: string[], moveOn: boolean) {
     title: count === 1 ? __("Delete email") : __("Delete {0} emails", [count]),
     message:
       count === 1
-        ? __("This email is deleted for good. You cannot get it back.")
-        : __(
-            "These {0} emails are deleted for good. You cannot get them back.",
-            [count]
-          ),
-    confirmLabel: __("Delete permanently"),
+        ? __("This email moves to the trash and no ticket is made from it.")
+        : __("These {0} emails move to the trash and no tickets are made.", [
+            count,
+          ]),
+    confirmLabel: __("Delete"),
     onConfirm: async () => {
       await deletion.submit({ names });
       dropRows(names, moveOn);
@@ -239,7 +415,6 @@ const bulkRecovery = createResource({
 
 // refused mails stay listed; the server's reasons are toasted with the response
 function recoverMany(names: string[]) {
-  if (bulkRecovery.loading) return;
   bulkRecovery.submit(
     { names },
     {
@@ -267,7 +442,7 @@ function block(names: string[]) {
     { names },
     {
       onSuccess(senders: string[]) {
-        listView.value.unselectAll();
+        clearSelection();
         blockedAt.value++;
         toast.success(
           senders.length === 1
@@ -287,9 +462,9 @@ function unblock() {
   unblocking.submit(
     { name: openName.value },
     {
-      onSuccess(sender: string) {
+      onSuccess(address: string) {
         blockedAt.value++;
-        toast.success(__("{0} unblocked", [sender]));
+        toast.success(__("{0} unblocked", [address]));
       },
     }
   );
@@ -300,8 +475,8 @@ function dropRows(names: string[], moveOn: boolean) {
     const next = rows.value[openIndex.value + 1];
     openName.value = (moveOn && next?.name) || "";
   }
-  listView.value.unselectAll();
-  listView.value.reload();
+  clearSelection();
+  emails.reload();
 }
 
 usePageMeta(() => ({ title: __("Suspended emails") }));

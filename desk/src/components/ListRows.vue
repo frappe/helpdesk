@@ -39,8 +39,6 @@
       v-slot="{ idx, column, item }"
       :row="row"
       class="truncate text-base"
-      :class="row.name === activeRow && '!bg-surface-gray-2'"
-      :aria-current="row.name === activeRow || undefined"
     >
       <slot v-bind="{ idx, column, item, row }" />
     </ListRow>
@@ -61,11 +59,6 @@ const props = defineProps({
   groupByActions: {
     type: Array,
     default: () => [],
-  },
-  // the row whose record is open beside the list
-  activeRow: {
-    type: String,
-    default: null,
   },
   // a category to open alone and scroll to
   revealGroup: {

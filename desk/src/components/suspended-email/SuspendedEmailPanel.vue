@@ -3,8 +3,10 @@
     class="flex min-h-0 flex-col bg-surface-base"
     :aria-label="__('Email')"
   >
-    <div class="flex h-12 shrink-0 items-center gap-1 border-b px-3">
+    <!-- the outer buttons pull out so their icons line up with the text below -->
+    <div class="flex h-12 shrink-0 items-center gap-1 border-b px-7">
       <Button
+        class="-ms-2"
         variant="ghost"
         icon="lucide-chevron-up"
         :label="__('Previous email')"
@@ -24,17 +26,17 @@
         {{ __("{0} of {1}", [index + 1, total]) }}
       </span>
       <Button
-        class="ms-auto"
+        class="ms-auto lg:-me-2"
         variant="ghost"
         theme="red"
         icon="lucide-trash-2"
-        :label="__('Delete permanently')"
-        :tooltip="__('Delete permanently')"
+        :label="__('Delete')"
+        :tooltip="__('Delete')"
         @click="emit('remove')"
       />
       <!-- beside the list an email is always open, so only a phone closes it -->
       <Button
-        class="lg:hidden"
+        class="-me-2 lg:hidden"
         variant="ghost"
         icon="lucide-x"
         :label="__('Close')"

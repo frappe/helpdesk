@@ -164,14 +164,11 @@
       selectable: options.selectable,
       showTooltip: false,
       resizeColumn: true,
-      getRowRoute: options.onRowClick
-        ? undefined
-        : (row) => ({
-            name: options.rowRoute?.name,
-            params: { [options.rowRoute?.prop]: row.name },
-            query: { view: route.query?.view },
-          }),
-      onRowClick: options.onRowClick && ((row) => options.onRowClick(row.name)),
+      getRowRoute: (row) => ({
+        name: options.rowRoute?.name,
+        params: { [options.rowRoute?.prop]: row.name },
+        query: { view: route.query?.view },
+      }),
       emptyState,
     }"
   >
@@ -188,7 +185,6 @@
       v-slot="{ idx, column, item, row }"
       :group-by-actions="options.groupByActions"
       :reveal-group="options.revealGroup"
-      :active-row="options.activeRow"
       @scrollend="handleListScroll"
       class="list-rows"
     >
@@ -200,14 +196,9 @@
         />
       </ListRowItem>
     </ListRows>
-    <!-- its 596px minimum would push the actions off a phone -->
-    <ListSelectBanner
-      v-if="options.showSelectBanner"
-      :class="isMobileView && '!min-w-0'"
-    >
+    <ListSelectBanner v-if="options.showSelectBanner">
       <template #actions="{ selections, unselectAll }">
-        <!-- inline actions fill the banner, so keep them off the row count -->
-        <div class="ms-3 flex items-center gap-1">
+        <div class="flex items-center gap-1">
           <Button
             v-for="action in selectBannerOptions(selections, unselectAll, true)"
             :key="action.label"
@@ -260,7 +251,6 @@
     :title="emptyState.title"
     :icon="emptyState.icon"
     :description="emptyState.description"
-    :actions="emptyState.actions"
   />
 </template>
 
@@ -349,7 +339,6 @@ interface P {
       icon?: string | VNode;
       title: string;
       description?: string;
-      actions?: Array<{ label: string; onClick: () => void }>;
     };
     hideViewControls?: boolean;
     hideColumnSetting?: boolean;
@@ -361,10 +350,6 @@ interface P {
     selectBannerActions?: Record<string, any>;
     default_page_length?: number;
     rowRoute?: Record<string, string>;
-    // opens a row in place, instead of routing to it
-    onRowClick?: (name: string) => void;
-    activeRow?: string;
-    defaultOrderBy?: string;
   };
 }
 
@@ -391,7 +376,6 @@ const defaultOptions = reactive({
   },
   groupByActions: [],
   default_page_length: 20,
-  defaultOrderBy: "modified desc",
   hideColumnSetting: true,
   rowRoute: {
     name: "",
@@ -523,7 +507,7 @@ const defaultParams = reactive({
   doctype: options.value.doctype,
   filters: {},
   default_filters: options.value.defaultFilters,
-  order_by: options.value.defaultOrderBy,
+  order_by: "modified desc",
   page_length: pageLengthCount.value,
   page_length_count: pageLengthCount.value,
   view: options.value.view,
@@ -563,11 +547,10 @@ const isLoadingRows = computed(
 const exposeFunctions = {
   list,
   reload,
-  applyFilters,
   unselectAll: () => {},
 };
 
-/** Banner actions. `inline` picks the ones shown as buttons; the rest fill the "..." menu, as all do on a phone. */
+/** Banner actions. `inline` picks the ones shown as buttons; the rest fill the "..." menu. */
 function selectBannerOptions(
   selections: Set<string>,
   unselectAll = () => {},
@@ -597,8 +580,7 @@ function selectBannerOptions(
 
   return [...userActions, ...defaultActions].filter(
     (action) =>
-      Boolean(action.inline && !isMobileView.value) === inline &&
-      (action.condition?.() ?? true)
+      Boolean(action.inline) === inline && (action.condition?.() ?? true)
   );
 }
 
@@ -905,7 +887,7 @@ function updateColumns(obj) {
 function reload(reset: boolean = false) {
   if (reset) {
     defaultParams.filters = normalizeFilters(options.value.defaultFilters);
-    defaultParams.order_by = options.value.defaultOrderBy;
+    defaultParams.order_by = "modified desc";
     defaultParams.page_length = options.value.default_page_length;
     pageLengthCount.value = options.value.default_page_length;
     defaultParams.page_length_count = pageLengthCount.value;
@@ -1014,8 +996,7 @@ function switchToView(view: string): boolean {
   if (currentView) {
     // normalize so legacy dict-format saved views become list conditions
     viewFilters = normalizeFilters(currentView.filters);
-    defaultParams.order_by =
-      currentView.order_by || options.value.defaultOrderBy;
+    defaultParams.order_by = currentView.order_by || "modified desc";
     defaultParams.columns = currentView.columns;
     defaultParams.rows = currentView.rows;
     groupBy.value = options.value.groupBy
@@ -1032,7 +1013,7 @@ function switchToView(view: string): boolean {
     return false;
   }
   viewFilters = normalizeFilters(options.value.defaultFilters);
-  defaultParams.order_by = options.value.defaultOrderBy;
+  defaultParams.order_by = "modified desc";
   defaultParams.columns = [];
   defaultParams.rows = [];
   groupBy.value = null;

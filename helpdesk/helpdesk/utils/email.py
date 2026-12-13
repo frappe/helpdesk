@@ -39,3 +39,16 @@ def default_ticket_outgoing_email_account():
     )
 
     return query_get_one(r)
+
+
+def get_ticket_email_accounts() -> list[str]:
+    """Email Accounts whose mail opens tickets, by account or by IMAP folder."""
+    by_account = frappe.get_all(
+        "Email Account", {"append_to": "HD Ticket"}, pluck="name"
+    )
+    by_folder = frappe.get_all(
+        "IMAP Folder",
+        {"append_to": "HD Ticket", "parenttype": "Email Account"},
+        pluck="parent",
+    )
+    return sorted(set(by_account + by_folder))

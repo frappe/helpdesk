@@ -13,8 +13,8 @@ from frappe.utils import add_to_date, getdate, now_datetime
 
 from helpdesk.api.banners import BANNERS, dismiss_banner
 from helpdesk.api.dashboard import HelpdeskDashboard
-from helpdesk.api.doc import get_list_data
 from helpdesk.api.settings.field_dependency import create_update_field_dependency
+from helpdesk.api.suspended_email import get_suspended_emails
 from helpdesk.consts import DEFAULT_SLA, DEFAULT_TICKET_TEMPLATE
 from helpdesk.integrations.erpnext.utils import create_customer_field
 from helpdesk.utils import CUSTOMER_PORTAL_ROOT, get_customers, is_frappe_version
@@ -1133,11 +1133,10 @@ def make_inbox(**overrides: Any) -> str:
         return make_email_account(**overrides)
 
 
-def make_blocked_sender(sender: str) -> str:
-    """Block an exact address, or a whole domain such as @example.com."""
-    return (
-        frappe.get_doc({"doctype": "HD Blocked Sender", "sender": sender}).insert().name
-    )
+def make_blocked_sender(address: str) -> str:
+    """Block an address with an Email Rule, Frappe's list of spam senders."""
+    rule = {"doctype": "Email Rule", "email_id": address, "is_spam": 1}
+    return frappe.get_doc(rule).insert(ignore_permissions=True).name
 
 
 def make_raw_mail(sender: str, headers: str = "") -> str:
@@ -1181,6 +1180,11 @@ def pull_mail(account: str, *raws: str | bytes) -> list:
         return test_email_account.TestEmailAccount.mocked_get_inbound_mails(
             frappe.get_doc("Email Account", account), {'"INBOX"': inbox}
         )
+
+
+def receive_mail(account: str, *raws: str | bytes) -> list:
+    """The Communications an Email Account files for `raws`, as its scheduled pull does."""
+    return [mail.process() for mail in pull_mail(account, *raws)]
 
 
 def get_linked_email_accounts(user: str) -> set[str]:
@@ -1280,47 +1284,33 @@ def get_number_cards(agent: str, from_date: str, to_date: str) -> dict[str, dict
 
 
 def make_suspended_email(
-    reason: str = "Auto-Submitted: auto-generated",
+    headers: str = "Auto-Submitted: auto-generated\n",
     sender: str = "Alerts <alerts@example.com>",
     subject: str = "Disk almost full",
     to: str = "Support <support@example.com>",
     raw: str | bytes | None = None,
     email_account: str | None = None,
 ) -> str:
-    """A mail held back from tickets, as CustomEmailAccount.hold_email stores it.
+    """A mail the inbox held back from tickets; return its Communication.
 
     `raw` replaces the whole message; the other header arguments then do nothing.
     """
     message_id = f"<{frappe.generate_hash(length=12)}@example.com>"
     raw = raw or (
         f"Message-ID: {message_id}\nFrom: {sender}\nTo: {to}\nSubject: {subject}\n"
-        "Content-Type: text/plain; charset=utf-8\n\nThe disk is 91% full.\n"
+        f"{headers}Content-Type: text/plain; charset=utf-8\n\nThe disk is 91% full.\n"
     )
-    email = frappe.get_doc(
-        {
-            "doctype": "HD Suspended Email",
-            "reason": reason,
-            "message_id": message_id,
-            "email_account": email_account,
-        }
-    )
-    email.flags.raw = raw.encode() if isinstance(raw, str) else raw
-    return email.insert(ignore_permissions=True).name
+    (communication,) = receive_mail(email_account or make_inbox(), raw)
+    return communication.name
 
 
 def get_suspended_email_list(
-    filters: list | None = None, page_length: int = 20
+    filters: dict | None = None, page_length: int = 20
 ) -> dict:
-    """A page of suspended emails, as the list view asks for it."""
-    return get_list_data(
-        "HD Suspended Email",
-        filters=filters or [],
-        order_by="creation desc",
-        page_length=page_length,
-        is_default=True,
-    )
+    """A page of suspended emails, as the list asks for it."""
+    return get_suspended_emails(filters=filters, page_length=page_length)
 
 
-def get_suspended_email_names(filters: list | None = None) -> list[str]:
+def get_suspended_email_names(filters: dict | None = None) -> list[str]:
     """The names on the first page of suspended emails matching `filters`."""
     return [row.name for row in get_suspended_email_list(filters)["data"]]

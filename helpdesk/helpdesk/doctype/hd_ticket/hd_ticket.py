@@ -1175,6 +1175,11 @@ class HDTicket(Document, CustomerEditController):
             if self.redirect_communication_to_merge_target(c):
                 return
 
+        # a bounce or other machine mail on the ticket is not the customer replying
+        if c.sent_or_received == "Received" and c.get("held_as"):
+            self.publish_update()
+            return
+
         # If communication is incoming, then it is a reply from customer, and ticket must
         # be reopened.
         # handle re opening tickets for email
