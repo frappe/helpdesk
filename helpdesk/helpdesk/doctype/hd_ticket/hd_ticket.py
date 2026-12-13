@@ -222,7 +222,7 @@ class HDTicket(Document, CustomerEditController):
             "HD Settings", "send_acknowledgement_email"
         )
         # neither old mail nor mail an agent recovered gets an acknowledgement
-        muted = frappe.flags.initial_sync or frappe.flags.skip_ticket_acknowledgement
+        muted = frappe.flags.initial_sync or self.flags.skip_acknowledgement
         if self.source == "Email" and not muted and send_ack_email:
             self.send_acknowledgement_email()
 

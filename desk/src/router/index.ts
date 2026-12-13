@@ -59,7 +59,7 @@ const portalRoutes = [
     path: "/suspended-emails",
     name: "SuspendedEmails",
     component: () => import("@/pages/suspended-email/SuspendedEmails.vue"),
-    meta: { agent: true },
+    meta: { manager: true },
   },
   {
     path: "/notifications",
@@ -188,6 +188,8 @@ router.beforeEach(async (to, _, next) => {
   } else if (!!window.setup_pending !== (to.name === "Setup")) {
     next({ name: window.setup_pending ? "Setup" : "Home" });
   } else if (to.meta.agent && !authStore.isAgent) {
+    next({ name: "Home" });
+  } else if (to.meta.manager && !(authStore.isAdmin || authStore.isManager)) {
     next({ name: "Home" });
   } else {
     next();

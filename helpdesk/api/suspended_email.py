@@ -1,28 +1,35 @@
 import mimetypes
 from base64 import b64encode
 from email.utils import getaddresses
-from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import frappe
 from bs4 import BeautifulSoup
 from frappe import _
 from frappe.database.database import savepoint
+from frappe.email.receive import InboundMail
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Count, IfNull
+from frappe.utils import cint
 from frappe.utils.html_utils import sanitize_html
 
 from helpdesk.helpdesk.utils.email import get_ticket_email_accounts
-from helpdesk.overrides.email_account import BLOCKED, DELIVERY_FAILURE, is_blocked
-from helpdesk.utils import agent_manager_only, agent_only, get_customers
+from helpdesk.overrides.email_account import (
+    AUTOMATED,
+    BLOCKED,
+    DELIVERY_FAILURE,
+    is_blocked,
+)
+from helpdesk.utils import agent_manager_only, get_customers
 
 Communication = frappe.qb.DocType("Communication")
 INLINE_IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
 LIST_FIELDS = ("name", "sender", "sender_full_name", "subject", "held_as", "creation")
+MAX_PAGE_LENGTH = 100
 
 
 @frappe.whitelist()
-@agent_only
+@agent_manager_only
 def get_suspended_emails(
     filters: dict | None = None,
     order: str = "desc",
@@ -38,8 +45,8 @@ def get_suspended_emails(
         .orderby(
             Communication.creation, order=Order.asc if order == "asc" else Order.desc
         )
-        .offset(int(start))
-        .limit(int(page_length))
+        .offset(cint(start))
+        .limit(min(cint(page_length), MAX_PAGE_LENGTH))
         .run(as_dict=True)
     )
     total = query.select(Count("*")).run()[0][0]
@@ -47,7 +54,7 @@ def get_suspended_emails(
 
 
 @frappe.whitelist()
-@agent_only
+@agent_manager_only
 def get_suspended_email(name: str) -> dict:
     email = get_held_email(name)
     files = get_files(email)
@@ -79,7 +86,7 @@ def get_suspended_email(name: str) -> dict:
 
 
 @frappe.whitelist(methods=["GET"])
-@agent_only
+@agent_manager_only
 def download_attachment(name: str, file: str) -> None:
     """Send a held mail's file: agents cannot open the mail's private files directly."""
     email = get_held_email(name)
@@ -97,7 +104,7 @@ def download_attachment(name: str, file: str) -> None:
 
 
 @frappe.whitelist(methods=["POST"])
-@agent_only
+@agent_manager_only
 def recover_suspended_email(name: str) -> str:
     """Put a held mail on a ticket, without acknowledging it, and return the ticket."""
     # locked, so two agents cannot make two tickets from one mail
@@ -116,7 +123,7 @@ def recover_suspended_email(name: str) -> str:
 
 
 @frappe.whitelist(methods=["POST"])
-@agent_only
+@agent_manager_only
 def recover_suspended_emails(names: list[str]) -> dict[str, str]:
     """Recover each mail that can go on a ticket; map each recovered mail to its ticket."""
     tickets = {}
@@ -128,7 +135,7 @@ def recover_suspended_emails(names: list[str]) -> dict[str, str]:
 
 
 @frappe.whitelist(methods=["POST"])
-@agent_only
+@agent_manager_only
 def block_senders(names: list[str]) -> list[str]:
     """Block the address behind each held mail, and return those addresses."""
     senders = get_senders(names)
@@ -140,7 +147,7 @@ def block_senders(names: list[str]) -> list[str]:
 
 
 @frappe.whitelist(methods=["POST"])
-@agent_only
+@agent_manager_only
 def unblock_sender(name: str) -> str:
     """Unblock the address behind a held mail, and return that address."""
     sender = get_held_email(name).sender
@@ -149,7 +156,7 @@ def unblock_sender(name: str) -> str:
 
 
 @frappe.whitelist(methods=["POST"])
-@agent_only
+@agent_manager_only
 def delete_suspended_emails(names: list[str]) -> None:
     """Move held mail to Trash, where it stays so a server sending it again is ignored."""
     query = get_held_query({})
@@ -160,8 +167,10 @@ def delete_suspended_emails(names: list[str]) -> None:
         .where(Communication.name.isin(names))
         .run(pluck=True)
     )
-    for name in held:
-        frappe.db.set_value("Communication", name, "email_status", "Trash")
+    if held:
+        frappe.db.set_value(
+            "Communication", {"name": ("in", held)}, "email_status", "Trash"
+        )
 
 
 @frappe.whitelist()
@@ -176,9 +185,7 @@ def get_blocked_senders() -> list[str]:
 @frappe.whitelist(methods=["POST"])
 @agent_manager_only
 def add_blocked_sender(address: str) -> str:
-    address = address.strip().lower()
-    block(address)
-    return address
+    return block(address)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -187,14 +194,18 @@ def remove_blocked_sender(address: str) -> None:
     unblock(address)
 
 
-def block(address: str) -> None:
+def block(address: str) -> str:
     """Mark the address as spam in Email Rule, Frappe's list of blocked senders."""
+    address = (address or "").strip().lower()
+    if not address:
+        frappe.throw(_("Enter an email address to block."))
     if rule := frappe.db.exists("Email Rule", {"email_id": address}):
         frappe.db.set_value("Email Rule", rule, "is_spam", 1)
-        return
+        return address
     frappe.get_doc({"doctype": "Email Rule", "email_id": address, "is_spam": 1}).insert(
         ignore_permissions=True
     )
+    return address
 
 
 def unblock(address: str | None) -> None:
@@ -211,21 +222,26 @@ def get_held_query(filters: dict):
         frappe.qb.from_(Communication)
         .where(Communication.email_status == "Spam")
         .where(Communication.sent_or_received == "Received")
-        .where(IfNull(Communication.held_as, "") != "")
+        .where(Communication.held_as.isin([AUTOMATED, DELIVERY_FAILURE, BLOCKED]))
         .where(IfNull(Communication.reference_name, "") == "")
         .where(Communication.email_account.isin(accounts))
     )
     if sender := (filters.get("sender") or "").strip():
-        pattern = f"%{sender}%"
+        pattern = f"%{escape_like(sender)}%"
         query = query.where(
             Communication.sender.like(pattern)
             | Communication.sender_full_name.like(pattern)
         )
     if subject := (filters.get("subject") or "").strip():
-        query = query.where(Communication.subject.like(f"%{subject}%"))
+        query = query.where(Communication.subject.like(f"%{escape_like(subject)}%"))
     if held_as := filters.get("held_as"):
         query = query.where(Communication.held_as == held_as)
     return query
+
+
+def escape_like(text: str) -> str:
+    """Match `%` and `_` in a filter literally."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def get_held_email(name: str, for_update: bool = False):
@@ -267,20 +283,19 @@ def create_ticket_from(email) -> str:
     """A new ticket for a held mail, filled as the inbox fills one, with no acknowledgement."""
     if not email.sender:
         frappe.throw(_("This mail has no sender, so it cannot become a ticket."))
+    fields = InboundMail.get_email_fields("HD Ticket")
     ticket = frappe.new_doc("HD Ticket")
-    ticket.update(
-        {
-            "subject": (email.subject or "")[:140],
-            "raised_by": email.sender,
-            "email_account": email.email_account,
-        }
-    )
+    for field, value in (
+        (fields.subject_field, (email.subject or "")[:140]),
+        (fields.sender_field, email.sender),
+        (fields.sender_name_field, email.sender_full_name),
+        (fields.recipient_account_field, email.email_account),
+    ):
+        if field:
+            ticket.set(field, value)
     ticket.flags.ignore_mandatory = True
-    frappe.flags.skip_ticket_acknowledgement = True
-    try:
-        ticket.insert(ignore_permissions=True)
-    finally:
-        frappe.flags.skip_ticket_acknowledgement = False
+    ticket.flags.skip_acknowledgement = True
+    ticket.insert(ignore_permissions=True)
     return ticket.name
 
 
@@ -370,5 +385,5 @@ def get_inline_image(file) -> str | None:
     content_type = mimetypes.guess_type(file.file_name or "")[0]
     if content_type not in INLINE_IMAGE_TYPES:
         return None
-    path = Path(frappe.get_doc("File", file.name).get_full_path())
-    return f"data:{content_type};base64,{b64encode(path.read_bytes()).decode()}"
+    content = frappe.get_doc("File", file.name).get_content()
+    return f"data:{content_type};base64,{b64encode(content).decode()}"

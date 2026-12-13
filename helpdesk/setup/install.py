@@ -313,6 +313,7 @@ def get_custom_fields():
                 "options": "\nAutomated mail\nDelivery failure\nBlocked sender",
                 "insert_after": "email_status",
                 "read_only": 1,
+                "search_index": 1,
                 "depends_on": "eval:doc.held_as",
             },
         ],

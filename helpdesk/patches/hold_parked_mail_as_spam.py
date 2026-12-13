@@ -16,16 +16,14 @@ from helpdesk.setup.install import get_custom_fields
 def execute():
     """Mail parked as Unhandled Email is held as Spam now; parse failures stay."""
     create_custom_fields(get_custom_fields())
-    parked = frappe.get_all("Unhandled Email", fields=["name", "reason"])
-    names = [row.name for row in parked if is_parked_machine_mail(row.reason)]
     accounts = get_ticket_email_accounts()
     if not accounts:
         return
     # raw mail can be large, so read it a chunk at a time
-    for batch in create_batch(names, 200):
+    for batch in create_batch(get_parked_machine_mail(accounts), 200):
         for email in frappe.get_all(
             "Unhandled Email",
-            filters={"name": ["in", batch], "email_account": ["in", accounts]},
+            filters={"name": ["in", batch]},
             fields=["name", "creation", "email_account", "uid", "raw"],
         ):
             # one odd mail stays where it is and must not stop the upgrade
@@ -37,16 +35,23 @@ def execute():
                 frappe.log_error(title="Could not hold a parked email")
 
 
-def is_parked_machine_mail(reason: str | None) -> bool:
+def get_parked_machine_mail(accounts: list[str]) -> list[str]:
     """The inbox parked machine mail under these reasons, and only that mail."""
-    reason = reason or ""
-    return reason in (X_AUTO_GENERATED, *BOUNCE_REASONS) or reason.startswith(
-        AUTO_SUBMITTED_PREFIX
+    UnhandledEmail = frappe.qb.DocType("Unhandled Email")
+    return (
+        frappe.qb.from_(UnhandledEmail)
+        .select(UnhandledEmail.name)
+        .where(UnhandledEmail.email_account.isin(accounts))
+        .where(
+            UnhandledEmail.reason.isin([X_AUTO_GENERATED, *BOUNCE_REASONS])
+            | UnhandledEmail.reason.like(f"{AUTO_SUBMITTED_PREFIX}%")
+        )
+        .run(pluck=True)
     )
 
 
 def hold(email) -> None:
-    account = frappe.get_doc("Email Account", email.email_account)
+    account = frappe.get_cached_doc("Email Account", email.email_account)
     # parked mail kept no IMAP folder; its account opens tickets
     mail = CustomInboundMail(
         (email.raw or "").encode(), account, email.uid, append_to="HD Ticket"
@@ -58,8 +63,9 @@ def hold(email) -> None:
         communication = mail.process()
     except SentEmailInInboxError:
         return
-    # it arrived when it was parked
-    communication.db_set("creation", email.creation, update_modified=False)
+    # it arrived when it was parked; a mail already in the system keeps its own
+    if mail.flags.is_new_communication:
+        communication.db_set("creation", email.creation, update_modified=False)
     frappe.delete_doc(
         "Unhandled Email", email.name, ignore_permissions=True, delete_permanently=True
     )

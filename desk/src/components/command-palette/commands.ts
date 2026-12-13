@@ -96,7 +96,7 @@ function navigateCommands(): Command[] {
         weight: 0.7, // nav links are noise once the user has typed something real
         perform: () => router.push({ name: option.to }),
       })),
-    ...(useAuthStore().isAgent
+    ...(useAuthStore().isAdmin || useAuthStore().isManager
       ? [
           {
             id: "go-SuspendedEmails",

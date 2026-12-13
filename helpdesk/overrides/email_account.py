@@ -66,6 +66,7 @@ def get_held_as(reason: str | None) -> str | None:
 
 def is_blocked(address: str | None) -> bool:
     """Whether an Email Rule marks this exact address as spam."""
+    address = (address or "").strip().lower()
     return bool(
         address and frappe.db.exists("Email Rule", {"email_id": address, "is_spam": 1})
     )
