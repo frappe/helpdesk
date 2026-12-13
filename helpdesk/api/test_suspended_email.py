@@ -90,7 +90,8 @@ class TestSuspendedEmail(IntegrationTestCase):
         frappe.db.delete("Communication", {"held_as": ["is", "set"]})
         frappe.db.delete("Unhandled Email")
 
-    def test_managers_list_held_mail_newest_first(self):
+    def test_agents_and_managers_list_held_mail_newest_first(self):
+        agent = create_agent(unique_email("agent")).name
         manager = make_agent_manager()
         with self.freeze_time("2026-12-01 10:00:00"):
             alert = make_suspended_email()
@@ -101,7 +102,7 @@ class TestSuspendedEmail(IntegrationTestCase):
                 subject="Undelivered Mail Returned to Sender",
             )
 
-        for user in ("Administrator", manager):
+        for user in ("Administrator", agent, manager):
             with self.set_user(user):
                 emails = get_suspended_email_list()
                 self.assertEqual([row.name for row in emails["data"]], [bounce, alert])
@@ -166,30 +167,42 @@ class TestSuspendedEmail(IntegrationTestCase):
 
         self.assertEqual(get_suspended_email_names(), [])
 
-    def test_agents_and_customers_cannot_reach_held_mail(self):
-        agent = create_agent(unique_email("agent")).name
+    def test_customers_cannot_reach_held_mail(self):
         customer = create_user(unique_email("customer")).name
         name = make_suspended_email()
 
-        for user in (agent, customer):
-            with self.set_user(user):
-                self.assert_cannot_reach(name)
+        with self.set_user(customer):
+            for call in (
+                get_suspended_email_list,
+                lambda: get_suspended_email(name),
+                lambda: download_attachment(name, "any-file"),
+                *self.get_actions(name),
+            ):
+                with self.assertRaises(frappe.PermissionError):
+                    call()
         self.assertEqual(get_suspended_email_names(), [name])
 
-    def assert_cannot_reach(self, name: str):
-        for call in (
-            get_suspended_email_list,
-            lambda: get_suspended_email(name),
+    def test_agents_read_held_mail_but_cannot_act_on_it(self):
+        agent = create_agent(unique_email("agent")).name
+        name = make_suspended_email()
+
+        with self.set_user(agent):
+            self.assertEqual(get_suspended_email(name)["name"], name)
+            for call in self.get_actions(name):
+                with self.assertRaises(frappe.PermissionError):
+                    call()
+        self.assertEqual(get_suspended_email_names(), [name])
+
+    @staticmethod
+    def get_actions(name: str) -> tuple:
+        return (
             lambda: delete_suspended_emails([name]),
             lambda: recover_suspended_email(name),
             lambda: recover_suspended_emails([name]),
             lambda: block_senders([name]),
             lambda: unblock_sender(name),
-            lambda: download_attachment(name, "any-file"),
             get_blocked_senders,
-        ):
-            with self.assertRaises(frappe.PermissionError):
-                call()
+        )
 
     def test_opening_a_mail_returns_its_safe_content_and_files(self):
         with self.freeze_time("2026-12-02 10:00:00"):
@@ -218,8 +231,8 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertIsNone(email["customer"])
         self.assertFalse(email["blocked"])
 
-    def test_managers_download_a_held_mails_files_and_only_its_files(self):
-        manager = make_agent_manager()
+    def test_agents_download_a_held_mails_files_and_only_its_files(self):
+        agent = create_agent(unique_email("agent")).name
         name = make_suspended_email(raw=ALERT_WITH_FILES)
         other = make_suspended_email(raw=ALERT_WITH_FILES)
         (csv,) = [
@@ -229,7 +242,7 @@ class TestSuspendedEmail(IntegrationTestCase):
         ]
         other_csv = get_suspended_email(other)["attachments"][0]["name"]
 
-        with self.set_user(manager):
+        with self.set_user(agent):
             download_attachment(name, csv["name"])
             response = frappe.local.response
             self.assertEqual(response.type, "download")

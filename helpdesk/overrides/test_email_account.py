@@ -9,8 +9,10 @@ from frappe.email.doctype.email_account import test_email_account as frappe_emai
 from frappe.email.receive import EmailServer
 from frappe.tests import IntegrationTestCase
 
+from helpdesk.helpdesk.doctype.hd_ticket.api import get_one
 from helpdesk.overrides.email_account import auto_generated_reason
 from helpdesk.test_utils import (
+    create_contact,
     get_suspended_email_names,
     make_blocked_sender,
     make_inbox,
@@ -166,6 +168,19 @@ class TestHeldMail(IntegrationTestCase):
         after = frappe.db.get_value("HD Ticket", self.ticket.name, fields, as_dict=True)
         self.assertEqual(after, before)
         self.assertEqual(get_suspended_email_names(), [])
+
+    def test_customers_do_not_see_machine_mail_on_their_ticket(self):
+        customer = self.ticket.raised_by
+        create_contact("Held Mail Customer", customer)
+        raw = f"In-Reply-To: <{self.message_id}>\n" + GMAIL_BOUNCE
+        (bounce,) = receive_mail(self.account, raw)
+
+        def shown(user):
+            with self.set_user(user):
+                return [c.name for c in get_one(self.ticket.name)["communications"]]
+
+        self.assertNotIn(bounce.name, shown(customer))
+        self.assertIn(bounce.name, shown("Administrator"))
 
     def test_machine_mail_answering_nothing_is_held_and_opens_no_ticket(self):
         tickets = frappe.db.count("HD Ticket")

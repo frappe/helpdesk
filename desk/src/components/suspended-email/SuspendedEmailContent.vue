@@ -151,6 +151,7 @@ const props = defineProps<{
   recovering: boolean;
   unblocking: boolean;
   blockedAt: number;
+  canManage: boolean;
 }>();
 const emit = defineEmits<{ recover: []; block: []; unblock: [] }>();
 
@@ -175,7 +176,9 @@ watch(
 const actionStyle = { variant: "outline", size: "sm" } as const;
 
 // a blocked sender's mail only offers to unblock them; one with no sender, nothing
-const canAct = computed(() => email.data.sender && !email.data.blocked);
+const canAct = computed(
+  () => props.canManage && email.data.sender && !email.data.blocked
+);
 const recoverAction = computed(() =>
   canAct.value
     ? {
@@ -196,12 +199,16 @@ const blockAction = computed(() =>
     : undefined
 );
 
-const unblockAction = computed(() => ({
-  ...actionStyle,
-  label: __("Unblock sender"),
-  loading: props.unblocking,
-  onClick: () => emit("unblock"),
-}));
+const unblockAction = computed(() =>
+  props.canManage
+    ? {
+        ...actionStyle,
+        label: __("Unblock sender"),
+        loading: props.unblocking,
+        onClick: () => emit("unblock"),
+      }
+    : undefined
+);
 
 const senderName = computed(
   () => email.data.sender_full_name || email.data.sender || __("Unknown sender")

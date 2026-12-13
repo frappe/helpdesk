@@ -13,7 +13,13 @@
 
     <div class="flex min-h-0 flex-1">
       <div class="relative flex min-w-0 flex-1 flex-col">
-        <div class="flex items-center justify-between gap-2 px-5 pb-4 pt-4">
+        <!-- as in ListViewBuilder: out of the flow when empty, so the empty state centers -->
+        <div
+          :class="[
+            'flex items-center justify-between gap-2 px-5 pb-4 pt-4',
+            rows.length || !emails.data ? 'relative' : 'absolute inset-x-0',
+          ]"
+        >
           <!-- scrolls sideways on a phone, as the ticket list's filters do -->
           <div
             class="-ms-1 flex flex-1 items-center gap-2 overflow-x-auto py-1 pe-4 ps-1"
@@ -64,7 +70,7 @@
           :rows="rows"
           row-key="name"
           :options="{
-            selectable: true,
+            selectable: canManage,
             showTooltip: false,
             onRowClick: (row: HeldEmailRow) => (openName = row.name),
           }"
@@ -149,11 +155,7 @@
           v-else-if="emails.loading && !emails.data"
           :columns="columns"
         />
-        <EmptyState
-          v-else-if="emails.data"
-          variant="badge"
-          v-bind="emptyState"
-        />
+        <EmptyState v-else-if="emails.data" v-bind="emptyState" />
 
         <div v-if="rows.length" class="border-t px-3 py-2 sm:px-5">
           <ListFooter
@@ -183,6 +185,7 @@
         :recovering="recovery.loading"
         :unblocking="unblocking.loading"
         :blocked-at="blockedAt"
+        :can-manage="canManage"
         @move="move"
         @remove="confirmDelete([openName], true)"
         @recover="recover"
@@ -194,7 +197,6 @@
       <div v-else class="relative hidden w-[28rem] shrink-0 border-s lg:block">
         <EmptyState
           v-if="emails.data"
-          variant="badge"
           :icon="LucideMailOpen"
           title="No email open"
           :description="
@@ -215,6 +217,7 @@ import LayoutHeader from "@/components/LayoutHeader.vue";
 import TicketViewBreadcrumbs from "@/components/TicketViewBreadcrumbs.vue";
 import { Reload } from "@/components/view-controls";
 import SuspendedEmailPanel from "@/components/suspended-email/SuspendedEmailPanel.vue";
+import { useAuthStore } from "@/stores/auth";
 import { __ } from "@/translation";
 import { dateFormat } from "@/utils";
 import { refDebounced, useMediaQuery } from "@vueuse/core";
@@ -245,6 +248,10 @@ import LucideMail from "~icons/lucide/mail";
 import LucideMailCheck from "~icons/lucide/mail-check";
 import LucideMailOpen from "~icons/lucide/mail-open";
 import LucideMailWarning from "~icons/lucide/mail-warning";
+
+// agents read held mail; only managers act on it
+const { isAdmin, isManager } = useAuthStore();
+const canManage = isAdmin || isManager;
 
 interface HeldEmailRow {
   name: string;

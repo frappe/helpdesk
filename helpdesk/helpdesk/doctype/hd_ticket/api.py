@@ -5,6 +5,7 @@ import frappe
 from bs4 import BeautifulSoup
 from frappe import _
 from frappe.model.document import get_controller
+from frappe.query_builder.functions import IfNull
 from frappe.rate_limiter import rate_limit
 from frappe.utils import get_user_info_for_avatar, now_datetime
 from frappe.utils.caching import redis_cache
@@ -163,7 +164,8 @@ def get_communications(ticket: str):
     if not frappe.has_permission("HD Ticket", "read", ticket):
         return []
     QBCommunication = frappe.qb.DocType("Communication")
-    communications = (
+    viewer_is_agent = is_agent()
+    query = (
         frappe.qb.from_(QBCommunication)
         .select(
             QBCommunication.bcc,
@@ -182,13 +184,15 @@ def get_communications(ticket: str):
         .where(QBCommunication.reference_doctype == "HD Ticket")
         .where(QBCommunication.reference_name == ticket)
         .orderby(QBCommunication.creation, order=Order.asc)
-        .run(as_dict=True)
     )
+    if not viewer_is_agent:
+        # bounces and auto-replies on the ticket are for agents
+        query = query.where(IfNull(QBCommunication.held_as, "") == "")
+    communications = query.run(as_dict=True)
     for c in communications:
         c.author_id = c.user if c.sent_or_received == "Sent" and c.user else c.sender
     authors = {c.author_id for c in communications if c.author_id}
     agents = {author for author in authors if is_agent(author)}
-    viewer_is_agent = is_agent()
     attachments = get_attachments_by_name(
         "Communication", [c.name for c in communications]
     )

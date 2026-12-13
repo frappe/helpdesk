@@ -60,7 +60,8 @@ const dropdownOptions = computed(() => {
       onClick: () => router.push({ name: "TicketsAgent" }),
     },
   ];
-  if (authStore.isAdmin || authStore.isManager) {
+  // a System Manager gets into the desk without being an agent
+  if (authStore.isAgent) {
     defaultViews.push({
       label: __("Suspended emails"),
       icon: "lucide-mail-warning",

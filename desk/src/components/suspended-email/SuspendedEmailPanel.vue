@@ -26,6 +26,7 @@
         {{ __("{0} of {1}", [index + 1, total]) }}
       </span>
       <Button
+        v-if="canManage"
         class="ms-auto lg:-me-2"
         variant="ghost"
         theme="red"
@@ -37,6 +38,7 @@
       <!-- beside the list an email is always open, so only a phone closes it -->
       <Button
         class="-me-2 lg:hidden"
+        :class="{ 'ms-auto': !canManage }"
         variant="ghost"
         icon="lucide-x"
         :label="__('Close')"
@@ -51,6 +53,7 @@
       :recovering="recovering"
       :unblocking="unblocking"
       :blocked-at="blockedAt"
+      :can-manage="canManage"
       @recover="emit('recover')"
       @block="emit('block')"
       @unblock="emit('unblock')"
@@ -70,6 +73,7 @@ defineProps<{
   recovering: boolean;
   unblocking: boolean;
   blockedAt: number;
+  canManage: boolean;
 }>();
 const emit = defineEmits<{
   move: [step: number];

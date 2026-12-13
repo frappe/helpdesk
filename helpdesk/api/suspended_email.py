@@ -20,7 +20,7 @@ from helpdesk.overrides.email_account import (
     DELIVERY_FAILURE,
     is_blocked,
 )
-from helpdesk.utils import agent_manager_only, get_customers
+from helpdesk.utils import agent_manager_only, agent_only, get_customers
 
 Communication = frappe.qb.DocType("Communication")
 INLINE_IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
@@ -29,7 +29,7 @@ MAX_PAGE_LENGTH = 100
 
 
 @frappe.whitelist()
-@agent_manager_only
+@agent_only
 def get_suspended_emails(
     filters: dict | None = None,
     order: str = "desc",
@@ -54,7 +54,7 @@ def get_suspended_emails(
 
 
 @frappe.whitelist()
-@agent_manager_only
+@agent_only
 def get_suspended_email(name: str) -> dict:
     email = get_held_email(name)
     files = get_files(email)
@@ -86,7 +86,7 @@ def get_suspended_email(name: str) -> dict:
 
 
 @frappe.whitelist(methods=["GET"])
-@agent_manager_only
+@agent_only
 def download_attachment(name: str, file: str) -> None:
     """Send a held mail's file: agents cannot open the mail's private files directly."""
     email = get_held_email(name)
