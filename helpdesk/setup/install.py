@@ -3,6 +3,10 @@ from datetime import datetime
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.permissions import add_permission, update_permission_property
+from frappe.website.doctype.website_settings.website_settings import (
+    add_signup_role,
+    remove_signup_role,
+)
 
 from helpdesk.consts import DEFAULT_ARTICLE_CATEGORY, DEFAULT_SLA
 from helpdesk.helpdesk.doctype.hd_customer.hd_customer import CUSTOMER_ROLES
@@ -20,6 +24,7 @@ from .welcome_ticket import create_welcome_ticket
 def before_uninstall():
     # The portal's route goes with the app
     clear_website_home_page()
+    remove_signup_role("HD Customer")
 
 
 def after_install():
@@ -232,27 +237,9 @@ def setup_customer_role(fresh_install=True):
         role_doc.save()
 
     if fresh_install:
-        set_portal_defaults(overwrite=True)
+        add_signup_role("HD Customer")
         # Single defaults aren't stored on install; the home pages assume it
         frappe.db.set_single_value("HD Settings", "prefer_knowledge_base", 1)
-
-
-def set_portal_defaults(overwrite=False):
-    """Writes the Single directly: a save fails on stale menu rows."""
-    defaults = {
-        "default_role": "HD Customer",
-        # agents fall back to it; customers get theirs from their role
-        "default_portal_home": "/helpdesk",
-    }
-    if overwrite:
-        to_set = defaults
-    else:
-        current = frappe.db.get_singles_dict("Portal Settings")
-        to_set = {
-            field: value for field, value in defaults.items() if not current.get(field)
-        }
-    if to_set:
-        frappe.db.set_single_value("Portal Settings", to_set)
 
 
 def add_website_settings_permission():
