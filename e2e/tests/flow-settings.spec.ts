@@ -266,7 +266,8 @@ test.describe("Flow settings for a user who reads German", () => {
         await expect(
           dialog.getByRole("tab", { name, exact: true }),
         ).toBeVisible();
-      await dialog.getByRole("tab", { name: "Allgemein", exact: true }).click();
+      // Chat preferences, last: Crowdin has no German for its name yet
+      await dialog.getByRole("tab").last().click();
       await expect(
         dialog.getByText("Hilfsmodell", { exact: true }),
       ).toBeVisible();
