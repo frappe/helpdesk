@@ -70,6 +70,8 @@ const FlowModels = flowPanel("models");
 const FlowAgents = flowPanel("agents", "AI agents");
 const FlowKnowledge = flowPanel("knowledge");
 const FlowAdvanced = flowPanel("advanced");
+// until Flow is set up, only Models shows: the other pages need a model to work with
+const flowOn = () => isFlowEnabled().value === true;
 
 const auth = useAuthStore();
 
@@ -237,7 +239,7 @@ export const tabs = computed(() => {
     {
       label: __("Flow"),
       // Flow's records are site-wide, so only System Managers see them
-      condition: () => auth.isAdmin && isFlowEnabled().value === true,
+      condition: () => auth.isAdmin,
       items: [
         {
           label: __("Models"),
@@ -249,16 +251,19 @@ export const tabs = computed(() => {
           label: __("AI agents"),
           icon: markRaw(LucideBot),
           component: FlowAgents,
+          condition: flowOn,
         },
         {
           label: __("Knowledge"),
           icon: markRaw(LucideDatabase),
           component: FlowKnowledge,
+          condition: flowOn,
         },
         {
           label: __("Advanced"),
           icon: markRaw(LucideSlidersVertical),
           component: FlowAdvanced,
+          condition: flowOn,
         },
       ],
     },

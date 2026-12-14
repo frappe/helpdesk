@@ -706,55 +706,56 @@ test.describe("Flow settings look in Helpdesk", () => {
         await shot(page, `look-empty-${viewport}`);
       });
 
-      test("Models with no provider shows a round badge in the middle, and a default Connect provider", async ({
+      test("before Flow is set up, the group has only Models, with Flow's mark and a way to connect", async ({
         page,
       }) => {
-        // Flow stays on only while a model exists, so the empty provider list is stubbed
+        // Flow stays on only while a model exists, so Flow off and the empty provider list are stubbed
         await page.route(
           "**/api/method/frappe.flow.api.setup.services*",
           (route) =>
             route.fulfill({ json: { message: { services: [], other: [] } } }),
         );
+        await page.route("**/api/method/frappe.flow.api.is_enabled*", (route) =>
+          route.fulfill({ json: { message: false } }),
+        );
         await page.goto("/helpdesk/tickets");
         const dialog = await openSettings(page, "Models");
         await expect(
-          dialog.getByText("No providers yet", { exact: true }),
+          dialog.getByRole("button", { name: "AI agents", exact: true }),
+        ).toHaveCount(0);
+        await expect(
+          dialog.getByRole("button", { name: "Knowledge", exact: true }),
+        ).toHaveCount(0);
+        const empty = dialog.locator("[data-empty-state]");
+        await expect(empty.locator("svg").first()).toBeVisible();
+        await expect(
+          empty.getByText("Set up Flow", { exact: true }),
         ).toBeVisible();
         await expect(
-          dialog.getByText(
-            "Connect a provider, then add the models chats can use.",
-            { exact: true },
-          ),
+          empty.getByText("Connect a provider to get started.", {
+            exact: true,
+          }),
         ).toBeVisible();
-        await expect(
-          dialog.locator(".lucide-server").last().locator(".."),
-        ).toHaveCSS("width", "58px");
-        await expectEmptyBadge(dialog);
-        // a solid button is dark on the light page; the default stays light
-        const connect = dialog.getByRole("button", {
-          name: "Connect provider",
-        });
-        const [bg, ink] = await connect.evaluate((el) => {
-          const sum = (color: string) =>
-            color
-              .match(/[\d.]+/g)!
-              .slice(0, 3)
-              .reduce((total, value) => total + Number(value), 0);
-          const style = getComputedStyle(el);
-          return [sum(style.backgroundColor), sum(style.color)];
-        });
-        expect(bg).toBeGreaterThan(ink);
         await shot(page, `models-empty-${viewport}`);
 
-        await connect.click();
+        await empty.getByRole("button", { name: "Connect a provider" }).click();
         await expect(
           dialog.getByRole("heading", {
             name: /^(Back: )?Connect a provider$/,
           }),
         ).toBeVisible();
+        await expect(empty).toBeHidden();
+
+        // a new custom provider's way back is the provider tiles, not the empty page
+        await dialog.getByRole("button", { name: "Custom provider" }).click();
+        await dialog
+          .getByRole("button", { name: "Back: Custom provider" })
+          .click();
         await expect(
-          dialog.getByText("No providers yet", { exact: true }),
-        ).toBeHidden();
+          dialog.getByRole("heading", {
+            name: /^(Back: )?Connect a provider$/,
+          }),
+        ).toBeVisible();
       });
 
       test("a long list searches at full width, says when nothing matches, and clears with its x", async ({
