@@ -22,7 +22,6 @@ from helpdesk.overrides.email_account import (
 )
 from helpdesk.utils import agent_manager_only, agent_only, get_customers
 
-Communication = frappe.qb.DocType("Communication")
 INLINE_IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
 LIST_FIELDS = ("name", "sender", "sender_full_name", "subject", "held_as", "creation")
 MAX_PAGE_LENGTH = 100
@@ -37,6 +36,7 @@ def get_suspended_emails(
     page_length: int = 20,
 ) -> dict:
     """A page of held mail, newest first unless `order` is "asc", and how many match."""
+    Communication = frappe.qb.DocType("Communication")
     query = get_held_query(filters or {})
     if query is None:
         return {"data": [], "total_count": 0}
@@ -159,6 +159,7 @@ def unblock_sender(name: str) -> str:
 @agent_manager_only
 def delete_suspended_emails(names: list[str]) -> None:
     """Move held mail to Trash, where it stays so a server sending it again is ignored."""
+    Communication = frappe.qb.DocType("Communication")
     query = get_held_query({})
     if not names or query is None:
         return
@@ -215,6 +216,7 @@ def unblock(address: str | None) -> None:
 
 def get_held_query(filters: dict):
     """Held mail of the inboxes that open tickets, narrowed by the list's filters."""
+    Communication = frappe.qb.DocType("Communication")
     accounts = get_ticket_email_accounts()
     if not accounts:
         return None
@@ -245,6 +247,7 @@ def escape_like(text: str) -> str:
 
 
 def get_held_email(name: str, for_update: bool = False):
+    Communication = frappe.qb.DocType("Communication")
     query = get_held_query({})
     held = query and query.select(Communication.name).where(Communication.name == name)
     if not (held and (held.for_update() if for_update else held).run()):
@@ -253,6 +256,7 @@ def get_held_email(name: str, for_update: bool = False):
 
 
 def get_senders(names: list[str]) -> list[str]:
+    Communication = frappe.qb.DocType("Communication")
     query = get_held_query({})
     if not names or query is None:
         return []
