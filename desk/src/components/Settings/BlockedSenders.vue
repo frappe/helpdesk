@@ -82,17 +82,17 @@ const senders = createResource({
   auto: true,
 });
 const adding = createResource({
-  url: "helpdesk.api.suspended_email.add_blocked_sender",
+  url: "helpdesk.api.suspended_email.block_senders",
 });
 const removing = createResource({
-  url: "helpdesk.api.suspended_email.remove_blocked_sender",
+  url: "helpdesk.api.suspended_email.unblock_sender",
 });
 
 function add() {
   adding.submit(
-    { address: entry.value },
+    { addresses: [entry.value] },
     {
-      onSuccess(address: string) {
+      onSuccess([address]: string[]) {
         entry.value = "";
         senders.reload();
         toast.success(__("{0} blocked", [address]));

@@ -154,7 +154,11 @@ const props = defineProps<{
   blockedAt: number;
   canManage: boolean;
 }>();
-const emit = defineEmits<{ recover: []; block: []; unblock: [] }>();
+const emit = defineEmits<{
+  recover: [];
+  block: [address: string];
+  unblock: [address: string];
+}>();
 
 // the shown mail stays until the next one arrives, so moving between mails does not flash
 const email = createResource({
@@ -215,7 +219,7 @@ const blockAction = computed(() =>
         size: "sm" as const,
         disabled: !isShown.value,
         label: __("Block sender"),
-        onClick: () => emit("block"),
+        onClick: () => emit("block", email.data.sender),
       }
     : undefined
 );
@@ -226,7 +230,7 @@ const unblockAction = computed(() =>
         ...actionStyle.value,
         label: __("Unblock sender"),
         loading: props.unblocking,
-        onClick: () => emit("unblock"),
+        onClick: () => emit("unblock", email.data.sender),
       }
     : undefined
 );

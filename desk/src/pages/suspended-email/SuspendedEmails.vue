@@ -78,23 +78,68 @@
         />
       </div>
 
-      <SuspendedEmailPanel
+      <aside
         v-if="openName"
-        class="fixed inset-0 z-20 lg:static lg:w-[28rem] lg:shrink-0 lg:border-s"
-        :name="openName"
-        :index="openIndex"
-        :total="totalCount"
-        :recovering="recovery.loading"
-        :unblocking="unblocking.loading"
-        :blocked-at="blockedAt"
-        :can-manage="canManage"
-        @move="move"
-        @remove="confirmDelete([openName], true)"
-        @recover="recover([openName])"
-        @block="block([openName])"
-        @unblock="unblock"
-        @close="open('')"
-      />
+        class="fixed inset-0 z-20 flex min-h-0 flex-col bg-surface-base lg:static lg:w-[28rem] lg:shrink-0 lg:border-s"
+        :aria-label="__('Email')"
+      >
+        <!-- the outer buttons pull out so their icons line up with the text below -->
+        <div class="flex h-12 shrink-0 items-center gap-1 border-b px-7">
+          <Button
+            class="-ms-2"
+            variant="ghost"
+            icon="lucide-chevron-up"
+            :label="__('Previous email')"
+            :tooltip="__('Previous email')"
+            :disabled="openIndex <= 0"
+            @click="move(-1)"
+          />
+          <Button
+            variant="ghost"
+            icon="lucide-chevron-down"
+            :label="__('Next email')"
+            :tooltip="__('Next email')"
+            :disabled="openIndex < 0 || openIndex >= totalCount - 1"
+            @click="move(1)"
+          />
+          <span
+            v-if="openIndex >= 0"
+            class="ms-1 text-sm tabular-nums text-ink-gray-5"
+          >
+            {{ __("{0} of {1}", [openIndex + 1, totalCount]) }}
+          </span>
+          <Button
+            v-if="canManage"
+            class="ms-auto lg:-me-2"
+            variant="ghost"
+            theme="red"
+            icon="lucide-trash-2"
+            :label="__('Delete')"
+            :tooltip="__('Delete')"
+            @click="confirmDelete([openName], true)"
+          />
+          <!-- beside the list an email is always open, so only a phone closes it -->
+          <Button
+            class="-me-2 lg:hidden"
+            :class="{ 'ms-auto': !canManage }"
+            variant="ghost"
+            icon="lucide-x"
+            :label="__('Close')"
+            :tooltip="__('Close')"
+            @click="open('')"
+          />
+        </div>
+        <SuspendedEmailContent
+          :name="openName"
+          :recovering="recovery.loading"
+          :unblocking="unblocking.loading"
+          :blocked-at="blockedAt"
+          :can-manage="canManage"
+          @recover="recover([openName])"
+          @block="(address) => block([address])"
+          @unblock="unblock"
+        />
+      </aside>
       <!-- the column keeps its place even with no email to show -->
       <div v-else class="relative hidden w-[28rem] shrink-0 border-s lg:block">
         <EmptyState
@@ -117,7 +162,7 @@ import EmptyState from "@/components/EmptyState.vue";
 import LayoutHeader from "@/components/LayoutHeader.vue";
 import ViewBreadcrumbs from "@/components/ViewBreadcrumbs.vue";
 import { Reload } from "@/components/view-controls";
-import SuspendedEmailPanel from "@/components/suspended-email/SuspendedEmailPanel.vue";
+import SuspendedEmailContent from "@/components/suspended-email/SuspendedEmailContent.vue";
 import { useAuthStore } from "@/stores/auth";
 import { __ } from "@/translation";
 import { dateFormat } from "@/utils";
@@ -126,6 +171,7 @@ import { useListView } from "@framework/ui/ListView";
 import { QuickFilter } from "@framework/ui/QuickFilter";
 import { useMediaQuery } from "@vueuse/core";
 import {
+  Button,
   createResource,
   dayjsLocal,
   dialog,
@@ -271,7 +317,15 @@ watch(
 
 const bulkActions = [
   { label: __("Recover"), onClick: (names: string[]) => recover(names) },
-  { label: __("Block senders"), onClick: (names: string[]) => block(names) },
+  {
+    label: __("Block senders"),
+    onClick: (names: string[]) =>
+      block(
+        rows.value
+          .filter((row) => names.includes(row.name))
+          .map((row) => row.sender)
+      ),
+  },
   {
     label: __("Delete"),
     theme: "red" as const,
@@ -333,9 +387,9 @@ const blocking = createResource({
 });
 const blockedAt = ref(0);
 
-function block(names: string[]) {
+function block(addresses: string[]) {
   blocking.submit(
-    { names },
+    { addresses },
     {
       onSuccess(senders: string[]) {
         selection.value = [];
@@ -354,11 +408,11 @@ const unblocking = createResource({
   url: "helpdesk.api.suspended_email.unblock_sender",
 });
 
-function unblock() {
+function unblock(address: string) {
   unblocking.submit(
-    { name: openName.value },
+    { address },
     {
-      onSuccess(address: string) {
+      onSuccess() {
         blockedAt.value++;
         toast.success(__("{0} unblocked", [address]));
       },

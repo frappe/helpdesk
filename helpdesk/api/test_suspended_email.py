@@ -4,7 +4,6 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from helpdesk.api.suspended_email import (
-    add_blocked_sender,
     block_senders,
     delete_suspended_emails,
     get_blocked_senders,
@@ -12,7 +11,6 @@ from helpdesk.api.suspended_email import (
     get_suspended_emails,
     recover_suspended_email,
     recover_suspended_emails,
-    remove_blocked_sender,
     unblock_sender,
 )
 from helpdesk.overrides.email_account import is_blocked
@@ -219,10 +217,9 @@ class TestSuspendedEmail(IntegrationTestCase):
     def get_actions(name: str) -> tuple:
         return (
             lambda: delete_suspended_emails([name]),
-            lambda: recover_suspended_email(name),
             lambda: recover_suspended_emails([name]),
-            lambda: block_senders([name]),
-            lambda: unblock_sender(name),
+            lambda: block_senders(["spam@example.com"]),
+            lambda: unblock_sender("spam@example.com"),
             get_blocked_senders,
         )
 
@@ -427,8 +424,8 @@ class TestSuspendedEmail(IntegrationTestCase):
         untouched = make_suspended_email(sender=other)
 
         with self.set_user(manager):
-            self.assertEqual(block_senders([first, second]), [sender])
-            self.assertEqual(block_senders([first]), [sender])
+            self.assertEqual(block_senders([sender, f" {sender.upper()}"]), [sender])
+            self.assertEqual(block_senders([sender]), [sender])
 
         self.assertTrue(get_suspended_email(second)["blocked"])
         self.assertFalse(get_suspended_email(untouched)["blocked"])
@@ -438,18 +435,15 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertCountEqual(get_suspended_email_names(), [first, second, untouched])
 
         with self.set_user(manager):
-            self.assertEqual(unblock_sender(first), sender)
+            unblock_sender(sender)
             # a second manager may have got there first
-            self.assertEqual(unblock_sender(first), sender)
+            unblock_sender(sender)
         self.assertFalse(is_blocked(sender))
 
-    def test_mail_with_no_sender_has_nothing_to_block(self):
-        name = make_suspended_email(
-            raw="Auto-Submitted: auto-generated\nSubject: x\n\nhi"
-        )
-
-        with self.assertRaises(frappe.ValidationError):
-            block_senders([name])
+    def test_no_address_has_nothing_to_block(self):
+        for addresses in ([], ["", "   "]):
+            with self.assertRaises(frappe.ValidationError):
+                block_senders(addresses)
 
     def test_managers_keep_the_blocked_list_and_agents_cannot(self):
         agent = create_agent(unique_email("agent")).name
@@ -457,19 +451,17 @@ class TestSuspendedEmail(IntegrationTestCase):
         address = unique_email("spam")
 
         with self.set_user(manager):
-            self.assertEqual(add_blocked_sender(f"  {address.upper()} "), address)
+            self.assertEqual(block_senders([f"  {address.upper()} "]), [address])
             self.assertIn(address, get_blocked_senders())
             with self.assertRaises(frappe.ValidationError):
-                add_blocked_sender("@example.com")
-            with self.assertRaises(frappe.ValidationError):
-                add_blocked_sender("   ")
-            remove_blocked_sender(address)
+                block_senders(["@example.com"])
+            unblock_sender(address)
             self.assertNotIn(address, get_blocked_senders())
         with self.set_user(agent):
             for call in (
                 get_blocked_senders,
-                lambda: add_blocked_sender(address),
-                lambda: remove_blocked_sender(address),
+                lambda: block_senders([address]),
+                lambda: unblock_sender(address),
             ):
                 with self.assertRaises(frappe.PermissionError):
                     call()
