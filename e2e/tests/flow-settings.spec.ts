@@ -95,7 +95,7 @@ test("Advanced switches between its tabs, and the open tab's text sits under the
     ["Tools", "Actions agents can take."],
     ["Triggers", "Run an agent when a document changes or on a schedule."],
     ["Memories", "What agents have remembered."],
-    ["General", "Your preferences and site settings."],
+    ["Chat preferences", "Your preferences and site settings."],
     ["Skills", "Instructions agents can use for specific tasks."],
   ];
   for (const [name, text] of tabs) {
@@ -110,8 +110,8 @@ test("Advanced switches between its tabs, and the open tab's text sits under the
     expect(lineBox!.y + lineBox!.height).toBeLessThan(tabBox!.y);
   }
 
-  // Helpdesk shows who is signed in, so General leaves it out
-  await dialog.getByRole("tab", { name: "General", exact: true }).click();
+  // Helpdesk shows who is signed in, so Chat preferences leaves it out
+  await dialog.getByRole("tab", { name: "Chat preferences", exact: true }).click();
   await expect(
     dialog.getByRole("switch", { name: "Show each step separately" }),
   ).toBeVisible();
@@ -563,7 +563,7 @@ test.describe("Flow records in Helpdesk", () => {
     async function openGeneral() {
       await page.goto("/helpdesk/tickets");
       const dialog = await openSettings(page, "Advanced");
-      await dialog.getByRole("tab", { name: "General", exact: true }).click();
+      await dialog.getByRole("tab", { name: "Chat preferences", exact: true }).click();
       return dialog;
     }
     let dialog = await openGeneral();
