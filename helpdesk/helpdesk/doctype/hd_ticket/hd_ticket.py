@@ -1181,7 +1181,7 @@ class HDTicket(Document, CustomerEditController):
                 return
 
         # a bounce or other machine mail on the ticket is not the customer replying
-        if c.sent_or_received == "Received" and c.get("held_as"):
+        if c.sent_or_received == "Received" and c.email_status == "Spam":
             self.publish_update()
             return
 

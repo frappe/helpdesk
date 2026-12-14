@@ -1325,12 +1325,12 @@ def make_suspended_email(
 
 
 def get_suspended_email_list(
-    filters: dict | None = None, page_length: int = 20
+    filters: list | None = None, page_length: int = 20
 ) -> dict:
     """A page of suspended emails, as the list asks for it."""
     return get_suspended_emails(filters=filters, page_length=page_length)
 
 
-def get_suspended_email_names(filters: dict | None = None) -> list[str]:
+def get_suspended_email_names(filters: list | None = None) -> list[str]:
     """The names on the first page of suspended emails matching `filters`."""
     return [row.name for row in get_suspended_email_list(filters)["data"]]

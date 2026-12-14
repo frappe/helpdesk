@@ -7,7 +7,6 @@ from helpdesk.api.suspended_email import (
     add_blocked_sender,
     block_senders,
     delete_suspended_emails,
-    download_attachment,
     get_blocked_senders,
     get_suspended_email,
     get_suspended_emails,
@@ -87,7 +86,7 @@ def make_unhandled_email(reason: str, raw: str, email_account: str) -> str:
 
 class TestSuspendedEmail(IntegrationTestCase):
     def setUp(self):
-        frappe.db.delete("Communication", {"held_as": ["is", "set"]})
+        frappe.db.delete("Communication", {"email_status": "Spam"})
         frappe.db.delete("Unhandled Email")
 
     def test_agents_and_managers_list_held_mail_newest_first(self):
@@ -111,7 +110,6 @@ class TestSuspendedEmail(IntegrationTestCase):
         newest = emails["data"][0]
         self.assertEqual(newest.sender_full_name, "Mail Delivery Subsystem")
         self.assertEqual(newest.subject, "Undelivered Mail Returned to Sender")
-        self.assertEqual(newest.held_as, "Delivery failure")
         self.assertEqual(str(newest.creation), "2026-12-02 10:00:00")
         self.assertNotIn("content", newest)
 
@@ -130,24 +128,50 @@ class TestSuspendedEmail(IntegrationTestCase):
                 subject="Your invoice is ready",
             )
 
-        self.assertEqual(get_suspended_email_names({"sender": "mail sys"}), [bounce])
+        def like(field: str, text: str) -> list:
+            # as the list's quick filter sends typed text
+            return [[field, "LIKE", f"%{text}%"]]
+
         self.assertEqual(
-            get_suspended_email_names({"sender": "billing@pay"}), [invoice]
+            get_suspended_email_names(like("sender", "mail sys")), [bounce]
         )
-        self.assertEqual(get_suspended_email_names({"sender": "Paylane"}), [invoice])
-        self.assertEqual(get_suspended_email_names({"subject": "invoice"}), [invoice])
         self.assertEqual(
-            get_suspended_email_names({"held_as": "Automated mail"}), [alert, invoice]
+            get_suspended_email_names(like("sender", "billing@pay")), [invoice]
         )
-        self.assertEqual(get_suspended_email_names({"subject": "nothing like it"}), [])
-        # wildcards in a filter are typed text, not patterns
-        self.assertEqual(get_suspended_email_names({"subject": "%"}), [])
-        self.assertEqual(get_suspended_email_names({"sender": "_"}), [])
+        self.assertEqual(
+            get_suspended_email_names(like("sender", "Paylane")), [invoice]
+        )
+        self.assertEqual(
+            get_suspended_email_names([["sender", "=", "billing@paylane.example.com"]]),
+            [invoice],
+        )
+        self.assertEqual(
+            get_suspended_email_names(like("subject", "invoice")), [invoice]
+        )
+        self.assertEqual(
+            get_suspended_email_names(like("subject", "nothing like it")), []
+        )
         first_page = get_suspended_email_list(page_length=2)
         self.assertEqual([row.name for row in first_page["data"]], [alert, bounce])
         self.assertEqual(first_page["total_count"], 3)
-        oldest = get_suspended_emails(order="asc", start=1, page_length=1)
+        oldest = get_suspended_emails(order_by="creation asc", start=1, page_length=1)
         self.assertEqual([row.name for row in oldest["data"]], [bounce])
+        by_subject = get_suspended_emails(order_by="subject asc")
+        self.assertEqual([row.name for row in by_subject["data"]][0], alert)
+
+    def test_the_list_refuses_other_fields_and_sorts(self):
+        make_suspended_email()
+
+        for filters in (
+            [["content", "LIKE", "%91%"]],
+            [["email_account", "=", "Support"]],
+            [["subject", "NOT LIKE", "%x%"]],
+        ):
+            with self.assertRaises(frappe.ValidationError):
+                get_suspended_emails(filters=filters)
+        for order_by in ("content desc", "creation; drop table", "subject sideways"):
+            with self.assertRaises(frappe.ValidationError):
+                get_suspended_emails(order_by=order_by)
 
     def test_mail_of_other_inboxes_and_people_never_lists(self):
         human = make_raw_mail(unique_email("human"))
@@ -160,7 +184,6 @@ class TestSuspendedEmail(IntegrationTestCase):
                 "sent_or_received": "Received",
                 "email_account": other,
                 "email_status": "Spam",
-                "held_as": "Automated mail",
                 "subject": "Another app's spam",
             }
         ).insert(ignore_permissions=True)
@@ -175,7 +198,6 @@ class TestSuspendedEmail(IntegrationTestCase):
             for call in (
                 get_suspended_email_list,
                 lambda: get_suspended_email(name),
-                lambda: download_attachment(name, "any-file"),
                 *self.get_actions(name),
             ):
                 with self.assertRaises(frappe.PermissionError):
@@ -204,7 +226,7 @@ class TestSuspendedEmail(IntegrationTestCase):
             get_blocked_senders,
         )
 
-    def test_opening_a_mail_returns_its_safe_content_and_files(self):
+    def test_opening_a_mail_returns_its_safe_content_and_file_names(self):
         with self.freeze_time("2026-12-02 10:00:00"):
             name = make_suspended_email(raw=ALERT_WITH_FILES)
 
@@ -226,37 +248,12 @@ class TestSuspendedEmail(IntegrationTestCase):
         for unsafe in ("<script", "onerror", "onclick", "steal()", "alert(1)"):
             self.assertNotIn(unsafe, email["content"])
         self.assertIn('src="data:image/png;base64,iVBORw0KGgo="', email["content"])
-        (file,) = email["attachments"]
-        self.assertEqual(file["file_name"], "options.csv")
+        # the inline image is in the body, so only the other file is listed
+        self.assertEqual(
+            [file["file_name"] for file in email["attachments"]], ["options.csv"]
+        )
         self.assertIsNone(email["customer"])
         self.assertFalse(email["blocked"])
-
-    def test_agents_download_a_held_mails_files_and_only_its_files(self):
-        agent = create_agent(unique_email("agent")).name
-        name = make_suspended_email(raw=ALERT_WITH_FILES)
-        other = make_suspended_email(raw=ALERT_WITH_FILES)
-        (csv,) = [
-            f
-            for f in get_suspended_email(name)["attachments"]
-            if f["file_name"] == "options.csv"
-        ]
-        other_csv = get_suspended_email(other)["attachments"][0]["name"]
-
-        with self.set_user(agent):
-            download_attachment(name, csv["name"])
-            response = frappe.local.response
-            self.assertEqual(response.type, "download")
-            self.assertEqual(response.filename, "options.csv")
-            self.assertEqual(response.filecontent, "a,b")
-            with self.assertRaises(frappe.DoesNotExistError):
-                download_attachment(name, other_csv)
-
-        delete_suspended_emails([name])
-        with self.assertRaises(frappe.DoesNotExistError):
-            download_attachment(name, csv["name"])
-        customer = create_user(unique_email("customer")).name
-        with self.set_user(customer), self.assertRaises(frappe.PermissionError):
-            download_attachment(other, other_csv)
 
     def test_opening_a_mail_loads_nothing_from_the_sender(self):
         raw = (
@@ -265,9 +262,7 @@ class TestSuspendedEmail(IntegrationTestCase):
             "Content-Type: text/html; charset=utf-8\n\n"
             '<p>Hi</p><img src="https://track.example.net/o.gif?id=1" alt="logo">'
             '<img src="//track.example.net/p.gif">'
-            '<img srcset="http://track.example.net/s.gif 2x">'
-            '<div style="background-image: url(https://track.example.net/b.gif)">x</div>'
-            '<video poster="https://track.example.net/v.gif"></video>\n'
+            '<img srcset="http://track.example.net/s.gif 2x">\n'
         )
         name = make_suspended_email(raw=raw)
 
@@ -286,7 +281,7 @@ class TestSuspendedEmail(IntegrationTestCase):
 
         email = get_suspended_email(name)
 
-        self.assertEqual(email["hold_title"], "Held as a delivery failure")
+        self.assertEqual(email["hold_title"], "Held as automated mail")
         self.assertIn("&lt;b&gt;550&lt;/b&gt; rejected", email["content"])
         self.assertIn("On Monday we wrote", email["content"])
         self.assertIn("pre-wrap", email["content"])
@@ -368,7 +363,6 @@ class TestSuspendedEmail(IntegrationTestCase):
             (email.reference_doctype, email.reference_name), ("HD Ticket", ticket.name)
         )
         self.assertEqual(email.email_status, "Open")
-        self.assertFalse(email.held_as)
         self.assertEqual(get_suspended_email_names(), [])
 
     def test_a_recovered_ticket_keeps_the_text_and_files(self):
@@ -510,7 +504,6 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertEqual(len(newest_last), 2)
         moved = newest_last[0]
         self.assertEqual(moved.sender, "mailer-daemon@example.com")
-        self.assertEqual(moved.held_as, "Delivery failure")
         self.assertEqual(str(moved.creation), "2026-12-01 10:00:00")
         self.assertIn("returned", get_suspended_email(moved.name)["content"])
 

@@ -17,11 +17,6 @@ AUTO_SUBMITTED_PREFIX = "Auto-Submitted: "
 BOUNCE_REASONS = (DELIVERY_REPORT, NULL_RETURN_PATH)
 BLOCKED_SENDER = "blocked sender"
 
-# what agents filter held mail by: Communication.held_as
-AUTOMATED = "Automated mail"
-DELIVERY_FAILURE = "Delivery failure"
-BLOCKED = "Blocked sender"
-
 
 def auto_generated_reason(msg) -> str | None:
     """Why this mail must not become a ticket or a reply, else None.
@@ -53,15 +48,6 @@ def auto_generated_reason(msg) -> str | None:
         return f"{AUTO_SUBMITTED_PREFIX}{auto_submitted}"
 
     return None
-
-
-def get_held_as(reason: str | None) -> str | None:
-    """The group agents filter held mail by, for a reason it is held."""
-    if reason == BLOCKED_SENDER:
-        return BLOCKED
-    if reason in BOUNCE_REASONS:
-        return DELIVERY_FAILURE
-    return AUTOMATED if reason else None
 
 
 def is_blocked(address: str | None) -> bool:
@@ -165,10 +151,9 @@ class CustomInboundMail(InboundMail):
 
     def as_dict(self):
         data = super().as_dict()
+        # held mail, and machine mail that joined a ticket, are Spam
         if self.hold_reason:
-            data["held_as"] = get_held_as(self.hold_reason)
-            if not self.reference_document():
-                data["email_status"] = "Spam"
+            data["email_status"] = "Spam"
         return data
 
 

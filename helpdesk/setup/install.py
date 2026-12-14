@@ -303,19 +303,6 @@ def get_custom_fields():
                 "depends_on": "eval: doc.unassign_condition_json",
             },
         ],
-        "Communication": [
-            {
-                "description": "Why Helpdesk kept this mail from opening a ticket",
-                "fieldname": "held_as",
-                "fieldtype": "Select",
-                "label": "Held As",
-                "options": "\nAutomated mail\nDelivery failure\nBlocked sender",
-                "insert_after": "email_status",
-                "read_only": 1,
-                "search_index": 1,
-                "depends_on": "eval:doc.held_as",
-            },
-        ],
         "User Invitation": [
             {
                 "fieldname": "contact",

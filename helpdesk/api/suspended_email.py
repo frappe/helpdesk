@@ -1,6 +1,8 @@
 import mimetypes
 from base64 import b64encode
 from email.utils import getaddresses
+from functools import reduce
+from operator import or_ as operator_or
 from urllib.parse import parse_qs, urlparse
 
 import frappe
@@ -14,37 +16,34 @@ from frappe.utils import cint
 from frappe.utils.html_utils import sanitize_html
 
 from helpdesk.helpdesk.utils.email import get_ticket_email_accounts
-from helpdesk.overrides.email_account import (
-    AUTOMATED,
-    BLOCKED,
-    DELIVERY_FAILURE,
-    is_blocked,
-)
+from helpdesk.overrides.email_account import is_blocked
 from helpdesk.utils import agent_manager_only, agent_only, get_customers
 
 INLINE_IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
-LIST_FIELDS = ("name", "sender", "sender_full_name", "subject", "held_as", "creation")
+LIST_FIELDS = ("name", "sender", "sender_full_name", "subject", "creation")
+# what the list may filter and sort held mail by; anything else is refused
+FILTER_FIELDS = ("sender", "subject")
+SORT_FIELDS = ("sender", "subject", "creation")
 MAX_PAGE_LENGTH = 100
 
 
 @frappe.whitelist()
 @agent_only
 def get_suspended_emails(
-    filters: dict | None = None,
-    order: str = "desc",
+    filters: list | None = None,
+    order_by: str = "creation desc",
     start: int = 0,
     page_length: int = 20,
 ) -> dict:
-    """A page of held mail, newest first unless `order` is "asc", and how many match."""
+    """A page of held mail, narrowed by the list's filters and sorted, and how many match."""
     Communication = frappe.qb.DocType("Communication")
-    query = get_held_query(filters or {})
+    query = get_held_query(frappe.parse_json(filters or "[]"))
     if query is None:
         return {"data": [], "total_count": 0}
+    field, order = parse_order_by(order_by)
     rows = (
-        query.select(*(Communication[field] for field in LIST_FIELDS))
-        .orderby(
-            Communication.creation, order=Order.asc if order == "asc" else Order.desc
-        )
+        query.select(*(Communication[name] for name in LIST_FIELDS))
+        .orderby(Communication[field], order=order)
         .offset(cint(start))
         .limit(min(cint(page_length), MAX_PAGE_LENGTH))
         .run(as_dict=True)
@@ -71,36 +70,16 @@ def get_suspended_email(name: str) -> dict:
             if address
         ],
         "customer": get_sender_customer(email.sender),
-        "blocked": is_blocked(email.sender),
+        "blocked": (blocked := is_blocked(email.sender)),
         "content": content,
+        # names only: a held mail's files cannot be opened, only seen to be there
         "attachments": [
-            {
-                "name": file.name,
-                "file_name": file.file_name or _("Unnamed file"),
-            }
+            {"name": file.name, "file_name": file.file_name or _("Unnamed file")}
             for file in files
             if file.name not in shown
         ],
-        **get_hold_note(email.held_as),
+        **get_hold_note(blocked),
     }
-
-
-@frappe.whitelist(methods=["GET"])
-@agent_only
-def download_attachment(name: str, file: str) -> None:
-    """Send a held mail's file: agents cannot open the mail's private files directly."""
-    email = get_held_email(name)
-    if file not in {row.name for row in get_files(email)}:
-        raise frappe.DoesNotExistError(_("This file is not attached to this email."))
-    doc = frappe.get_doc("File", file)
-    # always a download: a sender's HTML file must not open on this site
-    frappe.local.response.update(
-        {
-            "type": "download",
-            "filename": doc.file_name,
-            "filecontent": doc.get_content(),
-        }
-    )
 
 
 @frappe.whitelist(methods=["POST"])
@@ -115,7 +94,6 @@ def recover_suspended_email(name: str) -> str:
             "reference_doctype": "HD Ticket",
             "reference_name": ticket,
             "email_status": "Open",
-            "held_as": None,
         }
     )
     email.save(ignore_permissions=True)
@@ -160,7 +138,7 @@ def unblock_sender(name: str) -> str:
 def delete_suspended_emails(names: list[str]) -> None:
     """Move held mail to Trash, where it stays so a server sending it again is ignored."""
     Communication = frappe.qb.DocType("Communication")
-    query = get_held_query({})
+    query = get_held_query([])
     if not names or query is None:
         return
     held = (
@@ -214,7 +192,16 @@ def unblock(address: str | None) -> None:
         frappe.delete_doc("Email Rule", rule, ignore_permissions=True)
 
 
-def get_held_query(filters: dict):
+def parse_order_by(order_by: str) -> tuple[str, Order]:
+    """The field and direction of a list's `order_by`, such as "creation desc"."""
+    field, _sep, direction = (order_by or "creation desc").strip().partition(" ")
+    direction = direction.strip().lower() or "asc"
+    if field not in SORT_FIELDS or direction not in ("asc", "desc"):
+        frappe.throw(_("Held mail cannot be sorted by {0}").format(order_by))
+    return field, Order.asc if direction == "asc" else Order.desc
+
+
+def get_held_query(filters: list):
     """Held mail of the inboxes that open tickets, narrowed by the list's filters."""
     Communication = frappe.qb.DocType("Communication")
     accounts = get_ticket_email_accounts()
@@ -224,31 +211,33 @@ def get_held_query(filters: dict):
         frappe.qb.from_(Communication)
         .where(Communication.email_status == "Spam")
         .where(Communication.sent_or_received == "Received")
-        .where(Communication.held_as.isin([AUTOMATED, DELIVERY_FAILURE, BLOCKED]))
         .where(IfNull(Communication.reference_name, "") == "")
         .where(Communication.email_account.isin(accounts))
     )
-    if sender := (filters.get("sender") or "").strip():
-        pattern = f"%{escape_like(sender)}%"
-        query = query.where(
-            Communication.sender.like(pattern)
-            | Communication.sender_full_name.like(pattern)
-        )
-    if subject := (filters.get("subject") or "").strip():
-        query = query.where(Communication.subject.like(f"%{escape_like(subject)}%"))
-    if held_as := filters.get("held_as"):
-        query = query.where(Communication.held_as == held_as)
+    for field, operator, value in filters:
+        query = query.where(get_filter_condition(field, operator, value))
     return query
 
 
-def escape_like(text: str) -> str:
-    """Match `%` and `_` in a filter literally."""
-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+def get_filter_condition(field: str, operator: str, value):
+    """One list filter as a condition; a sender also matches by name."""
+    operator = operator.upper()
+    if field not in FILTER_FIELDS or operator not in ("LIKE", "="):
+        frappe.throw(_("Held mail cannot be filtered by {0}").format(field))
+    Communication = frappe.qb.DocType("Communication")
+    columns = [Communication[field]]
+    if field == "sender":
+        columns.append(Communication.sender_full_name)
+    matches = [
+        column.like(value) if operator == "LIKE" else column == value
+        for column in columns
+    ]
+    return reduce(operator_or, matches)
 
 
 def get_held_email(name: str, for_update: bool = False):
     Communication = frappe.qb.DocType("Communication")
-    query = get_held_query({})
+    query = get_held_query([])
     held = query and query.select(Communication.name).where(Communication.name == name)
     if not (held and (held.for_update() if for_update else held).run()):
         frappe.throw(_("This email is no longer held."), frappe.DoesNotExistError)
@@ -257,7 +246,7 @@ def get_held_email(name: str, for_update: bool = False):
 
 def get_senders(names: list[str]) -> list[str]:
     Communication = frappe.qb.DocType("Communication")
-    query = get_held_query({})
+    query = get_held_query([])
     if not names or query is None:
         return []
     return (
@@ -303,25 +292,18 @@ def create_ticket_from(email) -> str:
     return ticket.name
 
 
-def get_hold_note(held_as: str) -> dict:
-    if held_as == BLOCKED:
+def get_hold_note(blocked: bool) -> dict:
+    if blocked:
         return {
             "hold_title": _("Held from a blocked sender"),
             "hold_description": _(
-                "The sender was blocked when this arrived, so no ticket was created and no reply was sent."
-            ),
-        }
-    if held_as == DELIVERY_FAILURE:
-        return {
-            "hold_title": _("Held as a delivery failure"),
-            "hold_description": _(
-                "A mail server returned this as undelivered, so no ticket was created and no reply was sent."
+                "The sender is blocked, so no ticket was created and no reply was sent."
             ),
         }
     return {
         "hold_title": _("Held as automated mail"),
         "hold_description": _(
-            "The sender marked it as machine-generated, so no ticket was created and no reply was sent."
+            "A machine sent this, such as an alert or a delivery failure, so no ticket was created and no reply was sent."
         ),
     }
 
@@ -366,17 +348,7 @@ def get_content(email, files: list) -> tuple[str, set[str]]:
             shown.add(file.name)
         else:
             tag.attrs.pop("src", None)
-        drop_remote_sources(tag)
     return str(soup), shown
-
-
-def drop_remote_sources(tag) -> None:
-    """Strip what would fetch from the sender's servers, such as tracking pixels."""
-    tag.attrs.pop("srcset", None)
-    tag.attrs.pop("poster", None)
-    tag.attrs.pop("background", None)
-    if "url(" in str(tag.get("style", "")).lower():
-        del tag["style"]
 
 
 def get_file_id(src) -> str | None:

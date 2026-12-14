@@ -2,7 +2,9 @@
   <div>
     <LayoutHeader>
       <template #left-header>
-        <TicketViewBreadcrumbs
+        <ViewBreadcrumbs
+          :label="__('Tickets')"
+          route-name="TicketsAgent"
           :current-view="currentView"
           :get-list="() => listViewRef?.list"
         />
@@ -67,7 +69,7 @@ import BulkAssignModal from "@/components/ticket-agent/BulkAssignModal.vue";
 import BulkEditModal from "@/components/ticket-agent/BulkEditModal.vue";
 import BulkReplyModal from "@/components/ticket-agent/BulkReplyModal.vue";
 import ExportModal from "@helpdesk/shared/ExportModal.vue";
-import TicketViewBreadcrumbs from "@/components/TicketViewBreadcrumbs.vue";
+import ViewBreadcrumbs from "@/components/ViewBreadcrumbs.vue";
 import { normalizeFilters } from "@helpdesk/shared/filter";
 import { currentView, useView } from "@/composables/useView";
 import { useAuthStore } from "@/stores/auth";

@@ -187,7 +187,7 @@ def get_communications(ticket: str):
     )
     if not viewer_is_agent:
         # bounces and auto-replies on the ticket are for agents
-        query = query.where(IfNull(QBCommunication.held_as, "") == "")
+        query = query.where(IfNull(QBCommunication.email_status, "") != "Spam")
     communications = query.run(as_dict=True)
     for c in communications:
         c.author_id = c.user if c.sent_or_received == "Sent" and c.user else c.sender

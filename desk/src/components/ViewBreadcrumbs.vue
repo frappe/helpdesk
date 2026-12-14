@@ -9,7 +9,7 @@
     <span class="ms-0.5 me-1 text-base text-ink-gray-4" aria-hidden="true">
       /
     </span>
-    <Dropdown v-model:open="isOpen" :options="options">
+    <Dropdown v-model:open="isOpen" :options="dropdownOptions">
       <template #default="{ open }">
         <Button variant="ghost" class="max-w-[200px] sm:max-w-none">
           <span class="text-lg-medium text-nowrap truncate">{{
@@ -75,50 +75,140 @@
         </div>
       </template>
     </Dropdown>
+    <ViewModal
+      v-if="viewDialogConfig.show"
+      v-model="viewDialogConfig"
+      @update="
+        (view, action) => handleView(view, action, viewDialogConfig, getList)
+      "
+    />
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import LucideChevronUp from "~icons/lucide/chevron-up";
 import LucideChevronDown from "~icons/lucide/chevron-down";
 import LucideCheck from "~icons/lucide/check";
 import Icon from "@helpdesk/shared/Icon.vue";
+import ViewModal from "@/components/ViewModal.vue";
 import { useScreenSize } from "@/composables/screen";
+import {
+  currentView as activeTicketView,
+  useView,
+} from "@/composables/useView";
+import { useAuthStore } from "@/stores/auth";
+import { __ } from "@/translation";
+import { View } from "@/types";
 import { Badge, Dropdown } from "frappe-ui";
-import { ref } from "vue";
-import { useRoute } from "vue-router";
+import { computed, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 
-const props = defineProps({
-  routeName: {
-    type: String,
-    required: true,
-  },
-  label: {
-    type: String,
-    required: true,
-  },
-  options: {
-    type: Array,
-    required: true,
-  },
-  dropdownActions: {
-    type: Function,
-    required: true,
-  },
-  currentView: {
-    type: Object,
-    required: true,
-  },
-});
+const props = defineProps<{
+  routeName: string;
+  label: string;
+  currentView: { label: string; icon: any };
+  /** The ticket list a new view is saved from; without it views can't be created. */
+  getList?: () => any;
+}>();
 
 const route = useRoute();
+const router = useRouter();
+const authStore = useAuthStore();
 const { isMobileView } = useScreenSize();
 const isOpen = ref(false);
+const {
+  getCurrentUserViews,
+  publicViews,
+  pinnedViews,
+  standardViews,
+  viewActions: getViewActions,
+  handleView,
+  resetViewDialog,
+} = useView("HD Ticket");
+
+const viewDialogConfig = ref({
+  show: false,
+  view: { label: "", icon: "", name: "" },
+  mode: "create",
+});
+
+const dropdownOptions = computed(() => {
+  const defaultViews = [
+    {
+      label: __("List View"),
+      icon: "lucide-text-align-justify",
+      onClick: () => router.push({ name: "TicketsAgent" }),
+    },
+  ];
+  // a System Manager gets into the desk without being an agent
+  if (authStore.isAgent) {
+    defaultViews.push({
+      label: __("Suspended emails"),
+      icon: "lucide-mail-warning",
+      onClick: () => router.push({ name: "SuspendedEmails" }),
+    });
+  }
+  const items: any[] = [{ group: __("Default Views"), options: defaultViews }];
+
+  if (getCurrentUserViews.value?.length !== 0) {
+    items.push({
+      group: __("Saved Views"),
+      options: parseViews(getCurrentUserViews.value),
+    });
+  }
+  if (pinnedViews.value?.length !== 0) {
+    items.push({
+      group: __("Private Views"),
+      options: parseViews(pinnedViews.value),
+    });
+  }
+
+  const allPublicViews = [
+    ...(standardViews.value || []),
+    ...(publicViews.value || []),
+  ];
+  const uniquePublicViews = Array.from(
+    new Map(allPublicViews.map((v) => [v.name, v])).values()
+  );
+  items.push({
+    group: __("Public Views"),
+    options: parseViews(uniquePublicViews),
+  });
+
+  if (props.getList) {
+    items.push({
+      group: __("Create View"),
+      hideLabel: true,
+      options: [
+        {
+          label: __("Create View"),
+          icon: "lucide-plus",
+          onClick: () => {
+            resetViewDialog(viewDialogConfig.value);
+            viewDialogConfig.value.show = true;
+          },
+        },
+      ],
+    });
+  }
+
+  return items;
+});
+
+function parseViews(views: View[]) {
+  return views?.map((view) => ({
+    ...view,
+    onClick: () => {
+      activeTicketView.value = { label: view.label, icon: view.icon };
+      router.push({ name: view.route_name, query: { view: view.name } });
+    },
+  }));
+}
 
 // Every kebab action opens a dialog, and popovers paint above dialogs, so this
 // menu has to close itself first or it covers what it just opened.
-const viewActions = (item) =>
-  props.dropdownActions(item).map((group) => ({
+const viewActions = (item: View) =>
+  getViewActions(item, viewDialogConfig.value).map((group) => ({
     ...group,
     options: group.options.map((option) => ({
       ...option,
@@ -129,7 +219,7 @@ const viewActions = (item) =>
     })),
   }));
 
-const isCurrentView = (item) => {
+const isCurrentView = (item: View) => {
   if (!route.query.view) return false;
   return item.name === route.query.view;
 };

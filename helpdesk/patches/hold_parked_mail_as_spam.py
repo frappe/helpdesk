@@ -1,5 +1,4 @@
 import frappe
-from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.email.receive import SentEmailInInboxError
 from frappe.utils import create_batch
 
@@ -10,12 +9,10 @@ from helpdesk.overrides.email_account import (
     X_AUTO_GENERATED,
     CustomInboundMail,
 )
-from helpdesk.setup.install import get_custom_fields
 
 
 def execute():
     """Mail parked as Unhandled Email is held as Spam now; parse failures stay."""
-    create_custom_fields(get_custom_fields())
     accounts = get_ticket_email_accounts()
     if not accounts:
         return

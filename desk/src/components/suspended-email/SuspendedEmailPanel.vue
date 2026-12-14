@@ -46,9 +46,7 @@
         @click="emit('close')"
       />
     </div>
-    <!-- Keyed by mail, so each one loads on its own and starts at its top -->
     <SuspendedEmailContent
-      :key="name"
       :name="name"
       :recovering="recovering"
       :unblocking="unblocking"
