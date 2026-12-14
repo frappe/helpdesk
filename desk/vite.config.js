@@ -8,6 +8,7 @@ import {
   getLocalFrappeUIDevConfig,
   importFrappeUIPlugin,
 } from "./vite-helpers";
+import { whatsappUISource } from "./whatsapp-ui";
 
 export default defineConfig(async ({ mode }) => {
   const { useLocalFrappeUI, localFrappeUIAliases } = getLocalFrappeUIDevConfig({
@@ -103,6 +104,12 @@ export default defineConfig(async ({ mode }) => {
       alias: {
         "@": path.resolve(__dirname, "src"),
         "tailwind.config.js": path.resolve(__dirname, "tailwind.config.js"),
+        "@whatsapp/ui": whatsappUISource(),
+        // @whatsapp/ui imports @framework/ui source paths its exports map leaves out
+        "@framework/ui/components": path.resolve(
+          __dirname,
+          "node_modules/@framework/ui/src/components"
+        ),
         // @framework/ui still imports the `frappe-ui/editor-style.css` subpath,
         // dropped in frappe-ui 1.0.0-beta.63 (the editor entrypoint pulls its
         // own stylesheet now). Point it at the real file until frappe drops it.
@@ -146,6 +153,11 @@ export default defineConfig(async ({ mode }) => {
         "prosemirror-tables",
         // shared/ imports it from outside desk/
         "vuedraggable",
+        // @whatsapp/ui imports these from a whatsapp checkout, which has no node_modules
+        "@vueuse/core",
+        "@codemirror/autocomplete",
+        "@codemirror/state",
+        "@codemirror/view",
       ],
     },
     optimizeDeps: {
@@ -158,7 +170,12 @@ export default defineConfig(async ({ mode }) => {
         "lowlight",
         "interactjs",
       ],
-      exclude: ["frappe-ui", "@framework/ui", "@helpdesk/shared"],
+      exclude: [
+        "frappe-ui",
+        "@framework/ui",
+        "@helpdesk/shared",
+        "@whatsapp/ui",
+      ],
     },
   };
   return config;
