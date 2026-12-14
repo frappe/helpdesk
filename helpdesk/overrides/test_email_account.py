@@ -10,6 +10,7 @@ from frappe.email.receive import EmailServer
 from frappe.tests import IntegrationTestCase
 
 from helpdesk.helpdesk.doctype.hd_ticket.api import get_one
+from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
 from helpdesk.overrides.email_account import auto_generated_reason
 from helpdesk.test_utils import (
     create_contact,
@@ -167,6 +168,19 @@ class TestHeldMail(IntegrationTestCase):
         after = frappe.db.get_value("HD Ticket", self.ticket.name, fields, as_dict=True)
         self.assertEqual(after, before)
         self.assertEqual(get_suspended_email_names(), [])
+
+    def test_mail_answering_a_whatsapp_ticket_never_joins_it(self):
+        frappe.db.set_value("HD Ticket", self.ticket.name, "source", WHATSAPP_SOURCE)
+        reply_to = f"In-Reply-To: <{self.message_id}>\n"
+
+        (bounce,) = receive_mail(self.account, reply_to + GMAIL_BOUNCE)
+        (reply,) = receive_mail(
+            self.account, make_raw_mail(unique_email("cust"), reply_to)
+        )
+
+        self.assertFalse(bounce.reference_name)
+        self.assertEqual(reply.reference_doctype, "HD Ticket")
+        self.assertNotEqual(reply.reference_name, self.ticket.name)
 
     def test_customers_do_not_see_machine_mail_on_their_ticket(self):
         customer = self.ticket.raised_by

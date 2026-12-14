@@ -8,6 +8,9 @@ from frappe.core.doctype.communication.communication import Communication
 from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.email.doctype.email_queue.email_queue import EmailQueue
 from frappe.email.receive import InboundMail
+from frappe.model.document import Document
+
+from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
 
 # the signals auto_generated_reason returns
 X_AUTO_GENERATED = "X-Auto-Generated"
@@ -128,13 +131,22 @@ class CustomInboundMail(InboundMail):
         """Machine mail may join the ticket it answers; our own looped-back ack may not."""
         return self.hold_reason not in (BLOCKED_SENDER, X_AUTO_GENERATED)
 
-    def reference_document(self):
-        # held mail joins only the ticket it answers, never a subject match
+    def reference_document(self) -> Document | str:
+        """Held mail joins only the ticket it answers, never a subject match.
+
+        Mail threaded onto a WhatsApp ticket opens a new ticket, as refusing it stalls the mailbox.
+        """
         if self.hold_reason and self._reference_document is None:
             self._reference_document = (
                 self.get_answered_document() if self.can_join_ticket else ""
             )
-        return super().reference_document()
+        document = super().reference_document()
+        if document and (document.doctype, document.get("source")) == (
+            "HD Ticket",
+            WHATSAPP_SOURCE,
+        ):
+            self._reference_document = ""
+        return self._reference_document
 
     def get_answered_document(self):
         """The document of the sent mail this one replies to, or ""."""
