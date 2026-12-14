@@ -1199,9 +1199,15 @@ class TestHDTicket(IntegrationTestCase):
         self.assertEqual(len(tickets), 1)
 
     def test_customer_keeps_tickets_raised_from_an_old_email(self):
-        user = make_contact()["user"]
-        old_email = frappe.db.get_value("User", user, "email")
-        # the case this guards: a Frappe 17 user, whose ID is not an address
+        # the case this guards: a Frappe 17 user, whose ID is not an address,
+        # also when another app keeps email as the user ID in tests
+        old_email = unique_email("customer")
+        new_user = frappe.get_doc(
+            doctype="User", email=old_email, first_name="New", send_welcome_email=0
+        )
+        new_user.flags.random_id = True
+        new_user.insert()
+        user = create_contact("New", old_email)["user"]
         self.assertNotEqual(user, old_email)
         old_ticket = make_ticket(raised_by=old_email)
         new_email = unique_email("customer-new")
