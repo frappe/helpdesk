@@ -48,7 +48,7 @@ class TestWhatsAppPortal(IntegrationTestCase):
             self.assertTrue(whatsapp["is_whatsapp"])
             self.assertIsNone(whatsapp.get("source"))
             # the portal tells the contact's own bubbles apart by raised_by
-            self.assertEqual(whatsapp["raised_by"], self.customer["user"])
+            self.assertEqual(whatsapp["raised_by"], self.customer["email"])
             self.assertFalse(get_one(email_ticket.name)["is_whatsapp"])
 
     def test_block_endpoints_pass_the_thread_but_only_its_contact_reads(self) -> None:
