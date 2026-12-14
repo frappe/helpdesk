@@ -164,9 +164,8 @@ test.describe("list", () => {
     const rows = page.getByRole("button", { name: new RegExp(`${token} walk`) });
     await expect(rows.first()).toContainText("walk 1");
 
-    await page.getByRole("button", { name: "Created On" }).click();
     const reloaded = page.waitForResponse(/frappe.client.get_count/);
-    await page.getByRole("dialog", { name: "Created On" }).getByRole("button").first().click();
+    await page.getByRole("button", { name: "Descending" }).click();
     await reloaded;
     await expect(rows.first()).toContainText("walk 0");
   });
@@ -175,14 +174,12 @@ test.describe("list", () => {
     await page.goto("/help/my-tickets");
     await page.getByRole("button", { name: "Columns" }).click();
     const dialog = page.getByRole("dialog", { name: "Columns" });
-    const priority = dialog.locator("input[value='Priority']");
-    await priority.locator("xpath=following-sibling::button | ../following-sibling::button").first().click();
+    await dialog.getByRole("switch", { name: "Hide Priority" }).click();
     await page.keyboard.press("Escape");
     await expect(page.getByText("Priority", { exact: true })).toHaveCount(0);
 
     await page.getByRole("button", { name: "Columns" }).click();
-    await dialog.getByRole("button", { name: "Add Column" }).click();
-    await page.getByRole("option", { name: "Priority", exact: true }).click();
+    await dialog.getByRole("switch", { name: "Show Priority" }).click();
     await page.keyboard.press("Escape");
     await expect(page.getByText("Priority", { exact: true }).first()).toBeVisible();
   });
@@ -355,8 +352,7 @@ test.describe("saved views", () => {
     await expect(page.getByRole("button", { name: /^\d{4} / }).first()).toBeVisible();
     await drag(1, -100);
     await page.getByRole("button", { name: "Columns" }).click();
-    await page.getByRole("dialog", { name: "Columns" }).getByRole("button", { name: "Add Column" }).click();
-    await page.getByRole("option", { name: "Ticket Type", exact: true }).click();
+    await page.getByRole("dialog", { name: "Columns" }).getByRole("switch", { name: "Show Ticket Type" }).click();
     await page.keyboard.press("Escape");
     // fixed width: an `fr` column lets the `auto` ID column size per row
     await expect.poll(grid).toMatch(/px .* 10rem$/);
@@ -517,9 +513,7 @@ test.describe("saved views", () => {
     await page.goto(`/help/my-tickets?view=${encodeURIComponent(name)}`);
     await expect(page.getByRole("button", { name: label, exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: "Created On" }).click();
-    await page.getByRole("dialog", { name: "Created On" }).getByRole("button").first().click();
-    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Descending" }).click();
     await page.getByRole("button", { name: "Save Changes" }).click();
     await expect(page.getByText("View updated")).toBeVisible();
     await expect.poll(async () => (await api.get("HD View", name)).order_by).toBe("creation asc");
