@@ -28,14 +28,14 @@
           />
         </div>
 
-        <!-- the header as on the other agent lists (ListViewBuilder) -->
+        <!-- the header as on the other agent lists (ListViewBuilder); the open row
+             marks itself from its cell and takes the list's active surface -->
         <List
-          class="[&_[data-slot=list-header-border]]:hidden [&_[data-slot=list-header]]:mb-2 [&_[data-slot=list-header]]:rounded-4 [&_[data-slot=list-header]]:bg-surface-gray-2 [&_[data-slot=list-header]]:h-[33.5px] [&_[data-slot=list-header]_button]:text-sm"
+          class="[&_[data-slot=list-row]:has([data-open])]:bg-surface-gray-3 [&_[data-slot=list-header-border]]:hidden [&_[data-slot=list-header]]:mb-2 [&_[data-slot=list-header]]:rounded-4 [&_[data-slot=list-header]]:bg-surface-gray-2 [&_[data-slot=list-header]]:h-[33.5px] [&_[data-slot=list-header]_button]:text-sm"
           v-model:selection="selection"
           v-model:sort="view.sort.by.value"
           :columns="view.columns.shown.value"
           :rows="rows"
-          :active="openName"
           :loading="emails.loading && !emails.data"
           :row-height="41"
           :row-link="(row) => ({ query: { ...route.query, email: row.name } })"
@@ -52,6 +52,7 @@
                   : undefined
               "
               dir="auto"
+              :data-open="row.name === openName || undefined"
             >
               {{ getCellText(row as HeldEmailRow, column.fieldname) }}
             </span>

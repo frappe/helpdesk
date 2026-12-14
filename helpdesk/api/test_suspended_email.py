@@ -247,10 +247,11 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertIn("مرحبا", email["content"])
         for unsafe in ("<script", "onerror", "onclick", "steal()", "alert(1)"):
             self.assertNotIn(unsafe, email["content"])
-        self.assertIn('src="data:image/png;base64,iVBORw0KGgo="', email["content"])
-        # the inline image is in the body, so only the other file is listed
+        # no image loads, not even the mail's own: it is listed with the other files
+        self.assertNotIn("src=", email["content"])
         self.assertEqual(
-            [file["file_name"] for file in email["attachments"]], ["options.csv"]
+            sorted(file["file_name"] for file in email["attachments"]),
+            ["options.csv", "shot.png"],
         )
         self.assertIsNone(email["customer"])
         self.assertFalse(email["blocked"])

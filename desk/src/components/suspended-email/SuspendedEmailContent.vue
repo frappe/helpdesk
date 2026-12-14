@@ -193,7 +193,7 @@ const actionStyle = computed(() => ({
 const holdDescription = computed(
   () =>
     `${email.data.hold_description} ${__(
-      "Remote images, scripts and attachments are blocked in held emails."
+      "Images, scripts and attachments are blocked in held emails."
     )}`
 );
 const canAct = computed(

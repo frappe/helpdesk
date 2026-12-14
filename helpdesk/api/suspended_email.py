@@ -1,9 +1,6 @@
-import mimetypes
-from base64 import b64encode
 from email.utils import getaddresses
 from functools import reduce
 from operator import or_ as operator_or
-from urllib.parse import parse_qs, urlparse
 
 import frappe
 from bs4 import BeautifulSoup
@@ -19,7 +16,6 @@ from helpdesk.helpdesk.utils.email import get_ticket_email_accounts
 from helpdesk.overrides.email_account import is_blocked
 from helpdesk.utils import agent_manager_only, agent_only, get_customers
 
-INLINE_IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
 LIST_FIELDS = ("name", "sender", "sender_full_name", "subject", "creation")
 # what the list may filter and sort held mail by; anything else is refused
 FILTER_FIELDS = ("sender", "subject")
@@ -56,8 +52,6 @@ def get_suspended_emails(
 @agent_only
 def get_suspended_email(name: str) -> dict:
     email = get_held_email(name)
-    files = get_files(email)
-    content, shown = get_content(email, files)
     return {
         "name": email.name,
         "sender": email.sender,
@@ -71,12 +65,11 @@ def get_suspended_email(name: str) -> dict:
         ],
         "customer": get_sender_customer(email.sender),
         "blocked": (blocked := is_blocked(email.sender)),
-        "content": content,
+        "content": get_content(email),
         # names only: a held mail's files cannot be opened, only seen to be there
         "attachments": [
             {"name": file.name, "file_name": file.file_name or _("Unnamed file")}
-            for file in files
-            if file.name not in shown
+            for file in get_files(email)
         ],
         **get_hold_note(blocked),
     }
@@ -325,41 +318,20 @@ def get_files(email) -> list:
     return frappe.get_all(
         "File",
         {"attached_to_doctype": "Communication", "attached_to_name": email.name},
-        ["name", "file_name", "file_url"],
+        ["name", "file_name"],
         order_by="creation asc",
     )
 
 
-def get_content(email, files: list) -> tuple[str, set[str]]:
-    """The mail's body as safe HTML, and the names of the files shown inside it."""
+def get_content(email) -> str:
+    """The mail's body as safe HTML, with nothing that loads, its images included."""
     content = email.content or ""
     if not BeautifulSoup(content, "html.parser").find():
         # plain text, which the inbox stored escaped
-        return f'<div style="white-space: pre-wrap">{content}</div>', set()
+        return f'<div style="white-space: pre-wrap">{content}</div>'
 
     soup = BeautifulSoup(sanitize_html(content, always_sanitize=True), "html.parser")
-    by_name = {file.name: file for file in files}
-    shown = set()
-    for tag in soup.find_all(True):
-        file = by_name.get(get_file_id(tag.get("src")))
-        image = file and get_inline_image(file)
-        if tag.name == "img" and image:
-            tag["src"] = image
-            shown.add(file.name)
-        else:
-            tag.attrs.pop("src", None)
-    return str(soup), shown
-
-
-def get_file_id(src) -> str | None:
-    """The File the inbox linked an inline image to, as `?fid=` on its URL."""
-    return parse_qs(urlparse(str(src or "")).query).get("fid", [None])[0]
-
-
-def get_inline_image(file) -> str | None:
-    """The image as a data URL: agents cannot load a held mail's private files."""
-    content_type = mimetypes.guess_type(file.file_name or "")[0]
-    if content_type not in INLINE_IMAGE_TYPES:
-        return None
-    content = frappe.get_doc("File", file.name).get_content()
-    return f"data:{content_type};base64,{b64encode(content).decode()}"
+    # an image keeps its alt text, so the agent still sees what it was
+    for tag in soup.find_all(src=True):
+        del tag["src"]
+    return str(soup)
