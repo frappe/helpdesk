@@ -97,7 +97,7 @@ const MESSAGES = [
 ];
 
 const defaults = createResource({
-  url: "helpdesk.integrations.whatsapp.messages.get_defaults",
+  url: "helpdesk.integrations.whatsapp.api.get_message_defaults",
   auto: true,
 });
 

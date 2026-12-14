@@ -50,7 +50,6 @@ def validate_button_titles(doc: Document, method: str | None = None) -> None:
         frappe.throw(_("The two buttons need different titles"))
 
 
-@frappe.whitelist()
 def get_defaults() -> dict[str, str]:
     """Each automated message's default text, sent while its field on WA Settings is empty."""
     return {

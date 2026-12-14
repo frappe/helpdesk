@@ -7,6 +7,7 @@ from helpdesk.api.saved_replies import get_rendered_saved_reply
 from helpdesk.integrations.whatsapp.account import get_business_number
 from helpdesk.integrations.whatsapp.formatting import html_to_whatsapp
 from helpdesk.integrations.whatsapp.incoming import get_latest_ticket
+from helpdesk.integrations.whatsapp.messages import get_defaults
 from helpdesk.integrations.whatsapp.outgoing import (
     get_last_incoming,
     get_reply_window_closes_at,
@@ -114,6 +115,12 @@ def get_messages(ticket: str) -> dict:
 def render_saved_reply(ticket: str, saved_reply: str) -> str:
     """A saved reply rendered for the ticket, as WhatsApp formatted text."""
     return html_to_whatsapp(get_rendered_saved_reply(ticket, saved_reply)["message"])
+
+
+@frappe.whitelist()
+def get_message_defaults() -> dict[str, str]:
+    """Each automated message's default text, for the settings page to show while its field is empty."""
+    return get_defaults()
 
 
 def to_portal_row(message: dict) -> frappe._dict:
