@@ -4,6 +4,7 @@
     :title="title"
     app="helpdesk"
     v-model:dirty="disableSettingModalOutsideClick"
+    @ready="setActiveSettingsTab('Models')"
   />
 </template>
 
@@ -12,7 +13,10 @@ import {
   FlowSettingsPanel,
   type FlowSettingsPanelName,
 } from "@framework/ui/FlowSettings";
-import { disableSettingModalOutsideClick } from "./settingsModal";
+import {
+  disableSettingModalOutsideClick,
+  setActiveSettingsTab,
+} from "./settingsModal";
 
 defineProps<{ panel: FlowSettingsPanelName; title?: string }>();
 </script>

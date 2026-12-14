@@ -111,7 +111,9 @@ test("Advanced switches between its tabs, and the open tab's text sits under the
   }
 
   // Helpdesk shows who is signed in, so Chat preferences leaves it out
-  await dialog.getByRole("tab", { name: "Chat preferences", exact: true }).click();
+  await dialog
+    .getByRole("tab", { name: "Chat preferences", exact: true })
+    .click();
   await expect(
     dialog.getByRole("switch", { name: "Show each step separately" }),
   ).toBeVisible();
@@ -564,7 +566,9 @@ test.describe("Flow records in Helpdesk", () => {
     async function openGeneral() {
       await page.goto("/helpdesk/tickets");
       const dialog = await openSettings(page, "Advanced");
-      await dialog.getByRole("tab", { name: "Chat preferences", exact: true }).click();
+      await dialog
+        .getByRole("tab", { name: "Chat preferences", exact: true })
+        .click();
       return dialog;
     }
     let dialog = await openGeneral();
@@ -706,55 +710,92 @@ test.describe("Flow settings look in Helpdesk", () => {
         await shot(page, `look-empty-${viewport}`);
       });
 
-      test("before Flow is set up, the group has only Models, with Flow's mark and a way to connect", async ({
+      test("before Flow is set up, the group has only Set up, the chat's first run, and Models once a model answers", async ({
         page,
       }) => {
-        // Flow stays on only while a model exists, so Flow off and the empty provider list are stubbed
-        await page.route(
-          "**/api/method/frappe.flow.api.setup.services*",
-          (route) =>
-            route.fulfill({ json: { message: { services: [], other: [] } } }),
-        );
+        // Flow stays on only while a model exists, so Flow off and the server's side of the
+        // first run are stubbed; adding the model turns Flow on
+        let on = false;
         await page.route("**/api/method/frappe.flow.api.is_enabled*", (route) =>
-          route.fulfill({ json: { message: false } }),
+          route.fulfill({ json: { message: on } }),
+        );
+        await page.route(
+          "**/api/method/frappe.flow.api.api.boot*",
+          async (route) => {
+            const boot = (await (await route.fetch()).json()).message;
+            if (!on)
+              Object.assign(boot, {
+                models: [],
+                providers: [],
+                site_key: false,
+              });
+            await route.fulfill({ json: { message: boot } });
+          },
+        );
+        await page.route(
+          "**/api/method/frappe.flow.api.setup.connect*",
+          (route) => route.fulfill({ json: { message: { ok: true } } }),
+        );
+        await page.route("**/*.get_provider_models*", (route) =>
+          route.fulfill({ json: { message: ["openai/gpt-test"] } }),
+        );
+        await page.route(
+          "**/api/method/frappe.flow.api.setup.add_model*",
+          (route) => {
+            on = true;
+            return route.fulfill({
+              json: { message: { check: { ok: true } } },
+            });
+          },
         );
         await page.goto("/helpdesk/tickets");
-        const dialog = await openSettings(page, "Models");
-        await expect(
-          dialog.getByRole("button", { name: "AI agents", exact: true }),
-        ).toHaveCount(0);
-        await expect(
-          dialog.getByRole("button", { name: "Knowledge", exact: true }),
-        ).toHaveCount(0);
-        const empty = dialog.locator("[data-empty-state]");
-        await expect(empty.locator("svg").first()).toBeVisible();
-        await expect(
-          empty.getByText("Set up Flow", { exact: true }),
-        ).toBeVisible();
-        await expect(
-          empty.getByText("Connect a provider to get started.", {
-            exact: true,
-          }),
-        ).toBeVisible();
-        await shot(page, `models-empty-${viewport}`);
-
-        await empty.getByRole("button", { name: "Connect a provider" }).click();
-        await expect(
-          dialog.getByRole("heading", {
-            name: /^(Back: )?Connect a provider$/,
-          }),
-        ).toBeVisible();
-        await expect(empty).toBeHidden();
-
-        // a new custom provider's way back is the provider tiles, not the empty page
-        await dialog.getByRole("button", { name: "Custom provider" }).click();
+        await page.getByRole("button", { name: /^Helpdesk / }).click();
+        await page.getByRole("menuitem", { name: "Settings" }).click();
+        const dialog = page.getByRole("dialog");
+        for (const label of ["Models", "AI agents", "Knowledge"])
+          await expect(
+            dialog.getByRole("button", { name: label, exact: true }),
+          ).toHaveCount(0);
         await dialog
-          .getByRole("button", { name: "Back: Custom provider" })
+          .getByRole("button", { name: "Set up", exact: true })
           .click();
         await expect(
           dialog.getByRole("heading", {
-            name: /^(Back: )?Connect a provider$/,
+            name: /^(Hello|Good (morning|afternoon|evening)), /,
           }),
+        ).toBeVisible();
+        await expect(
+          dialog.getByText("Connect a provider to get started.", {
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(dialog.getByText("Choose a provider")).toBeVisible();
+        await shot(page, `set-up-${viewport}`);
+
+        // a custom provider is a server's address, with a way back to the list
+        await dialog.getByRole("button", { name: "More providers" }).click();
+        await dialog.getByRole("button", { name: "Custom provider" }).click();
+        await expect(dialog.getByLabel("Server URL")).toBeVisible();
+        await dialog.getByRole("button", { name: "Back", exact: true }).click();
+
+        await dialog.getByRole("button", { name: /^ChatGPT/ }).click();
+        await dialog.locator('input[type="password"]').fill("sk-proj-test");
+        await dialog
+          .getByRole("button", { name: "Connect", exact: true })
+          .click();
+        await expect(dialog.getByText("Pick a ChatGPT model")).toBeVisible();
+        await shot(page, `set-up-pick-model-${viewport}`);
+        await dialog.getByRole("combobox").click();
+        await page.getByRole("option", { name: /gpt-test/ }).click();
+
+        await expect(
+          dialog.getByRole("heading", { name: "Models", level: 2 }),
+        ).toBeVisible();
+        await expect(
+          dialog.getByRole("button", { name: "Set up", exact: true }),
+        ).toHaveCount(0);
+        await expect(
+          dialog.getByRole("button", { name: "AI agents", exact: true }),
         ).toBeVisible();
       });
 

@@ -54,6 +54,7 @@ import LucideBox from "~icons/lucide/box";
 import LucideBot from "~icons/lucide/bot";
 import LucideDatabase from "~icons/lucide/database";
 import LucideSlidersVertical from "~icons/lucide/sliders-vertical";
+import LucidePlug from "~icons/lucide/plug";
 
 export const showSettingsModal = ref(false);
 
@@ -70,7 +71,8 @@ const FlowModels = flowPanel("models");
 const FlowAgents = flowPanel("agents", "AI agents");
 const FlowKnowledge = flowPanel("knowledge");
 const FlowAdvanced = flowPanel("advanced");
-// until Flow is set up, only Models shows: the other pages need a model to work with
+const FlowSetup = flowPanel("setup");
+// until Flow is set up, only Set up shows: the other pages need a model to work with
 const flowOn = () => isFlowEnabled().value === true;
 
 const auth = useAuthStore();
@@ -242,9 +244,16 @@ export const tabs = computed(() => {
       condition: () => auth.isAdmin,
       items: [
         {
+          label: __("Set up"),
+          icon: markRaw(LucidePlug),
+          component: FlowSetup,
+          condition: () => !flowOn(),
+        },
+        {
           label: __("Models"),
           icon: markRaw(LucideBox),
           component: FlowModels,
+          condition: flowOn,
         },
         {
           // not "Agents": setActiveSettingsTab finds items by label
@@ -306,7 +315,8 @@ type TabName =
   | "ERPNext"
   | "WhatsApp"
   | "Saved Replies"
-  | "Billing";
+  | "Billing"
+  | "Models";
 
 export const setActiveSettingsTab = (tabName: TabName) => {
   activeTab.value =
