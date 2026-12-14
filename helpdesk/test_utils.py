@@ -1283,6 +1283,26 @@ def get_number_cards(agent: str, from_date: str, to_date: str) -> dict[str, dict
     return {card["title"]: card for card in cards}
 
 
+def tag_apps(tag: str) -> list[str]:
+    """apps listed in the Tag App rows of `tag`"""
+    return frappe.get_all(
+        "Tag App", filters={"parenttype": "Tag", "parent": tag}, pluck="app_name"
+    )
+
+
+def comment_contents(ticket: str, comment_type: str) -> list[str]:
+    """contents of the `comment_type` comments on HD Ticket `ticket`"""
+    return frappe.get_all(
+        "Comment",
+        filters={
+            "reference_doctype": "HD Ticket",
+            "reference_name": ticket,
+            "comment_type": comment_type,
+        },
+        pluck="content",
+    )
+
+
 def make_suspended_email(
     headers: str = "Auto-Submitted: auto-generated\n",
     sender: str = "Alerts <alerts@example.com>",

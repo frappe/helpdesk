@@ -7,7 +7,7 @@ set-based data patches (idempotency, name preservation, collisions).
 
 import frappe
 from frappe.desk.form import activity, load
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from helpdesk.api.comment import get_reactions, toggle_reaction
 from helpdesk.api.tags import update_tags
@@ -90,7 +90,7 @@ def notification_rows(**filters) -> list[dict]:
     )
 
 
-class CoreCommentsTestCase(FrappeTestCase):
+class CoreCommentsTestCase(IntegrationTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -423,19 +423,23 @@ class TestCommentTrustBoundary(CoreCommentsTestCase):
 
 
 class TestActivityRider(CoreCommentsTestCase):
-    def test_tag_batch_writes_one_info_comment(self):
+    def test_tag_batch_writes_tag_comments(self):
         ticket = make_ticket()
         frappe.set_user(AGENT_ONE)
         update_tags(
             "HD Ticket", ticket.name, added=[{"name": "alpha"}, {"name": "beta"}]
         )
 
-        infos = ticket_comments(ticket.name, comment_type="Info")
-        self.assertEqual(len(infos), 1)
-        content = frappe.db.get_value("Comment", infos[0], "content")
-        self.assertIn("added tags alpha, beta", content)
+        # frappe writes one Tag comment per tag; helpdesk adds no Info line
+        tags = ticket_comments(ticket.name, comment_type="Tag")
+        contents = frappe.get_all(
+            "Comment", filters={"name": ["in", tags]}, pluck="content"
+        )
+        self.assertCountEqual(contents, ["alpha", "beta"])
+        self.assertEqual(len(ticket_comments(ticket.name, comment_type="Info")), 0)
         # tag lines are plain text: no mention markup, so no notifications
-        self.assertEqual(len(notification_rows(document_name=infos[0])), 0)
+        for name in tags:
+            self.assertEqual(len(notification_rows(document_name=name)), 0)
 
     def test_split_marker_writes_info_comment(self):
         source = make_ticket()
@@ -475,7 +479,7 @@ class TestActivityRider(CoreCommentsTestCase):
         self.assertIn("priority", changed)
 
 
-class TestMigrationPatches(FrappeTestCase):
+class TestMigrationPatches(IntegrationTestCase):
     """Seeds legacy rows straight into the tables (the legacy write path is
     gone) and runs the patches over them."""
 

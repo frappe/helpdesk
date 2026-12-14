@@ -4,7 +4,7 @@
 import json
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from helpdesk.api.agent_home.agent_home import (
     RECENT_ACTIVITY_LIMIT,
@@ -91,7 +91,7 @@ def create_ticket_with_agent(
     return ticket
 
 
-class TestAgentHome(FrappeTestCase):
+class TestAgentHome(IntegrationTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
