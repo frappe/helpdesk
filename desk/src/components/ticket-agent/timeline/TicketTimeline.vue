@@ -123,6 +123,7 @@ export const SHARED_VISIBLE_TYPES: VisibleTypes = [
   "email",
   "comment",
   "log",
+  "tag_log",
   { version: VERSION_FIELDS },
 ];
 </script>

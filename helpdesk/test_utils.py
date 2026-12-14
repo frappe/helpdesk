@@ -1595,3 +1595,23 @@ class WhatsAppIncomingTestCase(IntegrationTestCase):
         from frappe.cache_manager import clear_doctype_map
 
         clear_doctype_map("Assignment Rule", "HD Ticket")
+
+
+def tag_apps(tag: str) -> list[str]:
+    """apps listed in the Tag App rows of `tag`"""
+    return frappe.get_all(
+        "Tag App", filters={"parenttype": "Tag", "parent": tag}, pluck="app_name"
+    )
+
+
+def comment_contents(ticket: str, comment_type: str) -> list[str]:
+    """contents of the `comment_type` comments on HD Ticket `ticket`"""
+    return frappe.get_all(
+        "Comment",
+        filters={
+            "reference_doctype": "HD Ticket",
+            "reference_name": ticket,
+            "comment_type": comment_type,
+        },
+        pluck="content",
+    )
