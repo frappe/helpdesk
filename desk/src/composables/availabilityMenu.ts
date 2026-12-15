@@ -62,9 +62,14 @@ export function useAvailabilityMenu(openCustomTimer?: () => void) {
   }
 
   function customRow(status: string) {
+    // as in the Set status dialog, a timer no preset made reads as custom
+    const isPicked =
+      status === agentStatusStore.myStatus &&
+      !expiryPresets().some(agentStatusStore.isExpiryPresetActive);
     return {
       label: __("Custom"),
       icon: "lucide-calendar",
+      ...checked(isPicked),
       onClick: () => {
         agentStatusStore.setMyStatus(status);
         openCustomTimer?.();
