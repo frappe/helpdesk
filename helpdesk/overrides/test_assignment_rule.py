@@ -433,6 +433,10 @@ class TestJobKeepsRule(IntegrationTestCase):
         set_agent_shifts(self, 0)
         self.assertEqual(self.pick(TUESDAY_3, datetime(2025, 1, 7, 9)), self.eve)
 
+    def test_overdue_ticket_leaves_the_step_as_it_is(self):
+        # Morning worked at 10:00, but the job moves an overdue ticket from either agent.
+        self.assertEqual(self.pick(at(16, 30), at(10, 0)), self.eve)
+
     def pick(self, now: datetime, due: datetime, rule=None, responded=False) -> str:
         with freeze_time(now):
             ticket = make_ticket(subject="Job keeps")

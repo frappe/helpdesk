@@ -104,7 +104,8 @@ def job_keeps(pool: list, doc, hours: dict[str, list[str]]) -> list:
     breaks counted as work. Rows of SHIFT_STEPS always have Working Hours.
     """
     due = sla_due(doc)
-    if not due:
+    # The job moves an overdue ticket from every off-shift agent, so no one is kept.
+    if not due or get_datetime(due) <= now_datetime():
         return pool
     due = get_datetime(due)
     return [
