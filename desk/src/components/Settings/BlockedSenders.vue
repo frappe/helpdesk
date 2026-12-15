@@ -1,9 +1,9 @@
 <template>
   <SettingsLayoutBase
-    title="Blocked Senders"
+    title="Email Blocklist"
     :description="
       __(
-        'Mail from these addresses is held in Suspended emails. They are kept in Email Rule, so other apps on this site treat them as spam too.'
+        'Mails received from these email addresses are held in Suspended emails.'
       )
     "
   >
@@ -34,7 +34,7 @@
         v-else-if="!senders.data?.length"
         variant="badge"
         :icon="LucideBan"
-        :title="__('No blocked senders')"
+        :title="__('No blocked emails')"
         :description="__('Add one to get started.')"
       />
       <div v-else>
@@ -99,7 +99,7 @@ function add() {
       onSuccess(address: string) {
         entry.value = "";
         senders.reload();
-        toast.success(__("{0} blocked", [address]));
+        toast.success(__("{0} blocked.", [address]));
       },
     }
   );
@@ -111,7 +111,7 @@ function remove(address: string) {
     {
       onSuccess() {
         senders.reload();
-        toast.success(__("{0} unblocked", [address]));
+        toast.success(__("{0} unblocked.", [address]));
       },
     }
   );

@@ -9,6 +9,7 @@ from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.email.doctype.email_queue.email_queue import EmailQueue
 from frappe.email.receive import InboundMail
 from frappe.model.document import Document
+from frappe.utils import parse_addr
 
 from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
 
@@ -16,7 +17,6 @@ from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
 X_AUTO_GENERATED = "X-Auto-Generated"
 DELIVERY_REPORT = "delivery status notification"
 NULL_RETURN_PATH = "null return-path"
-AUTO_SUBMITTED_PREFIX = "Auto-Submitted: "
 BOUNCE_REASONS = (DELIVERY_REPORT, NULL_RETURN_PATH)
 BLOCKED_SENDER = "blocked sender"
 
@@ -48,8 +48,20 @@ def auto_generated_reason(msg) -> str | None:
     # RFC 3834; "no" means a human sent it and may carry parameters
     auto_submitted = (msg.get("Auto-Submitted") or "no").split(";")[0].strip().lower()
     if auto_submitted not in ("no", "auto-replied"):
-        return f"{AUTO_SUBMITTED_PREFIX}{auto_submitted}"
+        return f"Auto-Submitted: {auto_submitted}"
 
+    return None
+
+
+def get_failed_recipient(msg) -> str | None:
+    """The address a delivery report names as undeliverable, if it names one."""
+    for part in msg.walk():
+        if part.get_content_type() != "message/delivery-status":
+            continue
+        for status_block in part.get_payload():
+            recipient = status_block.get("Final-Recipient") or ""
+            if ";" in recipient:
+                return recipient.split(";", 1)[1].strip()
     return None
 
 
@@ -67,8 +79,8 @@ class CustomInboundMail(InboundMail):
        1. Run the standard Frappe parent_communication lookups first (In-Reply-To → Communication, EmailQueue, communication-name fallback)
        2. If still no parent, use the References header from emails, which may contain multiple message IDs in a thread
 
-    Held mail never opens a ticket. It is kept as a Communication marked Spam, except
-    machine mail answering a ticket, which joins that ticket without reopening it.
+    Held mail never opens or joins a ticket. It is kept as a Communication marked Spam,
+    and machine mail answering a ticket leaves a comment there for agents.
     """
 
     def _find_communication_by_message_id(self, msg_id: str):
@@ -126,20 +138,43 @@ class CustomInboundMail(InboundMail):
             return BLOCKED_SENDER
         return auto_generated_reason(self.mail)
 
-    @property
-    def can_join_ticket(self) -> bool:
-        """Machine mail may join the ticket it answers; our own looped-back ack may not."""
-        return self.hold_reason not in (BLOCKED_SENDER, X_AUTO_GENERATED)
+    def process(self) -> Communication:
+        communication = super().process()
+        if self.flags.is_new_communication:
+            self.comment_on_bounced_ticket()
+        return communication
+
+    def comment_on_bounced_ticket(self) -> None:
+        """Tell agents their reply bounced: held mail itself never shows on the ticket."""
+        # a blocked sender, or our own looped-back ack, is not news for agents
+        if self.hold_reason in (None, BLOCKED_SENDER, X_AUTO_GENERATED):
+            return
+        parent = self.parent_communication()
+        if not parent or parent.reference_doctype != "HD Ticket":
+            return
+        ticket = self.get_doc("HD Ticket", parent.reference_name, ignore_error=True)
+        if ticket:
+            # a system note, not the pulling user's
+            ticket.add_comment(
+                "Comment", self.get_ticket_comment(), comment_email="Administrator"
+            )
+
+    def get_ticket_comment(self) -> str:
+        if self.hold_reason not in BOUNCE_REASONS:
+            sender = parse_addr(self.mail.get("From") or "")[1]
+            return _("Auto-reply received from {0}.").format(
+                frappe.utils.escape_html(sender or _("the customer"))
+            )
+        if recipient := get_failed_recipient(self.mail):
+            return _(
+                "Delivery failed: the reply to this ticket could not be delivered to {0}."
+            ).format(frappe.utils.escape_html(recipient))
+        return _("Delivery failed: the reply to this ticket could not be delivered.")
 
     def reference_document(self) -> Document | str:
-        """Held mail joins only the ticket it answers, never a subject match.
-
-        Mail threaded onto a WhatsApp ticket opens a new ticket, as refusing it stalls the mailbox.
-        """
-        if self.hold_reason and self._reference_document is None:
-            self._reference_document = (
-                self.get_answered_document() if self.can_join_ticket else ""
-            )
+        """Mail threaded onto a WhatsApp ticket opens a new ticket, as refusing it stalls the mailbox."""
+        if self.hold_reason:
+            return ""
         document = super().reference_document()
         if document and (document.doctype, document.get("source")) == (
             "HD Ticket",
@@ -151,14 +186,6 @@ class CustomInboundMail(InboundMail):
             self._reference_document = ""
         return self._reference_document
 
-    def get_answered_document(self):
-        """The document of the sent mail this one replies to, or ""."""
-        parent = self.parent_email_queue() or self.parent_communication()
-        if not (parent and parent.reference_doctype and parent.reference_name):
-            return ""
-        doctype, name = parent.reference_doctype, parent.reference_name
-        return self.get_doc(doctype, name, ignore_error=True) or ""
-
     def _create_reference_document(self, doctype):
         if self.hold_reason:
             return None
@@ -166,7 +193,6 @@ class CustomInboundMail(InboundMail):
 
     def as_dict(self):
         data = super().as_dict()
-        # held mail, and machine mail that joined a ticket, are Spam
         if self.hold_reason:
             data["email_status"] = "Spam"
         return data

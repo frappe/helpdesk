@@ -107,7 +107,6 @@ const props = defineProps<{
   routeName: string;
   label: string;
   currentView: { label: string; icon: any };
-  /** The ticket list a new view is saved from; without it views can't be created. */
   getList?: () => any;
 }>();
 
@@ -140,7 +139,6 @@ const dropdownOptions = computed(() => {
       onClick: () => router.push({ name: "TicketsAgent" }),
     },
   ];
-  // a System Manager gets into the desk without being an agent
   if (authStore.isAgent) {
     defaultViews.push({
       label: __("Suspended emails"),

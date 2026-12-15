@@ -632,23 +632,18 @@ class HDTicket(Document, CustomerEditController):
         """Name of the newest communication that has a message_id.
 
         Frappe builds In-Reply-To from that field, so a communication without one
-        cannot be replied to. Portal replies sent no email and have none. A bounce is
-        skipped: the customer never got it, so a reply to it would leave their thread.
+        cannot be replied to. Portal replies sent no email and have none.
         """
-        # get_all: unlike get_value, its != also keeps rows with no email_status
-        names = frappe.get_all(
+        return frappe.db.get_value(
             "Communication",
             {
                 "reference_doctype": "HD Ticket",
                 "reference_name": str(self.name),
                 "message_id": ["is", "set"],
-                "email_status": ["!=", "Spam"],
             },
-            pluck="name",
+            "name",
             order_by="creation desc",
-            limit=1,
         )
-        return names[0] if names else None
 
     def get_reply_subject(self, in_reply_to: str | None) -> str:
         """`Re:` only with a parent to thread on; spam filters flag a `Re:` without
@@ -1213,16 +1208,6 @@ class HDTicket(Document, CustomerEditController):
         if c.sent_or_received == "Received" and self.is_merged and self.merged_with:
             if self.redirect_communication_to_merge_target(c):
                 return
-
-        # a bounce or other machine mail on the ticket is not the customer replying;
-        # a blocked customer's portal message is, and has no email account
-        if (
-            c.sent_or_received == "Received"
-            and c.email_status == "Spam"
-            and c.email_account
-        ):
-            self.publish_update()
-            return
 
         # If communication is incoming, then it is a reply from customer, and ticket must
         # be reopened.

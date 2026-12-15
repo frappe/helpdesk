@@ -9,12 +9,17 @@
         <p class="text-p-base text-ink-gray-7">
           {{
             __(
-              "The ticket is deleted, along with any replies sent on it. The emails it received move to Suspended emails, where they can be recovered."
+              "This ticket will be deleted. Its emails will move to Suspended emails, where you can recover them."
             )
           }}
         </p>
         <p class="text-p-base text-ink-gray-7 [overflow-wrap:anywhere]">
-          {{ __("Block {0} too, so their future emails are held?", [sender]) }}
+          {{
+            __(
+              "On blocking the sender {0}, all future emails from the address will go to Suspended emails.",
+              [sender]
+            )
+          }}
         </p>
       </div>
     </template>
@@ -23,7 +28,7 @@
         <Button
           variant="subtle"
           icon-left="lucide-mail-warning"
-          :label="__('Only mark as spam')"
+          :label="__('Mark as spam')"
           :disabled="spam.loading"
           :loading="spam.loading && !blockSender"
           @click="markAsSpam(false)"

@@ -14,7 +14,6 @@
     </LayoutHeader>
 
     <div class="flex min-h-0 flex-1">
-      <!-- on a phone the open email covers the list, so focus must not reach it -->
       <div
         class="relative flex min-w-0 flex-1 flex-col"
         :inert="Boolean(openName) && !isBesideList"
@@ -172,18 +171,7 @@
         </SuspendedEmailContent>
       </aside>
       <!-- the column keeps its place even with no email to show -->
-      <div v-else class="relative hidden w-[28rem] shrink-0 border-s lg:block">
-        <EmptyState
-          v-if="emails.data"
-          :icon="LucideMailOpen"
-          :title="__('No email open')"
-          :description="
-            rows.length
-              ? __('Pick an email in the list to read it here.')
-              : __('Emails open here when there are some to read.')
-          "
-        />
-      </div>
+      <div v-else class="hidden w-[28rem] shrink-0 border-s lg:block" />
     </div>
   </div>
 </template>
@@ -212,7 +200,6 @@ import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import LucideMail from "~icons/lucide/mail";
 import LucideMailCheck from "~icons/lucide/mail-check";
-import LucideMailOpen from "~icons/lucide/mail-open";
 import LucideMailWarning from "~icons/lucide/mail-warning";
 
 // agents read held mail; only managers act on it

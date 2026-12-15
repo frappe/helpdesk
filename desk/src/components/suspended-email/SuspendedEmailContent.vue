@@ -10,19 +10,16 @@
     <Skeleton class="h-24 w-full" />
   </div>
 
-  <div
-    v-else-if="email.error"
-    role="alert"
-    class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center"
-  >
-    <LucideTriangleAlert class="size-6 text-ink-gray-5" />
-    <p class="text-base text-ink-gray-8">
-      {{ __("Couldn't open this email") }}
-    </p>
-    <p class="text-p-sm text-ink-gray-5">
-      {{ __("It may have been deleted. Try again, or close this panel.") }}
-    </p>
-    <Button :label="__('Retry')" @click="email.reload()" />
+  <div v-else-if="email.error" role="alert" class="relative flex-1">
+    <EmptyState
+      variant="badge"
+      :icon="LucideTriangleAlert"
+      :title="__('Couldn\'t open this email')"
+      :description="
+        __('It may have been deleted. Try again, or pick another email.')
+      "
+      :actions="[{ label: __('Retry'), onClick: () => email.reload() }]"
+    />
   </div>
 
   <div
@@ -34,7 +31,6 @@
       {{ email.data.subject || __("(No subject)") }}
     </h2>
 
-    <!-- the avatar sits in the middle of however many lines the block has -->
     <div class="mt-5 flex items-center gap-3">
       <Avatar size="2xl" :label="senderName" />
       <div class="min-w-0 flex-1 space-y-1.5">
@@ -54,21 +50,11 @@
         >
           {{ email.data.sender }}
         </div>
-        <div
-          v-if="email.data.customer"
-          class="flex min-w-0 items-center gap-1.5 pt-1 text-p-sm text-ink-gray-6"
-        >
-          <LucideBuilding2 class="size-3.5 shrink-0 text-ink-gray-5" />
-          <span class="sr-only">{{ __("Customer") }}:</span>
-          <span dir="auto" class="break-words">{{ email.data.customer }}</span>
-        </div>
-        <!-- one line, like a mail app: the full headers open from the chevron -->
         <Popover v-if="recipients.length" side="bottom" align="start">
           <template #trigger="{ open }">
             <button
               class="flex max-w-full items-center gap-1 rounded text-p-sm text-ink-gray-6 hover:text-ink-gray-8"
             >
-              <!-- the addresses shorten; the count of the rest always shows -->
               <span class="truncate">{{
                 __("to {0}", [shownRecipients])
               }}</span>
@@ -98,8 +84,6 @@
       </div>
     </div>
 
-    <!-- why the mail was held, folded to one line; the panel's actions open with the reason -->
-    <!-- -mx-3: the fill runs past the column, so the icon and chevron line up with the avatar and time above -->
     <section
       class="-mx-3 mt-5 rounded-4 bg-surface-gray-2 px-3"
       :aria-label="email.data.hold_title"
@@ -130,7 +114,6 @@
           </template>
         </Button>
       </div>
-      <!-- 0fr to 1fr animates to the content's own height -->
       <div
         id="hold-details"
         class="grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none"
@@ -152,7 +135,6 @@
       </div>
     </section>
 
-    <!-- full height: the panel scrolls, not the mail inside it -->
     <EmailContent
       v-if="email.data.content"
       class="mt-6 !max-h-none"
@@ -162,14 +144,12 @@
       {{ __("This email has no text.") }}
     </p>
 
-    <!-- a plain list: held files cannot be opened, so nothing here looks clickable -->
     <section
       v-if="email.data.attachments.length"
       class="mt-8"
       :aria-label="__('Attachments')"
     >
       <p class="text-sm text-ink-gray-5">{{ __("Attachments") }}</p>
-      <!-- sized like the hold banner: same bleed, row height and text -->
       <ul
         class="-mx-3 mt-2 divide-y divide-outline-gray-1 rounded-4 border border-outline-gray-1"
       >
@@ -182,17 +162,11 @@
             class="size-4 shrink-0 text-ink-gray-5"
             aria-hidden="true"
           />
-          <!-- the end stays in view, so a hidden ".exe" cannot be cut off -->
           <span
-            class="flex min-w-0 flex-1 text-sm text-ink-gray-7"
+            class="min-w-0 flex-1 truncate text-sm text-ink-gray-7"
             :title="file.file_name"
           >
-            <span class="truncate whitespace-pre">{{
-              file.file_name.slice(0, -NAME_TAIL)
-            }}</span>
-            <span class="shrink-0 whitespace-pre">{{
-              file.file_name.slice(-NAME_TAIL)
-            }}</span>
+            {{ file.file_name }}
           </span>
           <span
             v-if="file.file_size"
@@ -210,6 +184,7 @@
 </template>
 
 <script setup lang="ts">
+import EmptyState from "@/components/EmptyState.vue";
 import { __ } from "@/translation";
 import { dateFormat } from "@/utils";
 import { plainTextToHtml } from "@helpdesk/shared/utils";
@@ -218,6 +193,7 @@ import TimeAgo from "@framework/ui/components/ActivityTimeline/TimeAgo.vue";
 import { formatBytes } from "@framework/ui/components/FileUpload/useUploader";
 import { Avatar, Button, createResource, Popover, Skeleton } from "frappe-ui";
 import { computed, ref, watch } from "vue";
+import LucideTriangleAlert from "~icons/lucide/triangle-alert";
 
 const props = defineProps<{ name: string }>();
 
@@ -255,32 +231,25 @@ const senderName = computed(
   () => email.data.sender_full_name || email.data.sender || __("Unknown sender")
 );
 
-const formatPeople = (people: { name: string; email: string }[]) =>
-  people.map(({ name, email: address }) =>
-    name ? `${name} <${address}>` : address
-  );
-const recipients = computed(() => [...email.data.to, ...email.data.cc]);
+const recipients = computed<string[]>(() => [
+  ...email.data.to,
+  ...email.data.cc,
+]);
 
 // the first two, then the rest as a count, so the line never wraps
-// addresses, not names: a name like "Doe, Jane" reads as two people
-const shownRecipients = computed(() =>
-  recipients.value
-    .slice(0, 2)
-    .map(({ email: address }) => address)
-    .join(", ")
-);
+const shownRecipients = computed(() => recipients.value.slice(0, 2).join(", "));
 const otherCount = computed(() => recipients.value.length - 2);
 
 const details = computed(() =>
   [
     {
       label: __("from"),
-      value: formatPeople([
-        { name: email.data.sender_full_name, email: email.data.sender },
-      ])[0],
+      value: email.data.sender_full_name
+        ? `${email.data.sender_full_name} <${email.data.sender}>`
+        : email.data.sender,
     },
-    { label: __("to"), value: formatPeople(email.data.to).join(", ") },
-    { label: __("cc"), value: formatPeople(email.data.cc).join(", ") },
+    { label: __("to"), value: email.data.to.join(", ") },
+    { label: __("cc"), value: email.data.cc.join(", ") },
     { label: __("subject"), value: email.data.subject },
     {
       label: __("date"),
@@ -288,6 +257,4 @@ const details = computed(() =>
     },
   ].filter((row) => row.value)
 );
-
-const NAME_TAIL = 12;
 </script>

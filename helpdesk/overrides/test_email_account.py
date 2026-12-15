@@ -8,6 +8,7 @@ from frappe.tests import IntegrationTestCase
 from helpdesk.api.suspended_email import block
 from helpdesk.helpdesk.doctype.hd_ticket.api import get_one
 from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
+from helpdesk.overrides.activity import get_activity_timeline
 from helpdesk.overrides.email_account import auto_generated_reason
 from helpdesk.test_utils import (
     create_contact,
@@ -152,7 +153,18 @@ class TestHeldMail(IntegrationTestCase):
         self.ticket = make_ticket(subject="Login fails", raised_by=unique_email("cust"))
         self.message_id = make_sent_ticket_communication(self.ticket)
 
-    def test_a_bounce_answering_a_ticket_joins_it_without_reopening_it(self):
+    def get_ticket_comments(self) -> list[str]:
+        return frappe.get_all(
+            "Comment",
+            {
+                "reference_doctype": "HD Ticket",
+                "reference_name": self.ticket.name,
+                "comment_type": "Comment",
+            },
+            pluck="content",
+        )
+
+    def test_a_bounce_answering_a_ticket_is_held_and_leaves_one_comment(self):
         fields = ["status", "last_customer_response"]
         before = frappe.db.get_value(
             "HD Ticket", self.ticket.name, fields, as_dict=True
@@ -164,15 +176,27 @@ class TestHeldMail(IntegrationTestCase):
         )
 
         (bounce,) = receive_mail(self.account, raw)
+        # IMAP "ALL" sync fetches it again
+        receive_mail(self.account, raw)
 
-        self.assertEqual(bounce.reference_name, self.ticket.name)
-        self.assertEqual(bounce.email_status, "Spam")
+        self.assertFalse(bounce.reference_name)
+        self.assertEqual(get_suspended_email_names(), [bounce.name])
+        (comment,) = self.get_ticket_comments()
+        self.assertIn("Delivery failed", comment)
+        self.assertIn("dead@example.com", comment)
         after = frappe.db.get_value("HD Ticket", self.ticket.name, fields, as_dict=True)
         self.assertEqual(after, before)
         # the next reply answers the customer's thread, not the bounce
         self.assertTrue(reply)
         self.assertEqual(self.ticket._last_threadable_communication(), reply)
-        self.assertEqual(get_suspended_email_names(), [])
+
+    def test_an_automatic_answer_to_a_ticket_leaves_a_comment(self):
+        receive_mail(
+            self.account, f"In-Reply-To: <{self.message_id}>\n" + QUARANTINE_ALERT
+        )
+
+        (comment,) = self.get_ticket_comments()
+        self.assertIn("Auto-reply received from postmaster@example.com", comment)
 
     def test_mail_answering_a_whatsapp_ticket_never_joins_it(self):
         frappe.db.set_value("HD Ticket", self.ticket.name, "source", WHATSAPP_SOURCE)
@@ -187,22 +211,24 @@ class TestHeldMail(IntegrationTestCase):
         self.assertEqual(reply.reference_doctype, "HD Ticket")
         self.assertNotEqual(reply.reference_name, self.ticket.name)
 
-    def test_customers_do_not_see_machine_mail_on_their_ticket(self):
+    def test_customers_see_neither_the_bounce_nor_its_comment(self):
         customer = self.ticket.raised_by
         create_contact("Held Mail Customer", customer)
         raw = f"In-Reply-To: <{self.message_id}>\n" + GMAIL_BOUNCE
-        (bounce,) = receive_mail(self.account, raw)
+        with patch("frappe.sendmail") as sendmail:
+            (bounce,) = receive_mail(self.account, raw)
+            bounce.send_email(is_inbound_mail_communcation=True)
 
         def shown(user):
             with self.set_user(user):
-                return [c.name for c in get_one(self.ticket.name)["communications"]]
+                ticket = get_one(self.ticket.name)
+                timeline = get_activity_timeline("HD Ticket", self.ticket.name)
+            return frappe.as_json([ticket["communications"], timeline["activities"]])
 
+        sendmail.assert_not_called()
+        self.assertNotIn("Delivery failed", shown(customer))
         self.assertNotIn(bounce.name, shown(customer))
-        self.assertIn(bounce.name, shown("Administrator"))
-        # mail from before the status existed has none
-        reply = frappe.db.get_value("Communication", {"message_id": self.message_id})
-        frappe.db.set_value("Communication", reply, "email_status", None)
-        self.assertIn(reply, shown(customer))
+        self.assertIn("Delivery failed", shown("Administrator"))
 
     def test_a_blocked_customers_portal_message_is_still_their_reply(self):
         customer = self.ticket.raised_by

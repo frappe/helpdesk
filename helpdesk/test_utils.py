@@ -1694,19 +1694,6 @@ def make_suspended_email(
     return communication.name
 
 
-def make_unhandled_email(reason: str, raw: str, email_account: str) -> str:
-    """A mail parked by the framework, as Helpdesk did before suspended emails."""
-    email = frappe.get_doc(
-        {
-            "doctype": "Unhandled Email",
-            "reason": reason,
-            "raw": raw,
-            "email_account": email_account,
-        }
-    )
-    return email.insert(ignore_permissions=True).name
-
-
 def get_suspended_email_names(filters: list | None = None) -> list[str]:
     """The names on the first page of suspended emails matching `filters`."""
     return [row.name for row in get_suspended_emails(filters)["data"]]
