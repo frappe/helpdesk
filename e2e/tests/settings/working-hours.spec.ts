@@ -227,6 +227,50 @@ for (const [label, viewport] of [
   });
 }
 
+for (const [label, viewport] of [
+  ["desktop", null],
+  ["phone", { width: 640, height: 900 }],
+] as const) {
+  test(`a failed rename keeps the other changes saved (${label})`, async ({ page, api }) => {
+    if (viewport) await page.setViewportSize(viewport);
+    const hours = [{ workday: "Monday", start_time: "09:00:00", end_time: "17:00:00" }];
+    const [name, taken] = [`Probe ${uid()}`, `Taken ${uid()}`];
+    created.push(name, taken);
+    for (const record of [name, taken]) await api.insert(WORKING_HOURS, { working_hours_name: record, hours });
+    await page.goto("/helpdesk/tickets");
+    const dialog = await openSettings(page, "Working Hours");
+    await dialog.getByRole("button", { name: new RegExp(name) }).click();
+
+    await dialog.getByRole("button", { name: "Color" }).click();
+    await page.getByRole("menuitem", { name: "Pink" }).click();
+    await dialog.getByLabel("Name").fill(taken);
+    const save = dialog.getByRole("button", { name: "Save", exact: true });
+    await save.click();
+    await expect.poll(async () => (await api.get(WORKING_HOURS, name)).color).toBe("Pink");
+    // Only the name is still unsaved, so putting it back leaves nothing to save.
+    await expect(save).toBeEnabled();
+    await dialog.getByLabel("Name").fill(name);
+    await expect(save).toBeDisabled();
+  });
+
+  test(`a long name on a short bar keeps a readable label (${label})`, async ({ page, api }) => {
+    if (viewport) await page.setViewportSize(viewport);
+    const name = `Weekend cover for APAC and EMEA ${uid()}`;
+    created.push(name);
+    await api.insert(WORKING_HOURS, {
+      working_hours_name: name,
+      hours: [{ workday: "Saturday", start_time: "06:00:00", end_time: "07:00:00" }],
+    });
+    await page.goto("/helpdesk/tickets");
+    const dialog = await openSettings(page, "Working Hours");
+    await dialog.getByRole("radio", { name: "Coverage" }).click();
+    const bar = dialog.locator('[data-day="Saturday"]').getByRole("button", { name: new RegExp(name) });
+    const text = bar.locator("span").first();
+    await expect(text).toBeVisible();
+    expect((await text.boundingBox())!.width).toBeGreaterThan(80);
+  });
+}
+
 async function createSla(api: Api, workingHours: string) {
   const holidayList = `Holidays ${uid()}`;
   linked.push({ doctype: "HD Service Holiday List", name: holidayList });

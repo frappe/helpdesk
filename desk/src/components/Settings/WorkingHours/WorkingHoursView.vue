@@ -316,6 +316,12 @@ async function update(): Promise<string> {
   });
   const newName = doc.value.working_hours_name.trim();
   if (newName === props.name) return props.name;
+  // The fields are saved now; if the rename fails, only the name stays unsaved.
+  initial.value = JSON.stringify({
+    ...doc.value,
+    working_hours_name: props.name,
+  });
+  emit("saved");
   return call("frappe.client.rename_doc", {
     doctype: DOCTYPE,
     old_name: props.name,

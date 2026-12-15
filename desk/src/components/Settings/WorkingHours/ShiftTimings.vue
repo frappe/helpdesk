@@ -70,7 +70,8 @@
             >
               <span
                 v-if="bar.outside"
-                class="absolute text-ink-gray-8"
+                class="absolute truncate text-ink-gray-8"
+                :style="{ maxWidth: bar.maxWidth }"
                 :class="
                   bar.outside === 'after'
                     ? 'start-full ms-1.5'
@@ -181,7 +182,7 @@ function shiftsOn(day: string) {
   return shifts;
 }
 
-/** Full text in the bar, else short text, else the full text after or before the bar where it fits, else short text cut off. */
+/** Full, then short text: in the bar, else after or before it where it fits, else cut off in the widest room. */
 function withLabel(name: string, color: string, start: number, end: number) {
   const time = (minutes: number, length: number) =>
     formatMinutes(minutes).slice(0, length);
@@ -200,6 +201,7 @@ function withLabel(name: string, color: string, start: number, end: number) {
     lane: 0,
     from: start,
     to: end,
+    maxWidth: undefined as string | undefined,
   };
   if (label <= barMinutes) return { ...shift, text: fullText, outside: "" };
   if (toMinutes(textWidth(shortText)) <= barMinutes) {
@@ -211,7 +213,31 @@ function withLabel(name: string, color: string, start: number, end: number) {
   if (start - label >= 0) {
     return { ...shift, text: fullText, outside: "before", from: start - label };
   }
-  return { ...shift, text: shortText, outside: "" };
+  const short = toMinutes(textWidth(shortText));
+  if (end + short <= MINUTES_IN_DAY) {
+    return { ...shift, text: shortText, outside: "after", to: end + short };
+  }
+  if (start - short >= 0) {
+    return {
+      ...shift,
+      text: shortText,
+      outside: "before",
+      from: start - short,
+    };
+  }
+  // Nothing fits whole: cut the text where the room is widest; the title keeps it all.
+  const room = Math.max(MINUTES_IN_DAY - end, start);
+  if (barMinutes >= room) return { ...shift, text: shortText, outside: "" };
+  const maxWidth = `${(room / MINUTES_IN_DAY) * trackWidth.value - 8}px`;
+  return MINUTES_IN_DAY - end >= start
+    ? {
+        ...shift,
+        text: fullText,
+        outside: "after",
+        to: MINUTES_IN_DAY,
+        maxWidth,
+      }
+    : { ...shift, text: fullText, outside: "before", from: 0, maxWidth };
 }
 
 function toBar(shift: ReturnType<typeof shiftsOn>[number], lanes: number) {
@@ -225,6 +251,7 @@ function toBar(shift: ReturnType<typeof shiftsOn>[number], lanes: number) {
     fullText: shift.fullText,
     text: shift.text,
     outside: shift.outside,
+    maxWidth: shift.maxWidth,
     style: {
       left: `${left * 100}%`,
       width: `calc(${width * 100}% - 2px)`,
