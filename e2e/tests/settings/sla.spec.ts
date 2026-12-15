@@ -135,10 +135,15 @@ for (const [label, viewport] of [
     await expect(dialog.getByText("Select at least one working hours.")).toBeVisible();
     expect((await api.get(SLA, linked)).working_hours.map((row) => row.working_hours)).toEqual([hours]);
 
-    await field.getByRole("button", { name: "Select working hours" }).click();
+    // The empty field opens from any spot, not only from its placeholder text.
+    const box = (await field.boundingBox())!;
+    await field.click({ position: { x: box.width - 8, y: box.height / 2 } });
     await page.getByRole("menuitem", { name: hours }).click();
     await expect(dialog.getByText("Select at least one working hours.")).toBeHidden();
     await expectBars(dialog, [`${hours} · 09:00–13:00`], "Wednesday");
+    const chart = dialog.getByRole("region", { name: "Shift timings" });
+    const hidden = await chart.locator("div:has(> [data-day])").evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth);
+    expect(hidden).toBeLessThanOrEqual(0);
 
     // Nothing in the modal scrolls the page sideways; the chart scrolls in its own card.
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

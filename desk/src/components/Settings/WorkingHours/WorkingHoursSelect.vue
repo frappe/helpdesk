@@ -22,13 +22,33 @@
         <span class="lucide-x size-3" aria-hidden="true" />
       </button>
     </span>
+    <span
+      v-if="emptyLabel && !model.length"
+      class="px-1.5 text-sm text-ink-gray-6"
+    >
+      {{ emptyLabel }}
+    </span>
     <Dropdown :options="options" align="start">
-      <template #default>
+      <template #default="{ open }">
+        <!-- empty with a placeholder: the trigger fills the field, like a select -->
         <button
+          v-if="!model.length && placeholder"
+          type="button"
+          class="flex h-6 flex-1 items-center rounded-3 px-1.5 text-start text-sm text-ink-gray-5"
+        >
+          {{ placeholder }}
+          <span
+            class="ms-auto size-4 text-ink-gray-5"
+            :class="open ? 'lucide-chevron-up' : 'lucide-chevron-down'"
+            aria-hidden="true"
+          />
+        </button>
+        <button
+          v-else
           type="button"
           class="h-6 rounded-3 px-1.5 text-sm text-ink-gray-5 hover:bg-surface-gray-3 hover:text-ink-gray-8"
         >
-          {{ model.length ? __("+ Add") : placeholder }}
+          {{ __("+ Add") }}
         </button>
       </template>
       <template #item-prefix="{ item }">
@@ -36,6 +56,12 @@
           v-if="item.color"
           class="size-2.5 rounded-1 border"
           :class="colorClass(item.color)"
+        />
+        <span
+          v-else-if="item.icon"
+          class="size-4 text-ink-gray-6"
+          :class="item.icon"
+          aria-hidden="true"
         />
       </template>
     </Dropdown>
@@ -46,11 +72,18 @@
 import { Dropdown } from "frappe-ui";
 import { computed } from "vue";
 import { __ } from "@/translation";
-import { colorClass, type WorkingHoursRecord } from "./workingHours";
+import { setActiveSettingsTab } from "../settingsModal";
+import {
+  activeWorkingHours,
+  colorClass,
+  type WorkingHoursRecord,
+} from "./workingHours";
 
 const props = defineProps<{
   records: WorkingHoursRecord[];
-  placeholder: string;
+  placeholder?: string;
+  // shown before "+ Add" while nothing is selected, e.g. "Any time"
+  emptyLabel?: string;
 }>();
 const model = defineModel<string[]>({ required: true });
 
@@ -69,8 +102,20 @@ const options = computed(() => {
   const rest = props.records.filter(
     (record) => !model.value.includes(record.name)
   );
+  if (!props.records.length) {
+    return [
+      {
+        label: __("Create working hours"),
+        icon: "lucide-plus",
+        onClick: () => {
+          setActiveSettingsTab("Working Hours");
+          activeWorkingHours.value = "new";
+        },
+      },
+    ];
+  }
   if (!rest.length) {
-    return [{ label: __("No more working hours"), disabled: true }];
+    return [{ label: __("All working hours are selected."), disabled: true }];
   }
   return rest.map((record) => ({
     label: record.name,

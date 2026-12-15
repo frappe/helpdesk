@@ -7,6 +7,7 @@ from frappe.permissions import add_permission, update_permission_property
 from helpdesk.consts import DEFAULT_ARTICLE_CATEGORY, DEFAULT_SLA
 from helpdesk.helpdesk.doctype.hd_customer.hd_customer import CUSTOMER_ROLES
 from helpdesk.helpdesk.doctype.hd_settings.helpers import clear_website_home_page
+from helpdesk.patches.link_sla_working_hours import make_working_hours
 from helpdesk.setup.comments import setup_comments_and_notifications
 from helpdesk.setup.default_views import add_default_views
 
@@ -141,6 +142,10 @@ def add_default_sla():
         sla_doc.append("support_and_resolution", service_day)
 
     sla_doc.insert()
+    # the SLA form needs a link to save; installs skip patches, so link here
+    sla_doc.append(
+        "working_hours", {"working_hours": make_working_hours(sla_doc)}
+    ).db_insert()
 
 
 def add_default_holiday_list():

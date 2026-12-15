@@ -18,18 +18,22 @@
             v-for="record in records"
             :key="record.name"
             class="inline-flex items-center gap-1.5"
+            :title="agentNames(record.name)"
           >
             <span
               class="size-2.5 shrink-0 rounded-1 border"
               :class="colorClass(record.color)"
             />
             {{ record.name }}
+            <span v-if="agents" class="text-ink-gray-5">
+              · {{ agentCount(record.name) }}
+            </span>
           </span>
         </div>
       </FadedScrollableDiv>
     </div>
     <div class="overflow-x-auto">
-      <div ref="chart" class="flex min-w-[36rem] flex-col gap-1.5 pt-0.5">
+      <div ref="chart" class="flex flex-col gap-1.5 pt-0.5">
         <div class="relative ms-12 h-4 text-xs text-ink-gray-5">
           <span
             v-for="hour in TICKS"
@@ -95,19 +99,32 @@ import { computed, ref } from "vue";
 import { useElementSize, useNow } from "@vueuse/core";
 import { dayjs } from "frappe-ui";
 import FadedScrollableDiv from "@/components/FadedScrollableDiv.vue";
+import { __ } from "@/translation";
 import {
   colorClass,
   formatMinutes,
   MINUTES_IN_DAY,
   rowSpan,
   WEEKDAYS,
+  type AgentHours,
   type WorkingHoursRecord,
 } from "./workingHours";
 
-const props = defineProps<{ records: WorkingHoursRecord[] }>();
+const props = defineProps<{
+  records: WorkingHoursRecord[];
+  // agents per record name; when given, the legend counts them
+  agents?: Record<string, AgentHours[]>;
+}>();
 const emit = defineEmits<{ open: [name: string] }>();
 
 const TICKS = [0, 4, 8, 12, 16, 20];
+
+const agentCount = (record: string) => {
+  const count = props.agents?.[record]?.length ?? 0;
+  return count === 1 ? __("1 agent") : __("{0} agents", [String(count)]);
+};
+const agentNames = (record: string) =>
+  props.agents?.[record]?.map((agent) => agent.agent_name).join(", ");
 const LANE_HEIGHT = 22;
 const SINGLE_LANE_HEIGHT = 44;
 const DAY_LABEL_WIDTH = 48;
