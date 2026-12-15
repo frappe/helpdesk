@@ -79,6 +79,10 @@ def move_tickets_due_before_next_shift():
                 reference_doctype="HD Ticket",
                 reference_name=ticket.name,
             )
+            continue
+        # A move locks the team's Assignment Rule row; commit so new tickets of the team do not wait for the whole run.
+        if not frappe.flags.in_test:
+            frappe.db.commit()  # nosemgrep
 
 
 def get_off_shift_agents(at: datetime) -> dict[str, datetime | None]:
