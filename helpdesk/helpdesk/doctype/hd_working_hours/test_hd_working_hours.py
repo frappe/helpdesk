@@ -4,6 +4,7 @@
 from datetime import date, datetime
 
 import frappe
+from frappe.model.rename_doc import rename_doc
 from frappe.tests import IntegrationTestCase
 
 from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
@@ -138,6 +139,25 @@ class TestHDWorkingHours(IntegrationTestCase):
         with self.assertRaises(frappe.PermissionError):
             update_agents(evening.name, add=[asha])
         self.assertEqual(linked_hours(asha), [morning.name])
+
+    def test_merge_rename_keeps_one_link_per_parent(self):
+        first = make_working_hours([("Monday", "08:00", "17:00")])
+        second = make_working_hours([("Monday", "16:00", "00:00")])
+        sla = frappe.get_last_doc("HD Service Level Agreement")
+        for record in (first, second):
+            sla.append("working_hours", {"working_hours": record.name})
+        sla.save()
+        ravi = create_agent(f"{unique_name('ravi')}@example.com").name
+        update_agents(first.name, add=[ravi])
+        update_agents(second.name, add=[ravi])
+
+        rename_doc(DOCTYPE, first.name, second.name, merge=True)
+        sla_hours = [
+            row.working_hours
+            for row in frappe.get_doc(sla.doctype, sla.name).working_hours
+        ]
+        self.assertEqual(sla_hours.count(second.name), 1)
+        self.assertEqual(linked_hours(ravi), [second.name])
 
     def tearDown(self):
         frappe.set_user("Administrator")

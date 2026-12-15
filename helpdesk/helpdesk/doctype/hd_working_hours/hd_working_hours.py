@@ -30,6 +30,22 @@ class HDWorkingHours(Document):
                 )
             )
 
+    def after_rename(self, old: str, new: str, merge: bool = False):
+        if not merge:
+            return
+        # a merge relinks old's rows to `new`, so a parent that had both lists it twice
+        for child in ("HD SLA Working Hours", "HD Agent Working Hours"):
+            seen = set()
+            for row in frappe.get_all(
+                child,
+                filters={"working_hours": new},
+                fields=["name", "parenttype", "parent"],
+                order_by="parent, idx",
+            ):
+                if (row.parenttype, row.parent) in seen:
+                    frappe.db.delete(child, row.name)
+                seen.add((row.parenttype, row.parent))
+
     def get_working_hours(self, day: date) -> list[tuple[datetime, datetime]]:
         return get_working_hours([self], day)
 
