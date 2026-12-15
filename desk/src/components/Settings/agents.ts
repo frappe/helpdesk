@@ -14,6 +14,7 @@ export const agents: ListResource<HDAgent> = createListResource({
     "is_active",
     "user",
     "user.email",
+    { working_hours: ["working_hours"] },
   ],
   cache: ["HD Agent", "List"],
   start: 0,

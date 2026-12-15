@@ -9,6 +9,7 @@ from frappe.tests import IntegrationTestCase
 from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
     get_working_hours,
     next_start,
+    update_agents,
 )
 from helpdesk.test_utils import create_agent, make_agent_manager, unique_name
 
@@ -115,3 +116,34 @@ class TestHDWorkingHours(IntegrationTestCase):
         ).db_insert()
         with self.assertRaises(frappe.LinkExistsError):
             record.delete()
+
+    def test_update_agents_keeps_other_hours(self):
+        morning = make_working_hours([("Monday", "08:00", "17:00")])
+        evening = make_working_hours([("Monday", "16:00", "00:00")])
+        ravi = create_agent(f"{unique_name('ravi')}@example.com").name
+        asha = create_agent(f"{unique_name('asha')}@example.com").name
+        agent = frappe.get_doc("HD Agent", ravi)
+        agent.append("working_hours", {"working_hours": evening.name})
+        agent.save()
+
+        frappe.set_user(make_agent_manager())
+        update_agents(morning.name, add=[ravi, asha, ravi])
+        self.assertEqual(linked_hours(ravi), [evening.name, morning.name])
+        self.assertEqual(linked_hours(asha), [morning.name])
+
+        update_agents(morning.name, remove=[ravi])
+        self.assertEqual(linked_hours(ravi), [evening.name])
+
+        frappe.set_user(asha)
+        with self.assertRaises(frappe.PermissionError):
+            update_agents(evening.name, add=[asha])
+        self.assertEqual(linked_hours(asha), [morning.name])
+
+    def tearDown(self):
+        frappe.set_user("Administrator")
+
+
+def linked_hours(agent: str) -> list[str]:
+    return [
+        row.working_hours for row in frappe.get_doc("HD Agent", agent).working_hours
+    ]

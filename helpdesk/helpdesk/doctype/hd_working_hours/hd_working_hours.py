@@ -103,3 +103,22 @@ def next_start(records: list[HDWorkingHours], after: datetime) -> datetime | Non
                 return start
             previous_end = end
     return None
+
+
+@frappe.whitelist(methods=["POST"])
+def update_agents(
+    working_hours: str, add: list[str] | None = None, remove: list[str] | None = None
+) -> None:
+    """Link or unlink agents; each agent keeps their other working hours."""
+    frappe.get_doc("HD Working Hours", working_hours).check_permission("write")
+    for agent in add or []:
+        doc = frappe.get_doc("HD Agent", agent)
+        if working_hours not in {row.working_hours for row in doc.working_hours}:
+            doc.append("working_hours", {"working_hours": working_hours})
+            doc.save()
+    for agent in remove or []:
+        doc = frappe.get_doc("HD Agent", agent)
+        doc.working_hours = [
+            row for row in doc.working_hours if row.working_hours != working_hours
+        ]
+        doc.save()

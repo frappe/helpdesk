@@ -35,16 +35,19 @@
       </p>
       <div v-else-if="tab === 'list'" class="-mx-2">
         <div
-          class="hidden grid-cols-[minmax(7rem,2fr)_5fr] gap-4 px-2 text-sm text-ink-gray-5 md:grid"
+          class="hidden gap-4 px-2 text-sm text-ink-gray-5 md:grid"
+          :class="COLUMNS"
         >
           <span>{{ __("Name") }}</span>
           <span>{{ __("Hours") }}</span>
+          <span>{{ __("Agents") }}</span>
         </div>
         <hr class="mx-2 mt-2 hidden md:block" />
         <template v-for="(record, index) in records.data" :key="record.name">
           <button
             type="button"
-            class="grid min-h-14 w-full items-center gap-1 rounded-4 px-2 py-3 text-start hover:bg-surface-sidebar md:grid-cols-[minmax(7rem,2fr)_5fr] md:gap-4"
+            class="grid min-h-14 w-full items-center gap-1 rounded-4 px-2 py-3 text-start hover:bg-surface-sidebar md:gap-4"
+            :class="COLUMNS"
             @click="activeWorkingHours = record.name"
           >
             <span
@@ -67,6 +70,32 @@
                 {{ groupIndex ? ` · ${group}` : group }}
               </span>
             </span>
+            <span
+              v-if="agentsOf(record.name).all.length"
+              class="flex min-w-0 items-center text-sm text-ink-gray-7"
+            >
+              <MultipleAvatar
+                :avatars="agentsOf(record.name).avatars"
+                class="shrink-0"
+                hide-name
+              />
+              <span class="truncate">{{ agentsOf(record.name).names }}</span>
+              <Tooltip
+                v-if="agentsOf(record.name).rest"
+                :text="agentsOf(record.name).rest"
+              >
+                <span class="ms-1 shrink-0 text-ink-gray-5">
+                  {{
+                    __("+{0} more", [
+                      String(agentsOf(record.name).all.length - 2),
+                    ])
+                  }}
+                </span>
+              </Tooltip>
+            </span>
+            <span v-else class="text-sm text-ink-gray-5">
+              {{ __("No agents") }}
+            </span>
           </button>
           <hr v-if="index < records.data.length - 1" class="mx-2" />
         </template>
@@ -74,6 +103,7 @@
       <div v-else class="flex flex-col gap-4">
         <ShiftTimings
           :records="records.data"
+          :agents="byRecord"
           @open="activeWorkingHours = $event"
         />
         <section
@@ -96,6 +126,18 @@
           <p v-if="!gaps.length" class="text-p-sm text-ink-gray-5">
             {{ __("A shift works in every hour of the week.") }}
           </p>
+          <p v-if="anyTimeCount" class="text-p-sm text-ink-gray-6">
+            {{
+              anyTimeCount === 1
+                ? __(
+                    "1 agent has no working hours. They can get tickets at any time."
+                  )
+                : __(
+                    "{0} agents have no working hours. They can get tickets at any time.",
+                    [String(anyTimeCount)]
+                  )
+            }}
+          </p>
         </section>
       </div>
     </template>
@@ -103,16 +145,20 @@
 </template>
 
 <script setup lang="ts">
-import { Button, LoadingIndicator, TabButtons } from "frappe-ui";
+import { Button, LoadingIndicator, TabButtons, Tooltip } from "frappe-ui";
 import { computed } from "vue";
+import MultipleAvatar from "@/components/MultipleAvatar.vue";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
 import { __ } from "@/translation";
 import ShiftTimings from "./ShiftTimings.vue";
 import {
   activeWorkingHours,
+  agentsByRecord,
   colorClass,
   hoursWithoutShift,
+  recordsOf,
   summarizeHours,
+  useAgentHours,
 } from "./workingHours";
 
 const props = defineProps<{ records: any }>();
@@ -123,5 +169,32 @@ const tabs = [
   { label: __("Coverage"), value: "coverage" },
 ];
 
+const COLUMNS = "md:grid-cols-[minmax(7rem,2fr)_4fr_minmax(9rem,3fr)]";
+
 const gaps = computed(() => hoursWithoutShift(props.records.data ?? []));
+
+const agents = useAgentHours();
+const byRecord = computed(() => agentsByRecord(agents.data ?? []));
+const anyTimeCount = computed(
+  () => (agents.data ?? []).filter((agent) => !recordsOf(agent).length).length
+);
+
+/** 1–3 agents show all; 4 or more show 2 and "+n more" with the rest on hover. */
+function agentsOf(record: string) {
+  const all = byRecord.value[record] ?? [];
+  const shown = all.length > 3 ? all.slice(0, 2) : all;
+  return {
+    all,
+    avatars: shown.map((agent) => ({
+      name: agent.name,
+      label: agent.agent_name,
+      image: agent.user_image,
+    })),
+    names: shown.map((agent) => agent.agent_name).join(", "),
+    rest: all
+      .slice(shown.length)
+      .map((agent) => agent.agent_name)
+      .join(", "),
+  };
+}
 </script>

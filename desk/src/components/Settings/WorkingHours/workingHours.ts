@@ -38,6 +38,48 @@ export function useWorkingHoursList() {
   });
 }
 
+export interface AgentHours {
+  name: string;
+  agent_name: string;
+  email: string;
+  user_image?: string;
+  working_hours: { working_hours: string }[];
+}
+
+/** Active agents with their linked records; one cached resource shared by every caller. */
+export function useAgentHours() {
+  return createListResource({
+    doctype: "HD Agent",
+    fields: [
+      "name",
+      "agent_name",
+      "user_image",
+      "user.email",
+      { working_hours: ["working_hours"] },
+    ],
+    filters: { is_active: 1 },
+    cache: ["AgentWorkingHours"],
+    orderBy: "agent_name asc",
+    // Loads at most 999 agents: past that, counts and coverage leave the rest out.
+    pageLength: 999,
+    auto: true,
+  });
+}
+
+export const recordsOf = (agent: AgentHours) =>
+  (agent.working_hours ?? []).map((row) => row.working_hours);
+
+/** Agents per record name; an agent with several records is in each. */
+export function agentsByRecord(agents: AgentHours[]) {
+  const byRecord: Record<string, AgentHours[]> = {};
+  for (const agent of agents) {
+    for (const record of recordsOf(agent)) {
+      (byRecord[record] ??= []).push(agent);
+    }
+  }
+  return byRecord;
+}
+
 export const WEEKDAYS = [
   "Monday",
   "Tuesday",
@@ -96,6 +138,22 @@ export function hoursWithoutShift(records: WorkingHoursRecord[]) {
     return free.map(spanText).join(", ");
   });
 }
+
+/** Per group of days, the hours when the clock records work and no agent record works. */
+export function clockHoursWithoutAgents(
+  clock: WorkingHoursRecord[],
+  agentRecords: WorkingHoursRecord[]
+) {
+  return groupDays((day) => {
+    const running = clock.flatMap((record) => workingSpans(record, day));
+    const working = agentRecords.flatMap((record) => workingSpans(record, day));
+    // the complement of the complement merges overlapping clock spans
+    const merged = subtract(FULL_DAY, subtract(FULL_DAY, running));
+    return subtract(merged, working).map(spanText).join(", ");
+  });
+}
+
+const FULL_DAY: [number, number][] = [[0, MINUTES_IN_DAY]];
 
 /** Consecutive days with the same text share a group, e.g. "Mon–Fri". */
 function groupDays(textOf: (day: string) => string) {

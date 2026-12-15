@@ -87,6 +87,12 @@
             />
           </div>
         </div>
+        <WorkingHoursAgents
+          v-model="members"
+          :agents="agentHours.data || []"
+          :record="name"
+          :records="workingHoursList.data || []"
+        />
         <div v-if="!isNew" class="flex flex-col gap-3">
           <h2 class="text-md-semibold text-ink-gray-8">
             {{ __("SLA policies on these hours") }}
@@ -150,6 +156,7 @@ import {
 import { computed, onUnmounted, ref, watch } from "vue";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
 import SlaWorkDaysList from "../Sla/SlaWorkDaysList.vue";
+import WorkingHoursAgents from "./WorkingHoursAgents.vue";
 import { slaActiveScreen } from "@/stores/sla";
 import { __ } from "@/translation";
 import {
@@ -161,6 +168,9 @@ import {
   colorClass,
   COLORS,
   type HoursRow,
+  recordsOf,
+  useAgentHours,
+  useWorkingHoursList,
   WEEKDAYS,
 } from "./workingHours";
 
@@ -182,7 +192,27 @@ const doc = ref({
   ),
 });
 const initial = ref(JSON.stringify(doc.value));
-const isDirty = computed(() => JSON.stringify(doc.value) !== initial.value);
+const agentHours = useAgentHours();
+const workingHoursList = useWorkingHoursList();
+const savedMembers = computed<string[]>(() =>
+  (agentHours.data ?? [])
+    .filter((agent) => recordsOf(agent).includes(props.name))
+    .map((agent) => agent.name)
+);
+// null until the user adds or removes an agent; the agents' links are the source.
+const editedMembers = ref<string[] | null>(null);
+const members = computed({
+  get: () => editedMembers.value ?? savedMembers.value,
+  set: (names: string[]) => (editedMembers.value = names),
+});
+const membersChanged = computed(
+  () =>
+    members.value.length !== savedMembers.value.length ||
+    members.value.some((name) => !savedMembers.value.includes(name))
+);
+const isDirty = computed(
+  () => JSON.stringify(doc.value) !== initial.value || membersChanged.value
+);
 const errors = ref({ name: "", hours: "" });
 const saving = ref(false);
 
@@ -227,6 +257,7 @@ async function save() {
   saving.value = true;
   try {
     const name = isNew ? await insert() : await update();
+    await saveMembers(name);
     toast.success(__("Working hours saved."));
     emit("saved");
     if (name === props.name) record.reload();
@@ -238,6 +269,23 @@ async function save() {
   } finally {
     saving.value = false;
   }
+}
+
+/** Links and unlinks agents on the HD Agent field; their other hours stay. */
+async function saveMembers(name: string) {
+  if (!membersChanged.value) return;
+  await call(
+    "helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours.update_agents",
+    {
+      working_hours: name,
+      add: members.value.filter((agent) => !savedMembers.value.includes(agent)),
+      remove: savedMembers.value.filter(
+        (agent) => !members.value.includes(agent)
+      ),
+    }
+  );
+  await agentHours.reload();
+  editedMembers.value = null;
 }
 
 function validate() {

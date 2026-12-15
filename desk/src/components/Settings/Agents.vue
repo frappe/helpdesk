@@ -67,6 +67,13 @@
           </template>
         </Dropdown>
       </div>
+      <p class="mt-2 text-p-sm text-ink-gray-6">
+        {{
+          __(
+            'An agent works when any of their working hours work. An agent with no working hours ("Any time") gets tickets at any hour.'
+          )
+        }}
+      </p>
     </template>
     <template #content>
       <div class="grow">
@@ -100,37 +107,52 @@
           v-if="!agents.loading && Boolean(agents.data?.length)"
         >
           <div
-            class="grid grid-cols-8 items-center gap-3 text-sm text-ink-gray-5"
+            class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm text-ink-gray-5"
+            :class="COLUMNS"
           >
-            <div class="col-span-6 text-p-sm">{{ __("Agent name") }}</div>
+            <div class="text-p-sm">{{ __("Agent name") }}</div>
+            <div class="hidden text-p-sm md:block">
+              {{ __("Working hours") }}
+            </div>
           </div>
           <hr class="mt-2" />
           <div v-for="(agent, index) in agents.data" :key="agent.agent_name">
-            <div class="flex items-center justify-between h-14 group rounded-4">
-              <div class="flex items-center gap-x-3 grow">
+            <div
+              class="group grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-4 py-2.5"
+              :class="COLUMNS"
+            >
+              <div class="flex min-w-0 items-center gap-x-3">
                 <Avatar
                   :image="agent.user_image"
                   :label="agent.agent_name"
                   size="xl"
                 />
-                <div>
+                <div class="min-w-0">
                   <div class="flex items-center gap-2">
-                    <p class="text-base">
+                    <p class="truncate text-base">
                       {{ agent.agent_name }}
                     </p>
                     <Badge
+                      v-if="!agent.is_active"
                       :label="__('Inactive')"
                       :theme="'gray'"
-                      :class="!agent.is_active ? 'opacity-100' : 'opacity-0'"
                       variant="subtle"
                     />
                   </div>
-                  <div class="text-base text-ink-gray-6 mt-1">
+                  <div class="mt-1 truncate text-base text-ink-gray-6">
                     {{ agent.email }}
                   </div>
                 </div>
               </div>
-              <div class="flex items-center gap-2">
+              <WorkingHoursSelect
+                class="col-span-2 row-start-2 w-fit max-w-full md:col-span-1 md:col-start-2 md:row-start-1"
+                :model-value="recordsOf(agent)"
+                :records="workingHoursList.data || []"
+                :empty-label="__('Any time')"
+                :aria-label="__('Working hours of {0}', [agent.agent_name])"
+                @update:model-value="setWorkingHours(agent, $event)"
+              />
+              <div class="flex items-center gap-2 md:col-start-3">
                 <Dropdown
                   v-if="isManager"
                   class="flex justify-end items-center"
@@ -186,6 +208,10 @@ import { h, onUnmounted } from "vue";
 import AgentIcon from "../icons/AgentIcon.vue";
 import { activeFilter, useAgents } from "./agents";
 import { setActiveSettingsTab } from "./settingsModal";
+import WorkingHoursSelect from "./WorkingHours/WorkingHoursSelect.vue";
+import { recordsOf, useWorkingHoursList } from "./WorkingHours/workingHours";
+
+const COLUMNS = "md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]";
 
 const { getUserRole, updateUserRoleCache } = useUserStore();
 const { isManager } = useAuthStore();
@@ -193,6 +219,26 @@ const { isManager } = useAuthStore();
 const agentStore = useAgents();
 const search = agentStore.search;
 const agents = agentStore.agents;
+const workingHoursList = useWorkingHoursList();
+
+/** Saves the agent's HD Agent field at once; other links of the agent stay as they are. */
+async function setWorkingHours(agent, names: string[]) {
+  const previous = agent.working_hours;
+  agent.working_hours = names.map((name) => ({ working_hours: name }));
+  try {
+    await call("frappe.client.set_value", {
+      doctype: "HD Agent",
+      name: agent.name,
+      fieldname: "working_hours",
+      value: agent.working_hours,
+    });
+  } catch (error) {
+    agent.working_hours = previous;
+    toast.error(
+      error?.messages?.[0] || __("Could not save the working hours.")
+    );
+  }
+}
 
 function getRoles(agent: string) {
   const agentRole = getUserRole(agent);

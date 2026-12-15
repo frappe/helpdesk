@@ -84,6 +84,7 @@
     v-if="selectedRecords.length"
     class="mt-5"
     :records="selectedRecords"
+    :agents="agentsOnRecord"
     @open="openWorkingHours"
   />
   <p
@@ -92,10 +93,26 @@
   >
     {{ __("Select working hours to see when the clock runs.") }}
   </p>
+  <Alert
+    v-if="selectedRecords.length && agentHours.data"
+    class="mt-3"
+    :theme="clockGaps ? 'amber' : 'green'"
+    :title="
+      clockGaps
+        ? __('No agent works in some clock hours: {0}.', [clockGaps])
+        : __('Agents work in all the hours this clock runs.')
+    "
+    :description="
+      clockGaps
+        ? __('Tickets go to agents who are off shift, and the clock runs.')
+        : undefined
+    "
+  />
 </template>
 
 <script setup lang="ts">
 import {
+  Alert,
   Button,
   createListResource,
   ErrorMessage,
@@ -108,7 +125,12 @@ import ShiftTimings from "../WorkingHours/ShiftTimings.vue";
 import WorkingHoursSelect from "../WorkingHours/WorkingHoursSelect.vue";
 import {
   activeWorkingHours,
+  agentsByRecord,
+  clockHoursWithoutAgents,
+  recordsOf,
+  useAgentHours,
   useWorkingHoursList,
+  type AgentHours,
   type WorkingHoursRecord,
 } from "../WorkingHours/workingHours";
 import {
@@ -142,6 +164,22 @@ const selectedRecords = computed(() =>
     )
     .filter((record): record is WorkingHoursRecord => Boolean(record))
 );
+
+const agentHours = useAgentHours();
+const agentsOnRecord = computed(() => agentsByRecord(agentHours.data ?? []));
+
+/** e.g. "Mon–Fri 00:00–08:00 · Sat 10:00–14:00"; "" when agents work in every clock hour. */
+const clockGaps = computed(() => {
+  const agents: AgentHours[] = agentHours.data ?? [];
+  // an agent with no working hours works at any time
+  if (agents.some((agent) => !recordsOf(agent).length)) return "";
+  const agentRecords = (workingHoursList.data ?? []).filter(
+    (record: WorkingHoursRecord) => agentsOnRecord.value[record.name]
+  );
+  return clockHoursWithoutAgents(selectedRecords.value, agentRecords)
+    .map((group) => `${group.days} ${group.text}`)
+    .join(" · ");
+});
 
 const selectHolidayList = (name: string) => {
   slaData.value.holiday_list = name;
