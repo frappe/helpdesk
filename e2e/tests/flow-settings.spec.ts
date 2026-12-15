@@ -60,6 +60,20 @@ async function shot(page: Page, name: string) {
     await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
 }
 
+// Frappe Cloud's group has an Advanced item too, so find items in Flow AI's group
+function flowItem(dialog: Locator, label: string) {
+  return dialog
+    .locator("[data-settings-group]")
+    .filter({ hasText: "Flow AI" })
+    .getByRole("button", { name: label, exact: true });
+}
+
+async function openFlowSettings(page: Page, label: string) {
+  const dialog = await openSettings(page, "Models");
+  await flowItem(dialog, label).click();
+  return dialog;
+}
+
 test("a System Manager sees the Flow AI group, and each item opens its page", async ({
   page,
 }) => {
@@ -68,16 +82,14 @@ test("a System Manager sees the Flow AI group, and each item opens its page", as
   await expect(dialog.getByText("Flow AI", { exact: true })).toBeVisible();
 
   for (const { label, heading } of ITEMS) {
-    await dialog
-      .getByRole("button", { name: label, exact: true })
-      .last()
-      .click();
+    await flowItem(dialog, label).click();
     await expect(
       dialog.getByRole("heading", { name: heading, exact: true }),
     ).toBeVisible();
-    await expect(
-      dialog.getByRole("button", { name: label, exact: true }).last(),
-    ).toHaveAttribute("aria-current", "page");
+    await expect(flowItem(dialog, label)).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     await shot(page, label.replace(" ", "-").toLowerCase());
   }
 });
@@ -86,7 +98,7 @@ test("Advanced switches between its tabs, and the open tab's text sits under the
   page,
 }) => {
   await page.goto("/helpdesk/tickets");
-  const dialog = await openSettings(page, "Advanced");
+  const dialog = await openFlowSettings(page, "Advanced");
   await expect(
     dialog.getByRole("heading", { name: "Advanced", exact: true }),
   ).toBeVisible();
@@ -173,10 +185,7 @@ test("each Flow item opens its page in the narrowest window that has Settings", 
   await page.goto("/helpdesk/tickets");
   const dialog = await openSettings(page, "Models");
   for (const { label, heading } of ITEMS) {
-    await dialog
-      .getByRole("button", { name: label, exact: true })
-      .last()
-      .click();
+    await flowItem(dialog, label).click();
     await expect(
       dialog.getByRole("heading", { name: heading, exact: true }),
     ).toBeVisible();
@@ -259,11 +268,7 @@ test.describe("Flow settings for a user who reads German", () => {
       ).toBeVisible();
       await shot(page, "german-agents");
 
-      // Frappe Cloud has an Advanced item too: Flow's group is last
-      await dialog
-        .getByRole("button", { name: "Fortgeschritten", exact: true })
-        .last()
-        .click();
+      await flowItem(dialog, "Fortgeschritten").click();
       for (const name of ["Fertigkeiten", "Werkzeuge"])
         await expect(
           dialog.getByRole("tab", { name, exact: true }),
@@ -466,7 +471,7 @@ test.describe("Flow records in Helpdesk", () => {
 
   test("a new script tool loads its code editor", async ({ page }) => {
     await page.goto("/helpdesk/tickets");
-    const dialog = await openSettings(page, "Advanced");
+    const dialog = await openFlowSettings(page, "Advanced");
     await dialog.getByRole("tab", { name: "Tools", exact: true }).click();
     await dialog.getByRole("button", { name: "New tool" }).click();
     await dialog.getByRole("combobox", { name: "Type", exact: true }).click();
@@ -496,7 +501,7 @@ test.describe("Flow records in Helpdesk", () => {
     const slug = `spec_script_tool_${run}`;
     try {
       await page.goto("/helpdesk/tickets");
-      const dialog = await openSettings(page, "Advanced");
+      const dialog = await openFlowSettings(page, "Advanced");
       await dialog.getByRole("tab", { name: "Tools", exact: true }).click();
       await dialog.getByRole("button", { name: "New tool" }).click();
       await dialog.getByRole("textbox", { name: "Title" }).fill(title);
@@ -569,7 +574,7 @@ test.describe("Flow records in Helpdesk", () => {
   }) => {
     async function openGeneral() {
       await page.goto("/helpdesk/tickets");
-      const dialog = await openSettings(page, "Advanced");
+      const dialog = await openFlowSettings(page, "Advanced");
       await dialog
         .getByRole("tab", { name: "Chat preferences", exact: true })
         .click();
@@ -641,7 +646,7 @@ test.describe("Flow settings look in Helpdesk", () => {
 
   async function openSkills(page: Page) {
     await page.goto("/helpdesk/tickets");
-    const dialog = await openSettings(page, "Advanced");
+    const dialog = await openFlowSettings(page, "Advanced");
     await dialog.getByRole("tab", { name: "Skills", exact: true }).click();
     await expect(dialog.getByText(SKILLS[0], { exact: true })).toBeVisible();
     return dialog;
@@ -699,7 +704,7 @@ test.describe("Flow settings look in Helpdesk", () => {
           "the site has triggers, so the list is not empty",
         );
         await page.goto("/helpdesk/tickets");
-        const dialog = await openSettings(page, "Advanced");
+        const dialog = await openFlowSettings(page, "Advanced");
         await dialog
           .getByRole("tab", { name: "Triggers", exact: true })
           .click();
