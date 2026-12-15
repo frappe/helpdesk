@@ -1,5 +1,10 @@
 <template>
-  <Dropdown :options="menu" side="top" align="start">
+  <Dropdown
+    :options="menu"
+    side="top"
+    align="start"
+    :match-trigger-width="!isCollapsed"
+  >
     <Button
       variant="ghost"
       class="!h-9 w-full min-w-0 !justify-start !gap-0 !pe-0 !ps-1"
@@ -56,7 +61,7 @@ function profileHeader() {
   return {
     label: authStore.userName,
     disabled: true,
-    slots: { item: () => h(UserMenuHeader) },
+    slots: { item: () => h(UserMenuHeader, { class: "user-menu-header" }) },
   };
 }
 
@@ -69,3 +74,10 @@ function logoutRow() {
   };
 }
 </script>
+
+<style>
+/* the user button's width, for what cannot match it: the status submenu, and this menu when the sidebar is collapsed */
+.menu-content:has(.user-menu-header, .status-dot) {
+  @apply min-w-[223px];
+}
+</style>

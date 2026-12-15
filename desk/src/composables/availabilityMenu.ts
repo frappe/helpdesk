@@ -84,7 +84,7 @@ export function useAvailabilityMenu(openCustomTimer?: () => void) {
 
   function statusDot(status: string) {
     const color = parseColor(agentStatusStore.getStatus(status)?.color);
-    return () => h(IndicatorIcon, { class: color });
+    return () => h(IndicatorIcon, { class: ["status-dot", color] });
   }
 }
 

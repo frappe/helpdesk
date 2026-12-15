@@ -201,7 +201,6 @@ const profileSettings = computed(() =>
 );
 
 const userSettings = computed(() => [
-  ...(authStore.hasAgentRecord ? [availabilityMenuItem.value] : []),
   {
     label: __("My settings"),
     icon: "lucide-circle-user",
@@ -210,6 +209,7 @@ const userSettings = computed(() => [
       showSettingsModal.value = true;
     },
   },
+  ...(authStore.hasAgentRecord ? [availabilityMenuItem.value] : []),
   themeMenuItem.value,
 ]);
 
