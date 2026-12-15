@@ -477,6 +477,8 @@ class TestSLAWorkingHours(IntegrationTestCase):
         # a policy that has a link keeps it; its old rows go too
         kept = self.make_sla([f"{weekday} hours"])
         add_old_rows(kept.name, day_rows("10:00:00", "11:00:00"))
+        # rows left by a raw delete of their policy are skipped, then deleted
+        add_old_rows(f"{prefix} deleted", day_rows("09:00:00", "10:00:00"))
         slas = (weekday, breaks, holiday)
         before = [self.due_dates(get_old_sla(name)) for name in slas]
 

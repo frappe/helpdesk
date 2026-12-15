@@ -17,11 +17,13 @@ def execute():
             "HD SLA Working Hours", filters={"parenttype": DOCTYPE}, pluck="parent"
         )
     )
+    # rows whose policy was deleted by raw SQL have no SLA to link; the delete below drops them
+    slas = set(frappe.get_all(DOCTYPE, pluck="name"))
     days = {}
     for row in frappe.get_all(
         "HD Service Day", filters=OLD_ROWS, fields=["parent", *DAY_FIELDS]
     ):
-        if row.parent not in linked:
+        if row.parent in slas and row.parent not in linked:
             days.setdefault(row.parent, []).append(row)
 
     groups = {}
