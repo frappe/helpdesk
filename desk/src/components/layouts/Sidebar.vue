@@ -1,12 +1,7 @@
 <template>
-  <AppSidebar :profile-settings="profileSettings">
+  <AppSidebar :profile-settings="profileSettings" :user-settings="userSettings">
     <template #footer="{ isCollapsed }">
-      <!-- The Sidebar container already has p-2; the extra px-2 only fits when
-      expanded. Collapsed, it would squeeze the banners' icon buttons to 0. -->
-      <div
-        class="flex flex-col gap-2"
-        :class="isCollapsed ? 'items-center' : 'px-2'"
-      >
+      <div class="flex flex-col gap-2" :class="isCollapsed && 'items-center'">
         <TrialCard :is-sidebar-collapsed="isCollapsed" />
         <TrialBanner
           v-if="isFCSite && !isCloudSettingsAvailable()"
@@ -32,21 +27,21 @@
         />
       </div>
       <SidebarItem
-        v-if="isOnboardingStepsCompleted"
-        :label="__('Help')"
-        :icon="HelpIcon"
-        :on-click="
-          () => {
-            showHelpModal = minimize ? true : !showHelpModal;
-            minimize = !showHelpModal;
-          }
-        "
+        v-if="canSendTrialFeedback"
+        :label="__('Feedback')"
+        icon="lucide-message-square"
+        :on-click="() => (showTrialFeedbackModal = true)"
       />
     </template>
   </AppSidebar>
 
   <SettingsModal v-model="showSettingsModal" />
+  <AvailabilityDialog v-model:open="showAvailabilityDialog" start-custom />
   <ShortcutsModal v-model="showShortcutsModal" />
+  <TrialFeedbackModal
+    v-if="showTrialFeedbackModal"
+    v-model="showTrialFeedbackModal"
+  />
   <HelpModal
     v-if="showHelpModal"
     v-model="showHelpModal"
@@ -76,13 +71,16 @@ import {
 import CustomerPortalPermissionBanner from "@/components/banners/CustomerPortalPermissionBanner.vue";
 import TicketFieldPermissionBanner from "@/components/banners/TicketFieldPermissionBanner.vue";
 import TicketSourceBanner from "@/components/banners/TicketSourceBanner.vue";
+import AvailabilityDialog from "@/components/AvailabilityDialog.vue";
 import ShortcutsModal from "@/components/modals/ShortcutsModal.vue";
+import TrialFeedbackModal from "@/components/modals/TrialFeedbackModal.vue";
 import SettingsModal from "@/components/Settings/SettingsModal.vue";
 import {
   confirmLoginToFrappeCloud,
   isCloudSettingsAvailable,
 } from "@/composables/fc";
 import { useApps } from "@/composables/useApps";
+import { useAvailabilityMenu } from "@/composables/availabilityMenu";
 import { useBanners } from "@/composables/useBanners";
 import { useScreenSize } from "@/composables/screen";
 import { showNewContactModal } from "@/pages/contact/dialogState";
@@ -103,6 +101,7 @@ import {
   showHelpModal,
   TrialBanner,
   useOnboarding,
+  useTelemetry,
 } from "@framework/ui";
 
 import { HelpIcon } from "frappe-ui/icons";
@@ -135,64 +134,100 @@ const { isMobileView } = useScreenSize();
 
 const router = useRouter();
 const authStore = useAuthStore();
-const { isVisible: isBannerVisible } = useBanners();
+const { isVisible: isBannerVisible, banner } = useBanners();
+
+// during a running trial; feedback is sent through Pulse, so it needs telemetry on
+const telemetry = useTelemetry();
+const showTrialFeedbackModal = ref(false);
+const canSendTrialFeedback = computed(() => {
+  const trial = banner("trial")?.trial;
+  return Boolean(trial) && trial.state !== "Ended" && telemetry.isEnabled;
+});
 
 const { appsMenuOption } = useApps();
 const themeMenuItem = useThemeMenuItem();
+const showAvailabilityDialog = ref(false);
+const { availabilityMenuItem } = useAvailabilityMenu(
+  () => (showAvailabilityDialog.value = true)
+);
 
 const isFCSite = ref(window.is_fc_site);
 
-const profileSettings = computed(() => [
-  appsMenuOption.value,
-  {
-    label: __("Customer portal"),
-    icon: "lucide-users",
-    onClick: () => window.open(CUSTOMER_PORTAL_ROOT),
-  },
-  {
-    icon: "lucide-life-buoy",
-    label: __("Support"),
-    onClick: () => window.open("https://t.me/frappedesk"),
-  },
-  {
-    icon: "lucide-book-open",
-    label: __("Docs"),
-    onClick: () => window.open("https://docs.frappe.io/helpdesk"),
-  },
-  isCloudSettingsAvailable()
-    ? {
-        label: __("Manage billing"),
-        icon: "lucide-credit-card",
-        onClick: openBillingSettings,
-      }
-    : {
-        label: __("Login to Frappe Cloud"),
-        icon: FrappeCloudIcon,
-        onClick: () => confirmLoginToFrappeCloud(),
-        condition: () => !isMobileView.value && window.is_fc_site,
+const helpMenuOption = computed(() => ({
+  label: __("Help"),
+  icon: HelpIcon,
+  submenu: [
+    {
+      label: __("Help center"),
+      icon: "lucide-graduation-cap",
+      condition: () => isOnboardingStepsCompleted.value,
+      onClick: () => {
+        showHelpModal.value = minimize.value ? true : !showHelpModal.value;
+        minimize.value = !showHelpModal.value;
       },
+    },
+    {
+      label: __("Docs"),
+      icon: "lucide-book-open",
+      onClick: () => window.open("https://docs.frappe.io/helpdesk"),
+    },
+    {
+      label: __("Support"),
+      icon: "lucide-life-buoy",
+      onClick: () => window.open("https://t.me/frappedesk"),
+    },
+  ],
+}));
+
+const profileSettings = computed(() => [
   {
-    label: __("Shortcuts"),
-    icon: h(LucideKeyboard),
-    onClick: () => (showShortcutsModal.value = true),
-  },
-  {
-    label: __("Settings"),
-    icon: "lucide-settings",
-    onClick: () => (showSettingsModal.value = true),
-  },
-  themeMenuItem.value,
-  {
-    group: __("Danger"),
+    group: __("App"),
     hideLabel: true,
     options: [
+      appsMenuOption.value,
       {
-        label: __("Log out"),
-        icon: "lucide-log-out",
-        onClick: () => authStore.logout(),
+        label: __("Customer portal"),
+        icon: "lucide-users",
+        onClick: () => window.open(CUSTOMER_PORTAL_ROOT),
+      },
+      isCloudSettingsAvailable()
+        ? {
+            label: __("Manage billing"),
+            icon: "lucide-credit-card",
+            onClick: openBillingSettings,
+          }
+        : {
+            label: __("Login to Frappe Cloud"),
+            icon: FrappeCloudIcon,
+            onClick: () => confirmLoginToFrappeCloud(),
+            condition: () => !isMobileView.value && window.is_fc_site,
+          },
+      {
+        label: __("Shortcuts"),
+        icon: h(LucideKeyboard),
+        onClick: () => (showShortcutsModal.value = true),
+      },
+      {
+        label: __("Settings"),
+        icon: "lucide-settings",
+        onClick: () => (showSettingsModal.value = true),
       },
     ],
   },
+  { group: __("Help"), hideLabel: true, options: [helpMenuOption.value] },
+]);
+
+const userSettings = computed(() => [
+  {
+    label: __("My settings"),
+    icon: "lucide-circle-user",
+    onClick: () => {
+      setActiveSettingsTab("Profile");
+      showSettingsModal.value = true;
+    },
+  },
+  ...(authStore.hasAgentRecord ? [availabilityMenuItem.value] : []),
+  themeMenuItem.value,
 ]);
 
 const logo = h(
