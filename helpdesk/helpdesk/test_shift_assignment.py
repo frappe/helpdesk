@@ -11,8 +11,8 @@ from frappe.tests.classes.context_managers import freeze_time
 from helpdesk.helpdesk.shift_assignment import move_tickets_due_before_next_shift
 from helpdesk.overrides.test_assignment_rule import (
     WEEKDAYS,
-    disable_agent_shifts,
     make_shift,
+    set_agent_shifts,
 )
 from helpdesk.test_utils import (
     make_agent,
@@ -33,6 +33,7 @@ class TestShiftEndJob(IntegrationTestCase):
     """The Night example of the final plan: Nina and Omar work 18:00-23:00, Priya and Sam any time."""
 
     def setUp(self):
+        set_agent_shifts(self, 1)
         night = make_night_shift()
         self.nina = make_agent("shift_end_nina@test.com", first_name="Nina")
         self.omar = make_agent("shift_end_omar@test.com", first_name="Omar")
@@ -108,7 +109,7 @@ class TestShiftEndJob(IntegrationTestCase):
         self.assertEqual(assignees(ticket), [self.nina])
 
     def test_switch_off_moves_nothing(self):
-        disable_agent_shifts(self)
+        set_agent_shifts(self, 0)
         ticket = self.assigned_ticket(self.nina, response_by=BEFORE_NEXT_SHIFT)
 
         run_job()

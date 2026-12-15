@@ -48,9 +48,13 @@ def link_shifts(agent: str, *shifts: str):
     doc.save(ignore_permissions=True)
 
 
-def disable_agent_shifts(test: IntegrationTestCase):
-    frappe.db.set_single_value("HD Settings", "enable_agent_shifts", 0)
-    test.addCleanup(frappe.db.set_single_value, "HD Settings", "enable_agent_shifts", 1)
+def set_agent_shifts(test: IntegrationTestCase, value: int):
+    """Set the "Enable agent shifts" switch; the cleanup puts the site's old value back."""
+    old = frappe.db.get_single_value("HD Settings", "enable_agent_shifts")
+    frappe.db.set_single_value("HD Settings", "enable_agent_shifts", value)
+    test.addCleanup(
+        frappe.db.set_single_value, "HD Settings", "enable_agent_shifts", old
+    )
 
 
 def team_of(rule) -> str:
@@ -59,6 +63,9 @@ def team_of(rule) -> str:
 
 class TestShiftAssignment(IntegrationTestCase):
     """The ranked list of the final plan: each row of both example tables is a subtest."""
+
+    def setUp(self):
+        set_agent_shifts(self, 1)
 
     def test_asha_and_ravi(self):
         asha = make_agent("shift_asha@test.com", first_name="Asha")
@@ -120,7 +127,7 @@ class TestShiftAssignment(IntegrationTestCase):
         link_shifts(asha, make_shift("08:00", "17:00"))
         link_shifts(ravi, make_shift("16:00", "00:00"))
         rule = self.make_rule([ravi, asha])
-        disable_agent_shifts(self)
+        set_agent_shifts(self, 0)
 
         # with shifts on, each row would pick the other agent
         rows = [

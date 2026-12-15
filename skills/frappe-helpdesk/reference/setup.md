@@ -62,7 +62,7 @@ So when nobody of the team works now, the ticket is still assigned, as it was be
 
 Every 5 minutes a job looks at agents whose shift has ended. An open ticket of theirs moves to a teammate in steps 1 to 4 when its next SLA date (`response_by`, or `resolution_by` once answered) falls before the agent's next shift starts. With several records, the next shift is the earliest next start. The ticket stays when no teammate is in steps 1 to 4, when the ticket is paused, or when another assignee is not off shift. The ticket gets an activity line: "moved from Nina to Priya: Nina's shift ended and the ticket is due before their next shift."
 
-HD Settings `enable_agent_shifts` (the "Enable agent shifts" switch in Settings › Working Hours, on by default) turns this off. Off, assignment ignores working hours (Active, then Away, then all) and the shift-end job moves nothing. The SLA clock does not read it. Ask the human before you turn it off.
+HD Settings `enable_agent_shifts` (the "Enable agent shifts" switch in Settings › Working Hours) is off by default. Turn it on to use agent shifts. Off, assignment ignores working hours (Active, then Away, then all) and the shift-end job moves nothing. The SLA clock does not read it. Ask the human before you change it.
 
 ## SLAs
 

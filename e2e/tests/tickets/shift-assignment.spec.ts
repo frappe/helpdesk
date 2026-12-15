@@ -2,6 +2,7 @@ import { runScheduledJob, type Api } from "../../helpers/api";
 import { raiseTicket } from "../../helpers/factories";
 import { expect, test, uid, usePersona } from "../../helpers/fixtures";
 import { PASSWORD } from "../../helpers/personas";
+import { snapshotSettings } from "../../helpers/settings";
 import { createTeam, openTicket, runTicketMethod } from "../../helpers/ticket";
 
 const WEEK = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -9,8 +10,16 @@ const WEEK = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 usePersona("admin");
 
 const created: { doctype: string; name: string }[] = [];
+let restoreSettings: (() => Promise<unknown>) | undefined;
+
+// The switch is off by default, and every test here needs it on.
+test.beforeEach(async ({ api }) => {
+  restoreSettings = await snapshotSettings(api, ["enable_agent_shifts"]);
+  await api.update("HD Settings", "HD Settings", { enable_agent_shifts: 1 });
+});
 
 test.afterEach(async ({ api }) => {
+  await restoreSettings?.();
   // Tickets link to teams, agents link to working hours.
   const order = ["HD Ticket", "HD Team", "HD Agent", "HD Working Hours", "User"];
   const records = created.splice(0).sort((a, b) => order.indexOf(a.doctype) - order.indexOf(b.doctype));
