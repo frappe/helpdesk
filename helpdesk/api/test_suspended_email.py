@@ -1,35 +1,38 @@
+import json
 from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
 
 from helpdesk.api.suspended_email import (
-    block_senders,
+    block,
     delete_suspended_emails,
     get_blocked_senders,
     get_suspended_email,
     get_suspended_emails,
+    mark_ticket_as_spam,
     recover_suspended_email,
     recover_suspended_emails,
-    unblock_sender,
+    unblock,
 )
+from helpdesk.helpdesk.utils.email import get_helpdesk_inboxes
 from helpdesk.overrides.email_account import is_blocked
 from helpdesk.patches.hold_parked_mail_as_spam import execute as hold_parked_mail
 from helpdesk.test_utils import (
+    add_message,
     create_agent,
     create_contact,
     create_customer,
     create_user,
     get_latest_ticket_communication,
-    get_suspended_email_list,
     get_suspended_email_names,
     make_agent_manager,
-    make_blocked_sender,
     make_inbox,
     make_raw_mail,
     make_sent_ticket_communication,
     make_suspended_email,
     make_ticket,
+    make_unhandled_email,
     receive_mail,
     unique_email,
     unique_name,
@@ -39,6 +42,7 @@ from helpdesk.test_utils import (
 ALERT_WITH_FILES = """\
 From: =?utf-8?q?F=C3=A1tima_Zahra?= <fatima@example.com>
 To: "Doe, Jane" <jane@example.com>, support@example.com
+Cc: Ops <ops@example.com>
 Subject: =?utf-8?q?Caf=C3=A9_order?=
 Auto-Submitted: auto-generated
 Content-Type: multipart/mixed; boundary="m"
@@ -69,23 +73,18 @@ a,b
 """
 
 
-def make_unhandled_email(reason: str, raw: str, email_account: str) -> str:
-    """A mail parked by the framework, as Helpdesk did before suspended emails."""
-    email = frappe.get_doc(
-        {
-            "doctype": "Unhandled Email",
-            "reason": reason,
-            "raw": raw,
-            "email_account": email_account,
-        }
-    )
-    return email.insert(ignore_permissions=True).name
+def run_patch() -> None:
+    # it commits each chunk, which would outlive the test's rollback
+    with patch.object(frappe.db, "commit"):
+        hold_parked_mail()
 
 
 class TestSuspendedEmail(IntegrationTestCase):
     def setUp(self):
         frappe.db.delete("Communication", {"email_status": "Spam"})
         frappe.db.delete("Unhandled Email")
+        # a block left on the site would change why the mail here is held
+        frappe.db.delete("Email Rule")
 
     def test_agents_and_managers_list_held_mail_newest_first(self):
         agent = create_agent(unique_email("agent")).name
@@ -101,7 +100,7 @@ class TestSuspendedEmail(IntegrationTestCase):
 
         for user in ("Administrator", agent, manager):
             with self.set_user(user):
-                emails = get_suspended_email_list()
+                emails = get_suspended_emails()
                 self.assertEqual([row.name for row in emails["data"]], [bounce, alert])
                 self.assertEqual(emails["total_count"], 2)
 
@@ -149,11 +148,21 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertEqual(
             get_suspended_email_names(like("subject", "nothing like it")), []
         )
-        first_page = get_suspended_email_list(page_length=2)
+        block("billing@paylane.example.com")
+        blocked = get_suspended_email_names([["held_as", "=", "Blocked sender"]])
+        automated = get_suspended_email_names([["held_as", "=", "Automated mail"]])
+        self.assertIn(invoice, blocked)
+        self.assertNotIn(alert, blocked)
+        self.assertIn(alert, automated)
+        self.assertNotIn(invoice, automated)
+        with self.assertRaises(frappe.ValidationError):
+            get_suspended_email_names([["held_as", "=", "Anything"]])
+
+        first_page = get_suspended_emails(page_length=2)
         self.assertEqual([row.name for row in first_page["data"]], [alert, bounce])
         self.assertEqual(first_page["total_count"], 3)
-        oldest = get_suspended_emails(order_by="creation asc", start=1, page_length=1)
-        self.assertEqual([row.name for row in oldest["data"]], [bounce])
+        oldest = get_suspended_emails(order_by="creation asc", page_length=1)
+        self.assertEqual([row.name for row in oldest["data"]], [invoice])
         by_subject = get_suspended_emails(order_by="subject asc")
         self.assertEqual([row.name for row in by_subject["data"]][0], alert)
 
@@ -194,7 +203,7 @@ class TestSuspendedEmail(IntegrationTestCase):
 
         with self.set_user(customer):
             for call in (
-                get_suspended_email_list,
+                get_suspended_emails,
                 lambda: get_suspended_email(name),
                 *self.get_actions(name),
             ):
@@ -218,8 +227,9 @@ class TestSuspendedEmail(IntegrationTestCase):
         return (
             lambda: delete_suspended_emails([name]),
             lambda: recover_suspended_emails([name]),
-            lambda: block_senders(["spam@example.com"]),
-            lambda: unblock_sender("spam@example.com"),
+            lambda: block("spam@example.com"),
+            lambda: unblock("spam@example.com"),
+            lambda: mark_ticket_as_spam("0001"),
             get_blocked_senders,
         )
 
@@ -239,8 +249,8 @@ class TestSuspendedEmail(IntegrationTestCase):
                 {"name": "", "email": "support@example.com"},
             ],
         )
+        self.assertEqual(email["cc"], [{"name": "Ops", "email": "ops@example.com"}])
         self.assertEqual(str(email["creation"]), "2026-12-02 10:00:00")
-        self.assertEqual(email["hold_title"], "Held as automated mail")
         self.assertIn("مرحبا", email["content"])
         for unsafe in ("<script", "onerror", "onclick", "steal()", "alert(1)"):
             self.assertNotIn(unsafe, email["content"])
@@ -250,8 +260,10 @@ class TestSuspendedEmail(IntegrationTestCase):
             sorted(file["file_name"] for file in email["attachments"]),
             ["options.csv", "shot.png"],
         )
+        self.assertTrue(all(file["file_size"] for file in email["attachments"]))
         self.assertIsNone(email["customer"])
         self.assertFalse(email["blocked"])
+        self.assertEqual(email["hold_title"], "Held as automated mail")
 
     def test_opening_a_mail_loads_nothing_from_the_sender(self):
         raw = (
@@ -260,7 +272,11 @@ class TestSuspendedEmail(IntegrationTestCase):
             "Content-Type: text/html; charset=utf-8\n\n"
             '<p>Hi</p><img src="https://track.example.net/o.gif?id=1" alt="logo">'
             '<img src="//track.example.net/p.gif">'
-            '<img srcset="http://track.example.net/s.gif 2x">\n'
+            '<img srcset="http://track.example.net/s.gif 2x">'
+            '<table><td background="https://track.example.net/b.gif">x</td></table>'
+            '<video poster="https://track.example.net/v.gif"></video>'
+            '<p style="background-image:url(https://track.example.net/u.gif)">y</p>'
+            "<p style=\"background-image:image-set('https://track.example.net/i.gif' 1x)\">z</p>\n"
         )
         name = make_suspended_email(raw=raw)
 
@@ -279,10 +295,11 @@ class TestSuspendedEmail(IntegrationTestCase):
 
         email = get_suspended_email(name)
 
+        self.assertFalse(email["blocked"])
         self.assertEqual(email["hold_title"], "Held as automated mail")
         self.assertIn("&lt;b&gt;550&lt;/b&gt; rejected", email["content"])
-        self.assertIn("On Monday we wrote", email["content"])
-        self.assertIn("pre-wrap", email["content"])
+        # newlines kept, for the page to show as plain text
+        self.assertIn("\n&gt; On Monday we wrote", email["content"])
 
     def test_latin1_mail_is_held_without_losing_its_text(self):
         # 8-bit Latin-1 is no longer valid UTF-8 once decoded and re-encoded
@@ -316,10 +333,13 @@ class TestSuspendedEmail(IntegrationTestCase):
         raw = make_raw_mail("alerts@example.com", "Auto-Submitted: auto-generated\n")
         (deleted,) = receive_mail(account, raw)
         first, second, kept = (make_suspended_email() for _ in range(3))
+        (ticketed,) = receive_mail(account, make_raw_mail(unique_email("lena")))
 
         with self.set_user(manager):
             delete_suspended_emails([deleted.name])
-            delete_suspended_emails([first, second, deleted.name, "no-such-email"])
+            delete_suspended_emails(
+                [first, second, deleted.name, ticketed.name, "no-such-email"]
+            )
 
             self.assertEqual(get_suspended_email_names(), [kept])
             with self.assertRaises(frappe.DoesNotExistError):
@@ -330,6 +350,9 @@ class TestSuspendedEmail(IntegrationTestCase):
             pluck="email_status",
         )
         self.assertEqual(set(statuses), {"Trash"})
+        # another manager may have recovered a mail the list still showed
+        ticketed.reload()
+        self.assertEqual(ticketed.email_status, "Open")
         # the server sending it again finds it already filed
         (again,) = receive_mail(account, raw)
         self.assertEqual(again.name, deleted.name)
@@ -340,7 +363,9 @@ class TestSuspendedEmail(IntegrationTestCase):
         manager = make_agent_manager()
         sender, other = unique_email("jonas"), unique_email("other")
         name = make_suspended_email(
-            sender=f"Jonas <{sender}>", subject="Checkout is broken"
+            sender=f"Jonas <{sender}>",
+            subject="Checkout is broken",
+            to="undisclosed-recipients:;",
         )
 
         with patch("frappe.sendmail") as sendmail:
@@ -355,6 +380,7 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertEqual(ticket.subject, "Checkout is broken")
         self.assertEqual(ticket.raised_by, sender)
         self.assertEqual(ticket.source, "Email")
+        self.assertEqual(json.loads(ticket._assign), [manager])
         self.assertIn("91% full", ticket.description)
         email = frappe.get_doc("Communication", name)
         self.assertEqual(
@@ -374,17 +400,20 @@ class TestSuspendedEmail(IntegrationTestCase):
         )
         self.assertIn("options.csv", files)
 
-    def test_a_recovered_blocked_reply_joins_its_ticket(self):
+    def test_a_recovered_blocked_reply_joins_its_ticket_and_unblocks_the_sender(self):
         spammer = unique_email("spammer")
         ticket = make_ticket(subject="Order", raised_by=spammer)
         message_id = make_sent_ticket_communication(ticket)
-        make_blocked_sender(spammer)
+        block(spammer)
         (reply,) = receive_mail(
             make_inbox(), make_raw_mail(spammer, f"In-Reply-To: <{message_id}>\n")
         )
 
         self.assertEqual(recover_suspended_email(reply.name), ticket.name)
+        # joining a ticket leaves who works it alone
+        self.assertFalse(frappe.db.get_value("HD Ticket", ticket.name, "_assign"))
         self.assertEqual(get_latest_ticket_communication(ticket.name).name, reply.name)
+        self.assertFalse(is_blocked(spammer))
 
     def test_recovered_mail_does_not_return_when_the_server_sends_it_again(self):
         account = make_inbox(email_sync_option="ALL")
@@ -409,6 +438,9 @@ class TestSuspendedEmail(IntegrationTestCase):
             raw="Auto-Submitted: auto-generated\nSubject: no sender\n\nhi"
         )
 
+        self.assertEqual(
+            get_suspended_email_names([["held_as", "=", "Blocked sender"]]), []
+        )
         with self.set_user(manager):
             tickets = recover_suspended_emails([first, stuck, second, "no-such-email"])
 
@@ -424,8 +456,8 @@ class TestSuspendedEmail(IntegrationTestCase):
         untouched = make_suspended_email(sender=other)
 
         with self.set_user(manager):
-            self.assertEqual(block_senders([sender, f" {sender.upper()}"]), [sender])
-            self.assertEqual(block_senders([sender]), [sender])
+            self.assertEqual(block(f" {sender.upper()}"), sender)
+            self.assertEqual(block(sender), sender)
 
         self.assertTrue(get_suspended_email(second)["blocked"])
         self.assertFalse(get_suspended_email(untouched)["blocked"])
@@ -435,15 +467,120 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertCountEqual(get_suspended_email_names(), [first, second, untouched])
 
         with self.set_user(manager):
-            unblock_sender(sender)
+            unblock(sender)
             # a second manager may have got there first
-            unblock_sender(sender)
+            unblock(sender)
         self.assertFalse(is_blocked(sender))
 
+    def test_manager_marks_a_ticket_as_spam_and_its_mail_is_held_again(self):
+        manager = make_agent_manager()
+        sender = unique_email("lena")
+        (email,) = receive_mail(make_inbox(), make_raw_mail(sender))
+        ticket = email.reference_name
+
+        with self.set_user(manager):
+            mark_ticket_as_spam(ticket)
+
+        self.assertFalse(frappe.db.exists("HD Ticket", ticket))
+        self.assertEqual(get_suspended_email_names(), [email.name])
+        # spam is not a block: the sender's next mail still opens a ticket
+        self.assertFalse(is_blocked(sender))
+        self.assertEqual(
+            get_suspended_email(email.name)["hold_title"], "Marked as spam"
+        )
+        self.assert_held_only_as("Marked as spam", email.name)
+
+        # a block outranks the mark
+        block(sender)
+        self.assert_held_only_as("Blocked sender", email.name)
+
+        recovered = recover_suspended_email(email.name)
+        self.assertTrue(frappe.db.exists("HD Ticket", recovered))
+        self.assertFalse(
+            frappe.db.get_value("Communication", email.name, "delivery_status")
+        )
+
+    def assert_held_only_as(self, held_as: str, name: str) -> None:
+        for option in ("Blocked sender", "Marked as spam", "Automated mail"):
+            names = get_suspended_email_names([["held_as", "=", option]])
+            self.assertEqual(names, [name] if option == held_as else [], option)
+
+    def test_marking_a_ticket_as_spam_can_block_its_sender(self):
+        sender = unique_email("lena")
+        (email,) = receive_mail(make_inbox(), make_raw_mail(sender))
+
+        mark_ticket_as_spam(email.reference_name, block_sender=True)
+
+        self.assertTrue(is_blocked(sender))
+        self.assertEqual(get_suspended_email_names(), [email.name])
+
+    def test_a_manager_cannot_mark_a_ticket_they_have_no_access_to(self):
+        manager = make_agent_manager()
+        (email,) = receive_mail(make_inbox(), make_raw_mail(unique_email("lena")))
+        restricted = {
+            "restrict_tickets_by_agent_group": 1,
+            "do_not_restrict_tickets_without_an_agent_group": 0,
+        }
+
+        with self.change_settings("HD Settings", restricted), self.set_user(manager):
+            with self.assertRaises(frappe.PermissionError):
+                mark_ticket_as_spam(email.reference_name)
+
+        self.assertTrue(frappe.db.exists("HD Ticket", email.reference_name))
+
+    def test_a_ticket_with_a_reply_holds_only_the_mail_it_received(self):
+        account, sender = make_inbox(), unique_email("lena")
+        (email,) = receive_mail(account, make_raw_mail(sender))
+        ticket = frappe.get_doc("HD Ticket", email.reference_name)
+        message_id = make_sent_ticket_communication(ticket)
+
+        # frappe's own cleanup is a job that runs later, so it must not be relied on
+        with patch("frappe.model.delete_doc.delete_dynamic_links"):
+            mark_ticket_as_spam(ticket.name)
+
+        self.assertFalse(frappe.db.exists("HD Ticket", ticket.name))
+        self.assertEqual(get_suspended_email_names(), [email.name])
+        reply = frappe.db.get_value(
+            "Communication",
+            {"message_id": message_id},
+            ["email_status", "reference_name"],
+            as_dict=True,
+        )
+        self.assertNotEqual(reply.email_status, "Spam")
+        self.assertIsNone(reply.reference_name)
+        # an answer to that reply opens a ticket, and is not filed out of sight
+        answer = make_raw_mail(sender, f"In-Reply-To: <{message_id}>\n")
+        (answered,) = receive_mail(account, answer)
+        self.assertEqual(answered.reference_doctype, "HD Ticket")
+
+    def test_a_ticket_without_received_mail_cannot_be_marked_as_spam(self):
+        sender = unique_email("lena")
+        ticket = make_ticket(raised_by=sender).name
+        # written on the portal, so no inbox received it
+        add_message(ticket, "Received", sender)
+
+        with self.assertRaises(frappe.ValidationError):
+            mark_ticket_as_spam(ticket)
+        self.assertTrue(frappe.db.exists("HD Ticket", ticket))
+
+    def test_only_inboxes_that_open_tickets_are_read_as_frappe_reads_them(self):
+        by_folder = make_inbox()
+        by_account = make_inbox(use_imap=0, append_to="HD Ticket", imap_folder=[])
+        # Append To is hidden on an IMAP account; only its folders count
+        stale = make_inbox(
+            append_to="HD Ticket", imap_folder=[{"folder_name": "INBOX"}]
+        )
+
+        accounts = get_helpdesk_inboxes()
+
+        self.assertIn(by_folder, accounts)
+        self.assertIn(by_account, accounts)
+        self.assertNotIn(stale, accounts)
+
     def test_no_address_has_nothing_to_block(self):
-        for addresses in ([], ["", "   "]):
+        for address in ("", "   "):
             with self.assertRaises(frappe.ValidationError):
-                block_senders(addresses)
+                block(address)
 
     def test_managers_keep_the_blocked_list_and_agents_cannot(self):
         agent = create_agent(unique_email("agent")).name
@@ -451,17 +588,17 @@ class TestSuspendedEmail(IntegrationTestCase):
         address = unique_email("spam")
 
         with self.set_user(manager):
-            self.assertEqual(block_senders([f"  {address.upper()} "]), [address])
+            self.assertEqual(block(f"  {address.upper()} "), address)
             self.assertIn(address, get_blocked_senders())
             with self.assertRaises(frappe.ValidationError):
-                block_senders(["@example.com"])
-            unblock_sender(address)
+                block("@example.com")
+            unblock(address)
             self.assertNotIn(address, get_blocked_senders())
         with self.set_user(agent):
             for call in (
                 get_blocked_senders,
-                lambda: block_senders([address]),
-                lambda: unblock_sender(address),
+                lambda: block(address),
+                lambda: unblock(address),
             ):
                 with self.assertRaises(frappe.PermissionError):
                     call()
@@ -487,13 +624,13 @@ class TestSuspendedEmail(IntegrationTestCase):
             "X-Auto-Generated", "From: b@example.com\n\nhi\n", account
         )
 
-        hold_parked_mail()
+        run_patch()
 
         self.assertCountEqual(
             frappe.get_all("Unhandled Email", pluck="name"), [failure, unreadable]
         )
         self.assertFalse(frappe.db.exists("Unhandled Email", bounce))
-        newest_last = get_suspended_email_list()["data"][::-1]
+        newest_last = get_suspended_emails()["data"][::-1]
         self.assertEqual(len(newest_last), 2)
         moved = newest_last[0]
         self.assertEqual(moved.sender, "mailer-daemon@example.com")
@@ -501,11 +638,35 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertIn("returned", get_suspended_email(moved.name)["content"])
 
         # a retried patch changes nothing
-        hold_parked_mail()
+        run_patch()
         self.assertCountEqual(
             frappe.get_all("Unhandled Email", pluck="name"), [failure, unreadable]
         )
-        self.assertEqual(len(get_suspended_email_list()["data"]), 2)
+        self.assertEqual(len(get_suspended_emails()["data"]), 2)
+
+    def test_a_parked_mail_that_fails_stays_whole_and_the_rest_are_held(self):
+        account = make_inbox()
+        stuck, held = (
+            make_unhandled_email(
+                "Auto-Submitted: auto-generated",
+                make_raw_mail("a@example.com", "Auto-Submitted: auto-generated\n"),
+                account,
+            )
+            for _ in range(2)
+        )
+        delete_doc = frappe.delete_doc
+
+        def fail_on_stuck(doctype, name, *args, **kwargs):
+            if name == stuck:
+                raise frappe.ValidationError
+            return delete_doc(doctype, name, *args, **kwargs)
+
+        with patch("frappe.delete_doc", fail_on_stuck):
+            run_patch()
+
+        self.assertTrue(frappe.db.exists("Unhandled Email", stuck))
+        self.assertFalse(frappe.db.exists("Unhandled Email", held))
+        self.assertEqual(len(get_suspended_email_names()), 1)
 
     def test_parked_mail_already_held_keeps_its_arrival_time(self):
         account = make_inbox()
@@ -517,7 +678,7 @@ class TestSuspendedEmail(IntegrationTestCase):
                 "Auto-Submitted: auto-generated", raw, account
             )
 
-        hold_parked_mail()
+        run_patch()
 
         self.assertFalse(frappe.db.exists("Unhandled Email", parked))
         self.assertEqual(get_suspended_email_names(), [held])

@@ -146,6 +146,9 @@ class CustomInboundMail(InboundMail):
             WHATSAPP_SOURCE,
         ):
             self._reference_document = ""
+        # the sent mail it answers is on no ticket, as when that ticket was deleted
+        if document and self.opens_tickets and document.doctype == "Communication":
+            self._reference_document = ""
         return self._reference_document
 
     def get_answered_document(self):

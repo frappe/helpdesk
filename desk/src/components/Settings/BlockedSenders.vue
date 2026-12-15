@@ -1,7 +1,11 @@
 <template>
   <SettingsLayoutBase
     title="Blocked Senders"
-    description="Mail from these addresses is held in Suspended emails. They are kept in Email Rule, so other apps on this site treat them as spam too."
+    :description="
+      __(
+        'Mail from these addresses is held in Suspended emails. They are kept in Email Rule, so other apps on this site treat them as spam too.'
+      )
+    "
   >
     <template #header-bottom>
       <form class="flex items-center gap-2" @submit.prevent="add">
@@ -82,17 +86,17 @@ const senders = createResource({
   auto: true,
 });
 const adding = createResource({
-  url: "helpdesk.api.suspended_email.block_senders",
+  url: "helpdesk.api.suspended_email.block",
 });
 const removing = createResource({
-  url: "helpdesk.api.suspended_email.unblock_sender",
+  url: "helpdesk.api.suspended_email.unblock",
 });
 
 function add() {
   adding.submit(
-    { addresses: [entry.value] },
+    { address: entry.value },
     {
-      onSuccess([address]: string[]) {
+      onSuccess(address: string) {
         entry.value = "";
         senders.reload();
         toast.success(__("{0} blocked", [address]));

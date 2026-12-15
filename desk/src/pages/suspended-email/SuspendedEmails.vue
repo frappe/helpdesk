@@ -14,7 +14,11 @@
     </LayoutHeader>
 
     <div class="flex min-h-0 flex-1">
-      <div class="relative flex min-w-0 flex-1 flex-col">
+      <!-- on a phone the open email covers the list, so focus must not reach it -->
+      <div
+        class="relative flex min-w-0 flex-1 flex-col"
+        :inert="Boolean(openName) && !isBesideList"
+      >
         <div class="flex items-center gap-2 px-5 py-5">
           <QuickFilter
             v-model:filters="view.filters.conditions.value"
@@ -36,10 +40,10 @@
           v-model:sort="view.sort.by.value"
           :columns="view.columns.shown.value"
           :rows="rows"
-          :loading="emails.loading && !emails.data"
+          :loading="emails.loading && !rows.length"
           :row-height="41"
           :row-link="(row) => ({ query: { ...route.query, email: row.name } })"
-          gutter="calc(1.75rem - 1px)"
+          :gutter="gutter"
           @column-resize="view.columns.setWidth($event.fieldname, $event.width)"
           @column-reset="view.columns.resetWidth($event.fieldname)"
         >
@@ -69,7 +73,7 @@
         <ListFooter
           v-if="rows.length"
           v-model:page-size="pageLength"
-          class="px-5"
+          :style="{ paddingInline: gutter }"
           :row-count="rows.length"
           :total-count="totalCount"
           :has-counts="Boolean(emails.data)"
@@ -99,7 +103,7 @@
             icon="lucide-chevron-down"
             :label="__('Next email')"
             :tooltip="__('Next email')"
-            :disabled="openIndex < 0 || openIndex >= totalCount - 1"
+            :disabled="openIndex < 0 || openIndex >= rows.length - 1"
             @click="move(1)"
           />
           <span
@@ -108,16 +112,35 @@
           >
             {{ __("{0} of {1}", [openIndex + 1, totalCount]) }}
           </span>
-          <Button
-            v-if="canManage"
-            class="ms-auto lg:-me-2"
-            variant="ghost"
-            theme="red"
-            icon="lucide-trash-2"
-            :label="__('Delete')"
-            :tooltip="__('Delete')"
-            @click="confirmDelete([openName], true)"
-          />
+          <template v-if="canManage">
+            <Button
+              class="ms-auto"
+              variant="ghost"
+              icon="lucide-ticket-plus"
+              :label="__('Recover as ticket')"
+              :tooltip="__('Recover as ticket')"
+              :loading="recovery.loading"
+              :disabled="!shownEmail"
+              @click="recover([openName])"
+            />
+            <Button
+              v-if="senderAction"
+              v-bind="senderAction"
+              variant="ghost"
+              :icon="shownEmail?.blocked ? 'lucide-user-check' : 'lucide-ban'"
+              :tooltip="senderAction.label"
+            />
+            <Button
+              class="lg:-me-2"
+              variant="ghost"
+              theme="red"
+              icon="lucide-trash-2"
+              :label="__('Delete')"
+              :tooltip="__('Delete')"
+              :disabled="!shownEmail"
+              @click="confirmDelete([openName])"
+            />
+          </template>
           <!-- beside the list an email is always open, so only a phone closes it -->
           <Button
             class="-me-2 lg:hidden"
@@ -129,27 +152,35 @@
             @click="open('')"
           />
         </div>
-        <SuspendedEmailContent
-          :name="openName"
-          :recovering="recovery.loading"
-          :unblocking="unblocking.loading"
-          :blocked-at="blockedAt"
-          :can-manage="canManage"
-          @recover="recover([openName])"
-          @block="(address) => block([address])"
-          @unblock="unblock"
-        />
+        <SuspendedEmailContent ref="content" :name="openName">
+          <template v-if="canManage" #actions>
+            <Button
+              size="sm"
+              variant="outline"
+              :label="__('Recover as ticket')"
+              :loading="recovery.loading"
+              :disabled="!shownEmail"
+              @click="recover([openName])"
+            />
+            <Button
+              v-if="senderAction"
+              v-bind="senderAction"
+              size="sm"
+              variant="ghost"
+            />
+          </template>
+        </SuspendedEmailContent>
       </aside>
       <!-- the column keeps its place even with no email to show -->
       <div v-else class="relative hidden w-[28rem] shrink-0 border-s lg:block">
         <EmptyState
           v-if="emails.data"
           :icon="LucideMailOpen"
-          title="No email open"
+          :title="__('No email open')"
           :description="
             rows.length
-              ? 'Pick an email in the list to read it here.'
-              : 'Emails open here when there are some to read.'
+              ? __('Pick an email in the list to read it here.')
+              : __('Emails open here when there are some to read.')
           "
         />
       </div>
@@ -163,9 +194,8 @@ import LayoutHeader from "@/components/LayoutHeader.vue";
 import ViewBreadcrumbs from "@/components/ViewBreadcrumbs.vue";
 import { Reload } from "@/components/view-controls";
 import SuspendedEmailContent from "@/components/suspended-email/SuspendedEmailContent.vue";
-import { useAuthStore } from "@/stores/auth";
 import { __ } from "@/translation";
-import { dateFormat } from "@/utils";
+import { dateFormat, hasPermission } from "@/utils";
 import { List, ListBulkBar, ListFooter } from "@framework/ui/experimental/List";
 import { useListView } from "@framework/ui/ListView";
 import { QuickFilter } from "@framework/ui/QuickFilter";
@@ -186,8 +216,15 @@ import LucideMailOpen from "~icons/lucide/mail-open";
 import LucideMailWarning from "~icons/lucide/mail-warning";
 
 // agents read held mail; only managers act on it
-const { isAdmin, isManager } = useAuthStore();
-const canManage = isAdmin || isManager;
+const canManage = hasPermission();
+// where the list insets its checkboxes and row text; the footer lines up with it
+const gutter = "calc(1.75rem - 1px)";
+
+const content = ref<InstanceType<typeof SuspendedEmailContent>>();
+// the bar acts on the email the panel shows, once it is the one asked for
+const shownEmail = computed(() =>
+  content.value?.isShown ? content.value.email.data : null
+);
 
 interface HeldEmailRow {
   name: string;
@@ -213,12 +250,22 @@ const view = useListView("Communication");
 view.restore({
   columns,
   sort: [{ fieldname: "creation", direction: "desc" }],
-  quickFilterFields: ["sender", "subject"].map((fieldname) => ({
-    fieldname,
-    value: fieldname,
-    label: columns.find((column) => column.fieldname === fieldname)!.label,
-    fieldtype: "Data",
-  })),
+  quickFilterFields: [
+    ...["sender", "subject"].map((fieldname) => ({
+      fieldname,
+      value: fieldname,
+      label: columns.find((column) => column.fieldname === fieldname)!.label,
+      fieldtype: "Data",
+    })),
+    // the options are the values the server matches, so they stay untranslated
+    {
+      fieldname: "held_as",
+      value: "held_as",
+      label: __("Held as"),
+      fieldtype: "Select",
+      options: "Blocked sender\nMarked as spam\nAutomated mail",
+    },
+  ],
 });
 
 const selection = ref<string[]>([]);
@@ -250,7 +297,11 @@ watch(query, () => {
   limit.value = pageLength.value;
   selection.value = [];
 });
-watch([query, limit], () => emails.reload());
+watch([query, limit], () => {
+  // a slower answer for the filters before must not replace this one
+  emails.abort();
+  emails.reload();
+});
 
 function getCellText(row: HeldEmailRow, key: string) {
   if (key === "sender") {
@@ -264,8 +315,8 @@ const emptyState = computed(() =>
   view.filters.wire.value.length
     ? {
         icon: LucideMail,
-        title: "No emails match these filters",
-        description: "Change or clear the filters to see more emails.",
+        title: __("No emails match these filters"),
+        description: __("Change or clear the filters to see more emails."),
         actions: [
           {
             label: __("Clear filters"),
@@ -275,9 +326,10 @@ const emptyState = computed(() =>
       }
     : {
         icon: LucideMailCheck,
-        title: "No suspended emails",
-        description:
-          "Automated mail, delivery failures and mail from blocked senders show up here.",
+        title: __("No suspended emails"),
+        description: __(
+          "Automated mail, mail from blocked senders and mail marked as spam show up here."
+        ),
       }
 );
 
@@ -318,18 +370,9 @@ watch(
 const bulkActions = [
   { label: __("Recover"), onClick: (names: string[]) => recover(names) },
   {
-    label: __("Block senders"),
-    onClick: (names: string[]) =>
-      block(
-        rows.value
-          .filter((row) => names.includes(row.name))
-          .map((row) => row.sender)
-      ),
-  },
-  {
     label: __("Delete"),
     theme: "red" as const,
-    onClick: (names: string[]) => confirmDelete(names, false),
+    onClick: (names: string[]) => confirmDelete(names),
   },
 ];
 
@@ -337,7 +380,7 @@ const deletion = createResource({
   url: "helpdesk.api.suspended_email.delete_suspended_emails",
 });
 
-function confirmDelete(names: string[], moveOn: boolean) {
+function confirmDelete(names: string[]) {
   const count = names.length;
   dialog.danger({
     title: count === 1 ? __("Delete email") : __("Delete {0} emails", [count]),
@@ -350,7 +393,7 @@ function confirmDelete(names: string[], moveOn: boolean) {
     confirmLabel: __("Delete"),
     onConfirm: async () => {
       await deletion.submit({ names });
-      dropRows(names, moveOn);
+      dropRows(names);
       toast.success(
         count === 1 ? __("Email deleted") : __("{0} emails deleted", [count])
       );
@@ -369,7 +412,7 @@ function recover(names: string[]) {
     {
       onSuccess(tickets: Record<string, string>) {
         const recovered = Object.keys(tickets);
-        dropRows(recovered, true);
+        dropRows(recovered);
         if (recovered.length === 1) {
           toast.success(
             __("Recovered as ticket #{0}", [tickets[recovered[0]]])
@@ -383,29 +426,23 @@ function recover(names: string[]) {
 }
 
 const blocking = createResource({
-  url: "helpdesk.api.suspended_email.block_senders",
+  url: "helpdesk.api.suspended_email.block",
 });
-const blockedAt = ref(0);
 
-function block(addresses: string[]) {
+function block(address: string) {
   blocking.submit(
-    { addresses },
+    { address },
     {
-      onSuccess(senders: string[]) {
-        selection.value = [];
-        blockedAt.value++;
-        toast.success(
-          senders.length === 1
-            ? __("{0} blocked", [senders[0]])
-            : __("{0} senders blocked", [senders.length])
-        );
+      onSuccess() {
+        content.value?.email.reload();
+        toast.success(__("{0} blocked", [address]));
       },
     }
   );
 }
 
 const unblocking = createResource({
-  url: "helpdesk.api.suspended_email.unblock_sender",
+  url: "helpdesk.api.suspended_email.unblock",
 });
 
 function unblock(address: string) {
@@ -413,18 +450,41 @@ function unblock(address: string) {
     { address },
     {
       onSuccess() {
-        blockedAt.value++;
+        content.value?.email.reload();
         toast.success(__("{0} unblocked", [address]));
       },
     }
   );
 }
 
-function dropRows(names: string[], moveOn: boolean) {
-  if (names.includes(openName.value)) {
-    const next = rows.value[openIndex.value + 1];
-    open((moveOn && next?.name) || "");
+// automated mail has no Block: it is held with or without one
+const senderAction = computed(() => {
+  const email = shownEmail.value;
+  if (email?.blocked) {
+    return {
+      label: __("Unblock sender"),
+      loading: unblocking.loading,
+      onClick: () => unblock(email.sender),
+    };
   }
+  if (email?.marked_as_spam) {
+    return {
+      label: __("Block sender"),
+      loading: blocking.loading,
+      disabled: !email.sender,
+      onClick: () => block(email.sender),
+    };
+  }
+  return null;
+});
+
+function dropRows(names: string[]) {
+  const isKept = (row: HeldEmailRow) => !names.includes(row.name);
+  const next = rows.value.slice(openIndex.value + 1).find(isKept);
+  // gone before the reload, so the panel cannot open one; the total waits for it,
+  // or the open mail would close before the next one opens
+  emails.setData({ ...emails.data, data: rows.value.filter(isKept) });
+  if (names.includes(openName.value)) open(next?.name ?? "");
   selection.value = [];
   emails.reload();
 }

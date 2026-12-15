@@ -1147,12 +1147,6 @@ def make_inbox(**overrides: Any) -> str:
         return make_email_account(**overrides)
 
 
-def make_blocked_sender(address: str) -> str:
-    """Block an address with an Email Rule, Frappe's list of spam senders."""
-    rule = {"doctype": "Email Rule", "email_id": address, "is_spam": 1}
-    return frappe.get_doc(rule).insert(ignore_permissions=True).name
-
-
 def make_raw_mail(sender: str, headers: str = "") -> str:
     """A plain-text sales mail from `sender`, with a fresh Message-ID and `headers`."""
     message_id = frappe.generate_hash(length=12)
@@ -1164,7 +1158,7 @@ def make_raw_mail(sender: str, headers: str = "") -> str:
 
 def make_sent_ticket_communication(ticket) -> str:
     """A reply sent on `ticket`; return its Message-ID, for mail answering it."""
-    message_id = f"sent-{ticket.name}@test.local"
+    message_id = f"sent-{ticket.name}@{frappe.local.site}"
     frappe.get_doc(
         {
             "doctype": "Communication",
@@ -1186,7 +1180,7 @@ def pull_mail(account: str, *raws: str | bytes) -> list:
     uids = [str(uid).encode() for uid in range(1, len(raws) + 1)]
     messages = [raw.encode() if isinstance(raw, str) else raw for raw in raws]
     inbox = {"latest_messages": messages, "uid_list": uids}
-    # holding a mail commits, which would outlive the test's rollback
+    # a mail that cannot be read commits, which would outlive the test's rollback
     with (
         patch.object(frappe.db, "commit"),
         patch.object(EmailServer, "connect", return_value=True),
@@ -1700,13 +1694,19 @@ def make_suspended_email(
     return communication.name
 
 
-def get_suspended_email_list(
-    filters: list | None = None, page_length: int = 20
-) -> dict:
-    """A page of suspended emails, as the list asks for it."""
-    return get_suspended_emails(filters=filters, page_length=page_length)
+def make_unhandled_email(reason: str, raw: str, email_account: str) -> str:
+    """A mail parked by the framework, as Helpdesk did before suspended emails."""
+    email = frappe.get_doc(
+        {
+            "doctype": "Unhandled Email",
+            "reason": reason,
+            "raw": raw,
+            "email_account": email_account,
+        }
+    )
+    return email.insert(ignore_permissions=True).name
 
 
 def get_suspended_email_names(filters: list | None = None) -> list[str]:
     """The names on the first page of suspended emails matching `filters`."""
-    return [row.name for row in get_suspended_email_list(filters)["data"]]
+    return [row.name for row in get_suspended_emails(filters)["data"]]

@@ -1,6 +1,6 @@
 <template>
   <div
-    v-if="email.loading && !email.data"
+    v-if="!email.data && !email.error"
     class="flex-1 space-y-4 p-4"
     aria-busy="true"
   >
@@ -11,7 +11,7 @@
   </div>
 
   <div
-    v-else-if="email.error || !email.data"
+    v-else-if="email.error"
     role="alert"
     class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center"
   >
@@ -28,20 +28,20 @@
   <div
     v-else
     ref="scroller"
-    class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4"
+    class="min-h-0 flex-1 overflow-y-auto px-7 pb-10 pt-6"
   >
-    <!-- px-3: the article lines up with the text inside the Alert -->
-    <h2 dir="auto" class="break-words px-3 text-xl-semibold text-ink-gray-9">
+    <h2 dir="auto" class="break-words text-xl-medium text-ink-gray-9">
       {{ email.data.subject || __("(No subject)") }}
     </h2>
 
-    <div class="flex gap-3 px-3 pb-1">
+    <!-- the avatar sits in the middle of however many lines the block has -->
+    <div class="mt-5 flex items-center gap-3">
       <Avatar size="2xl" :label="senderName" />
       <div class="min-w-0 flex-1 space-y-1.5">
         <div class="flex items-baseline gap-3">
           <span
             dir="auto"
-            class="min-w-0 flex-1 break-words text-p-base font-semibold text-ink-gray-9"
+            class="min-w-0 flex-1 break-words text-p-base-medium text-ink-gray-9"
           >
             {{ senderName }}
           </span>
@@ -55,110 +55,171 @@
           {{ email.data.sender }}
         </div>
         <div
-          v-if="email.data.customer || email.data.blocked"
-          class="flex flex-wrap items-center gap-2 pt-1"
+          v-if="email.data.customer"
+          class="flex min-w-0 items-center gap-1.5 pt-1 text-p-sm text-ink-gray-6"
         >
-          <span
-            v-if="email.data.customer"
-            class="flex min-w-0 items-center gap-1.5 text-p-sm text-ink-gray-6"
+          <LucideBuilding2 class="size-3.5 shrink-0 text-ink-gray-5" />
+          <span class="sr-only">{{ __("Customer") }}:</span>
+          <span dir="auto" class="break-words">{{ email.data.customer }}</span>
+        </div>
+        <!-- one line, like a mail app: the full headers open from the chevron -->
+        <Popover v-if="recipients.length" side="bottom" align="start">
+          <template #trigger="{ open }">
+            <button
+              class="flex max-w-full items-center gap-1 rounded text-p-sm text-ink-gray-6 hover:text-ink-gray-8"
+            >
+              <!-- the addresses shorten; the count of the rest always shows -->
+              <span class="truncate">{{
+                __("to {0}", [shownRecipients])
+              }}</span>
+              <span v-if="otherCount > 0" class="shrink-0">{{
+                otherCount === 1
+                  ? __("and 1 other")
+                  : __("and {0} others", [otherCount])
+              }}</span>
+              <LucideChevronDown
+                class="size-3.5 shrink-0 transition-transform duration-200 motion-reduce:transition-none"
+                :class="{ 'rotate-180': open }"
+                aria-hidden="true"
+              />
+            </button>
+          </template>
+          <dl
+            class="grid w-[26rem] max-w-[calc(100vw-2rem)] grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2.5 p-4 text-p-sm"
           >
-            <LucideBuilding2 class="size-3.5 shrink-0 text-ink-gray-5" />
-            <span class="sr-only">{{ __("Customer") }}:</span>
-            <span dir="auto" class="break-words">{{
-              email.data.customer
-            }}</span>
-          </span>
-          <!-- first in its row, it pulls out so its text lines up with the name -->
-          <Badge
-            v-if="email.data.blocked"
-            class="first:-ms-1.5"
-            :label="__('Blocked')"
-          />
-        </div>
-        <div
-          v-if="recipients.length"
-          class="flex items-start gap-1.5 break-words text-p-sm"
-        >
-          <span class="shrink-0 text-ink-gray-5">{{ __("To") }}:</span>
-          <span class="min-w-0 text-ink-gray-6"
-            >{{ shownRecipients.join(", ") }}
-            <Button
-              v-if="recipients.length > 2"
-              class="ms-1"
-              variant="ghost"
-              size="sm"
-              :label="
-                showAll
-                  ? __('Show fewer')
-                  : __('and {0} more', [recipients.length - 2])
-              "
-              :aria-expanded="showAll"
-              @click="showAll = !showAll"
-          /></span>
-        </div>
+            <template v-for="row in details" :key="row.label">
+              <dt class="text-ink-gray-5">{{ row.label }}</dt>
+              <dd dir="auto" class="text-ink-gray-8 [overflow-wrap:anywhere]">
+                {{ row.value }}
+              </dd>
+            </template>
+          </dl>
+        </Popover>
       </div>
     </div>
 
-    <Alert
-      theme="amber"
-      :title="email.data.hold_title"
-      :description="holdDescription"
-      :primary-action="email.data.blocked ? unblockAction : recoverAction"
-      :secondary-action="blockAction"
-    />
+    <!-- why the mail was held, folded to one line; the panel's actions open with the reason -->
+    <!-- -mx-3: the fill runs past the column, so the icon and chevron line up with the avatar and time above -->
+    <section
+      class="-mx-3 mt-5 rounded-4 bg-surface-gray-2 px-3"
+      :aria-label="email.data.hold_title"
+    >
+      <div class="flex h-9 items-center gap-2">
+        <LucideTriangleAlert
+          class="size-4 shrink-0 text-ink-amber-6"
+          aria-hidden="true"
+        />
+        <p class="min-w-0 flex-1 truncate text-sm-medium text-ink-gray-8">
+          {{ email.data.hold_title }}
+        </p>
+        <Button
+          class="-me-2"
+          variant="ghost"
+          size="xs"
+          :label="isHoldOpen ? __('Hide') : __('Show')"
+          :aria-expanded="isHoldOpen"
+          aria-controls="hold-details"
+          @click="isHoldOpen = !isHoldOpen"
+        >
+          <template #suffix>
+            <LucideChevronDown
+              class="size-3.5 transition-transform duration-200 motion-reduce:transition-none"
+              :class="{ 'rotate-180': isHoldOpen }"
+              aria-hidden="true"
+            />
+          </template>
+        </Button>
+      </div>
+      <!-- 0fr to 1fr animates to the content's own height -->
+      <div
+        id="hold-details"
+        class="grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none"
+        :class="isHoldOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'"
+        :inert="!isHoldOpen"
+      >
+        <div class="min-h-0 overflow-hidden">
+          <p
+            class="text-p-sm text-ink-gray-6 transition-opacity duration-200 motion-reduce:transition-none"
+            :class="isHoldOpen ? 'opacity-100' : 'opacity-0'"
+          >
+            {{ email.data.hold_description }}
+          </p>
+          <div v-if="$slots.actions" class="flex flex-wrap gap-2 pb-3 pt-2.5">
+            <slot name="actions" />
+          </div>
+          <div v-else class="pb-3" />
+        </div>
+      </div>
+    </section>
 
     <!-- full height: the panel scrolls, not the mail inside it -->
     <EmailContent
       v-if="email.data.content"
-      class="!max-h-none px-3"
-      :content="email.data.content"
+      class="mt-6 !max-h-none"
+      :content="plainTextToHtml(email.data.content)"
     />
-    <p v-else class="px-3 text-p-base text-ink-gray-5">
+    <p v-else class="mt-6 text-p-base text-ink-gray-5">
       {{ __("This email has no text.") }}
     </p>
 
-    <!-- no url and no pointer: the chips show the files are there but do not react -->
-    <div
+    <!-- a plain list: held files cannot be opened, so nothing here looks clickable -->
+    <section
       v-if="email.data.attachments.length"
-      class="pointer-events-none flex select-none flex-wrap gap-2"
+      class="mt-8"
       :aria-label="__('Attachments')"
     >
-      <AttachmentItem
-        v-for="file in email.data.attachments"
-        :key="file.name"
-        :label="file.file_name"
-      />
-    </div>
+      <p class="text-sm text-ink-gray-5">{{ __("Attachments") }}</p>
+      <!-- sized like the hold banner: same bleed, row height and text -->
+      <ul
+        class="-mx-3 mt-2 divide-y divide-outline-gray-1 rounded-4 border border-outline-gray-1"
+      >
+        <li
+          v-for="file in email.data.attachments"
+          :key="file.name"
+          class="flex h-9 items-center gap-2 px-3"
+        >
+          <LucidePaperclip
+            class="size-4 shrink-0 text-ink-gray-5"
+            aria-hidden="true"
+          />
+          <!-- the end stays in view, so a hidden ".exe" cannot be cut off -->
+          <span
+            class="flex min-w-0 flex-1 text-sm text-ink-gray-7"
+            :title="file.file_name"
+          >
+            <span class="truncate whitespace-pre">{{
+              file.file_name.slice(0, -NAME_TAIL)
+            }}</span>
+            <span class="shrink-0 whitespace-pre">{{
+              file.file_name.slice(-NAME_TAIL)
+            }}</span>
+          </span>
+          <span
+            v-if="file.file_size"
+            class="shrink-0 text-sm tabular-nums text-ink-gray-5"
+          >
+            {{ formatBytes(file.file_size) }}
+          </span>
+        </li>
+      </ul>
+      <p class="mt-2 text-p-sm text-ink-gray-5">
+        {{ __("Recover the email to open its attachments.") }}
+      </p>
+    </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import { AttachmentItem } from "@/components";
 import { __ } from "@/translation";
+import { dateFormat } from "@/utils";
+import { plainTextToHtml } from "@helpdesk/shared/utils";
 import EmailContent from "@framework/ui/components/ActivityTimeline/EmailContent.vue";
 import TimeAgo from "@framework/ui/components/ActivityTimeline/TimeAgo.vue";
-import {
-  Alert,
-  Avatar,
-  Badge,
-  Button,
-  createResource,
-  Skeleton,
-} from "frappe-ui";
+import { formatBytes } from "@framework/ui/components/FileUpload/useUploader";
+import { Avatar, Button, createResource, Popover, Skeleton } from "frappe-ui";
 import { computed, ref, watch } from "vue";
 
-const props = defineProps<{
-  name: string;
-  recovering: boolean;
-  unblocking: boolean;
-  blockedAt: number;
-  canManage: boolean;
-}>();
-const emit = defineEmits<{
-  recover: [];
-  block: [address: string];
-  unblock: [address: string];
-}>();
+const props = defineProps<{ name: string }>();
 
 // the shown mail stays until the next one arrives, so moving between mails does not flash
 const email = createResource({
@@ -167,86 +228,66 @@ const email = createResource({
   auto: true,
 });
 
-// a block or unblock, from here or the list, may have changed this sender's mark
 watch(
-  () => [props.name, props.blockedAt],
-  () => email.reload()
+  () => props.name,
+  () => {
+    // a slower answer for the mail before must not replace this one
+    email.abort();
+    email.reload();
+  }
 );
 
-// the actions act on `name`, so they wait, disabled, for its mail to be the one shown
+// the page's actions act on `name`, so they wait, disabled, for its mail to be the one shown
 const isShown = computed(() => email.data?.name === props.name);
+defineExpose({ email, isShown });
 
+const isHoldOpen = ref(false);
 const scroller = ref<HTMLElement>();
 watch(
   () => email.data?.name,
   () => {
-    showAll.value = false;
+    isHoldOpen.value = false;
     scroller.value?.scrollTo({ top: 0 });
   }
-);
-
-// the standard button, not Alert's raised one
-const actionStyle = computed(() => ({
-  variant: "outline" as const,
-  size: "sm" as const,
-  disabled: !isShown.value,
-}));
-
-// a blocked sender's mail only offers to unblock them; one with no sender, nothing
-// the same words on every held mail, after why it was held
-const holdDescription = computed(
-  () =>
-    `${email.data.hold_description} ${__(
-      "Images, scripts and attachments are blocked in held emails."
-    )}`
-);
-const canAct = computed(
-  () => props.canManage && email.data.sender && !email.data.blocked
-);
-const recoverAction = computed(() =>
-  canAct.value
-    ? {
-        ...actionStyle.value,
-        label: __("Recover as ticket"),
-        loading: props.recovering,
-        onClick: () => emit("recover"),
-      }
-    : undefined
-);
-const blockAction = computed(() =>
-  canAct.value
-    ? {
-        size: "sm" as const,
-        disabled: !isShown.value,
-        label: __("Block sender"),
-        onClick: () => emit("block", email.data.sender),
-      }
-    : undefined
-);
-
-const unblockAction = computed(() =>
-  props.canManage
-    ? {
-        ...actionStyle.value,
-        label: __("Unblock sender"),
-        loading: props.unblocking,
-        onClick: () => emit("unblock", email.data.sender),
-      }
-    : undefined
 );
 
 const senderName = computed(
   () => email.data.sender_full_name || email.data.sender || __("Unknown sender")
 );
 
-// A long recipient list folds so the mail itself stays on screen
-const showAll = ref(false);
-const recipients = computed<string[]>(() =>
-  email.data.to.map(({ name, email: address }) =>
+const formatPeople = (people: { name: string; email: string }[]) =>
+  people.map(({ name, email: address }) =>
     name ? `${name} <${address}>` : address
-  )
-);
+  );
+const recipients = computed(() => [...email.data.to, ...email.data.cc]);
+
+// the first two, then the rest as a count, so the line never wraps
+// addresses, not names: a name like "Doe, Jane" reads as two people
 const shownRecipients = computed(() =>
-  showAll.value ? recipients.value : recipients.value.slice(0, 2)
+  recipients.value
+    .slice(0, 2)
+    .map(({ email: address }) => address)
+    .join(", ")
 );
+const otherCount = computed(() => recipients.value.length - 2);
+
+const details = computed(() =>
+  [
+    {
+      label: __("from"),
+      value: formatPeople([
+        { name: email.data.sender_full_name, email: email.data.sender },
+      ])[0],
+    },
+    { label: __("to"), value: formatPeople(email.data.to).join(", ") },
+    { label: __("cc"), value: formatPeople(email.data.cc).join(", ") },
+    { label: __("subject"), value: email.data.subject },
+    {
+      label: __("date"),
+      value: dateFormat(email.data.creation, "ddd, MMM D, YYYY · h:mm A"),
+    },
+  ].filter((row) => row.value)
+);
+
+const NAME_TAIL = 12;
 </script>

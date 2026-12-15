@@ -3,21 +3,27 @@ from email.utils import getaddresses
 import frappe
 from bs4 import BeautifulSoup
 from frappe import _
+from frappe.contacts.doctype.contact.contact import get_contact_name
 from frappe.database.database import savepoint
 from frappe.email.receive import InboundMail
-from frappe.utils import cint
 from frappe.utils.html_utils import sanitize_html
 
-from helpdesk.helpdesk.utils.email import get_ticket_email_accounts
+from helpdesk.api.ticket import assign_ticket_to_agent
+from helpdesk.helpdesk.utils.email import get_helpdesk_inboxes
 from helpdesk.overrides.email_account import is_blocked
 from helpdesk.utils import agent_manager_only, agent_only, get_customers
 
 LIST_FIELDS = ("name", "sender", "sender_full_name", "subject", "creation")
 # what the list may filter and sort held mail by; anything else is refused
-FILTER_FIELDS = ("sender", "subject")
+FILTER_FIELDS = ("sender", "subject", "held_as")
+# the "Held as" filter's options
+BLOCKED_SENDER = "Blocked sender"
+MARKED_AS_SPAM = "Marked as spam"
+AUTOMATED_MAIL = "Automated mail"
+# the delivery status kept on mail an agent marked; received mail has no other use for it
+SPAM_MARK = "Marked As Spam"
 SENDER_FIELDS = ("sender", "sender_full_name")
 SORT_FIELDS = ("sender", "subject", "creation")
-MAX_PAGE_LENGTH = 100
 
 
 @frappe.whitelist()
@@ -25,7 +31,6 @@ MAX_PAGE_LENGTH = 100
 def get_suspended_emails(
     filters: list | None = None,
     order_by: str = "creation desc",
-    start: int = 0,
     page_length: int = 20,
 ) -> dict:
     """A page of held mail, narrowed by the list's filters and sorted, and how many match."""
@@ -39,8 +44,7 @@ def get_suspended_emails(
         or_filters=or_filters,
         fields=LIST_FIELDS,
         order_by=order_by,
-        start=cint(start),
-        page_length=min(cint(page_length), MAX_PAGE_LENGTH),
+        limit=page_length,
     )
     (count,) = frappe.get_all(
         "Communication",
@@ -56,26 +60,32 @@ def get_suspended_emails(
 def get_suspended_email(name: str) -> dict:
     """A held mail as the agent reads it: safe content, file names and why it was held."""
     email = get_held_email(name)
+    contact = get_contact_name(email.sender)
+    # without a contact, get_customers would use the agent's own
+    customers = get_customers(contact=contact) if contact else ()
     blocked = is_blocked(email.sender)
+    marked_as_spam = email.delivery_status == SPAM_MARK
     return {
         "name": email.name,
         "sender": email.sender,
         "sender_full_name": email.sender_full_name,
         "subject": email.subject,
         "creation": email.creation,
-        "to": [
-            {"name": name, "email": address}
-            for name, address in getaddresses([email.recipients or ""])
-            if address
-        ],
-        "customer": get_sender_customer(email.sender),
+        "to": get_people(email.recipients),
+        "cc": get_people(email.cc),
+        "customer": customers[0] if customers else None,
         "blocked": blocked,
+        "marked_as_spam": marked_as_spam,
+        **get_hold_note(blocked, marked_as_spam),
         "content": get_content(email),
         "attachments": [
-            {"name": file.name, "file_name": file.file_name or _("Unnamed file")}
+            {
+                "name": file.name,
+                "file_name": file.file_name or _("Unnamed file"),
+                "file_size": file.file_size,
+            }
             for file in get_files(email)
         ],
-        **get_hold_note(blocked),
     }
 
 
@@ -83,15 +93,25 @@ def recover_suspended_email(name: str) -> str:
     """Put a held mail on a ticket, without acknowledging it, and return the ticket."""
     # locked, so two agents cannot make two tickets from one mail
     email = get_held_email(name, for_update=True)
-    ticket = get_answered_ticket(email) or create_ticket_from(email)
+    ticket = get_answered_ticket(email)
+    if not ticket:
+        ticket = create_ticket_from(email)
+        # whoever recovers a mail takes the ticket it starts
+        if frappe.db.exists("HD Agent", frappe.session.user):
+            assign_ticket_to_agent(ticket)
     email.update(
         {
             "reference_doctype": "HD Ticket",
             "reference_name": ticket,
             "email_status": "Open",
+            "delivery_status": "",
         }
     )
+    # as when it was received: To and Cc may hold text that is no address
+    email.flags.in_receive = True
     email.save(ignore_permissions=True)
+    # recovering says the agent trusts this sender, so their next mail is not held
+    unblock(email.sender)
     return ticket
 
 
@@ -115,6 +135,38 @@ def delete_suspended_emails(names: list[str]) -> None:
     frappe.db.set_value("Communication", filters, "email_status", "Trash")
 
 
+@frappe.whitelist(methods=["POST"])
+@agent_manager_only
+def mark_ticket_as_spam(ticket: str, block_sender: bool = False) -> None:
+    """Hold a ticket's mail in Suspended emails again, delete the ticket, and maybe block its sender."""
+    # locked, so a reply cannot land on the ticket while it goes
+    sender = frappe.db.get_value("HD Ticket", ticket, "raised_by", for_update=True)
+    if sender is None:
+        frappe.throw(_("This ticket no longer exists."), frappe.DoesNotExistError)
+    on_ticket = {"reference_doctype": "HD Ticket", "reference_name": ticket}
+    # only what an inbox received can be held
+    received = {
+        **on_ticket,
+        "sent_or_received": "Received",
+        "email_account": ["in", get_helpdesk_inboxes()],
+    }
+    if not frappe.db.exists("Communication", received):
+        frappe.throw(_("This ticket has no received emails to mark as spam."))
+    frappe.db.set_value(
+        "Communication",
+        received,
+        {"email_status": "Spam", "delivery_status": SPAM_MARK},
+    )
+    # frappe unlinks the rest in a job; until then a new ticket given this number would show them
+    frappe.db.set_value(
+        "Communication", on_ticket, {"reference_doctype": None, "reference_name": None}
+    )
+    # checks the manager may delete it; a refusal undoes the changes above
+    frappe.delete_doc("HD Ticket", ticket, force=True)
+    if block_sender:
+        block(sender)
+
+
 @frappe.whitelist()
 @agent_manager_only
 def get_blocked_senders() -> list[str]:
@@ -126,22 +178,8 @@ def get_blocked_senders() -> list[str]:
 
 @frappe.whitelist(methods=["POST"])
 @agent_manager_only
-def block_senders(addresses: list[str]) -> list[str]:
-    """Block each address, and return them as stored."""
-    addresses = {address.strip().lower() for address in addresses if address.strip()}
-    if not addresses:
-        frappe.throw(_("There is no sender address to block."))
-    return [block(address) for address in sorted(addresses)]
-
-
-@frappe.whitelist(methods=["POST"])
-@agent_manager_only
-def unblock_sender(address: str) -> None:
-    unblock(address)
-
-
 def block(address: str) -> str:
-    """Mark the address as spam in Email Rule, Frappe's list of blocked senders."""
+    """Mark the address as spam in Email Rule, Frappe's blocked senders; return it as stored."""
     address = (address or "").strip().lower()
     if not address:
         frappe.throw(_("Enter an email address to block."))
@@ -154,8 +192,11 @@ def block(address: str) -> str:
     return address
 
 
+@frappe.whitelist(methods=["POST"])
+@agent_manager_only
 def unblock(address: str | None) -> None:
-    if rule := frappe.db.exists("Email Rule", {"email_id": address or ""}):
+    address = (address or "").strip().lower()
+    if address and (rule := frappe.db.exists("Email Rule", {"email_id": address})):
         frappe.delete_doc("Email Rule", rule, ignore_permissions=True)
 
 
@@ -165,8 +206,16 @@ def get_held_filters() -> dict:
         "email_status": "Spam",
         "sent_or_received": "Received",
         "reference_name": ["is", "not set"],
-        "email_account": ["in", get_ticket_email_accounts()],
+        "email_account": ["in", get_helpdesk_inboxes()],
     }
+
+
+def get_people(addresses: str | None) -> list[dict]:
+    return [
+        {"name": name, "email": address}
+        for name, address in getaddresses([addresses or ""])
+        if address
+    ]
 
 
 def get_list_filters(filters: list) -> tuple[dict, list]:
@@ -177,9 +226,25 @@ def get_list_filters(filters: list) -> tuple[dict, list]:
             frappe.throw(_("Held mail cannot be filtered by {0}").format(field))
         if field == "sender":
             either = [[column, operator, value] for column in SENDER_FIELDS]
+        elif field == "held_as":
+            held.update(get_held_as_filters(value))
         else:
             held[field] = [operator, value]
     return held, either
+
+
+def get_held_as_filters(held_as: str) -> dict:
+    """The same order as the panel: a block first, then an agent's mark, else a machine."""
+    blocked = frappe.get_all("Email Rule", {"is_spam": 1}, pluck="email_id")
+    if held_as == BLOCKED_SENDER:
+        return {"sender": ["in", blocked]}
+    if held_as not in (MARKED_AS_SPAM, AUTOMATED_MAIL):
+        frappe.throw(_("Held mail cannot be filtered as {0}").format(held_as))
+    operator = "=" if held_as == MARKED_AS_SPAM else "!="
+    return {
+        "delivery_status": [operator, SPAM_MARK],
+        "sender": ["not in", blocked],
+    }
 
 
 def get_held_email(name: str, for_update: bool = False):
@@ -204,6 +269,29 @@ def get_answered_ticket(email) -> str | None:
         return parent.reference_name
 
 
+def get_hold_note(blocked: bool, marked_as_spam: bool) -> dict:
+    if blocked:
+        return {
+            "hold_title": _("Held from a blocked sender"),
+            "hold_description": _(
+                "The sender is blocked, so no ticket was created and no reply was sent. Images and attachments are blocked."
+            ),
+        }
+    if marked_as_spam:
+        return {
+            "hold_title": _("Marked as spam"),
+            "hold_description": _(
+                "An agent marked this as spam, so its ticket was deleted. Images and attachments are blocked."
+            ),
+        }
+    return {
+        "hold_title": _("Held as automated mail"),
+        "hold_description": _(
+            "A machine sent this, such as an alert or a delivery failure, so no ticket was created and no reply was sent. Images and attachments are blocked."
+        ),
+    }
+
+
 def create_ticket_from(email) -> str:
     """A new ticket for a held mail, filled as the inbox fills one, with no acknowledgement."""
     if not email.sender:
@@ -224,53 +312,25 @@ def create_ticket_from(email) -> str:
     return ticket.name
 
 
-def get_hold_note(blocked: bool) -> dict:
-    if blocked:
-        return {
-            "hold_title": _("Held from a blocked sender"),
-            "hold_description": _(
-                "The sender is blocked, so no ticket was created and no reply was sent."
-            ),
-        }
-    return {
-        "hold_title": _("Held as automated mail"),
-        "hold_description": _(
-            "A machine sent this, such as an alert or a delivery failure, so no ticket was created and no reply was sent."
-        ),
-    }
-
-
-def get_sender_customer(address: str | None) -> str | None:
-    if not address:
-        return None
-    contacts = frappe.get_all(
-        "Contact Email",
-        filters={"email_id": address, "parenttype": "Contact"},
-        pluck="parent",
-    )
-    for contact in contacts:
-        if customers := get_customers(contact=contact):
-            return frappe.db.get_value("HD Customer", customers[0], "customer_name")
-
-
 def get_files(email) -> list:
     return frappe.get_all(
         "File",
         {"attached_to_doctype": "Communication", "attached_to_name": email.name},
-        ["name", "file_name"],
+        ["name", "file_name", "file_size"],
         order_by="creation asc",
     )
 
 
 def get_content(email) -> str:
     """The mail's body as safe HTML, with nothing that loads, its images included."""
-    content = email.content or ""
-    if not BeautifulSoup(content, "html.parser").find():
-        # plain text, which the inbox stored escaped
-        return f'<div style="white-space: pre-wrap">{content}</div>'
-
-    soup = BeautifulSoup(sanitize_html(content, always_sanitize=True), "html.parser")
+    soup = BeautifulSoup(
+        sanitize_html(email.content or "", always_sanitize=True), "html.parser"
+    )
     # an image keeps its alt text, so the agent still sees what it was
-    for tag in soup.find_all(src=True):
-        del tag["src"]
+    for tag in soup.find_all(True):
+        for attribute in ("src", "background", "poster"):
+            tag.attrs.pop(attribute, None)
+        # url(), image-set() and the like load too
+        if "(" in tag.get("style", ""):
+            del tag["style"]
     return str(soup)

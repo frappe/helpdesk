@@ -196,8 +196,12 @@ def get_communications(ticket: str):
         .orderby(QBCommunication.creation, order=Order.asc)
     )
     if not viewer_is_agent:
-        # bounces and auto-replies on the ticket are for agents
-        query = query.where(IfNull(QBCommunication.email_status, "") != "Spam")
+        # bounces and auto-replies on the ticket are for agents; a blocked customer's
+        # portal message is Spam too, but came through no inbox
+        query = query.where(
+            (IfNull(QBCommunication.email_status, "") != "Spam")
+            | (IfNull(QBCommunication.email_account, "") == "")
+        )
     communications = query.run(as_dict=True)
     for c in communications:
         c.author_id = c.user if c.sent_or_received == "Sent" and c.user else c.sender

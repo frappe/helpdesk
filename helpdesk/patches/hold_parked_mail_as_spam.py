@@ -2,7 +2,7 @@ import frappe
 from frappe.email.receive import SentEmailInInboxError
 from frappe.utils import create_batch
 
-from helpdesk.helpdesk.utils.email import get_ticket_email_accounts
+from helpdesk.helpdesk.utils.email import get_helpdesk_inboxes
 from helpdesk.overrides.email_account import (
     AUTO_SUBMITTED_PREFIX,
     BOUNCE_REASONS,
@@ -13,7 +13,7 @@ from helpdesk.overrides.email_account import (
 
 def execute():
     """Mail parked as Unhandled Email is held as Spam now; parse failures stay."""
-    accounts = get_ticket_email_accounts()
+    accounts = get_helpdesk_inboxes()
     if not accounts:
         return
     # raw mail can be large, so read it a chunk at a time
@@ -30,6 +30,7 @@ def execute():
             except Exception:
                 frappe.db.rollback(save_point="hold_parked_mail")
                 frappe.log_error(title="Could not hold a parked email")
+        frappe.db.commit()  # nosemgrep: sanctioned patch idiom, resumable chunks
 
 
 def get_parked_machine_mail(accounts: list[str]) -> list[str]:
