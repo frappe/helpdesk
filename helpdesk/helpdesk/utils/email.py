@@ -39,3 +39,22 @@ def default_ticket_outgoing_email_account():
     )
 
     return query_get_one(r)
+
+
+def get_helpdesk_inboxes() -> list[str]:
+    """Email Accounts whose incoming mail goes to Helpdesk.
+
+    Read the way frappe reads them when fetching mail: an IMAP account sends each
+    folder's mail where that folder says, and ignores its own Append To, which the
+    form hides. Any other account uses its own Append To.
+    """
+    non_imap_inboxes = frappe.get_all(
+        "Email Account", {"use_imap": 0, "append_to": "HD Ticket"}, pluck="name"
+    )
+    imap_inboxes = frappe.get_all(
+        "Email Account",
+        [["use_imap", "=", 1], ["IMAP Folder", "append_to", "=", "HD Ticket"]],
+        pluck="name",
+        distinct=True,
+    )
+    return sorted(set(non_imap_inboxes + imap_inboxes))
