@@ -1,6 +1,7 @@
 # Copyright (c) 2022, Frappe Technologies and contributors
 # For license information, please see license.txt
 
+from collections import defaultdict
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -12,6 +13,7 @@ from frappe.utils import get_datetime, get_system_timezone, now_datetime
 from helpdesk.helpdesk.doctype.hd_agent_status.hd_agent_status import (
     get_default_agent_status,
 )
+from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import is_working
 from helpdesk.utils import capture_event, is_agent_manager, publish_event
 
 
@@ -50,6 +52,8 @@ class HDAgent(Document):
             return
 
         self.name = self.user
+        # child rows took the autoname before this rename; their parent must follow it
+        self.set_parent_in_children()
         self.set_user_roles()
 
     def on_update(self):
@@ -184,6 +188,26 @@ def has_permission(doc: Document, ptype: str, user: str) -> bool:
         return True
 
     return is_agent_manager(user) or doc.user == user
+
+
+def get_shift_states(agents: list[str], at: datetime) -> dict[str, bool]:
+    """
+    Whether each agent's linked Working Hours work at `at` (union of the records).
+    Agents with no Working Hours ("Any time") are left out.
+    """
+    if not agents:
+        return {}
+    rows = frappe.get_all(
+        "HD Agent Working Hours",
+        filters={"parenttype": "HD Agent", "parent": ["in", agents]},
+        fields=["parent", "working_hours"],
+    )
+    records = defaultdict(list)
+    for row in rows:
+        records[row.parent].append(
+            frappe.get_cached_doc("HD Working Hours", row.working_hours)
+        )
+    return {agent: is_working(linked, at) for agent, linked in records.items()}
 
 
 def reset_expired_availability():

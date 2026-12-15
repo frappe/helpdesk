@@ -1,68 +1,69 @@
 import frappe
 from frappe.automation.doctype.assignment_rule.assignment_rule import AssignmentRule
+from frappe.utils import now_datetime
 
+from helpdesk.helpdesk.doctype.hd_agent.hd_agent import get_shift_states
 
-def get_agents_by_category(category: str) -> set[str]:
-    """User ids of HD Agents whose current status falls under the given category."""
-    statuses = frappe.get_all(
-        "HD Agent Status",
-        filters={"category": category},
-        pluck="name",
-    )
-    if not statuses:
-        return set()
-    return set(
-        frappe.get_all(
-            "HD Agent",
-            filters={"availability": ["in", statuses]},
-            pluck="user",
-        )
-    )
+# (on shift now: True, off shift: False, no Working Hours: None; status category) -> step
+STEPS = {
+    (True, "Active"): 1,
+    (True, "Away"): 2,
+    (None, "Active"): 3,
+    (None, "Away"): 4,
+    (False, "Active"): 5,
+    (False, "Away"): 6,
+}
+# Unavailable: the whole pool is this step only when every agent is Unavailable
+LAST_STEP = 7
+
+# "Based on Field" assigns through the document field, so it has no pool to rank.
+POOL_FIELDS = {
+    "Round Robin": "users",
+    "Load Balancing": "users",
+    "Weighted Distribution": "weighted_users",
+}
 
 
 class HelpdeskAssignmentRule(AssignmentRule):
     def get_user(self, doc):
-        """
-        Override get_user method from framework.
-        always Active agents are preferred; fall back to Away if no Active is available;
-        fall back to the full pool (including Unavailable) only if no one else
-        is available, so the ticket is never left unassigned.
-        """
+        """Pick from the first step in STEPS that has agents of the rule, in the rule's normal order.
+        Nobody is left out, so a ticket is always assigned."""
         # Frappe's round robin indexes the user list, so a rule left without
         # users would fail every save of a matching ticket.
         if self.rule == "Round Robin" and not self.users:
             return None
 
-        away = get_agents_by_category("Away")
-        unavailable = get_agents_by_category("Unavailable")
-        if not away and not unavailable:
+        fieldname = POOL_FIELDS.get(self.rule)
+        original_pool = getattr(self, fieldname) if fieldname else None
+        if not original_pool:
             return super().get_user(doc)
 
-        # "Based on Field" assigns through the document field, so the
-        # availability filter does not apply.
-        if self.rule == "Weighted Distribution":
-            user_pool_fieldname = "weighted_users"
-        elif self.rule in ("Round Robin", "Load Balancing"):
-            user_pool_fieldname = "users"
-        else:
+        steps = get_steps([row.user for row in original_pool])
+        first_step = min(steps.values())
+        preferred_pool = [row for row in original_pool if steps[row.user] == first_step]
+        if len(preferred_pool) == len(original_pool):
             return super().get_user(doc)
 
-        original_pool = getattr(self, user_pool_fieldname)
-        active_only = [
-            u for u in original_pool if u.user not in away and u.user not in unavailable
-        ]
-        not_unavailable = [u for u in original_pool if u.user not in unavailable]
-
-        # Tier: Active → Away → full pool (Unavailable as last resort)
-        if active_only:
-            preferred_pool = active_only
-        elif not_unavailable:
-            preferred_pool = not_unavailable
-        else:
-            preferred_pool = original_pool
-
-        setattr(self, user_pool_fieldname, preferred_pool)
+        setattr(self, fieldname, preferred_pool)
         try:
             return super().get_user(doc)
         finally:
-            setattr(self, user_pool_fieldname, original_pool)
+            setattr(self, fieldname, original_pool)
+
+
+def get_steps(users: list[str]) -> dict[str, int]:
+    """The ranked-list step of each user now. A user with no HD Agent counts as Active, any time."""
+    categories = dict(
+        frappe.get_all("HD Agent Status", fields=["name", "category"], as_list=True)
+    )
+    agents = frappe.get_all(
+        "HD Agent",
+        filters={"user": ["in", users]},
+        fields=["name", "user", "availability"],
+    )
+    shifts = get_shift_states([agent.name for agent in agents], now_datetime())
+    steps = {}
+    for agent in agents:
+        category = categories.get(agent.availability) or "Active"
+        steps[agent.user] = STEPS.get((shifts.get(agent.name), category), LAST_STEP)
+    return {user: steps.get(user, STEPS[(None, "Active")]) for user in users}
