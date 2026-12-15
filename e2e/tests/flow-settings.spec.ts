@@ -60,12 +60,12 @@ async function shot(page: Page, name: string) {
     await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
 }
 
-test("a System Manager sees the Flow group, and each item opens its page", async ({
+test("a System Manager sees the Flow AI group, and each item opens its page", async ({
   page,
 }) => {
   await page.goto("/helpdesk/tickets");
   const dialog = await openSettings(page, "Models");
-  await expect(dialog.getByText("Flow", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Flow AI", { exact: true })).toBeVisible();
 
   for (const { label, heading } of ITEMS) {
     await dialog
@@ -152,7 +152,7 @@ test("unsaved changes in a Flow form keep Settings open, and switching items ask
   ).toBeVisible();
 });
 
-test("an Agent Manager does not see the Flow group", async ({ pageAs }) => {
+test("an Agent Manager does not see the Flow AI group", async ({ pageAs }) => {
   const page = await pageAs("manager");
   await page.goto("/helpdesk/tickets");
   const dialog = await openSettings(page, "Agents");

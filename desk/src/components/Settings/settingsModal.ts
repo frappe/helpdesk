@@ -239,7 +239,7 @@ export const tabs = computed(() => {
       ],
     },
     {
-      label: __("Flow"),
+      label: __("Flow AI"),
       // Flow's records are site-wide, so only System Managers see them
       condition: () => auth.isAdmin,
       items: [
