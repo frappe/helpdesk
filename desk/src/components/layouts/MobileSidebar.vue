@@ -64,7 +64,7 @@ const availabilityDialogOpen = ref(false);
 
 // a phone gets the dialog: it has room for the timer a submenu cannot hold
 const availabilityMenuOption = computed(() => ({
-  ...availabilityRow.value,
+  ...availabilityRow,
   onClick: () => {
     availabilityDialogPending = true;
     sidebarOpened.value = false;
@@ -108,8 +108,8 @@ const profileSettings = computed(() => [
 ]);
 
 const userSettings = computed(() => [
-  themeMenuItem.value,
   ...(authStore.hasAgentRecord ? [availabilityMenuOption.value] : []),
+  themeMenuItem.value,
 ]);
 
 watch(

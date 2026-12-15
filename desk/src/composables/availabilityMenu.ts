@@ -1,10 +1,6 @@
 import { IndicatorIcon } from "@/components/icons";
 import { useAgentStatusStore } from "@/stores/agentStatus";
-import {
-  expiryLabel,
-  expiryPresets,
-  type ExpiryPreset,
-} from "@/stores/statusExpiry";
+import { expiryPresets, type ExpiryPreset } from "@/stores/statusExpiry";
 import { parseColor } from "@/stores/ticketStatus";
 import { __ } from "@/translation";
 import { menuGroup } from "@/utils";
@@ -17,29 +13,14 @@ import { computed, h } from "vue";
 export function useAvailabilityMenu(openCustomTimer?: () => void) {
   const agentStatusStore = useAgentStatusStore();
 
+  const availabilityRow = { label: __("Status"), icon: "lucide-circle-dot" };
+
   const availabilityMenuItem = computed(() => ({
-    ...availabilityRow.value,
-    slots: { label: statusWithExpiry },
+    ...availabilityRow,
     submenu: agentStatusStore.statusOptions.map(statusRow),
   }));
 
-  const availabilityRow = computed(() => ({
-    label: agentStatusStore.myStatus
-      ? __(agentStatusStore.myStatus)
-      : __("Set status"),
-    icon: statusDot(agentStatusStore.myStatus),
-  }));
-
   return { availabilityRow, availabilityMenuItem };
-
-  // the row reads the status and, muted beside it, when it clears
-  function statusWithExpiry() {
-    const until = expiryLabel(agentStatusStore.myStatusExpiresOn);
-    return h("div", { class: "flex min-w-0 items-baseline gap-2" }, [
-      h("span", { class: "truncate" }, availabilityRow.value.label),
-      until && mutedText(__("until {0}", [until])),
-    ]);
-  }
 
   function statusRow(status: string) {
     const isCurrent = status === agentStatusStore.myStatus;
@@ -93,10 +74,6 @@ export function useAvailabilityMenu(openCustomTimer?: () => void) {
     const color = parseColor(agentStatusStore.getStatus(status)?.color);
     return () => h(IndicatorIcon, { class: color });
   }
-}
-
-function mutedText(text: string) {
-  return h("span", { class: "shrink-0 text-sm text-ink-gray-5" }, text);
 }
 
 // `selected` only shades the row; the check goes in its suffix
