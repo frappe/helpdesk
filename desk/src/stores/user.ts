@@ -8,6 +8,7 @@ import { __ } from "@/translation";
 export const useUserStore = defineStore("user", () => {
   const auth = useAuthStore();
   const usersByName = reactive({});
+  const usersByEmail = reactive({});
   const userRoles = ref<Record<string, string>>({});
 
   const users = createResource({
@@ -18,6 +19,7 @@ export const useUserStore = defineStore("user", () => {
       for (const user of users) {
         user.full_name = user.full_name || formatFullName(user.email);
         usersByName[user.name] = user;
+        if (user.email) usersByEmail[user.email] = user;
       }
       return users;
     },
@@ -46,6 +48,10 @@ export const useUserStore = defineStore("user", () => {
     }
     return usersByName[email];
   }
+  // an email is not a user ID: an old ID can be an address someone else now has
+  function getUserByEmail(email: string) {
+    return usersByEmail[email] ?? null;
+  }
   function formatFullName(email) {
     let name = email.split("@")[0];
     name = name.charAt(0).toUpperCase() + name.slice(1);
@@ -73,6 +79,7 @@ export const useUserStore = defineStore("user", () => {
     users,
     init,
     getUser,
+    getUserByEmail,
     getUserRole,
     updateUserRoleCache,
   };
