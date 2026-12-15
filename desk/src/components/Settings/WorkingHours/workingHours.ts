@@ -77,14 +77,12 @@ export function rowSpan(row: HoursRow): [number, number] {
   return [toMinutes(row.start_time), toEndMinutes(row.end_time)];
 }
 
-/** e.g. "Mon–Fri 08:00–17:00 · Sat 10:00–14:00". */
-export function summarizeHours(hours: HoursRow[]): string {
+/** e.g. ["Mon–Fri 08:00–17:00", "Sat 10:00–14:00"]. */
+export function summarizeHours(hours: HoursRow[]): string[] {
   return groupDays((day) => {
     const row = hours.find((item) => item.workday === day);
     return row ? spanText(rowSpan(row)) : "";
-  })
-    .map((group) => `${group.days} ${group.text}`)
-    .join(" · ");
+  }).map((group) => `${group.days} ${group.text}`);
 }
 
 /** Per group of days, the hours when no record works (breaks count as not working). */

@@ -206,11 +206,15 @@ const usage = createResource({
   params: { doctype: DOCTYPE, docname: props.name },
   auto: !isNew,
 });
+// Each DocType maps to { docs, hidden_count }; hidden ones still count as users.
 const slaPolicies = computed<string[]>(() =>
-  (usage.data?.["HD Service Level Agreement"] || []).map(
+  (usage.data?.["HD Service Level Agreement"]?.docs ?? []).map(
     (policy) => policy.name
   )
 );
+const linkCount = (doctype: string) =>
+  (usage.data?.[doctype]?.docs?.length ?? 0) +
+  (usage.data?.[doctype]?.hidden_count ?? 0);
 
 const colorOptions = Object.keys(COLORS).map((color) => ({
   label: __(color),
@@ -255,23 +259,20 @@ async function insert(): Promise<string> {
   return saved.name;
 }
 
-/** Rename first, since the name is the ID, then write the other fields. */
+/** Write the fields, then rename: a failed rename leaves a valid record under its old name. */
 async function update(): Promise<string> {
-  let name = props.name;
-  const newName = doc.value.working_hours_name.trim();
-  if (newName !== name) {
-    name = await call("frappe.client.rename_doc", {
-      doctype: DOCTYPE,
-      old_name: name,
-      new_name: newName,
-    });
-  }
   await call("frappe.client.set_value", {
     doctype: DOCTYPE,
-    name,
+    name: props.name,
     fieldname: { color: doc.value.color, hours: doc.value.hours },
   });
-  return name;
+  const newName = doc.value.working_hours_name.trim();
+  if (newName === props.name) return props.name;
+  return call("frappe.client.rename_doc", {
+    doctype: DOCTYPE,
+    old_name: props.name,
+    new_name: newName,
+  });
 }
 
 async function confirmDelete() {
@@ -307,8 +308,8 @@ async function confirmDelete() {
 
 /** e.g. "2 agents and 1 SLA policy", or "" when nothing links these hours. */
 function usageText() {
-  const agents = usage.data?.["HD Agent"]?.length || 0;
-  const policies = slaPolicies.value.length;
+  const agents = linkCount("HD Agent");
+  const policies = linkCount("HD Service Level Agreement");
   return [
     agents &&
       (agents === 1 ? __("1 agent") : __("{0} agents", [String(agents)])),

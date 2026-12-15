@@ -60,9 +60,7 @@
               class="flex min-w-0 flex-wrap gap-x-1 text-sm text-ink-gray-7"
             >
               <span
-                v-for="(group, groupIndex) in summarizeHours(
-                  record.hours
-                ).split(' · ')"
+                v-for="(group, groupIndex) in summarizeHours(record.hours)"
                 :key="group"
                 class="whitespace-nowrap"
               >

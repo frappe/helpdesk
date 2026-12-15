@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import type { Api } from "../../helpers/api";
 import { expect, test, uid, usePersona } from "../../helpers/fixtures";
 import { openSettings } from "../../helpers/settings";
 
@@ -7,8 +8,13 @@ const WORKING_HOURS = "HD Working Hours";
 usePersona("manager");
 
 const created: string[] = [];
+// SLA policies and holiday lists, deleted first since they link the working hours.
+const linked: { doctype: string; name: string }[] = [];
 
 test.afterEach(async ({ api }) => {
+  for (const { doctype, name } of linked.splice(0)) {
+    if (await api.exists(doctype, { name })) await api.delete(doctype, name);
+  }
   for (const name of created.splice(0)) {
     if (await api.exists(WORKING_HOURS, { name })) await api.delete(WORKING_HOURS, name);
   }
@@ -77,7 +83,7 @@ for (const [label, viewport] of [
     await dialog.getByRole("button", { name: "Color" }).click();
     await page.getByRole("menuitem", { name: "Teal" }).click();
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
-    // Rename runs first, then the other fields, so wait for the color.
+    // The fields save first, then the rename, so wait for the new name.
     await expect
       .poll(async () => (await api.exists(WORKING_HOURS, { name: renamed })) && (await api.get(WORKING_HOURS, renamed)).color)
       .toBe("Teal");
@@ -188,6 +194,60 @@ for (const [label, viewport] of [
       ["Tuesday", null, null],
     ]);
   });
+}
+
+for (const [label, viewport] of [
+  ["desktop", null],
+  ["phone", { width: 640, height: 900 }],
+] as const) {
+  test(`working hours used by SLA policies list them and cannot be deleted (${label})`, async ({ page, api }) => {
+    if (viewport) await page.setViewportSize(viewport);
+    const saved = await api.insert(WORKING_HOURS, {
+      working_hours_name: `Used ${uid()}`,
+      hours: [{ workday: "Monday", start_time: "08:00:00", end_time: "17:00:00" }],
+    });
+    const name = saved.name as string;
+    created.push(name);
+    const policies = [];
+    for (let index = 0; index < 4; index++) policies.push(await createSla(api, name));
+
+    await page.goto("/helpdesk/tickets");
+    const dialog = await openSettings(page, "Working Hours");
+    await dialog.getByRole("button", { name: new RegExp(name) }).click();
+    await expect(dialog.getByRole("heading", { name: "SLA policies on these hours" })).toContainText("· 4");
+    const chips = dialog.getByRole("button", { name: new RegExp(`^(${policies.join("|")})$`) });
+    await expect(chips).toHaveCount(3);
+    await expect(dialog.getByText("+1 more")).toBeVisible();
+
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    const blocked = page.getByRole("dialog", { name: "Cannot delete" });
+    await expect(blocked).toContainText(`4 SLA policies use "${name}".`);
+    await blocked.getByRole("button", { name: "OK" }).click();
+    expect(await api.exists(WORKING_HOURS, { name })).toBeTruthy();
+  });
+}
+
+async function createSla(api: Api, workingHours: string) {
+  const holidayList = `Holidays ${uid()}`;
+  linked.push({ doctype: "HD Service Holiday List", name: holidayList });
+  await api.insert("HD Service Holiday List", { holiday_list_name: holidayList, from_date: "2027-01-01", to_date: "2027-12-31" });
+  const name = `SLA ${uid()}`;
+  linked.unshift({ doctype: "HD Service Level Agreement", name });
+  await api.insert("HD Service Level Agreement", {
+    service_level: name,
+    holiday_list: holidayList,
+    // Disabled, so it never applies to tickets other specs raise.
+    enabled: 0,
+    default_sla: 0,
+    priorities: ["Low", "Medium"].map((priority) => ({
+      priority,
+      response_time: 3600,
+      resolution_time: 86400,
+      default_priority: priority === "Medium" ? 1 : 0,
+    })),
+    working_hours: [{ working_hours: workingHours }],
+  });
+  return name;
 }
 
 function breaksOf(doc: { hours: Record<string, string | null>[] }) {

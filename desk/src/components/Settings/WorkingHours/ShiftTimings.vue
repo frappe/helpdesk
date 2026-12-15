@@ -57,7 +57,7 @@
               v-for="bar in day.bars"
               :key="bar.name"
               type="button"
-              class="absolute flex items-center whitespace-nowrap rounded-3 border px-2 text-xs font-medium hover:brightness-95"
+              class="absolute flex min-w-0 items-center whitespace-nowrap rounded-3 border px-2 text-xs font-medium hover:brightness-95"
               :class="colorClass(bar.color)"
               :style="bar.style"
               :title="bar.fullText"
@@ -146,51 +146,68 @@ const days = computed(() =>
   })
 );
 
-/** The day's shifts by start; each takes the first line whose last shift has ended. */
+/** The day's shifts with their label place; each takes the first line that its bar and outside label fit. */
 function shiftsOn(day: string) {
   const shifts = props.records
     .map((record) => {
       const row = record.hours.find((item) => item.workday === day);
-      if (!row) return null;
-      const [start, end] = rowSpan(row);
-      return { name: record.name, color: record.color, start, end, lane: 0 };
+      return row ? withLabel(record.name, record.color, ...rowSpan(row)) : null;
     })
     .filter((shift) => shift !== null)
-    .sort((first, second) => first.start - second.start);
+    .sort((first, second) => first.from - second.from);
   const laneEnds: number[] = [];
   for (const shift of shifts) {
-    const free = laneEnds.findIndex((end) => end <= shift.start);
+    const free = laneEnds.findIndex((end) => end <= shift.from);
     shift.lane = free === -1 ? laneEnds.length : free;
-    laneEnds[shift.lane] = shift.end;
+    laneEnds[shift.lane] = shift.to;
   }
   return shifts;
+}
+
+/** Full text in the bar, else short text, else the full text after or before the bar where it fits, else short text cut off. */
+function withLabel(name: string, color: string, start: number, end: number) {
+  const time = (minutes: number, length: number) =>
+    formatMinutes(minutes).slice(0, length);
+  const fullText = `${name} · ${time(start, 5)}–${time(end, 5)}`;
+  const shortText = `${name} · ${time(start, 2)}–${time(end, 2)}`;
+  const toMinutes = (pixels: number) =>
+    (pixels / trackWidth.value) * MINUTES_IN_DAY;
+  const barMinutes = end - start - toMinutes(2);
+  const label = toMinutes(textWidth(fullText));
+  const shift = {
+    name,
+    color,
+    start,
+    end,
+    fullText,
+    lane: 0,
+    from: start,
+    to: end,
+  };
+  if (label <= barMinutes) return { ...shift, text: fullText, outside: "" };
+  if (toMinutes(textWidth(shortText)) <= barMinutes) {
+    return { ...shift, text: shortText, outside: "" };
+  }
+  if (end + label <= MINUTES_IN_DAY) {
+    return { ...shift, text: fullText, outside: "after", to: end + label };
+  }
+  if (start - label >= 0) {
+    return { ...shift, text: fullText, outside: "before", from: start - label };
+  }
+  return { ...shift, text: shortText, outside: "" };
 }
 
 function toBar(shift: ReturnType<typeof shiftsOn>[number], lanes: number) {
   const left = shift.start / MINUTES_IN_DAY;
   const width = (shift.end - shift.start) / MINUTES_IN_DAY;
-  const fullText = `${shift.name} · ${formatMinutes(
-    shift.start
-  )}–${formatMinutes(shift.end)}`;
-  const shortText = `${shift.name} · ${formatMinutes(shift.start).slice(
-    0,
-    2
-  )}–${formatMinutes(shift.end).slice(0, 2)}`;
-  const barWidth = width * trackWidth.value - 2;
-  const text = textWidth(fullText) <= barWidth ? fullText : shortText;
-  let outside: "" | "after" | "before" = "";
-  if (textWidth(shortText) > barWidth) {
-    const roomAfter = (1 - left - width) * trackWidth.value;
-    outside = roomAfter >= textWidth(fullText) ? "after" : "before";
-  }
   const top = lanes === 1 ? 2 : 2 + shift.lane * LANE_HEIGHT;
   const height = lanes === 1 ? SINGLE_LANE_HEIGHT - 4 : LANE_HEIGHT - 2;
   return {
     name: shift.name,
     color: shift.color,
-    fullText,
-    text: outside ? fullText : text,
-    outside,
+    fullText: shift.fullText,
+    text: shift.text,
+    outside: shift.outside,
     style: {
       left: `${left * 100}%`,
       width: `calc(${width * 100}% - 2px)`,
