@@ -90,7 +90,7 @@ function profileHeader() {
               h(
                 "div",
                 { class: "truncate text-xs text-ink-gray-5" },
-                authStore.userId
+                authStore.userEmail
               ),
             ]),
           ]

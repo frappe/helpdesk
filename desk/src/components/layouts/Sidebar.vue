@@ -86,7 +86,7 @@ import {
 import { useAuthStore } from "@/stores/auth";
 import { capture } from "@/telemetry";
 import { CUSTOMER_PORTAL_ROOT } from "@/utils";
-import { call, SidebarItem, toast } from "frappe-ui";
+import { call, toast } from "frappe-ui";
 import {
   GettingStartedBanner,
   HelpModal,

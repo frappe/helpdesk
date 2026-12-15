@@ -44,6 +44,8 @@ export function useAvailabilityMenu(openCustomTimer?: () => void) {
   }));
 
   function setStatusFor(status: string, timer: ExpiryPreset) {
+    // the server gives a new status sent without a timer its default one, so Never clears it in a second save
+    if (timer.never) agentStatusStore.setMyStatus(status);
     if (status === agentStatusStore.myStatus) {
       agentStatusStore.applyExpiryPreset(timer);
     } else {
