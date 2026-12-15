@@ -152,7 +152,7 @@
                 :aria-label="__('Working hours of {0}', [agent.agent_name])"
                 @update:model-value="setWorkingHours(agent, $event)"
               />
-              <div class="flex items-center gap-2 md:col-start-3">
+              <div class="flex items-center justify-end gap-2 md:col-start-3">
                 <Dropdown
                   v-if="isManager"
                   class="flex justify-end items-center"
@@ -211,7 +211,8 @@ import { setActiveSettingsTab } from "./settingsModal";
 import WorkingHoursSelect from "./WorkingHours/WorkingHoursSelect.vue";
 import { recordsOf, useWorkingHoursList } from "./WorkingHours/workingHours";
 
-const COLUMNS = "md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]";
+// A fixed actions track, so the header and every row share the same columns.
+const COLUMNS = "md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem]";
 
 const { getUserRole, updateUserRoleCache } = useUserStore();
 const { isManager } = useAuthStore();
@@ -221,19 +222,30 @@ const search = agentStore.search;
 const agents = agentStore.agents;
 const workingHoursList = useWorkingHoursList();
 
-/** Saves the agent's HD Agent field at once; other links of the agent stay as they are. */
+/** Sends only the added or removed record, so the agent's other hours stay even when this list is stale. */
 async function setWorkingHours(agent, names: string[]) {
-  const previous = agent.working_hours;
-  agent.working_hours = names.map((name) => ({ working_hours: name }));
+  const current = recordsOf(agent);
+  const added = names.find((name) => !current.includes(name));
+  const removed = current.find((name) => !names.includes(name));
+  const record = added || removed;
+  if (!record) return;
+  const setLinked = (linked: boolean) => {
+    agent.working_hours = linked
+      ? [...(agent.working_hours ?? []), { working_hours: record }]
+      : recordsOf(agent)
+          .filter((name) => name !== record)
+          .map((name) => ({ working_hours: name }));
+  };
+  setLinked(Boolean(added));
   try {
-    await call("frappe.client.set_value", {
-      doctype: "HD Agent",
-      name: agent.name,
-      fieldname: "working_hours",
-      value: agent.working_hours,
-    });
+    await call(
+      "helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours.update_agents",
+      added
+        ? { working_hours: record, add: [agent.name] }
+        : { working_hours: record, remove: [agent.name] }
+    );
   } catch (error) {
-    agent.working_hours = previous;
+    setLinked(!added);
     toast.error(
       error?.messages?.[0] || __("Could not save the working hours.")
     );

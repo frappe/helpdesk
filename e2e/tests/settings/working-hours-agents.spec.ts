@@ -89,6 +89,13 @@ for (const [label, viewport] of [
 
     await hours.getByRole("button", { name: `Remove ${morning}` }).click();
     await expect.poll(() => linkedHours(api, nina.name)).toEqual([evening]);
+
+    // linked elsewhere while this list is stale: removing Evening here keeps Morning
+    await api.update("HD Agent", nina.name, {
+      working_hours: [{ working_hours: evening }, { working_hours: morning }],
+    });
+    await hours.getByRole("button", { name: `Remove ${evening}` }).click();
+    await expect.poll(() => linkedHours(api, nina.name)).toEqual([morning]);
   });
 }
 

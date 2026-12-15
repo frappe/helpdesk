@@ -3,34 +3,33 @@
     class="flex min-w-0 flex-col gap-3 rounded-6 border border-outline-gray-2 p-4"
     :aria-label="__('Shift timings')"
   >
-    <div class="flex items-center gap-4">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
       <h2 class="shrink-0 text-base-medium text-ink-gray-8">
         {{ __("Shift timings") }}
       </h2>
-      <FadedScrollableDiv
-        orientation="horizontal"
-        class="flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]"
+      <!-- wraps under the title when it does not fit, so every count stays in view -->
+      <div
+        class="ms-auto flex min-w-0 flex-wrap gap-x-3.5 gap-y-1 text-sm text-ink-gray-7"
       >
-        <div
-          class="ms-auto flex gap-3.5 whitespace-nowrap text-sm text-ink-gray-7"
+        <span
+          v-for="record in records"
+          :key="record.name"
+          class="inline-flex min-w-0 max-w-full items-center gap-1.5"
+          :title="agentNames(record.name)"
         >
           <span
-            v-for="record in records"
-            :key="record.name"
-            class="inline-flex items-center gap-1.5"
-            :title="agentNames(record.name)"
+            class="size-2.5 shrink-0 rounded-1 border"
+            :class="colorClass(record.color)"
+          />
+          <span class="truncate">{{ record.name }}</span>
+          <span
+            v-if="agents"
+            class="shrink-0 whitespace-nowrap text-ink-gray-5"
           >
-            <span
-              class="size-2.5 shrink-0 rounded-1 border"
-              :class="colorClass(record.color)"
-            />
-            {{ record.name }}
-            <span v-if="agents" class="text-ink-gray-5">
-              · {{ agentCount(record.name) }}
-            </span>
+            · {{ agentCount(record.name) }}
           </span>
-        </div>
-      </FadedScrollableDiv>
+        </span>
+      </div>
     </div>
     <div class="overflow-x-auto">
       <div ref="chart" class="flex flex-col gap-1.5 pt-0.5">
@@ -99,7 +98,6 @@
 import { computed, ref } from "vue";
 import { useElementSize, useNow } from "@vueuse/core";
 import { dayjs } from "frappe-ui";
-import FadedScrollableDiv from "@/components/FadedScrollableDiv.vue";
 import { __ } from "@/translation";
 import {
   colorClass,
