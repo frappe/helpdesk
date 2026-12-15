@@ -18,7 +18,25 @@
       />
     </template>
     <template #header-bottom>
-      <TabButtons v-model="tab" :options="tabs" class="w-fit" />
+      <div class="flex flex-col gap-6">
+        <Switch
+          v-model="shiftsOn"
+          :description="
+            __(
+              'Assign tickets to agents on shift first. Agents with no working hours get tickets at any time.'
+            )
+          "
+          :disabled="shiftsEnabled.data == null"
+        >
+          <!-- the size of the other settings rows, e.g. General › Tickets -->
+          <template #label>
+            <span class="text-base-medium text-ink-gray-8">
+              {{ __("Enable agent shifts") }}
+            </span>
+          </template>
+        </Switch>
+        <TabButtons v-model="tab" :options="tabs" class="w-fit" />
+      </div>
     </template>
     <template #content>
       <div
@@ -142,11 +160,31 @@
       </div>
     </template>
   </SettingsLayoutBase>
+  <ConfirmDialog
+    v-model="confirmingOff"
+    :title="__('Turn off agent shifts')"
+    :message="
+      __(
+        'Tickets will be assigned without agent working hours, and the shift-end job stops.'
+      )
+    "
+    :on-confirm="() => saveShifts(false)"
+  />
 </template>
 
 <script setup lang="ts">
-import { Button, LoadingIndicator, TabButtons, Tooltip } from "frappe-ui";
-import { computed } from "vue";
+import {
+  Button,
+  call,
+  createResource,
+  LoadingIndicator,
+  Switch,
+  TabButtons,
+  toast,
+  Tooltip,
+} from "frappe-ui";
+import { computed, ref } from "vue";
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import MultipleAvatar from "@/components/MultipleAvatar.vue";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
 import { __ } from "@/translation";
@@ -170,6 +208,36 @@ const tabs = [
 ];
 
 const COLUMNS = "md:grid-cols-[minmax(7rem,2fr)_4fr_minmax(9rem,3fr)]";
+
+const shiftsEnabled = createResource({
+  url: "frappe.client.get_single_value",
+  params: { doctype: "HD Settings", field: "enable_agent_shifts" },
+  auto: true,
+});
+const confirmingOff = ref(false);
+// Turning off stops assignment by shift, so it waits for the confirmation.
+const shiftsOn = computed({
+  get: () => Boolean(shiftsEnabled.data),
+  set(on: boolean) {
+    if (on) saveShifts(true);
+    else confirmingOff.value = true;
+  },
+});
+
+async function saveShifts(on: boolean) {
+  confirmingOff.value = false;
+  try {
+    await call("frappe.client.set_value", {
+      doctype: "HD Settings",
+      name: "HD Settings",
+      fieldname: "enable_agent_shifts",
+      value: on ? 1 : 0,
+    });
+    shiftsEnabled.setData(on ? 1 : 0);
+  } catch (error) {
+    toast.error(error?.messages?.[0] || __("Could not save the setting."));
+  }
+}
 
 const gaps = computed(() => hoursWithoutShift(props.records.data ?? []));
 

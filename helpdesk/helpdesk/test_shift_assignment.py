@@ -9,6 +9,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.tests.classes.context_managers import freeze_time
 
 from helpdesk.helpdesk.shift_assignment import move_tickets_due_before_next_shift
+from helpdesk.overrides.test_assignment_rule import disable_agent_shifts
 from helpdesk.test_utils import (
     make_agent,
     make_team,
@@ -98,6 +99,14 @@ class TestShiftEndJob(IntegrationTestCase):
         )
 
         run_job(datetime(2025, 1, 6, 20, 10))
+
+        self.assertEqual(assignees(ticket), [self.nina])
+
+    def test_switch_off_moves_nothing(self):
+        disable_agent_shifts(self)
+        ticket = self.assigned_ticket(self.nina, response_by=BEFORE_NEXT_SHIFT)
+
+        run_job()
 
         self.assertEqual(assignees(ticket), [self.nina])
 

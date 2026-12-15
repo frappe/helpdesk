@@ -74,3 +74,4 @@ helpdesk.patches.sanitize_welcome_ticket_description
 helpdesk.patches.move_portal_components_to_app
 helpdesk.patches.move_tag_app_to_tag_apps
 helpdesk.patches.link_sla_working_hours
+helpdesk.patches.enable_agent_shifts

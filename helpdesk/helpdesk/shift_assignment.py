@@ -13,7 +13,7 @@ from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
     is_working,
     next_start,
 )
-from helpdesk.overrides.assignment_rule import POOL_FIELDS, get_steps
+from helpdesk.overrides.assignment_rule import POOL_FIELDS, get_steps, shifts_enabled
 
 # Steps 1-4 of the ranked list: works now or any time, and not Unavailable.
 LAST_HANDOVER_STEP = 4
@@ -24,6 +24,8 @@ def move_tickets_due_before_next_shift():
     Scheduler job: move the open tickets of agents who are off shift now when the SLA
     falls due before their next shift. It reads the state now, so a missed run is caught by the next.
     """
+    if not shifts_enabled():
+        return
     now = now_datetime()
     back_at = get_off_shift_agents(now)
     if not back_at:

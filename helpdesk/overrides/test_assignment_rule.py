@@ -42,6 +42,11 @@ def link_shifts(agent: str, *shifts: str):
     doc.save(ignore_permissions=True)
 
 
+def disable_agent_shifts(test: IntegrationTestCase):
+    frappe.db.set_single_value("HD Settings", "enable_agent_shifts", 0)
+    test.addCleanup(frappe.db.set_single_value, "HD Settings", "enable_agent_shifts", 1)
+
+
 class TestShiftAssignment(IntegrationTestCase):
     """The ranked list of the final plan: each row of both example tables is a subtest."""
 
@@ -98,6 +103,28 @@ class TestShiftAssignment(IntegrationTestCase):
                 rule = self.make_rule(others + expected)
                 with freeze_time(moment):
                     self.assertIn(rule.get_user(make_ticket(subject="Shift")), expected)
+
+    def test_switch_off_assigns_as_today_even_with_working_hours(self):
+        asha = make_agent("shift_off_asha@test.com", first_name="Asha")
+        ravi = make_agent("shift_off_ravi@test.com", first_name="Ravi")
+        link_shifts(asha, make_shift("08:00", "17:00"))
+        link_shifts(ravi, make_shift("16:00", "00:00"))
+        rule = self.make_rule([ravi, asha])
+        disable_agent_shifts(self)
+
+        # with shifts on, each row would pick the other agent
+        rows = [
+            (at(10), "Active", "Active", ravi),
+            (at(20), "Active", "Away", asha),
+        ]
+        for moment, asha_status, ravi_status, expected in rows:
+            with self.subTest(at=moment, asha=asha_status, ravi=ravi_status):
+                set_agent_availability(asha, asha_status)
+                set_agent_availability(ravi, ravi_status)
+                with freeze_time(moment):
+                    self.assertEqual(
+                        rule.get_user(make_ticket(subject="Shifts off")), expected
+                    )
 
     def test_agent_works_in_the_union_of_their_shifts(self):
         split = make_agent("shift_split@test.com", first_name="Split")

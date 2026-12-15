@@ -11,6 +11,7 @@
   "column_break_nvbf",
   "agent_status_section",
   "default_agent_status",
+  "enable_agent_shifts",
   "agent_groups_section",
   "restrict_tickets_by_agent_group",
   "do_not_restrict_tickets_without_an_agent_group",
@@ -370,6 +371,13 @@
    "reqd": 1
   },
   {
+   "default": "1",
+   "description": "Assign tickets to agents on shift first. Agents with no working hours get tickets at any time.",
+   "fieldname": "enable_agent_shifts",
+   "fieldtype": "Check",
+   "label": "Enable agent shifts"
+  },
+  {
    "fieldname": "priority_section",
    "fieldtype": "Section Break",
    "label": "Priority"
@@ -704,7 +712,7 @@
  "grid_page_length": 50,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-25 12:00:00.000000",
+ "modified": "2026-12-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
  "name": "HD Settings",

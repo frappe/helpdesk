@@ -130,22 +130,14 @@ def add_default_sla():
 
     sla_doc.holiday_list = "Default"
 
-    for day in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]:
-        service_day = frappe.get_doc(
-            {
-                "doctype": "HD Service Day",
-                "workday": day,
-                "start_time": "10:00:00",
-                "end_time": "18:00:00",
-            }
-        )
-        sla_doc.append("support_and_resolution", service_day)
-
-    sla_doc.insert()
-    # the SLA form needs a link to save; installs skip patches, so link here
+    days = [
+        {"workday": day, "start_time": "10:00:00", "end_time": "18:00:00"}
+        for day in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
+    ]
     sla_doc.append(
-        "working_hours", {"working_hours": make_working_hours(sla_doc)}
-    ).db_insert()
+        "working_hours", {"working_hours": make_working_hours(DEFAULT_SLA, days)}
+    )
+    sla_doc.insert()
 
 
 def add_default_holiday_list():
@@ -448,7 +440,9 @@ def add_default_agent_status():
                 {"doctype": "HD Agent Status", "enabled": 1, **status}
             ).insert()
 
-    frappe.db.set_single_value("HD Settings", "default_agent_status", "Active")
+    frappe.db.set_single_value(
+        "HD Settings", {"default_agent_status": "Active", "enable_agent_shifts": 1}
+    )
 
 
 def add_fts_index():

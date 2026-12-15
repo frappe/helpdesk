@@ -61,9 +61,18 @@ def get_steps(users: list[str]) -> dict[str, int]:
         filters={"user": ["in", users]},
         fields=["name", "user", "availability"],
     )
-    shifts = get_shift_states([agent.name for agent in agents], now_datetime())
+    # Off: every agent counts as "Any time", so the order is Active → Away → all.
+    shifts = (
+        get_shift_states([agent.name for agent in agents], now_datetime())
+        if shifts_enabled()
+        else {}
+    )
     steps = {}
     for agent in agents:
         category = categories.get(agent.availability) or "Active"
         steps[agent.user] = STEPS.get((shifts.get(agent.name), category), LAST_STEP)
     return {user: steps.get(user, STEPS[(None, "Active")]) for user in users}
+
+
+def shifts_enabled() -> bool:
+    return bool(frappe.db.get_single_value("HD Settings", "enable_agent_shifts"))
