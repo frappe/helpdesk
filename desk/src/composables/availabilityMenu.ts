@@ -1,6 +1,10 @@
 import { IndicatorIcon } from "@/components/icons";
 import { useAgentStatusStore } from "@/stores/agentStatus";
-import { expiryPresets, type ExpiryPreset } from "@/stores/statusExpiry";
+import {
+  expiryLabel,
+  expiryPresets,
+  type ExpiryPreset,
+} from "@/stores/statusExpiry";
 import { parseColor } from "@/stores/ticketStatus";
 import { __ } from "@/translation";
 import { menuGroup } from "@/utils";
@@ -24,12 +28,20 @@ export function useAvailabilityMenu(openCustomTimer?: () => void) {
 
   function statusRow(status: string) {
     const isCurrent = status === agentStatusStore.myStatus;
-    const row = { label: __(status), icon: statusDot(status) };
-    if (agentStatusStore.statusCanExpire(status)) {
-      return { ...row, selected: isCurrent, submenu: durationRows(status) };
-    }
-    const onClick = () => agentStatusStore.setMyStatus(status);
-    return { ...row, ...checked(isCurrent), onClick };
+    const row = {
+      label: __(status),
+      description: isCurrent ? clearsAt() : "",
+      icon: statusDot(status),
+      ...checked(isCurrent),
+    };
+    return agentStatusStore.statusCanExpire(status)
+      ? { ...row, submenu: durationRows(status) }
+      : { ...row, onClick: () => agentStatusStore.setMyStatus(status) };
+  }
+
+  function clearsAt() {
+    const time = expiryLabel(agentStatusStore.myStatusExpiresOn);
+    return time && __("Until {0}", [time]);
   }
 
   function durationRows(status: string) {
@@ -76,7 +88,7 @@ export function useAvailabilityMenu(openCustomTimer?: () => void) {
   }
 }
 
-// `selected` only shades the row; the check goes in its suffix
+// `selected` only shades the row; the check goes in its suffix, in place of a submenu's arrow
 function checked(selected: boolean) {
   const check = () =>
     h("span", { class: "lucide-check size-4 text-ink-gray-6" });
