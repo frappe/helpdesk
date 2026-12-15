@@ -388,9 +388,10 @@ class TestOvernightHandover(IntegrationTestCase):
     def test_friday_night_ticket_moves_on_monday_morning(self):
         ticket = self.assigned_ticket(self.eve, response_by=datetime(2025, 1, 13, 9))
 
-        run_job(datetime(2025, 1, 11, 12))
-
-        self.assertEqual(assignees(ticket), [self.eve])
+        # right after Eve's Friday shift, and at Saturday noon: nobody of the team works
+        for moment in [datetime(2025, 1, 11, 0, 5), datetime(2025, 1, 11, 12)]:
+            run_job(moment)
+            self.assertEqual(assignees(ticket), [self.eve])
 
         run_job(datetime(2025, 1, 13, 8, 5))
 

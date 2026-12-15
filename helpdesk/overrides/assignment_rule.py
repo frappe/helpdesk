@@ -1,12 +1,13 @@
-from collections import defaultdict
-from datetime import datetime
-
 import frappe
 from frappe.automation.doctype.assignment_rule.assignment_rule import AssignmentRule
 from frappe.utils import get_datetime, now_datetime
 
-from helpdesk.helpdesk.doctype.hd_agent.hd_agent import get_shift_states
+from helpdesk.helpdesk.doctype.hd_agent.hd_agent import (
+    get_agent_working_hours,
+    get_shift_states,
+)
 from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
+    next_start,
     shift_end,
     without_breaks,
 )
@@ -20,8 +21,8 @@ STEPS = {
     (False, "Active"): 5,
     (False, "Away"): 6,
 }
-# Steps whose agents work now: inside them, who stays until the ticket is due comes first
-ON_SHIFT_STEPS = (1, 2)
+# Steps of agents with Working Hours: inside them, agents the shift-end job would keep come first
+SHIFT_STEPS = (1, 2, 5, 6)
 # Unavailable: the whole pool is this step only when every agent is Unavailable
 LAST_STEP = 7
 # Deactivated agents (HD Agent is_active = 0) never get a ticket
@@ -50,13 +51,15 @@ class HelpdeskAssignmentRule(AssignmentRule):
         if not original_pool:
             return super().get_user(doc)
 
-        steps = get_steps([row.user for row in original_pool])
+        users = [row.user for row in original_pool]
+        hours = get_agent_working_hours(users) if shifts_enabled() else {}
+        steps = get_steps(users, hours)
         first_step = min(steps.values())
         if first_step == INACTIVE_STEP:
             return None
         preferred_pool = [row for row in original_pool if steps[row.user] == first_step]
-        if first_step in ON_SHIFT_STEPS:
-            preferred_pool = stay_until_due(preferred_pool, doc) or preferred_pool
+        if first_step in SHIFT_STEPS:
+            preferred_pool = job_keeps(preferred_pool, doc, hours) or preferred_pool
         if len(preferred_pool) == len(original_pool):
             return super().get_user(doc)
 
@@ -67,8 +70,13 @@ class HelpdeskAssignmentRule(AssignmentRule):
             setattr(self, fieldname, original_pool)
 
 
-def get_steps(users: list[str]) -> dict[str, int]:
-    """The ranked-list step of each user now. A user with no HD Agent counts as Active, any time."""
+def get_steps(
+    users: list[str], hours: dict[str, list[str]] | None = None
+) -> dict[str, int]:
+    """
+    The ranked-list step of each user now. A user with no HD Agent counts as Active, any time.
+    `hours` is `get_agent_working_hours` of the users when the caller read it already.
+    """
     categories = dict(
         frappe.get_all("HD Agent Status", fields=["name", "category"], as_list=True)
     )
@@ -78,11 +86,9 @@ def get_steps(users: list[str]) -> dict[str, int]:
         fields=["name", "user", "availability", "is_active"],
     )
     # Off: every agent counts as "Any time", so the order is Active → Away → all.
-    shifts = (
-        get_shift_states([agent.name for agent in agents], now_datetime())
-        if shifts_enabled()
-        else {}
-    )
+    if hours is None:
+        hours = get_agent_working_hours(users) if shifts_enabled() else {}
+    shifts = get_shift_states(hours, now_datetime())
     steps = {}
     for agent in agents:
         if not agent.is_active:
@@ -93,34 +99,31 @@ def get_steps(users: list[str]) -> dict[str, int]:
     return {user: steps.get(user, STEPS[(None, "Active")]) for user in users}
 
 
-def stay_until_due(pool: list, doc) -> list:
-    """Rows whose agent's shift lasts until the ticket's next SLA date, or who have no Working Hours."""
-    due = (
-        doc.get("resolution_by")
-        if doc.get("first_responded_on")
-        else doc.get("response_by")
-    )
+def job_keeps(pool: list, doc, hours: dict[str, list[str]]) -> list:
+    """
+    Rows the shift-end job would leave the ticket with: the shift lasts until it is due,
+    or the next shift starts by then. Rows of SHIFT_STEPS always have Working Hours.
+    """
+    due = sla_due(doc)
     if not due:
         return pool
-    ends = get_shift_ends([row.user for row in pool], now_datetime())
-    return [
-        row
-        for row in pool
-        if not ends.get(row.user) or ends[row.user] >= get_datetime(due)
-    ]
+    due, now = get_datetime(due), now_datetime()
+    kept = []
+    for row in pool:
+        records = [without_breaks(name) for name in hours[row.user]]
+        end, start = shift_end(records, now), next_start(records, now)
+        if (end and end >= due) or (start and start <= due):
+            kept.append(row)
+    return kept
 
 
-def get_shift_ends(agents: list[str], at: datetime) -> dict[str, datetime | None]:
-    """End of each agent's current shift: union of their records, breaks ignored as in the shift-end job."""
-    rows = frappe.get_all(
-        "HD Agent Working Hours",
-        filters={"parenttype": "HD Agent", "parent": ["in", agents]},
-        fields=["parent", "working_hours"],
+def sla_due(ticket):
+    """The ticket's next SLA date: response_by, or resolution_by once responded."""
+    return (
+        ticket.get("resolution_by")
+        if ticket.get("first_responded_on")
+        else ticket.get("response_by")
     )
-    records = defaultdict(list)
-    for row in rows:
-        records[row.parent].append(without_breaks(row.working_hours))
-    return {agent: shift_end(linked, at) for agent, linked in records.items()}
 
 
 def shifts_enabled() -> bool:

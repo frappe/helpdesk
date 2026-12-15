@@ -1,7 +1,6 @@
 # Copyright (c) 2026, Frappe Technologies and contributors
 # For license information, please see license.txt
 
-from collections import defaultdict
 from datetime import datetime
 
 import frappe
@@ -9,6 +8,7 @@ from frappe import _
 from frappe.desk.form import assign_to
 from frappe.utils import get_datetime, now_datetime
 
+from helpdesk.helpdesk.doctype.hd_agent.hd_agent import get_agent_working_hours
 from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
     is_working,
     next_start,
@@ -19,6 +19,7 @@ from helpdesk.overrides.assignment_rule import (
     POOL_FIELDS,
     get_steps,
     shifts_enabled,
+    sla_due,
 )
 
 # Steps 1-4 of the ranked list: works now or any time, and not Unavailable.
@@ -70,7 +71,7 @@ def move_tickets_due_before_next_shift():
         ticket = tickets.get(todo.reference_name)
         if not ticket:
             continue
-        due = ticket.resolution_by if ticket.first_responded_on else ticket.response_by
+        due = sla_due(ticket)
         returns = back_at[todo.allocated_to]
         if not due or (returns and get_datetime(due) >= returns):
             continue
@@ -100,17 +101,11 @@ def move_tickets_due_before_next_shift():
 
 def get_off_shift_agents(at: datetime) -> dict[str, datetime | None]:
     """Agents with Working Hours who are off shift at `at`, with their next shift start."""
-    rows = frappe.get_all(
-        "HD Agent Working Hours",
-        filters={"parenttype": "HD Agent"},
-        fields=["parent", "working_hours"],
-    )
-    shifts = {
-        name: without_breaks(name) for name in {row.working_hours for row in rows}
+    hours = get_agent_working_hours()
+    shifts = {name: without_breaks(name) for names in hours.values() for name in names}
+    records = {
+        agent: [shifts[name] for name in names] for agent, names in hours.items()
     }
-    records = defaultdict(list)
-    for row in rows:
-        records[row.parent].append(shifts[row.working_hours])
     return {
         agent: next_start(linked, at)
         for agent, linked in records.items()

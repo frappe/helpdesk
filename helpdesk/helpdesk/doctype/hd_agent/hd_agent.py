@@ -190,24 +190,29 @@ def has_permission(doc: Document, ptype: str, user: str) -> bool:
     return is_agent_manager(user) or doc.user == user
 
 
-def get_shift_states(agents: list[str], at: datetime) -> dict[str, bool]:
-    """
-    Whether each agent's linked Working Hours work at `at` (union of the records).
-    Agents with no Working Hours ("Any time") are left out.
-    """
-    if not agents:
+def get_agent_working_hours(agents: list[str] | None = None) -> dict[str, list[str]]:
+    """Names of the Working Hours each agent links to; None reads every agent. Agents with none ("Any time") are left out."""
+    if agents == []:
         return {}
-    rows = frappe.get_all(
-        "HD Agent Working Hours",
-        filters={"parenttype": "HD Agent", "parent": ["in", agents]},
-        fields=["parent", "working_hours"],
-    )
-    records = defaultdict(list)
-    for row in rows:
-        records[row.parent].append(
-            frappe.get_cached_doc("HD Working Hours", row.working_hours)
+    filters = {"parenttype": "HD Agent"}
+    if agents is not None:
+        filters["parent"] = ["in", agents]
+    hours = defaultdict(list)
+    for row in frappe.get_all(
+        "HD Agent Working Hours", filters=filters, fields=["parent", "working_hours"]
+    ):
+        hours[row.parent].append(row.working_hours)
+    return dict(hours)
+
+
+def get_shift_states(hours: dict[str, list[str]], at: datetime) -> dict[str, bool]:
+    """Whether each agent of `get_agent_working_hours` works at `at` (union of the records)."""
+    return {
+        agent: is_working(
+            [frappe.get_cached_doc("HD Working Hours", name) for name in names], at
         )
-    return {agent: is_working(linked, at) for agent, linked in records.items()}
+        for agent, names in hours.items()
+    }
 
 
 def reset_expired_availability():

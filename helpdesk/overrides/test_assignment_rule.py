@@ -7,8 +7,11 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.tests.classes.context_managers import freeze_time
 
-from helpdesk.helpdesk.doctype.hd_agent.hd_agent import get_shift_states
-from helpdesk.overrides.assignment_rule import get_shift_ends
+from helpdesk.helpdesk.doctype.hd_agent.hd_agent import get_agent_working_hours
+from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
+    shift_end,
+    without_breaks,
+)
 from helpdesk.test_utils import (
     make_agent,
     make_team,
@@ -211,7 +214,7 @@ class TestShiftAssignment(IntegrationTestCase):
             }
         ).insert(ignore_permissions=True)
 
-        self.assertEqual(get_shift_states([user], at(10)), {user: True})
+        self.assertEqual(get_agent_working_hours([user]), {user: [shift]})
 
     def test_only_managers_change_working_hours(self):
         agent = make_agent("shift_self@test.com", first_name="Self")
@@ -223,7 +226,7 @@ class TestShiftAssignment(IntegrationTestCase):
         doc.save()
         frappe.set_user("Administrator")
 
-        self.assertEqual(get_shift_states([agent], at(10)), {})
+        self.assertEqual(get_agent_working_hours([agent]), {})
 
     def test_two_teams_morning_and_evening(self):
         """The user's case: Team A has 3 Morning agents and 1 Evening agent, Team B is all Morning."""
@@ -372,17 +375,16 @@ class TestOverlapHour(IntegrationTestCase):
                 ],
             }
         ).insert()
-        link_shifts(self.evening, evening.name)
 
-        ends = get_shift_ends([self.evening, self.morning], at(16, 30))
         self.assertEqual(
-            ends, {self.evening: datetime(2025, 1, 7, 2), self.morning: at(17)}
+            shift_end([without_breaks(evening.name)], at(16, 30)),
+            datetime(2025, 1, 7, 2),
         )
-        self.assertIsNone(get_shift_ends([self.morning], at(18))[self.morning])
-        link_shifts(self.morning, make_shift("00:00", "00:00", WEEK))
-        self.assertEqual(
-            get_shift_ends([self.morning], at(18))[self.morning], datetime.max
-        )
+        morning = [without_breaks(make_shift("08:00", "17:00"))]
+        self.assertEqual(shift_end(morning, at(16, 30)), at(17))
+        self.assertIsNone(shift_end(morning, at(18)))
+        always = [without_breaks(make_shift("00:00", "00:00", WEEK))]
+        self.assertEqual(shift_end(always, at(18)), datetime.max)
 
     def make_rule(self):
         return TestShiftAssignment.make_rule(self, [self.morning, self.evening])
@@ -392,3 +394,46 @@ class TestOverlapHour(IntegrationTestCase):
             ticket = make_ticket(subject="Overlap")
             ticket.update(dates)
             return rule.get_user(ticket)
+
+
+class TestJobKeepsRule(IntegrationTestCase):
+    """
+    Morning 08-17 and Eve 16-24 on weekdays, Eve first in round robin.
+    The pick goes to an agent the shift-end job would leave the ticket with.
+    """
+
+    def setUp(self):
+        set_agent_shifts(self, 1)
+        self.morning = make_agent("keeps_morning@test.com", first_name="Morning")
+        self.eve = make_agent("keeps_eve@test.com", first_name="Eve")
+        link_shifts(self.morning, make_shift("08:00", "17:00", WEEKDAYS))
+        link_shifts(self.eve, make_shift("16:00", "00:00", WEEKDAYS))
+        for agent in [self.morning, self.eve]:
+            set_agent_availability(agent, "Active")
+        self.rule = TestShiftAssignment.make_rule(self, [self.eve, self.morning])
+
+    def test_nobody_on_shift_goes_to_the_agent_back_before_due(self):
+        # Tuesday 03:00: both off shift. Morning is back at 08:00, Eve at 16:00.
+        self.assertEqual(self.pick(TUESDAY_3, datetime(2025, 1, 7, 9)), self.morning)
+
+    def test_on_shift_goes_to_the_agent_back_before_due(self):
+        # Monday 16:30: both on shift, both end before 08:30, only Morning is back by then.
+        self.assertEqual(
+            self.pick(at(16, 30), datetime(2025, 1, 7, 8, 30)), self.morning
+        )
+
+    def test_nobody_the_job_keeps_leaves_the_step_as_it_is(self):
+        self.assertEqual(self.pick(TUESDAY_3, datetime(2025, 1, 7, 7)), self.eve)
+
+    def test_switch_off_assigns_as_today(self):
+        set_agent_shifts(self, 0)
+        self.assertEqual(self.pick(TUESDAY_3, datetime(2025, 1, 7, 9)), self.eve)
+
+    def pick(self, now: datetime, response_by: datetime) -> str:
+        with freeze_time(now):
+            ticket = make_ticket(subject="Job keeps")
+            ticket.response_by = response_by
+            return self.rule.get_user(ticket)
+
+
+TUESDAY_3 = datetime(2025, 1, 7, 3)
