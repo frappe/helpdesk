@@ -131,15 +131,22 @@ def open_assignees(ticket: str) -> list[str]:
 
 
 def move_ticket(ticket, agent: str):
-    """Hand `ticket` from `agent` to a teammate in steps 1-4, picked by the team's rule (no team: the rule on the ToDo). No teammate: it stays."""
-    rule_name = (
-        frappe.db.get_value("HD Team", ticket.agent_group, "assignment_rule")
-        if ticket.agent_group
-        else todo_rule(ticket.name, agent)
-    )
-    if not rule_name:
-        return
-    rule = frappe.get_doc("Assignment Rule", rule_name)
+    """Hand `ticket` from `agent` to a teammate in steps 1-4, picked by the rule that assigned it, else the team's rule. No teammate: it stays."""
+    doc = frappe.get_doc("HD Ticket", ticket.name)
+    rule_name = todo_rule(ticket.name, agent)
+    rule = rule_name and frappe.get_doc("Assignment Rule", rule_name)
+    # A changed team fails the old team rule's condition, so the current team's rule picks.
+    if (
+        not rule
+        or rule.disabled
+        or not rule.safe_eval("assign_condition", doc.as_dict())
+    ):
+        rule_name = ticket.agent_group and frappe.db.get_value(
+            "HD Team", ticket.agent_group, "assignment_rule"
+        )
+        if not rule_name:
+            return
+        rule = frappe.get_doc("Assignment Rule", rule_name)
     fieldname = POOL_FIELDS.get(rule.rule)
     if rule.disabled or not fieldname or rule.is_rule_not_applicable_today():
         return
@@ -179,7 +186,7 @@ def move_ticket(ticket, agent: str):
         )
     )
     old, new = names.get(agent) or agent, names.get(teammate) or teammate
-    frappe.get_doc("HD Ticket", ticket.name).add_comment(
+    doc.add_comment(
         "Info",
         _(
             "moved from {0} to {1}: {0}'s shift ended and the ticket is due before their next shift."
@@ -188,7 +195,7 @@ def move_ticket(ticket, agent: str):
 
 
 def todo_rule(ticket: str, agent: str) -> str | None:
-    """The rule that assigned a ticket with no team; a manual assignment has none, so the ticket stays."""
+    """The rule that assigned the ticket to `agent`; a manual assignment has none."""
     # Deleting a rule keeps its name on old ToDos, so a missing rule counts as none.
     rule_name = frappe.db.get_value(
         "ToDo",

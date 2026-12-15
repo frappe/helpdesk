@@ -223,9 +223,13 @@ class TestShiftEndJob(IntegrationTestCase):
         self.assertEqual(assignees(moves), [ravi])
 
     def test_ticket_with_no_team_moves_by_the_rule_on_its_todo(self):
-        rule = self.standalone_rule([self.nina, self.priya])
+        rule = self.standalone_rule([self.nina, self.priya], subject="No team")
         ticket = self.assigned_ticket(
-            self.nina, response_by=BEFORE_NEXT_SHIFT, agent_group=None, rule=rule
+            self.nina,
+            response_by=BEFORE_NEXT_SHIFT,
+            agent_group=None,
+            rule=rule,
+            subject="No team",
         )
 
         run_job()
@@ -250,6 +254,8 @@ class TestShiftEndJob(IntegrationTestCase):
         new_team = make_team(unique_name("Shift End New Team"), [self.nina, bo]).name
         disabled_rule = self.standalone_rule([self.nina, self.priya])
         frappe.db.set_value("Assignment Rule", disabled_rule, "disabled", 1)
+        # Bo has no working hours and is not in self.team
+        vip_rule = self.standalone_rule([self.nina, bo], subject="VIP")
         cases = {
             "team changed after the old team's rule assigned it": (
                 old_team_rule,
@@ -261,6 +267,11 @@ class TestShiftEndJob(IntegrationTestCase):
                 self.team,
                 [self.priya, self.sam],
             ),
+            "a standalone rule assigned the team ticket and still applies": (
+                vip_rule,
+                self.team,
+                [bo],
+            ),
         }
         for case, (rule, team, expected) in cases.items():
             with self.subTest(case):
@@ -269,11 +280,12 @@ class TestShiftEndJob(IntegrationTestCase):
                     response_by=BEFORE_NEXT_SHIFT,
                     agent_group=team,
                     rule=rule,
+                    subject="VIP",
                 )
                 run_job()
                 self.assertIn(assignees(ticket)[0], expected)
 
-    def standalone_rule(self, users: list[str]) -> str:
+    def standalone_rule(self, users: list[str], subject: str = "never matches") -> str:
         """An HD Ticket Round Robin rule tied to no team, as Settings › Assignment Rules makes it."""
         frappe.db.after_rollback.add(
             lambda: clear_doctype_map("Assignment Rule", "HD Ticket")
@@ -285,8 +297,8 @@ class TestShiftEndJob(IntegrationTestCase):
                     "name": unique_name("No Team Rule"),
                     "document_type": "HD Ticket",
                     "description": "Not tied to a team",
-                    # matches no ticket, so the rule assigns only in the test's own call
-                    "assign_condition": "subject == 'never matches'",
+                    # make_ticket uses another subject, so the rule assigns only in the test's own call
+                    "assign_condition": f"subject == '{subject}'",
                     "rule": "Round Robin",
                     "priority": 0,
                     "assignment_days": [{"day": day} for day in WEEKDAYS],
@@ -330,6 +342,73 @@ class TestShiftEndJob(IntegrationTestCase):
             {"agent_group": self.team, "first_responded_on": None, **values},
         )
         return ticket
+
+
+class TestOvernightHandover(IntegrationTestCase):
+    """The user's case: Morning 08-17 and Evening 16-24 on weekdays, so nobody works from 00:00 to 08:00."""
+
+    assigned_ticket = TestShiftEndJob.assigned_ticket
+
+    def setUp(self):
+        set_agent_shifts(self, 1)
+        morning = make_shift("08:00", "17:00", WEEKDAYS)
+        self.morning_agents = [
+            make_agent(f"overnight_morning_{n}@test.com", first_name=f"Morning{n}")
+            for n in range(1, 4)
+        ]
+        self.eve = make_agent("overnight_eve@test.com", first_name="Eve")
+        for agent in self.morning_agents:
+            link_shift(agent, morning)
+        link_shift(self.eve, make_shift("16:00", "00:00", WEEKDAYS))
+        for agent in [*self.morning_agents, self.eve]:
+            set_agent_availability(agent, "Active")
+        self.team = make_team(
+            unique_name("Overnight Team"), [*self.morning_agents, self.eve]
+        ).name
+
+    def test_ticket_moves_when_the_morning_shift_starts(self):
+        due_in_morning = self.assigned_ticket(
+            self.eve, response_by=datetime(2025, 1, 7, 9)
+        )
+        # Eve is back at 16:00, before it is due
+        due_in_evening = self.assigned_ticket(
+            self.eve, response_by=datetime(2025, 1, 7, 18)
+        )
+
+        run_job(datetime(2025, 1, 7, 0, 5))
+
+        self.assertEqual(assignees(due_in_morning), [self.eve])
+        self.assertEqual(assignees(due_in_evening), [self.eve])
+
+        run_job(datetime(2025, 1, 7, 8, 5))
+
+        self.assert_moved_to_a_morning_agent(due_in_morning)
+        self.assertEqual(assignees(due_in_evening), [self.eve])
+
+    def test_friday_night_ticket_moves_on_monday_morning(self):
+        ticket = self.assigned_ticket(self.eve, response_by=datetime(2025, 1, 13, 9))
+
+        run_job(datetime(2025, 1, 11, 12))
+
+        self.assertEqual(assignees(ticket), [self.eve])
+
+        run_job(datetime(2025, 1, 13, 8, 5))
+
+        self.assert_moved_to_a_morning_agent(ticket)
+
+    def assert_moved_to_a_morning_agent(self, ticket: str):
+        new_agent = assignees(ticket)
+        self.assertEqual(len(new_agent), 1)
+        self.assertIn(new_agent[0], self.morning_agents)
+        name = frappe.db.get_value("HD Agent", new_agent[0], "agent_name")
+        self.assertIn(
+            f"moved from Eve to {name}: Eve's shift ended and the ticket is due before their next shift.",
+            frappe.get_all(
+                "Comment",
+                filters={"reference_name": ticket, "comment_type": "Info"},
+                pluck="content",
+            ),
+        )
 
 
 def run_job(at: datetime = MONDAY_23):
