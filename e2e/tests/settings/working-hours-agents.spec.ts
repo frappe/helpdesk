@@ -59,7 +59,7 @@ for (const [label, viewport] of [
     expect(await linkedHours(api, asha.name)).toEqual([morning]);
 
     await dialog.getByRole("button", { name: morning, exact: true }).click();
-    const row = dialog.getByRole("button", { name: new RegExp(morning) });
+    const row = dialog.getByRole("listitem").filter({ hasText: morning });
     await expect(row).toContainText(`${asha.agent_name}, ${ravi.agent_name}`);
     await expect(row.locator(".user-avatar")).toHaveCount(2);
 

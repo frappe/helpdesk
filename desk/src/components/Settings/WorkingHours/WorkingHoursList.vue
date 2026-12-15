@@ -61,72 +61,77 @@
           <span>{{ __("Agents") }}</span>
         </div>
         <hr class="mx-2 mt-2 hidden md:block" />
-        <template v-for="(record, index) in records.data" :key="record.name">
-          <!-- not a <button>: it holds the focusable "+n more" -->
-          <div
-            role="button"
-            tabindex="0"
-            class="grid min-h-14 w-full cursor-pointer items-center gap-1 rounded-4 px-2 py-3 text-start outline-none hover:bg-surface-sidebar focus-visible:ring-2 focus-visible:ring-outline-gray-3 md:gap-4"
-            :class="COLUMNS"
-            @click="activeWorkingHours = record.name"
-            @keydown.enter.self="activeWorkingHours = record.name"
-            @keydown.space.self.prevent="activeWorkingHours = record.name"
-          >
-            <span
-              class="flex min-w-0 items-center gap-2 text-base-medium text-ink-gray-8"
+        <ul>
+          <li v-for="(record, index) in records.data" :key="record.name">
+            <!-- the name button's overlay opens the record; "+n more" sits above it (z-10) -->
+            <div
+              class="relative grid min-h-14 w-full items-center gap-1 rounded-4 px-2 py-3 hover:bg-surface-sidebar md:gap-4"
+              :class="COLUMNS"
             >
               <span
-                class="size-2.5 shrink-0 rounded-1"
-                :class="dotClass(record.color)"
-              />
-              <span class="min-w-0 break-words">{{ record.name }}</span>
-            </span>
-            <span
-              class="flex min-w-0 flex-wrap gap-x-1 text-sm text-ink-gray-7"
-            >
-              <span
-                v-for="(group, groupIndex) in summarizeHours(record.hours)"
-                :key="group"
-                class="whitespace-nowrap"
+                class="flex min-w-0 items-center gap-2 text-base-medium text-ink-gray-8"
               >
-                {{ groupIndex ? ` · ${group}` : group }}
-              </span>
-            </span>
-            <span
-              v-if="agentsOf(record.name).all.length"
-              class="flex min-w-0 items-center text-sm text-ink-gray-7"
-            >
-              <MultipleAvatar
-                :avatars="agentsOf(record.name).avatars"
-                class="shrink-0"
-                hide-name
-              />
-              <span class="min-w-0">
-                {{ agentsOf(record.name).names }}
-                <Tooltip
-                  v-if="agentsOf(record.name).rest"
-                  :text="agentsOf(record.name).rest"
+                <span
+                  class="size-2.5 shrink-0 rounded-1"
+                  :class="dotClass(record.color)"
+                />
+                <button
+                  type="button"
+                  class="min-w-0 break-words text-start outline-none after:absolute after:inset-0 after:rounded-4 focus-visible:after:ring-2 focus-visible:after:ring-outline-gray-3"
+                  @click="activeWorkingHours = record.name"
                 >
-                  <button
-                    type="button"
-                    class="whitespace-nowrap rounded-2 text-ink-gray-5 outline-none hover:text-ink-gray-8 focus-visible:ring-2 focus-visible:ring-outline-gray-3"
-                    @click.stop
-                  >
-                    {{
-                      __("+{0} more", [
-                        String(agentsOf(record.name).all.length - 2),
-                      ])
-                    }}
-                  </button>
-                </Tooltip>
+                  {{ record.name }}
+                </button>
               </span>
-            </span>
-            <span v-else class="text-sm text-ink-gray-5">
-              {{ __("No agents") }}
-            </span>
-          </div>
-          <hr v-if="index < records.data.length - 1" class="mx-2" />
-        </template>
+              <span
+                class="flex min-w-0 flex-wrap gap-x-1 text-sm text-ink-gray-7"
+              >
+                <span
+                  v-for="(group, groupIndex) in summarizeHours(record.hours)"
+                  :key="group"
+                  class="whitespace-nowrap"
+                >
+                  {{ groupIndex ? ` · ${group}` : group }}
+                </span>
+              </span>
+              <span
+                v-if="agentsOf(record.name).all.length"
+                class="flex min-w-0 items-center text-sm text-ink-gray-7"
+              >
+                <MultipleAvatar
+                  :avatars="agentsOf(record.name).avatars"
+                  class="shrink-0"
+                  hide-name
+                />
+                <span class="min-w-0">
+                  {{ agentsOf(record.name).names }}
+                  <!-- a click popover, not a tooltip: touch screens have no hover -->
+                  <Popover v-if="agentsOf(record.name).rest" align="start">
+                    <template #trigger>
+                      <button
+                        type="button"
+                        class="relative z-10 whitespace-nowrap rounded-2 text-ink-gray-5 outline-none hover:text-ink-gray-8 focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+                      >
+                        {{
+                          __("+{0} more", [
+                            String(agentsOf(record.name).all.length - 2),
+                          ])
+                        }}
+                      </button>
+                    </template>
+                    <p class="max-w-64 p-2 text-sm text-ink-gray-8">
+                      {{ agentsOf(record.name).rest }}
+                    </p>
+                  </Popover>
+                </span>
+              </span>
+              <span v-else class="text-sm text-ink-gray-5">
+                {{ __("No agents") }}
+              </span>
+            </div>
+            <hr v-if="index < records.data.length - 1" class="mx-2" />
+          </li>
+        </ul>
       </div>
       <div v-else class="flex flex-col gap-4">
         <ShiftTimings
@@ -188,10 +193,10 @@ import {
   call,
   createResource,
   LoadingIndicator,
+  Popover,
   Switch,
   TabButtons,
   toast,
-  Tooltip,
 } from "frappe-ui";
 import { computed, ref } from "vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
@@ -258,7 +263,7 @@ const anyTimeCount = computed(
   () => (agents.data ?? []).filter((agent) => !recordsOf(agent).length).length
 );
 
-/** 1–3 agents show all; 4 or more show 2 and "+n more" with the rest on hover. */
+/** 1–3 agents show all; 4 or more show 2 and "+n more" with the rest on click. */
 function agentsOf(record: string) {
   const all = byRecord.value[record] ?? [];
   const shown = all.length > 3 ? all.slice(0, 2) : all;

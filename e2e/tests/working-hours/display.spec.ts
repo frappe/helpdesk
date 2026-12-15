@@ -30,14 +30,15 @@ for (const [label, viewport] of [
   ["desktop", null],
   ["phone", { width: 640, height: 900 }],
 ] as const) {
-  test(`the list shows solid color dots, whole agent names and a keyboard "+n more" (${label})`, async ({ page, api }) => {
+  test(`the list shows solid color dots, whole agent names and a "+n more" for keyboard and touch (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const gray = await createRecord(api, "Gray hours", "Gray", "08:00:00", "17:00:00");
     const agents = await linkAgents(api, gray, 4);
     await page.goto("/helpdesk/tickets");
     const dialog = await openSettings(page, "Working Hours");
 
-    const row = dialog.getByRole("button", { name: new RegExp(gray) });
+    const row = dialog.getByRole("listitem").filter({ hasText: gray });
+    const open = row.getByRole("button", { name: gray, exact: true });
     const dot = row.locator(".size-2\\.5").first();
     // bg-current: the dot is filled with its own ink color, not the pale bar fill
     const { background, ink } = await dot.evaluate((element) => {
@@ -49,18 +50,21 @@ for (const [label, viewport] of [
 
     await expect(row).toContainText(`${agents[0]}, ${agents[1]}`);
     const more = row.getByRole("button", { name: "+2 more" });
-    // Tab from the row, as a keyboard user does: the tooltip opens on keyboard focus only.
-    // Again on a miss: a list reload while the tooltip waits to open can close it.
-    await expect(async () => {
-      await row.focus();
-      await page.keyboard.press("Tab");
-      await expect(more).toBeFocused();
-      await expect(page.getByText(`${agents[2]}, ${agents[3]}`, { exact: true }).first()).toBeVisible({ timeout: 3_000 });
-    }).toPass({ timeout: 20_000 });
+    const rest = page.getByText(`${agents[2]}, ${agents[3]}`, { exact: true });
+    // Tab from the name, as a keyboard user does; Enter opens the names and not the record.
+    await open.focus();
+    await page.keyboard.press("Tab");
+    await expect(more).toBeFocused();
     await page.keyboard.press("Enter");
-    // the trigger keeps the list open; the row itself opens the record
+    await expect(rest).toBeVisible();
     await expect(dialog.getByRole("textbox", { name: "Name" })).toBeHidden();
-    await row.focus();
+    await page.keyboard.press("Escape");
+    await expect(rest).toBeHidden();
+    // a click (or a tap) opens the names too: touch screens have no hover
+    await more.click();
+    await expect(rest).toBeVisible();
+    await page.keyboard.press("Escape");
+    await open.focus();
     await page.keyboard.press("Enter");
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(gray);
   });
@@ -134,7 +138,7 @@ for (const [label, viewport] of [
     await page.goto("/helpdesk/tickets");
     const dialog = await openSettings(page, "Working Hours");
 
-    await dialog.getByRole("button", { name: /^new Mon 10:00–14:00/ }).click();
+    await dialog.getByRole("button", { name: "new", exact: true }).click();
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("new");
     await expect(dialog.getByRole("button", { name: "Delete" })).toBeVisible();
     await expect(dialog.getByRole("heading", { name: /SLA policies on these hours/ })).toBeVisible();
@@ -210,7 +214,7 @@ async function linkAgents(api: Api, record: string, count: number) {
   const ids = await agentIds(api, count);
   const names: string[] = [];
   for (const [index, agent] of ids.entries()) {
-    // sorted names, so the list shows the first two and the tooltip the rest
+    // sorted names, so the list shows the first two and the popover the rest
     const name = `Polish ${String.fromCharCode(65 + index)} Longer Agent Name`;
     await api.update("HD Agent", agent, { is_active: 1, agent_name: name, working_hours: [{ working_hours: record }] });
     names.push(name);
