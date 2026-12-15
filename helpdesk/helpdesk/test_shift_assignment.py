@@ -91,6 +91,16 @@ class TestShiftEndJob(IntegrationTestCase):
 
         self.assertEqual(assignees(ticket), [self.priya])
 
+    def test_a_break_is_not_a_shift_end(self):
+        link_shift(self.nina, make_night_shift(break_start="20:00", break_end="21:00"))
+        ticket = self.assigned_ticket(
+            self.nina, response_by=datetime(2025, 1, 6, 20, 40)
+        )
+
+        run_job(datetime(2025, 1, 6, 20, 10))
+
+        self.assertEqual(assignees(ticket), [self.nina])
+
     def assigned_ticket(self, agent: str, **values) -> str:
         """A team ticket assigned only to `agent`, with the SLA fields in `values`."""
         ticket = make_ticket(subject="Shift end").name
@@ -105,8 +115,8 @@ class TestShiftEndJob(IntegrationTestCase):
         return ticket
 
 
-def run_job():
-    with freeze_time(MONDAY_23):
+def run_job(at: datetime = MONDAY_23):
+    with freeze_time(at):
         move_tickets_due_before_next_shift()
 
 
@@ -118,9 +128,9 @@ def assignees(ticket: str) -> list[str]:
     )
 
 
-def make_night_shift() -> str:
+def make_night_shift(**row) -> str:
     hours = [
-        {"workday": day, "start_time": "18:00", "end_time": "23:00"}
+        {"workday": day, "start_time": "18:00", "end_time": "23:00", **row}
         for day in ["Monday", "Tuesday"]
     ]
     return (

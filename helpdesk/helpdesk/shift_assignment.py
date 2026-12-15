@@ -88,16 +88,25 @@ def get_off_shift_agents(at: datetime) -> dict[str, datetime | None]:
         filters={"parenttype": "HD Agent"},
         fields=["parent", "working_hours"],
     )
+    shifts = {
+        name: without_breaks(name) for name in {row.working_hours for row in rows}
+    }
     records = defaultdict(list)
     for row in rows:
-        records[row.parent].append(
-            frappe.get_cached_doc("HD Working Hours", row.working_hours)
-        )
+        records[row.parent].append(shifts[row.working_hours])
     return {
         agent: next_start(linked, at)
         for agent, linked in records.items()
         if not is_working(linked, at)
     }
+
+
+def without_breaks(name: str):
+    """A copy of the record with no breaks: a break is not a shift end."""
+    doc = frappe.copy_doc(frappe.get_cached_doc("HD Working Hours", name))
+    for row in doc.hours:
+        row.break_start = row.break_end = None
+    return doc
 
 
 def move_ticket(ticket, agent: str):
