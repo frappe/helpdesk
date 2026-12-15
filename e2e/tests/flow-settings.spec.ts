@@ -287,12 +287,14 @@ test.describe("Flow records in Helpdesk", () => {
   const run = uid();
   const HELPDESK_AGENT = `Spec helpdesk agent ${run}`;
   const SITE_AGENT = `Spec site agent ${run}`;
+  const FRAPPE_AGENT = `Spec frappe agent ${run}`;
   const OTHER_AGENT = `Spec other app agent ${run}`;
 
   test.beforeAll(async ({ api }) => {
     for (const [title, app] of [
       [HELPDESK_AGENT, "helpdesk"],
       [SITE_AGENT, ""],
+      [FRAPPE_AGENT, "frappe"],
       [OTHER_AGENT, "crm"],
     ]) {
       // named by title, so the title is the record's name too
@@ -309,7 +311,7 @@ test.describe("Flow records in Helpdesk", () => {
 
   test.afterAll(async ({ api }) => {
     // the delete test removes one already
-    for (const name of [HELPDESK_AGENT, SITE_AGENT, OTHER_AGENT])
+    for (const name of [HELPDESK_AGENT, SITE_AGENT, FRAPPE_AGENT, OTHER_AGENT])
       if (await api.exists("Flow Agent", { name }))
         await api.delete("Flow Agent", name);
   });
@@ -375,7 +377,7 @@ test.describe("Flow records in Helpdesk", () => {
     return dialog;
   }
 
-  test("the agent list shows Helpdesk's agents and the site's, not another app's", async ({
+  test("the agent list shows Helpdesk's, Frappe's and the site's agents, not another app's, and no note about them", async ({
     page,
   }) => {
     const dialog = await openAgents(page);
@@ -383,7 +385,9 @@ test.describe("Flow records in Helpdesk", () => {
       dialog.getByText(HELPDESK_AGENT, { exact: true }),
     ).toBeVisible();
     await expect(dialog.getByText(SITE_AGENT, { exact: true })).toBeVisible();
+    await expect(dialog.getByText(FRAPPE_AGENT, { exact: true })).toBeVisible();
     await expect(dialog.getByText(OTHER_AGENT, { exact: true })).toHaveCount(0);
+    await expect(dialog.getByText("show in Flow")).toHaveCount(0);
   });
 
   test("a list row's switch asks before it turns off, saves, and a reload keeps it", async ({

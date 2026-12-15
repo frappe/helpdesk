@@ -2,7 +2,7 @@
   <FlowSettingsPanel
     :panel="panel"
     :title="title"
-    app="helpdesk"
+    :app="['helpdesk', 'frappe']"
     v-model:dirty="disableSettingModalOutsideClick"
     @ready="setActiveSettingsTab('Models')"
   />
