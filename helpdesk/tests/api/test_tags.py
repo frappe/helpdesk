@@ -4,6 +4,7 @@ import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.desk.doctype.tag.tag import add_tag, get_tags_for_app
 from frappe.tests import IntegrationTestCase
+from frappe.utils import get_user_by_email
 
 from helpdesk.api.tags import (
     FIRST_TICKET_TAG,
@@ -32,7 +33,7 @@ class TestTicketTags(IntegrationTestCase):
         frappe.set_user("Administrator")
 
     def test_doc_add_and_remove_tag(self):
-        frappe.set_user(AGENT_EMAIL)
+        frappe.set_user(get_user_by_email(AGENT_EMAIL))
         # core's add_tag gives the tag the app of HD Ticket's module
         self.ticket.add_tag("vip-customer", "Red")
 
@@ -65,7 +66,7 @@ class TestTicketTags(IntegrationTestCase):
         self.assertRaises(frappe.ValidationError, self.ticket.add_tag, "a,b")
 
     def test_desk_tag_joins_helpdesk_and_keeps_colour(self):
-        frappe.set_user(AGENT_EMAIL)
+        frappe.set_user(get_user_by_email(AGENT_EMAIL))
         add_tag("desk-minted", "HD Ticket", self.ticket.name)
         frappe.db.set_value("Tag", "desk-minted", "color", "Teal")
         self.assertEqual(tag_apps("desk-minted"), [])
@@ -86,7 +87,7 @@ class TestTicketTags(IntegrationTestCase):
         )
 
     def test_update_tags_applies_batch(self):
-        frappe.set_user(AGENT_EMAIL)
+        frappe.set_user(get_user_by_email(AGENT_EMAIL))
         ticket = make_ticket()
         apply_tag("HD Ticket", ticket.name, "batch-old")
 
@@ -137,7 +138,7 @@ class TestTicketTags(IntegrationTestCase):
     def test_first_ticket_is_tagged(self):
         requester = "helpdesk-first-timer@example.com"
         # the session user raises it, but the system is the author of the tag row
-        frappe.set_user(AGENT_EMAIL)
+        frappe.set_user(get_user_by_email(AGENT_EMAIL))
         first = make_ticket("First one", raised_by=requester)
         frappe.set_user("Administrator")
         self.assertEqual(
@@ -182,7 +183,7 @@ class TestTicketTags(IntegrationTestCase):
         self.assertIn("helpdesk", tag_apps(FIRST_TICKET_TAG))
 
     def test_tags_apply_to_any_doctype(self):
-        frappe.set_user(AGENT_EMAIL)
+        frappe.set_user(get_user_by_email(AGENT_EMAIL))
         article = frappe.get_doc(
             {"doctype": "HD Article", "title": "Tagging an article"}
         ).insert()

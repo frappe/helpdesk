@@ -54,23 +54,27 @@ def validate_users(doc):
 
     if doc.rule == "Weighted Distribution":
         users = [u.user for u in doc.weighted_users if u.user]
-        for user in users:
-            if user not in team_agents:
-                frappe.msgprint(
-                    msg.format(
-                        f"<a href='/app/hd-team/{team_name}'><b>{team_name}</b></a>",
-                        f"<u>{user}</u>",
-                        f"<a href='/app/hd-team/{team_name}'><b>{team_name}</b></a>",
-                    )
-                )
-
     elif doc.rule == "Round Robin" or doc.rule == "Load Balancing":
-        for user in doc.users:
-            if user.user not in team_agents:
-                frappe.msgprint(
-                    msg.format(
-                        f"<a href='/app/hd-team/{team_name}'><b>{team_name}</b></a>",
-                        f"<u>{user.user}</u>",
-                        f"<a href='/app/hd-team/{team_name}'><b>{team_name}</b></a>",
-                    )
-                )
+        users = [u.user for u in doc.users]
+    else:
+        return
+
+    missing = [user for user in users if user not in team_agents]
+    if not missing:
+        return
+    full_names = dict(
+        frappe.get_all(
+            "User",
+            filters={"name": ["in", missing]},
+            fields=["name", "full_name"],
+            as_list=True,
+        )
+    )
+    for user in missing:
+        frappe.msgprint(
+            msg.format(
+                f"<a href='/app/hd-team/{team_name}'><b>{team_name}</b></a>",
+                f"<u>{full_names.get(user) or _('Unknown')}</u>",
+                f"<a href='/app/hd-team/{team_name}'><b>{team_name}</b></a>",
+            )
+        )

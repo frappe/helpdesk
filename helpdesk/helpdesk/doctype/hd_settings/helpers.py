@@ -1,7 +1,7 @@
 import frappe
 from frappe.utils import get_datetime
 
-from helpdesk.utils import CUSTOMER_PORTAL_ROOT
+from helpdesk.utils import CUSTOMER_PORTAL_ROOT, is_agent
 
 
 def is_email_content_empty(content: str | None) -> bool:
@@ -169,6 +169,11 @@ def clear_website_home_page() -> None:
     home_page = frappe.db.get_single_value("Website Settings", "home_page")
     if (home_page or "").strip("/") == KNOWLEDGE_BASE_HOME.strip("/"):
         set_website_home_page("")
+
+
+def get_agent_home_page(user: str) -> str | None:
+    """Agents have no role home page; Frappe 17 dropped the portal default they fell back to."""
+    return "/helpdesk" if user != "Guest" and is_agent(user) else None
 
 
 def get_customer_home_page() -> str:

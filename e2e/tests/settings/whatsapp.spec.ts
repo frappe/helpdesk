@@ -1,7 +1,7 @@
 import { expect, skipGettingStarted, test, uid, usePersona } from "../../helpers/fixtures";
 import { expectDenied } from "../../helpers/api";
 import { openSettings } from "../../helpers/settings";
-import { FakeMeta } from "../../helpers/whatsapp";
+import { FakeMeta, makeWhatsAppAccount } from "../../helpers/whatsapp";
 
 usePersona("admin");
 
@@ -26,7 +26,15 @@ test("a new account creates tickets until an admin unticks Create tickets", asyn
   await dialog.getByLabel("Access token").fill("e2e-token");
   await expect(dialog.getByLabel("Create tickets")).toBeChecked();
   await expect(dialog.getByText("Append action")).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  // the first account of a site has a second step, for Meta's webhook
+  const create = dialog.getByRole("button", { name: "Create", exact: true });
+  const next = dialog.getByRole("button", { name: "Next", exact: true });
+  await expect(create.or(next)).toBeVisible();
+  if (await next.isVisible()) {
+    await next.click();
+    await dialog.getByPlaceholder("Paste the App Secret").fill("e2e-webhook-secret");
+  }
+  await create.click();
   // the save waits for the app's subscription at Meta
   await expect(page.getByText("Account created")).toBeVisible({ timeout: 30_000 });
   try {
@@ -48,6 +56,9 @@ test("a new account creates tickets until an admin unticks Create tickets", asyn
 
 test("an admin changes an automated message and resets it to the default", async ({ page, api }) => {
   const field = "helpdesk_no_ticket_button";
+  // the tabs only show once the site has an account
+  const meta = new FakeMeta();
+  const account = await makeWhatsAppAccount(api, await meta.start());
   await page.goto("/helpdesk/tickets");
   const dialog = await openSettings(page, "WhatsApp");
   await dialog.getByRole("tab", { name: "Automated messages" }).click();
@@ -70,6 +81,8 @@ test("an admin changes an automated message and resets it to the default", async
     expect((await api.get("WA Settings", "WA Settings"))[field]).toBeFalsy();
   } finally {
     await api.update("WA Settings", "WA Settings", { [field]: null }).catch(() => {});
+    await api.delete("WA Account", account).catch(() => {});
+    meta.stop();
   }
 });
 
