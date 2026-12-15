@@ -1,12 +1,7 @@
 <template>
   <AppSidebar :profile-settings="profileSettings" :user-settings="userSettings">
     <template #footer="{ isCollapsed }">
-      <!-- The Sidebar container already has p-2; the extra px-2 only fits when
-      expanded. Collapsed, it would squeeze the banners' icon buttons to 0. -->
-      <div
-        class="flex flex-col gap-2"
-        :class="isCollapsed ? 'items-center' : 'px-2'"
-      >
+      <div class="flex flex-col gap-2" :class="isCollapsed && 'items-center'">
         <TrialCard :is-sidebar-collapsed="isCollapsed" />
         <TrialBanner
           v-if="isFCSite && !isCloudSettingsAvailable()"
