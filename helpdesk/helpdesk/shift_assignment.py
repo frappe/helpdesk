@@ -13,7 +13,12 @@ from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
     is_working,
     next_start,
 )
-from helpdesk.overrides.assignment_rule import POOL_FIELDS, get_steps, shifts_enabled
+from helpdesk.overrides.assignment_rule import (
+    LAST_STEP,
+    POOL_FIELDS,
+    get_steps,
+    shifts_enabled,
+)
 
 # Steps 1-4 of the ranked list: works now or any time, and not Unavailable.
 LAST_HANDOVER_STEP = 4
@@ -69,8 +74,11 @@ def move_tickets_due_before_next_shift():
         returns = back_at[todo.allocated_to]
         if not due or (returns and get_datetime(due) >= returns):
             continue
-        # Another assignee who works now (or any time) keeps the ticket; read now, as an earlier move may have added one.
-        if any(user not in back_at for user in open_assignees(ticket.name)):
+        # Another assignee who works now (or any time, or is on a break) keeps the ticket, unless deactivated or Unavailable.
+        # Read now, as an earlier move may have added one.
+        others = open_assignees(ticket.name)
+        steps = get_steps(others)
+        if any(user not in back_at and steps[user] < LAST_STEP for user in others):
             continue
 
         # one failing ticket must not stop the others

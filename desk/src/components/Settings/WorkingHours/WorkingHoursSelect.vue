@@ -9,8 +9,8 @@
       class="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-full border border-outline-gray-2 bg-surface-base ps-2 pe-1 text-sm text-ink-gray-7"
     >
       <span
-        class="size-2.5 shrink-0 rounded-1 border"
-        :class="colorClass(record.color)"
+        class="size-2.5 shrink-0 rounded-1"
+        :class="dotClass(record.color)"
       />
       <span class="truncate">{{ record.name }}</span>
       <button
@@ -54,8 +54,8 @@
       <template #item-prefix="{ item }">
         <span
           v-if="item.color"
-          class="size-2.5 rounded-1 border"
-          :class="colorClass(item.color)"
+          class="size-2.5 rounded-1"
+          :class="dotClass(item.color)"
         />
         <span
           v-else-if="item.icon"
@@ -75,7 +75,7 @@ import { __ } from "@/translation";
 import { setActiveSettingsTab } from "../settingsModal";
 import {
   activeWorkingHours,
-  colorClass,
+  dotClass,
   type WorkingHoursRecord,
 } from "./workingHours";
 
@@ -88,9 +88,8 @@ const props = defineProps<{
 const model = defineModel<string[]>({ required: true });
 
 // A link to a record the list has not loaded yet still shows, in gray.
-// Each name once: a script can link the same hours twice.
 const selected = computed(() =>
-  [...new Set(model.value)].map(
+  model.value.map(
     (name) =>
       props.records.find((record) => record.name === name) || {
         name,
@@ -111,7 +110,7 @@ const options = computed(() => {
         onClick: () =>
           setActiveSettingsTab(
             "Working Hours",
-            () => (activeWorkingHours.value = "new")
+            () => (activeWorkingHours.value = "")
           ),
       },
     ];

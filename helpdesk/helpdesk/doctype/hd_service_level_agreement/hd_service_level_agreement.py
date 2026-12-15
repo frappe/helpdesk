@@ -124,6 +124,11 @@ class HDServiceLevelAgreement(Document):
         # before Frappe's own mandatory check, so the form shows this message
         if not self.working_hours:
             frappe.throw(_("Select at least one working hours."))
+        # Drop repeats here, the one place every writer passes (form, API, script).
+        unique = {}
+        for row in self.working_hours:
+            unique.setdefault(row.working_hours, row)
+        self.set("working_hours", list(unique.values()))
 
     def validate_default_sla(self):
         default_sla_exists = frappe.db.exists(
@@ -391,8 +396,7 @@ class HDServiceLevelAgreement(Document):
         return week
 
     def get_linked_hours(self) -> list[str]:
-        """Linked Working Hours names, each once: a script can link one twice."""
-        return list(dict.fromkeys(row.working_hours for row in self.working_hours))
+        return [row.working_hours for row in self.working_hours]
 
     def is_working_time(self, date_time: datetime, working_hours: dict) -> bool:
         """True when date_time falls in one of its weekday's working intervals."""

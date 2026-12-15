@@ -1,6 +1,6 @@
 <template>
   <SettingsLayoutBase
-    :back-label="isNew ? __('New working hours') : name"
+    :back-label="isNew ? __('New working hours') : savedName"
     :on-back="goBack"
     :dirty="isDirty"
   >
@@ -47,8 +47,8 @@
                 <Button class="w-full justify-start" :aria-label="__('Color')">
                   <template #prefix>
                     <span
-                      class="size-2.5 rounded-1 border"
-                      :class="colorClass(doc.color)"
+                      class="size-2.5 rounded-1"
+                      :class="dotClass(doc.color)"
                     />
                   </template>
                   {{ __(doc.color) }}
@@ -61,8 +61,8 @@
               </template>
               <template #item-prefix="{ item }">
                 <span
-                  class="size-2.5 rounded-1 border"
-                  :class="colorClass(item.value)"
+                  class="size-2.5 rounded-1"
+                  :class="dotClass(item.value)"
                 />
               </template>
             </Dropdown>
@@ -90,7 +90,7 @@
         <WorkingHoursAgents
           v-model="members"
           :agents="agentHours.data || []"
-          :record="name"
+          :record="savedName"
           :records="workingHoursList.data || []"
         />
         <div v-if="!isNew" class="flex flex-col gap-3">
@@ -115,9 +115,10 @@
               v-if="slaPolicies.length > 3"
               :text="slaPolicies.slice(3).join(', ')"
             >
-              <Badge
-                theme="gray"
-                size="lg"
+              <!-- a button, so the rest is reachable by keyboard too -->
+              <Button
+                size="sm"
+                variant="ghost"
                 :label="__('+{0} more', [String(slaPolicies.length - 3)])"
               />
             </Tooltip>
@@ -141,7 +142,6 @@
 
 <script setup lang="ts">
 import {
-  Badge,
   Button,
   call,
   createResource,
@@ -165,7 +165,7 @@ import {
 } from "../settingsModal";
 import {
   activeWorkingHours,
-  colorClass,
+  dotClass,
   COLORS,
   type HoursRow,
   recordsOf,
@@ -179,9 +179,9 @@ const DOCTYPE = "HD Working Hours";
 const props = defineProps<{ name: string }>();
 const emit = defineEmits<{ saved: [] }>();
 
-const isNew = props.name === "new";
 // The record's name once it exists: a retry after a failed agents save updates it, not inserts again.
-const savedName = ref(isNew ? "" : props.name);
+const savedName = ref(props.name);
+const isNew = computed(() => !savedName.value);
 const doc = ref({
   working_hours_name: "",
   color: "Blue",
@@ -198,7 +198,7 @@ const agentHours = useAgentHours();
 const workingHoursList = useWorkingHoursList();
 const savedMembers = computed<string[]>(() =>
   (agentHours.data ?? [])
-    .filter((agent) => recordsOf(agent).includes(props.name))
+    .filter((agent) => recordsOf(agent).includes(savedName.value))
     .map((agent) => agent.name)
 );
 // null until the user adds or removes an agent; the agents' links are the source.
@@ -221,7 +221,7 @@ const saving = ref(false);
 const record = createResource({
   url: "frappe.client.get",
   params: { doctype: DOCTYPE, name: props.name },
-  auto: !isNew,
+  auto: Boolean(props.name),
   onSuccess(data) {
     doc.value = {
       working_hours_name: data.working_hours_name,
@@ -235,8 +235,8 @@ const record = createResource({
 // Frappe's own link lookup, so it counts every DocType that links these hours.
 const usage = createResource({
   url: "frappe.desk.form.linked_with.get",
-  params: { doctype: DOCTYPE, docname: props.name },
-  auto: !isNew,
+  makeParams: () => ({ doctype: DOCTYPE, docname: savedName.value }),
+  auto: Boolean(props.name),
 });
 // Each DocType maps to { docs, hidden_count }; hidden ones still count as users.
 const slaPolicies = computed<string[]>(() =>
@@ -307,6 +307,9 @@ async function insert(): Promise<string> {
     },
   });
   savedName.value = saved.name;
+  // Only the agents stay unsaved if their save fails next.
+  initial.value = JSON.stringify(doc.value);
+  emit("saved");
   return saved.name;
 }
 
@@ -337,12 +340,18 @@ async function confirmDelete() {
   await usage.reload();
   const users = usageText();
   if (users) {
+    const message = users.single
+      ? __('{0} uses "{1}". Move it to other working hours first.', [
+          users.text,
+          savedName.value,
+        ])
+      : __('{0} use "{1}". Move them to other working hours first.', [
+          users.text,
+          savedName.value,
+        ]);
     dialog.confirm({
       title: __("Cannot delete"),
-      message: __('{0} use "{1}". Move them to other working hours first.', [
-        users,
-        props.name,
-      ]),
+      message,
       actions: [
         { label: __("OK"), variant: "solid", onClick: ({ close }) => close() },
       ],
@@ -351,11 +360,11 @@ async function confirmDelete() {
   }
   dialog.danger({
     title: __("Delete working hours"),
-    message: __('Delete "{0}"? This cannot be undone.', [props.name]),
+    message: __('Delete "{0}"? This cannot be undone.', [savedName.value]),
     onConfirm: async () => {
       await call("frappe.client.delete", {
         doctype: DOCTYPE,
-        name: props.name,
+        name: savedName.value,
       });
       toast.success(__("Working hours deleted."));
       emit("saved");
@@ -364,11 +373,12 @@ async function confirmDelete() {
   });
 }
 
-/** e.g. "2 agents and 1 SLA policy", or "" when nothing links these hours. */
+/** e.g. "2 agents and 1 SLA policy", or null when nothing links these hours; single picks "uses" over "use". */
 function usageText() {
   const agents = linkCount("HD Agent");
   const policies = linkCount("HD Service Level Agreement");
-  return [
+  if (!agents && !policies) return null;
+  const text = [
     agents &&
       (agents === 1 ? __("1 agent") : __("{0} agents", [String(agents)])),
     policies &&
@@ -378,6 +388,7 @@ function usageText() {
   ]
     .filter(Boolean)
     .join(__(" and "));
+  return { text, single: agents + policies === 1 };
 }
 
 function goBack() {

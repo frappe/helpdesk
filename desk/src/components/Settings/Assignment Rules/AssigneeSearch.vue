@@ -110,7 +110,10 @@ import {
 } from "@headlessui/vue";
 import { Avatar, Popover } from "frappe-ui";
 import { computed, inject, Ref, ref } from "vue";
-import { setActiveSettingsTab } from "../settingsModal";
+import {
+  disableSettingModalOutsideClick,
+  setActiveSettingsTab,
+} from "../settingsModal";
 import { useAgentStore } from "@/stores/agent";
 import { onMounted } from "vue";
 import { __ } from "@/translation";
@@ -166,6 +169,8 @@ const inviteAgents = () => {
         "Are you sure you want to leave? Unsaved changes will be lost."
       ),
       onConfirm: () => {
+        // The user already agreed to drop the edits, so the tab switch must not ask again.
+        disableSettingModalOutsideClick.value = false;
         setActiveSettingsTab("Invite Agents");
       },
     };

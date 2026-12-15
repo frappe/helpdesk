@@ -105,7 +105,7 @@
     :description="
       clockGaps
         ? __('Tickets go to agents who are off shift, and the clock runs.')
-        : undefined
+        : anyTimeText
     "
   />
 </template>
@@ -142,10 +142,7 @@ import { slaData, slaDataErrors, validateSlaData } from "@/stores/sla";
 const workingHoursList = useWorkingHoursList();
 
 const workingHours = computed({
-  // each name once, so a record linked twice shows and saves once
-  get: () => [
-    ...new Set(slaData.value.working_hours.map((row) => row.working_hours)),
-  ],
+  get: () => slaData.value.working_hours.map((row) => row.working_hours),
   set: (names: string[]) => {
     // keep the loaded rows, so an unchanged selection leaves the form clean
     slaData.value.working_hours = names.map(
@@ -171,11 +168,22 @@ const selectedRecords = computed(() =>
 const agentHours = useAgentHours();
 const agentsOnRecord = computed(() => agentsByRecord(agentHours.data ?? []));
 
+// Agents with no working hours cover every hour without a count in the legend, so the banner says so.
+const anyTimeText = computed(() => {
+  const count = (agentHours.data ?? []).filter(
+    (agent: AgentHours) => !recordsOf(agent).length
+  ).length;
+  if (!count) return undefined;
+  return count === 1
+    ? __("1 agent has no working hours and can get tickets at any time.")
+    : __("{0} agents have no working hours and can get tickets at any time.", [
+        String(count),
+      ]);
+});
+
 /** e.g. "Mon–Fri 00:00–08:00 · Sat 10:00–14:00"; "" when agents work in every clock hour. */
 const clockGaps = computed(() => {
-  const agents: AgentHours[] = agentHours.data ?? [];
-  // an agent with no working hours works at any time
-  if (agents.some((agent) => !recordsOf(agent).length)) return "";
+  if (anyTimeText.value) return "";
   const agentRecords = (workingHoursList.data ?? []).filter(
     (record: WorkingHoursRecord) => agentsOnRecord.value[record.name]
   );

@@ -454,6 +454,13 @@ class TestSLAWorkingHours(IntegrationTestCase):
         ):
             sla.save()
 
+    def test_the_same_working_hours_are_linked_once(self):
+        name = make_working_hours(day_rows("09:00:00", "17:00:00")).name
+        sla = self.make_sla([name, name])
+        self.assertEqual(
+            [row.working_hours for row in sla.reload().working_hours], [name]
+        )
+
     def test_patch_keeps_due_dates(self):
         """A weekday SLA, one with breaks and one over a holiday give the same due dates after the patch."""
         prefix = frappe.generate_hash(length=8)

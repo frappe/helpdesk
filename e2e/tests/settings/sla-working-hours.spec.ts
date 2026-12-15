@@ -118,6 +118,26 @@ for (const [label, viewport] of [
     await expect(fresh.getByText("New working hours")).toBeVisible();
   });
 
+  test(`Back from a holiday list opened in the SLA form asks once (${label})`, async ({ page, api }) => {
+    if (viewport) await page.setViewportSize(viewport);
+    const record = await createWorkingHours(api, [["Wednesday", "09:00:00", "13:00:00"]]);
+    const sla = await createSla(api, [record]);
+    const holidayList = (await api.get(SLA, sla)).holiday_list as string;
+    await page.goto("/helpdesk/tickets");
+    const dialog = await openSettings(page, "SLA Policies");
+    await listRow(dialog, sla).getByText(sla, { exact: true }).click();
+    await dialog.getByRole("button", { name: holidayList }).click();
+    await page.locator("div.cursor-pointer").filter({ hasText: holidayList }).getByRole("button").click();
+    await dialog.getByLabel("Name").fill(`${holidayList} edited`);
+
+    await dialog.getByRole("button", { name: `${holidayList} edited` }).first().click();
+    await page.getByRole("button", { name: "Confirm" }).click();
+
+    await expect(page.getByText("Unsaved changes", { exact: true })).toBeHidden();
+    await expect(dialog.getByRole("group", { name: "Working hours" })).toBeVisible();
+    expect((await api.get(HOLIDAYS, holidayList)).holiday_list_name).toBe(holidayList);
+  });
+
   test(`working hours linked twice show once, and the picker leaves out picked ones (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const record = await createWorkingHours(api, [["Wednesday", "09:00:00", "13:00:00"]]);
@@ -172,6 +192,9 @@ for (const [label, viewport] of [
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(page.getByText("Agents not saved")).toBeVisible();
       expect(await api.exists(WORKING_HOURS, { name })).toBe(name);
+      // the form now shows the saved record, so Back would not claim it is dropped
+      await expect(dialog.getByText("New working hours")).toBeHidden();
+      await expect(dialog.getByRole("button", { name: "Delete" })).toBeVisible();
 
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(page.getByText("Working hours saved.")).toBeVisible();

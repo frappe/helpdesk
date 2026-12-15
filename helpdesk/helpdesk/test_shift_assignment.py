@@ -136,6 +136,42 @@ class TestShiftEndJob(IntegrationTestCase):
 
         self.assertCountEqual(assignees(ticket), [self.nina, self.priya])
 
+    def test_a_co_assignee_who_cannot_take_tickets_does_not_keep_it(self):
+        """The handover pool skips deactivated and Unavailable agents, so they do not keep the ticket either."""
+        self.addCleanup(set_agent_availability, self.priya, "Active")
+        self.addCleanup(frappe.db.set_value, "HD Agent", self.priya, "is_active", 1)
+        cases = {
+            "deactivated": lambda: frappe.db.set_value(
+                "HD Agent", self.priya, "is_active", 0
+            ),
+            "Unavailable": lambda: set_agent_availability(self.priya, "Unavailable"),
+        }
+        for case, make_unable in cases.items():
+            with self.subTest(case):
+                make_unable()
+                ticket = self.assigned_ticket(self.nina, response_by=BEFORE_NEXT_SHIFT)
+                assign_to.add(
+                    {"assign_to": [self.priya], "doctype": "HD Ticket", "name": ticket}
+                )
+
+                run_job()
+
+                self.assertCountEqual(assignees(ticket), [self.priya, self.sam])
+                frappe.db.set_value("HD Agent", self.priya, "is_active", 1)
+                set_agent_availability(self.priya, "Active")
+
+    def test_a_co_assignee_on_a_break_keeps_the_ticket(self):
+        link_shift(self.nina, make_shift("08:00", "17:00", WEEKDAYS))
+        link_shift(self.omar, make_night_shift(break_start="20:00", break_end="21:00"))
+        ticket = self.assigned_ticket(self.nina, response_by=datetime(2025, 1, 6, 22))
+        assign_to.add(
+            {"assign_to": [self.omar], "doctype": "HD Ticket", "name": ticket}
+        )
+
+        run_job(datetime(2025, 1, 6, 20, 10))
+
+        self.assertCountEqual(assignees(ticket), [self.nina, self.omar])
+
     def test_two_off_shift_assignees_get_one_teammate(self):
         ticket = self.assigned_ticket(self.nina, response_by=BEFORE_NEXT_SHIFT)
         assign_to.add(

@@ -300,6 +300,8 @@ const goBack = () => {
     return;
   }
   if (holidayListActiveScreen.value.previousScreen) {
+    // The user already agreed to drop the edits, so the tab switch must not ask again.
+    disableSettingModalOutsideClick.value = false;
     setActiveSettingsTab("SLA Policies");
 
     slaActiveScreen.value = {
