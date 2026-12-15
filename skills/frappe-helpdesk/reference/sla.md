@@ -3,8 +3,8 @@
 An SLA (`HD Service Level Agreement`) has:
 
 - `priorities`: one row per ticket priority, with `response_time` and `resolution_time` in seconds. One row is the `default_priority`.
-- `working_hours`: one or more links to `HD Working Hours` records (required). Each record has `hours`: one row per `workday` with a `start_time` and `end_time`, and an optional `break_start` and `break_end` (such as lunch). The clock runs when any linked record works. A day with no row in any record, such as Saturday, does not count, and neither does a break. The old day table `support_and_resolution` is removed.
-- `holiday_list`: an `HD Service Holiday List` whose dates do not count.
+- `working_hours`: one or more links to `HD Working Hours` records (required). Each record has `hours`: one row per `workday` with a `start_time` and `end_time`, and an optional `break_start` and `break_end` (such as lunch). The clock runs when any linked record works. A day with no row in any record, such as Saturday, does not count, and neither does a break. The old day table `support_and_resolution` is removed. The same records also set agents' shifts, but the SLA clock does not read agents or the "Enable agent shifts" switch (`setup.md`).
+- `holiday_list`: an `HD Service Holiday List` whose dates do not count. Agent shifts ignore it.
 - `condition`: a Python expression on the ticket, written against `doc`, such as `doc.customer == 'Acme'`.
 - `default_sla`, `rank`, `enabled`, `start_date`, `end_date` and `apply_sla_for_resolution`.
 

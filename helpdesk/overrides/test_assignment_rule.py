@@ -22,13 +22,19 @@ def at(hour: int, minute: int = 0) -> datetime:
     return datetime(2025, 1, 6, hour, minute)
 
 
-def make_shift(start: str, end: str) -> str:
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
+
+
+def make_shift(start: str, end: str, days: tuple[str, ...] = ("Monday",)) -> str:
     return (
         frappe.get_doc(
             {
                 "doctype": "HD Working Hours",
                 "working_hours_name": unique_name("Shift"),
-                "hours": [{"workday": "Monday", "start_time": start, "end_time": end}],
+                "hours": [
+                    {"workday": day, "start_time": start, "end_time": end}
+                    for day in days
+                ],
             }
         )
         .insert()
@@ -45,6 +51,10 @@ def link_shifts(agent: str, *shifts: str):
 def disable_agent_shifts(test: IntegrationTestCase):
     frappe.db.set_single_value("HD Settings", "enable_agent_shifts", 0)
     test.addCleanup(frappe.db.set_single_value, "HD Settings", "enable_agent_shifts", 1)
+
+
+def team_of(rule) -> str:
+    return frappe.db.get_value("HD Team", {"assignment_rule": rule.name})
 
 
 class TestShiftAssignment(IntegrationTestCase):
@@ -205,6 +215,78 @@ class TestShiftAssignment(IntegrationTestCase):
         frappe.set_user("Administrator")
 
         self.assertEqual(get_shift_states([agent], at(10)), {})
+
+    def test_two_teams_morning_and_evening(self):
+        """The user's case: Team A has 3 Morning agents and 1 Evening agent, Team B is all Morning."""
+        morning = make_shift("08:00", "17:00", WEEKDAYS)
+        evening = make_shift("16:00", "00:00", WEEKDAYS)
+        team_a_morning = [
+            make_agent(f"two_teams_a{i}@test.com", first_name=f"A Morning {i}")
+            for i in range(1, 4)
+        ]
+        team_a_evening = make_agent("two_teams_a4@test.com", first_name="A Evening")
+        team_b = [
+            make_agent(f"two_teams_b{i}@test.com", first_name=f"B Morning {i}")
+            for i in range(1, 3)
+        ]
+        for agent in team_a_morning + team_b:
+            link_shifts(agent, morning)
+        link_shifts(team_a_evening, evening)
+        team_a_agents = team_a_morning + [team_a_evening]
+        for agent in team_a_agents + team_b:
+            set_agent_availability(agent, "Active")
+        # Evening last: plain round robin would give it the 11:30 ticket and a Morning agent the 17:30 one
+        team_a = team_of(self.make_rule(team_a_morning + [team_a_evening]))
+        team_b_team = team_of(self.make_rule(team_b))
+
+        # Nobody works before 08:00, so round robin goes through all of Team A
+        early = [
+            self.assigned_agent(team_a, at(5, 30)),
+            self.assigned_agent(team_a, at(6, 10)),
+            self.assigned_agent(team_a, at(6, 30)),
+        ]
+        self.assertEqual(len(set(early)), 3)
+        self.assertTrue(set(early) <= set(team_a_agents))
+
+        self.assertIn(self.assigned_agent(team_a, at(11, 30)), team_a_morning)
+        self.assertEqual(self.assigned_agent(team_a, at(17, 30)), team_a_evening)
+        self.assertEqual(self.assigned_agent(team_a, at(18, 30)), team_a_evening)
+        # Team B has nobody on shift at 18:30, so it assigns normally
+        self.assertIn(self.assigned_agent(team_b_team, at(18, 30)), team_b)
+
+    def test_weighted_distribution_uses_weights_inside_the_first_step(self):
+        light = make_agent("shift_wd_light@test.com", first_name="WD Light")
+        heavy = make_agent("shift_wd_heavy@test.com", first_name="WD Heavy")
+        off_shift = make_agent("shift_wd_off@test.com", first_name="WD Off")
+        morning = make_shift("08:00", "17:00")
+        link_shifts(light, morning)
+        link_shifts(heavy, morning)
+        link_shifts(off_shift, make_shift("17:00", "23:00"))
+        for agent in [light, heavy, off_shift]:
+            set_agent_availability(agent, "Active")
+        rule = self.make_rule([off_shift, light, heavy], "Weighted Distribution")
+        weights = {off_shift: 10, light: 1, heavy: 3}
+        for row in rule.weighted_users:
+            row.weight = weights[row.user]
+        rule.save(ignore_permissions=True)
+        rule.db_set("current_index", 0)
+
+        with freeze_time(at(10)):
+            picks = [rule.get_user(make_ticket(subject="WD")) for _ in range(8)]
+
+        # 1:3 inside step 1; the heavier off-shift agent gets nothing
+        self.assertEqual(picks.count(light), 2)
+        self.assertEqual(picks.count(heavy), 6)
+
+    def assigned_agent(self, team: str, moment: datetime) -> str:
+        """Raise a ticket for `team` at `moment` and return who the team rule gave it to."""
+        with freeze_time(moment):
+            ticket = make_ticket(subject="Two teams", agent_group=team).name
+        return frappe.get_all(
+            "ToDo",
+            filters={"reference_name": ticket, "status": "Open"},
+            pluck="allocated_to",
+        )[0]
 
     def make_rule(self, members: list[str], rule: str = "Round Robin"):
         team = make_team(unique_name("Shift Team"), members)

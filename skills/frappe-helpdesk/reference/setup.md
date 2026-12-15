@@ -34,6 +34,36 @@ A new team gets an `Assignment Rule` named `<team> - Support Rotation`, which as
 
 `doc update "HD Team" <team> --input team.json` replaces the whole `users` list with the one you send. To add or remove one agent, `doc get` the team first and send its full list with that change. To move an agent, do that on both teams. The reply marks each row `__unsaved`; the team is saved all the same, as `doc get` shows. Their open tickets stay assigned to them; reassign those only if the human asks.
 
+### Agent working hours (shifts)
+
+An agent's shifts are links to `HD Working Hours` records, the same records an SLA uses (see "SLAs" below for the record). Only an Agent Manager can change them:
+
+```sh
+frappectl -s <p> doc update "HD Agent" <user> --input agent.json   # {"working_hours": [{"working_hours": "Morning"}]}
+```
+
+- The list replaces the agent's links. Send every record the agent keeps. An empty list means "Any time": the agent has no shift.
+- The agent works when any linked record works. During a break the agent ranks as off shift for new tickets, but a break is not a shift end.
+- Agent shifts ignore the SLA's holiday list. On a holiday the SLA clock stops, but assignment still follows the shifts.
+
+When the team's rule picks an agent (Round Robin, Load Balancing or Weighted Distribution), it ranks the team's agents in these steps. The first step that has an agent wins. Inside that step, the rule shares tickets out as usual.
+
+| Step | Agents |
+|---|---|
+| 1 | Shift works now, Active |
+| 2 | Shift works now, Away |
+| 3 | No working hours ("Any time"), Active |
+| 4 | No working hours, Away |
+| 5 | Off shift, Active |
+| 6 | Off shift, Away |
+| 7 | All agents, Unavailable too |
+
+So when nobody of the team works now, the ticket is still assigned, as it was before shifts. An agent with `is_active` 0 never gets a ticket. "Based on Field" rules do not use shifts.
+
+Every 5 minutes a job looks at agents whose shift has ended. An open ticket of theirs moves to a teammate in steps 1 to 4 when its next SLA date (`response_by`, or `resolution_by` once answered) falls before the agent's next shift starts. With several records, the next shift is the earliest next start. The ticket stays when no teammate is in steps 1 to 4, when the ticket is paused, or when another assignee is not off shift. The ticket gets an activity line: "moved from Nina to Priya: Nina's shift ended and the ticket is due before their next shift."
+
+HD Settings `enable_agent_shifts` (the "Enable agent shifts" switch in Settings › Working Hours, on by default) turns this off. Off, assignment ignores working hours (Active, then Away, then all) and the shift-end job moves nothing. The SLA clock does not read it. Ask the human before you turn it off.
+
 ## SLAs
 
 An SLA needs a holiday list. Create the list first:

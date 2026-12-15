@@ -94,6 +94,37 @@ for (const [label, viewport] of [
   ["desktop", null],
   ["phone", { width: 390, height: 844 }],
 ] as const) {
+  test(`a team ticket still gets an agent when nobody of the team is on shift (${label})`, async ({
+    page,
+    api,
+    apiAs,
+  }) => {
+    if (viewport) await page.setViewportSize(viewport);
+    const offDay = WEEK[(new Date().getUTCDay() + 3) % 7];
+    const offShift = await createWorkingHours(api, [offDay], "09:00:00", "10:00:00");
+    const first = await createAgent(api, `Off ${uid()}`, offShift);
+    const second = await createAgent(api, `Off ${uid()}`, offShift);
+    const team = `E2E Off Shift Team ${uid()}`;
+    await createTeam(api, team, [first.email, second.email]);
+    created.push({ doctype: "HD Team", name: team });
+
+    const ticket = await raiseTicket(await apiAs("customer"));
+    created.push({ doctype: "HD Ticket", name: ticket.name });
+    await api.update("HD Ticket", ticket.name, { agent_group: team });
+    await expect.poll(() => assignees(api, ticket.name)).toHaveLength(1);
+    const [assignee] = await assignees(api, ticket.name);
+    const agent = [first, second].find(({ user }) => user === assignee);
+    expect(agent).toBeTruthy();
+
+    await openTicket(page, ticket.name);
+    await expect(page.getByText(agent!.name).first()).toBeVisible();
+  });
+}
+
+for (const [label, viewport] of [
+  ["desktop", null],
+  ["phone", { width: 390, height: 844 }],
+] as const) {
   test(`the shift-end job moves a ticket due before the agent's next shift to a teammate on shift (${label})`, async ({
     page,
     api,

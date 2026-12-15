@@ -9,7 +9,11 @@ from frappe.tests import IntegrationTestCase
 from frappe.tests.classes.context_managers import freeze_time
 
 from helpdesk.helpdesk.shift_assignment import move_tickets_due_before_next_shift
-from helpdesk.overrides.test_assignment_rule import disable_agent_shifts
+from helpdesk.overrides.test_assignment_rule import (
+    WEEKDAYS,
+    disable_agent_shifts,
+    make_shift,
+)
 from helpdesk.test_utils import (
     make_agent,
     make_team,
@@ -19,6 +23,7 @@ from helpdesk.test_utils import (
 )
 
 MONDAY_23 = datetime(2025, 1, 6, 23)
+MONDAY_17 = datetime(2025, 1, 6, 17)
 # Nina's next shift starts on Tuesday at 18:00
 BEFORE_NEXT_SHIFT = datetime(2025, 1, 7, 10)
 AFTER_NEXT_SHIFT = datetime(2025, 1, 7, 19)
@@ -158,6 +163,41 @@ class TestShiftEndJob(IntegrationTestCase):
 
         self.assertEqual(assignees(ticket), [self.nina])
 
+    def test_prefers_an_on_shift_teammate_over_an_any_time_one(self):
+        asha, ravi = self.asha_and_ravi_team()
+        ticket = self.assigned_ticket(asha, response_by=datetime(2025, 1, 7, 7))
+
+        run_job(MONDAY_17)
+
+        self.assertEqual(assignees(ticket), [ravi])
+
+    def test_agent_with_two_records_returns_at_the_earliest_start(self):
+        asha, ravi = self.asha_and_ravi_team()
+        early = make_shift("06:00", "07:00", ("Tuesday",))
+        # Morning first, so a check of only the first record would see 08:00
+        link_shift(asha, self.morning, early)
+        stays = self.assigned_ticket(asha, response_by=datetime(2025, 1, 7, 6, 30))
+        moves = self.assigned_ticket(asha, response_by=datetime(2025, 1, 7, 5, 30))
+
+        run_job(MONDAY_17)
+
+        self.assertEqual(assignees(stays), [asha])
+        self.assertEqual(assignees(moves), [ravi])
+
+    def asha_and_ravi_team(self) -> tuple[str, str]:
+        """Asha works Morning 08-17, Ravi Evening 16-24, Priya any time; Priya first in the rule."""
+        asha = make_agent("shift_end_asha@test.com", first_name="Asha")
+        ravi = make_agent("shift_end_ravi@test.com", first_name="Ravi")
+        self.morning = make_shift("08:00", "17:00", WEEKDAYS)
+        link_shift(asha, self.morning)
+        link_shift(ravi, make_shift("16:00", "00:00", WEEKDAYS))
+        for agent in [asha, ravi]:
+            set_agent_availability(agent, "Active")
+        self.team = make_team(
+            unique_name("Asha Ravi Team"), [self.priya, asha, ravi]
+        ).name
+        return asha, ravi
+
     def assigned_ticket(self, agent: str, **values) -> str:
         """A team ticket assigned only to `agent`, with the SLA fields in `values`."""
         ticket = make_ticket(subject="Shift end").name
@@ -203,7 +243,7 @@ def make_night_shift(**row) -> str:
     )
 
 
-def link_shift(agent: str, shift: str):
+def link_shift(agent: str, *shifts: str):
     doc = frappe.get_doc("HD Agent", agent)
-    doc.set("working_hours", [{"working_hours": shift}])
+    doc.set("working_hours", [{"working_hours": shift} for shift in shifts])
     doc.save(ignore_permissions=True)
