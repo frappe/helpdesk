@@ -45,6 +45,7 @@ class TestHDWorkingHours(IntegrationTestCase):
             ),
             "end before start": ([("Monday", "17:00", "08:00")], "row <u>1</u>"),
             "crosses midnight": ([("Monday", "22:00", "06:00")], "cross midnight"),
+            "no start time": ([("Monday", None, "17:00")], "start_time"),
             "half a break": ([("Monday", "08:00", "17:00", "13:00")], "both Break"),
             "break outside": (
                 [("Monday", "08:00", "17:00", "16:00", "18:00")],

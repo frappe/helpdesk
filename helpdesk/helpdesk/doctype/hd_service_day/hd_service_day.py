@@ -14,6 +14,9 @@ class HDServiceDay(Document):
 
     def validate_hours(self):
         """End after start (00:00 ends at midnight); a break needs both ends and sits inside."""
+        if not (self.start_time and self.end_time):
+            # validate runs before the mandatory check, which reports the missing time
+            return
         start, end = self.get_start_and_end()
         if start >= end:
             frappe.throw(
