@@ -492,7 +492,7 @@ class TestSLAWorkingHours(IntegrationTestCase):
         )
 
     def test_form_save_follows_the_new_links(self):
-        """The SLA form sends the loaded day table back with the links it changed."""
+        """An API save sends the loaded day table back with the links it changed."""
         first = self.make_working_hours(day_rows("09:00:00", "17:00:00"))
         second = self.make_working_hours(day_rows("16:00:00", "00:00:00"))
         sla = self.make_sla([first.name])
@@ -515,6 +515,27 @@ class TestSLAWorkingHours(IntegrationTestCase):
         self.assertEqual(
             both.calc_time(self.at(0, 16.5), "High", "response_time"), self.at(0, 17.5)
         )
+
+    def test_open_form_keeps_link_after_record_edit(self):
+        """The SLA form loads the policy, the record changes, then the form saves without the day table."""
+        from frappe.client import set_document_value
+
+        record = self.make_working_hours(day_rows("09:00:00", "17:00:00"))
+        sla = self.make_sla([record.name])
+        form = frappe.parse_json(frappe.as_json(sla.as_dict()))
+        form.pop("support_and_resolution")
+
+        record.reload()
+        for row in record.hours:
+            row.start_time = "08:00:00"
+        record.save()
+
+        form["description"] = "Edited in an open form"
+        set_document_value(sla.doctype, sla.name, form)
+
+        sla.reload()
+        self.assertEqual(sla.get_linked_hours(), [record.name])
+        self.assertEqual(get_rows(sla), get_rows(record.reload()))
 
     def test_a_policy_needs_working_hours_or_workdays(self):
         with self.assertRaisesRegex(frappe.ValidationError, "Link Working Hours"):

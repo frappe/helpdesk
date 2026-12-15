@@ -18,8 +18,6 @@ export const slaData = ref({
   start_date: "",
   end_date: "",
   loading: false,
-  // the server fills the day table from the linked working hours
-  support_and_resolution: [] as HDServiceDay[],
   working_hours: [] as Pick<HDSLAWorkingHours, "working_hours">[],
   default_ticket_status: "",
   reopen_ticket_status: "",
@@ -42,7 +40,6 @@ export const resetSlaData = () => {
     start_date: "",
     end_date: "",
     loading: false,
-    support_and_resolution: [] as HDServiceDay[],
     working_hours: [] as Pick<HDSLAWorkingHours, "working_hours">[],
     default_ticket_status: "",
     reopen_ticket_status: "",

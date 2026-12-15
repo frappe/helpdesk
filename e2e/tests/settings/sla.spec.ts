@@ -78,7 +78,10 @@ test("an SLA's targets, working hours and holiday list are edited and saved", as
   await dialog.getByRole("button", { name: firstList, exact: true }).click();
   await page.getByText(secondList, { exact: true }).click();
   await page.keyboard.press("Escape");
+  const saveRequest = page.waitForRequest((request) => request.url().includes("frappe.client.set_value"));
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  // A stale day table from the open form would unlink a record edited meanwhile.
+  expect((await saveRequest).postData()).not.toContain("support_and_resolution");
 
   await expect.poll(async () => (await api.get(SLA, sla)).holiday_list).toBe(secondList);
   const saved = await api.get(SLA, sla);
