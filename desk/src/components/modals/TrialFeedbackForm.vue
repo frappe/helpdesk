@@ -78,15 +78,11 @@
         </div>
       </div>
 
-      <footer class="mt-6 flex items-center justify-between gap-2">
-        <span class="flex items-center gap-1.5 text-xs text-ink-gray-4">
-          <KeyboardShortcut combo="Mod+Enter" bg />
-          {{ __("to send") }}
-        </span>
+      <footer class="mt-6 flex justify-end">
         <Button
           class="send"
           variant="solid"
-          :label="__('Send feedback')"
+          :label="sendLabel"
           :disabled="!canSend"
           @click="send"
         />
@@ -105,8 +101,9 @@
 
 <script setup lang="ts">
 import { __ } from "@/translation";
+import { isMac } from "@helpdesk/shared/utils";
 import { useEventListener } from "@vueuse/core";
-import { Button, Checkbox, KeyboardShortcut, Textarea } from "frappe-ui";
+import { Button, Checkbox, Textarea } from "frappe-ui";
 import { computed, nextTick, ref, useTemplateRef } from "vue";
 import TrialFeedbackThanks from "./TrialFeedbackThanks.vue";
 
@@ -136,6 +133,10 @@ const REASONS = [
   },
   { value: "Pricing is not clear", label: __("Pricing is not clear") },
 ];
+
+const sendLabel = isMac
+  ? __("Send feedback (⌘ + ⏎)")
+  : __("Send feedback (Ctrl + ⏎)");
 
 const emit = defineEmits<{ submit: [feedback: TrialFeedback]; close: [] }>();
 
