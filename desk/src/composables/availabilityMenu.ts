@@ -7,7 +7,6 @@ import {
 } from "@/stores/statusExpiry";
 import { parseColor } from "@/stores/ticketStatus";
 import { __ } from "@/translation";
-import { menuGroup } from "@/utils";
 import { computed, h } from "vue";
 
 /**
@@ -46,8 +45,16 @@ export function useAvailabilityMenu(openCustomTimer?: () => void) {
 
   function durationRows(status: string) {
     const presets = expiryPresets().map((preset) => presetRow(status, preset));
-    if (!openCustomTimer) return [menuGroup(presets)];
-    return [menuGroup(presets), menuGroup([customRow(status)])];
+    const presetGroup = {
+      group: __("Presets"),
+      hideLabel: true,
+      options: presets,
+    };
+    if (!openCustomTimer) return [presetGroup];
+    return [
+      presetGroup,
+      { group: __("Custom"), hideLabel: true, options: [customRow(status)] },
+    ];
   }
 
   function presetRow(status: string, preset: ExpiryPreset) {

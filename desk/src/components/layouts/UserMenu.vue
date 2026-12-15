@@ -39,7 +39,6 @@
 import { useAgentStatusStore } from "@/stores/agentStatus";
 import { useAuthStore } from "@/stores/auth";
 import { __ } from "@/translation";
-import { menuGroup } from "@/utils";
 import { Avatar, Button, Dropdown } from "frappe-ui";
 import { computed, h } from "vue";
 import UserMenuHeader from "./UserMenuHeader.vue";
@@ -52,9 +51,11 @@ const props = defineProps<{
 const authStore = useAuthStore();
 const agentStatusStore = useAgentStatusStore();
 
-const menu = computed(() =>
-  [[profileHeader()], props.options, [logoutRow()]].map(menuGroup)
-);
+const menu = computed(() => [
+  { group: __("Profile"), hideLabel: true, options: [profileHeader()] },
+  { group: __("Settings"), hideLabel: true, options: props.options },
+  { group: __("Log out"), hideLabel: true, options: [logoutRow()] },
+]);
 
 // disabled so it cannot be picked
 function profileHeader() {

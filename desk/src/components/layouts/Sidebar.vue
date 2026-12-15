@@ -80,7 +80,7 @@ import {
 } from "@/pages/ticket/modalStates";
 import { useAuthStore } from "@/stores/auth";
 import { capture } from "@/telemetry";
-import { CUSTOMER_PORTAL_ROOT, menuGroup } from "@/utils";
+import { CUSTOMER_PORTAL_ROOT } from "@/utils";
 import { call, toast } from "frappe-ui";
 import {
   GettingStartedBanner,
@@ -159,9 +159,11 @@ const helpMenuOption = computed(() => ({
   ],
 }));
 
-const profileSettings = computed(() =>
-  [
-    [
+const profileSettings = computed(() => [
+  {
+    group: __("App"),
+    hideLabel: true,
+    options: [
       appsMenuOption.value,
       {
         label: __("Customer portal"),
@@ -191,9 +193,9 @@ const profileSettings = computed(() =>
         onClick: () => (showSettingsModal.value = true),
       },
     ],
-    [helpMenuOption.value],
-  ].map(menuGroup)
-);
+  },
+  { group: __("Help"), hideLabel: true, options: [helpMenuOption.value] },
+]);
 
 const userSettings = computed(() => [
   {
