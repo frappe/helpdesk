@@ -243,6 +243,36 @@ class TestShiftEndJob(IntegrationTestCase):
 
         self.assertEqual(assignees(ticket), [self.nina])
 
+    def test_team_ticket_moves_by_the_current_team_rule(self):
+        old_team_rule = frappe.db.get_value("HD Team", self.team, "assignment_rule")
+        bo = make_agent("shift_end_bo@test.com", first_name="Bo")
+        set_agent_availability(bo, "Active")
+        new_team = make_team(unique_name("Shift End New Team"), [self.nina, bo]).name
+        disabled_rule = self.standalone_rule([self.nina, self.priya])
+        frappe.db.set_value("Assignment Rule", disabled_rule, "disabled", 1)
+        cases = {
+            "team changed after the old team's rule assigned it": (
+                old_team_rule,
+                new_team,
+                [bo],
+            ),
+            "the rule that assigned it is now disabled": (
+                disabled_rule,
+                self.team,
+                [self.priya, self.sam],
+            ),
+        }
+        for case, (rule, team, expected) in cases.items():
+            with self.subTest(case):
+                ticket = self.assigned_ticket(
+                    self.nina,
+                    response_by=BEFORE_NEXT_SHIFT,
+                    agent_group=team,
+                    rule=rule,
+                )
+                run_job()
+                self.assertIn(assignees(ticket)[0], expected)
+
     def standalone_rule(self, users: list[str]) -> str:
         """An HD Ticket Round Robin rule tied to no team, as Settings › Assignment Rules makes it."""
         frappe.db.after_rollback.add(
