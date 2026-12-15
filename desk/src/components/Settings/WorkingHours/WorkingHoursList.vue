@@ -23,7 +23,7 @@
           v-model="shiftsOn"
           :description="
             __(
-              'Assign tickets to agents on shift first. Agents with no working hours get tickets at any time.'
+              'Assign tickets to agents on shift first, preferring agents who work when the ticket is due. At shift end, a ticket due before its agent is back moves to a teammate on shift. Agents with no working hours get tickets at any time.'
             )
           "
           :disabled="shiftsEnabled.data == null"

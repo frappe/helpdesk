@@ -286,7 +286,7 @@ for (const [label, viewport] of [
       let toggle = dialog.getByRole("switch", { name: "Enable agent shifts" });
       await expect(toggle).toBeChecked();
       await expect(dialog).toContainText(
-        "Assign tickets to agents on shift first. Agents with no working hours get tickets at any time.",
+        "Assign tickets to agents on shift first, preferring agents who work when the ticket is due. At shift end, a ticket due before its agent is back moves to a teammate on shift. Agents with no working hours get tickets at any time.",
       );
 
       const confirm = page.getByRole("dialog", { name: "Turn off agent shifts" });
