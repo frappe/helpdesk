@@ -111,8 +111,6 @@ def recover_as_ticket(name: str) -> str:
     # as when it was received: To and Cc may hold text that is no address
     email.flags.in_receive = True
     email.save(ignore_permissions=True)
-    # recovering says the agent trusts this sender, so their next mail is not held
-    unblock(email.sender)
     return ticket
 
 

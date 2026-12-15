@@ -386,7 +386,7 @@ class TestSuspendedEmail(IntegrationTestCase):
         )
         self.assertIn("options.csv", files)
 
-    def test_a_recovered_blocked_reply_joins_its_ticket_and_unblocks_the_sender(self):
+    def test_a_recovered_blocked_reply_joins_its_ticket_and_stays_blocked(self):
         spammer = unique_email("spammer")
         ticket = make_ticket(subject="Order", raised_by=spammer)
         message_id = make_sent_ticket_communication(ticket)
@@ -399,7 +399,7 @@ class TestSuspendedEmail(IntegrationTestCase):
         # joining a ticket leaves who works it alone
         self.assertFalse(frappe.db.get_value("HD Ticket", ticket.name, "_assign"))
         self.assertEqual(get_latest_ticket_communication(ticket.name).name, reply.name)
-        self.assertFalse(is_blocked(spammer))
+        self.assertTrue(is_blocked(spammer))
 
     def test_recovered_mail_does_not_return_when_the_server_sends_it_again(self):
         account = make_inbox(email_sync_option="ALL")
