@@ -4,6 +4,7 @@ import EmailConfig from "./EmailConfig.vue";
 import TeamsConfig from "./Teams/TeamsConfig.vue";
 import Sla from "./Sla/Sla.vue";
 import HolidayList from "./Holiday/Holiday.vue";
+import WorkingHours from "./WorkingHours/WorkingHours.vue";
 import FieldDependencyConfig from "./FieldDependency/FieldDependencyConfig.vue";
 import InviteAgents from "./InviteAgents.vue";
 import LucideMail from "~icons/lucide/mail";
@@ -13,6 +14,7 @@ import LucideUserPlus from "~icons/lucide/user-plus";
 import LucideUsers from "~icons/lucide/users";
 import ShieldCheck from "~icons/lucide/shield-check";
 import Briefcase from "~icons/lucide/briefcase";
+import LucideClock from "~icons/lucide/clock";
 import AssignmentRules from "./Assignment Rules/AssignmentRules.vue";
 import Settings from "~icons/lucide/settings-2";
 import {
@@ -129,6 +131,12 @@ export const tabs = computed(() => {
           label: __("SLA Policies"),
           icon: markRaw(ShieldCheck),
           component: markRaw(Sla),
+          condition: () => auth.isAdmin || auth.isManager,
+        },
+        {
+          label: __("Working Hours"),
+          icon: markRaw(LucideClock),
+          component: markRaw(WorkingHours),
           condition: () => auth.isAdmin || auth.isManager,
         },
         {
@@ -252,6 +260,7 @@ type TabName =
   | "Invite Agents"
   | "Teams"
   | "SLA Policies"
+  | "Working Hours"
   | "Business Holidays"
   | "Assignment Rules"
   | "Field Dependencies"

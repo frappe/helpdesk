@@ -63,10 +63,7 @@
     </div>
   </div>
   <hr v-if="!props.isLast" />
-  <WorkDayModal
-    v-model="dialog"
-    :workDaysList="slaData.support_and_resolution"
-  />
+  <WorkDayModal v-model="dialog" :workDaysList="props.rows" />
 </template>
 
 <script setup lang="ts">
@@ -78,7 +75,6 @@ import {
   getGridTemplateColumnsForTable,
   getTimeFormat,
 } from "@/utils";
-import { slaData } from "@/stores/sla";
 import { __ } from "@/translation";
 
 interface Column {
@@ -99,6 +95,7 @@ interface WorkDay {
 const props = defineProps<{
   columns: Column[];
   row: WorkDay;
+  rows: WorkDay[];
   isLast?: boolean;
 }>();
 
@@ -144,10 +141,8 @@ const deleteWorkDay = () => {
     return;
   }
 
-  const item = slaData.value.support_and_resolution.indexOf(props.row);
-  if (item !== -1) {
-    slaData.value.support_and_resolution.splice(item, 1);
-  }
+  const item = props.rows.indexOf(props.row);
+  if (item !== -1) props.rows.splice(item, 1);
 };
 
 const editWorkDay = () => {

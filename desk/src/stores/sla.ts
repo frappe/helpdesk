@@ -308,17 +308,22 @@ export function getBreakError(
   if (!day.break_start || !day.break_end) {
     return __("Set both break start and break end, or neither.");
   }
-  const [start, end, breakStart, breakEnd] = [
+  const [start, breakStart, breakEnd] = [
     day.start_time,
-    day.end_time,
     day.break_start,
     day.break_end,
   ].map(toMinutes);
+  const end = toEndMinutes(day.end_time);
   if (breakEnd <= breakStart) return __("Break end must be after break start.");
   if (breakStart <= start || breakEnd >= end) {
     return __("Break must be within working hours.");
   }
   return "";
+}
+
+/** Minutes since midnight for an end time: 00:00 ends the day, since a row never crosses midnight. */
+export function toEndMinutes(time?: string | null): number {
+  return toMinutes(time) || 24 * 60;
 }
 
 /** Minutes since midnight for an "H:MM" or "H:MM:SS" time, seconds as a fraction. */

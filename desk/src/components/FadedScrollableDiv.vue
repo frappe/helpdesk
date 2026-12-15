@@ -49,7 +49,7 @@ function updateMaskStyle() {
 
   // faded on left or top
   if (
-    (side.value == "right" && scrollLeft - 20 > clientWidth) ||
+    (side.value == "right" && scrollLeft + clientWidth >= scrollWidth - 1) ||
     (side.value == "bottom" && scrollTop + clientHeight >= scrollHeight)
   ) {
     maskStyle.value = `linear-gradient(to ${side.value}, transparent, black ${props.maskLength}px, black 100%, transparent);`;

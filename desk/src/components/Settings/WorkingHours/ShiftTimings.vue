@@ -1,0 +1,202 @@
+<template>
+  <section
+    class="flex min-w-0 flex-col gap-3 rounded-6 border border-outline-gray-2 p-4"
+    :aria-label="__('Shift timings')"
+  >
+    <div class="flex items-center gap-4">
+      <h2 class="shrink-0 text-base-medium text-ink-gray-8">
+        {{ __("Shift timings") }}
+      </h2>
+      <FadedScrollableDiv
+        orientation="horizontal"
+        class="flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]"
+      >
+        <div
+          class="ms-auto flex gap-3.5 whitespace-nowrap text-sm text-ink-gray-7"
+        >
+          <span
+            v-for="record in records"
+            :key="record.name"
+            class="inline-flex items-center gap-1.5"
+          >
+            <span
+              class="size-2.5 shrink-0 rounded-1 border"
+              :class="colorClass(record.color)"
+            />
+            {{ record.name }}
+          </span>
+        </div>
+      </FadedScrollableDiv>
+    </div>
+    <div class="overflow-x-auto">
+      <div ref="chart" class="flex min-w-[36rem] flex-col gap-1.5 pt-0.5">
+        <div class="relative ms-12 h-4 text-xs text-ink-gray-5">
+          <span
+            v-for="hour in TICKS"
+            :key="hour"
+            class="absolute top-0"
+            :style="{ left: `${(hour / 24) * 100}%` }"
+          >
+            {{ String(hour).padStart(2, "0") }}
+          </span>
+        </div>
+        <div
+          v-for="day in days"
+          :key="day.name"
+          class="flex items-center gap-2"
+          :data-day="day.name"
+        >
+          <span class="w-10 shrink-0 text-sm text-ink-gray-7">
+            {{ day.name.slice(0, 3) }}
+          </span>
+          <div
+            class="relative flex-1 rounded-4 bg-surface-gray-1"
+            :style="{ height: `${day.height}px` }"
+          >
+            <button
+              v-for="bar in day.bars"
+              :key="bar.name"
+              type="button"
+              class="absolute flex items-center whitespace-nowrap rounded-3 border px-2 text-xs font-medium hover:brightness-95"
+              :class="colorClass(bar.color)"
+              :style="bar.style"
+              :title="bar.fullText"
+              :aria-label="bar.fullText"
+              @click="emit('open', bar.name)"
+            >
+              <span
+                v-if="bar.outside"
+                class="absolute text-ink-gray-8"
+                :class="
+                  bar.outside === 'after'
+                    ? 'start-full ms-1.5'
+                    : 'end-full me-1.5'
+                "
+              >
+                {{ bar.text }}
+              </span>
+              <span v-else class="truncate">{{ bar.text }}</span>
+            </button>
+            <div
+              v-if="day.index === now.dayIndex"
+              class="pointer-events-none absolute -bottom-1 -top-1 w-0.5 rounded-full bg-surface-gray-9"
+              :style="{ left: `${(now.minutes / MINUTES_IN_DAY) * 100}%` }"
+              :aria-label="__('Now')"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import { useElementSize, useNow } from "@vueuse/core";
+import { dayjs } from "frappe-ui";
+import FadedScrollableDiv from "@/components/FadedScrollableDiv.vue";
+import {
+  colorClass,
+  formatMinutes,
+  MINUTES_IN_DAY,
+  rowSpan,
+  WEEKDAYS,
+  type WorkingHoursRecord,
+} from "./workingHours";
+
+const props = defineProps<{ records: WorkingHoursRecord[] }>();
+const emit = defineEmits<{ open: [name: string] }>();
+
+const TICKS = [0, 4, 8, 12, 16, 20];
+const LANE_HEIGHT = 22;
+const SINGLE_LANE_HEIGHT = 44;
+const DAY_LABEL_WIDTH = 48;
+// Bar labels are text-xs medium; 4% covers its letter spacing, 16px the bar padding.
+const canvas = document.createElement("canvas").getContext("2d")!;
+canvas.font = `500 12px ${getComputedStyle(document.body).fontFamily}`;
+const textWidth = (text: string) => canvas.measureText(text).width * 1.04 + 16;
+
+const chart = ref<HTMLElement>();
+const { width: chartWidth } = useElementSize(chart);
+const trackWidth = computed(() => chartWidth.value - DAY_LABEL_WIDTH);
+
+const currentTime = useNow({ interval: 60_000 });
+const now = computed(() => {
+  const timezone = window.timezone?.system;
+  const time = timezone
+    ? dayjs(currentTime.value).tz(timezone)
+    : dayjs(currentTime.value);
+  return {
+    dayIndex: (time.day() + 6) % 7,
+    minutes: time.hour() * 60 + time.minute(),
+  };
+});
+
+const days = computed(() =>
+  WEEKDAYS.map((name, index) => {
+    const shifts = shiftsOn(name);
+    const lanes = Math.max(1, ...shifts.map((shift) => shift.lane + 1));
+    const height = lanes === 1 ? SINGLE_LANE_HEIGHT : lanes * LANE_HEIGHT + 2;
+    return {
+      name,
+      index,
+      height,
+      bars: shifts.map((shift) => toBar(shift, lanes)),
+    };
+  })
+);
+
+/** The day's shifts by start; each takes the first line whose last shift has ended. */
+function shiftsOn(day: string) {
+  const shifts = props.records
+    .map((record) => {
+      const row = record.hours.find((item) => item.workday === day);
+      if (!row) return null;
+      const [start, end] = rowSpan(row);
+      return { name: record.name, color: record.color, start, end, lane: 0 };
+    })
+    .filter((shift) => shift !== null)
+    .sort((first, second) => first.start - second.start);
+  const laneEnds: number[] = [];
+  for (const shift of shifts) {
+    const free = laneEnds.findIndex((end) => end <= shift.start);
+    shift.lane = free === -1 ? laneEnds.length : free;
+    laneEnds[shift.lane] = shift.end;
+  }
+  return shifts;
+}
+
+function toBar(shift: ReturnType<typeof shiftsOn>[number], lanes: number) {
+  const left = shift.start / MINUTES_IN_DAY;
+  const width = (shift.end - shift.start) / MINUTES_IN_DAY;
+  const fullText = `${shift.name} · ${formatMinutes(
+    shift.start
+  )}–${formatMinutes(shift.end)}`;
+  const shortText = `${shift.name} · ${formatMinutes(shift.start).slice(
+    0,
+    2
+  )}–${formatMinutes(shift.end).slice(0, 2)}`;
+  const barWidth = width * trackWidth.value - 2;
+  const text = textWidth(fullText) <= barWidth ? fullText : shortText;
+  let outside: "" | "after" | "before" = "";
+  if (textWidth(shortText) > barWidth) {
+    const roomAfter = (1 - left - width) * trackWidth.value;
+    outside = roomAfter >= textWidth(fullText) ? "after" : "before";
+  }
+  const top = lanes === 1 ? 2 : 2 + shift.lane * LANE_HEIGHT;
+  const height = lanes === 1 ? SINGLE_LANE_HEIGHT - 4 : LANE_HEIGHT - 2;
+  return {
+    name: shift.name,
+    color: shift.color,
+    fullText,
+    text: outside ? fullText : text,
+    outside,
+    style: {
+      left: `${left * 100}%`,
+      width: `calc(${width * 100}% - 2px)`,
+      top: `${top}px`,
+      height: `${height}px`,
+    },
+  };
+}
+</script>

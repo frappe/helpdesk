@@ -1,0 +1,127 @@
+import type { Locator, Page } from "@playwright/test";
+import { expect, test, uid, usePersona } from "../../helpers/fixtures";
+import { openSettings } from "../../helpers/settings";
+
+const WORKING_HOURS = "HD Working Hours";
+
+usePersona("manager");
+
+const created: string[] = [];
+
+test.afterEach(async ({ api }) => {
+  for (const name of created.splice(0)) {
+    if (await api.exists(WORKING_HOURS, { name })) await api.delete(WORKING_HOURS, name);
+  }
+});
+
+// Settings has no entry point below 640px (MobileLayout mounts no SettingsModal), so "phone" is the narrowest width it opens at.
+for (const [label, viewport] of [
+  ["desktop", null],
+  ["phone", { width: 640, height: 900 }],
+] as const) {
+  test(`working hours are created with a color, edited, renamed and deleted (${label})`, async ({ page, api }) => {
+    if (viewport) await page.setViewportSize(viewport);
+    const name = `Evening ${uid()}`;
+    const renamed = `${name} B`;
+    created.push(name, renamed);
+    await page.goto("/helpdesk/tickets");
+    const dialog = await openSettings(page, "Working Hours");
+
+    await dialog.getByRole("button", { name: "New", exact: true }).click();
+    await dialog.getByLabel("Name").fill(name);
+    await dialog.getByRole("button", { name: "Color" }).click();
+    await page.getByRole("menuitem", { name: "Violet" }).click();
+
+    const workday = page.getByRole("dialog", { name: /workday/ });
+    await rowMenu(page, tableRow(dialog, "Monday"), "Edit");
+    await workday.getByLabel("Start time").fill("16:00");
+    await workday.getByLabel("End time").fill("00:00");
+    await workday.getByLabel("End time").press("Tab");
+    await workday.getByRole("button", { name: "Save" }).click();
+    await expect(workday).toBeHidden();
+
+    await dialog.getByRole("button", { name: "Add row" }).click();
+    await expect(page.getByRole("dialog", { name: "Add workday" })).toBeVisible();
+    await expect(workday.getByRole("combobox", { name: "Workday" })).toContainText("Saturday");
+    await workday.getByLabel("Start time").fill("10:00");
+    await workday.getByLabel("End time").fill("14:00");
+    await workday.getByLabel("End time").press("Tab");
+    await workday.getByRole("button", { name: "Save" }).click();
+    await expect(workday).toBeHidden();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+
+    await expect.poll(() => api.exists(WORKING_HOURS, { name })).toBeTruthy();
+    const saved = await api.get(WORKING_HOURS, name);
+    expect(saved.color).toBe("Violet");
+    expect(hoursOf(saved)).toEqual([
+      ["Monday", "16:00:00", "0:00:00"],
+      ["Tuesday", "9:00:00", "17:00:00"],
+      ["Wednesday", "9:00:00", "17:00:00"],
+      ["Thursday", "9:00:00", "17:00:00"],
+      ["Friday", "9:00:00", "17:00:00"],
+      ["Saturday", "10:00:00", "14:00:00"],
+    ]);
+
+    await dialog.getByRole("button", { name, exact: true }).click();
+    const row = dialog.getByRole("button", { name: new RegExp(name) });
+    await expect(row).toContainText("Mon 16:00–00:00 · Tue–Fri 09:00–17:00 · Sat 10:00–14:00");
+
+    await dialog.getByRole("radio", { name: "Coverage" }).click();
+    await expect(dialog.getByRole("heading", { name: "Shift timings" })).toBeVisible();
+    const bar = dialog.locator('[data-day="Monday"]').getByRole("button", { name: `${name} · 16:00–00:00` });
+    await expect(bar).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "When no shift works" })).toBeVisible();
+    await bar.click();
+
+    await dialog.getByLabel("Name").fill(renamed);
+    await dialog.getByRole("button", { name: "Color" }).click();
+    await page.getByRole("menuitem", { name: "Teal" }).click();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    // Rename runs first, then the other fields, so wait for the color.
+    await expect
+      .poll(async () => (await api.exists(WORKING_HOURS, { name: renamed })) && (await api.get(WORKING_HOURS, renamed)).color)
+      .toBe("Teal");
+    await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+    expect(await api.exists(WORKING_HOURS, { name })).toBeFalsy();
+
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    const confirm = page.getByRole("dialog", { name: "Delete working hours" });
+    await expect(confirm).toContainText(`Delete "${renamed}"?`);
+    await confirm.getByRole("button", { name: "Delete" }).click();
+    await expect.poll(() => api.exists(WORKING_HOURS, { name: renamed })).toBeFalsy();
+    await expect(dialog.getByRole("button", { name: "New", exact: true })).toBeVisible();
+
+    // Nothing in the modal scrolls the page sideways; the chart scrolls in its own card.
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+}
+
+test("a name is required and a row cannot end before it starts", async ({ page }) => {
+  await page.goto("/helpdesk/tickets");
+  const dialog = await openSettings(page, "Working Hours");
+  await dialog.getByRole("button", { name: "New", exact: true }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByText("Enter a name.")).toBeVisible();
+
+  await rowMenu(page, tableRow(dialog, "Monday"), "Edit");
+  const workday = page.getByRole("dialog", { name: "Edit workday" });
+  await workday.getByLabel("Start time").fill("18:00");
+  await workday.getByLabel("End time").fill("06:00");
+  await workday.getByRole("button", { name: "Save" }).click();
+  await expect(workday.getByText("End time must be after start time")).toBeVisible();
+});
+
+function hoursOf(doc: { hours: Record<string, string>[] }) {
+  return doc.hours.map((row) => [row.workday, row.start_time, row.end_time]);
+}
+
+/** A work day row, found by the value selected in its dropdown. */
+function tableRow(dialog: Locator, value: string) {
+  return dialog.locator("div.grid").filter({ has: dialog.page().locator(`select option:checked[value="${value}"]`) });
+}
+
+async function rowMenu(page: Page, row: Locator, action: string) {
+  await row.getByRole("button").click();
+  await page.getByRole("menuitem", { name: action }).click();
+}

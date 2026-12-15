@@ -151,7 +151,7 @@
 import { ref, reactive, computed, watch } from "vue";
 import { Dialog, FormControl, Button, Checkbox, toast } from "frappe-ui";
 import { __ } from "@/translation";
-import { getBreakError, toMinutes } from "@/stores/sla";
+import { getBreakError, toEndMinutes, toMinutes } from "@/stores/sla";
 import type { HDServiceDay } from "@/types/doctypes";
 
 type WorkDayRow = Partial<
@@ -248,7 +248,7 @@ function validateTimeRange() {
     if (!workDayData.end_time) errors.end_time = __("End time is required");
     return false;
   }
-  if (toMinutes(workDayData.start_time) >= toMinutes(workDayData.end_time)) {
+  if (toMinutes(workDayData.start_time) >= toEndMinutes(workDayData.end_time)) {
     errors.end_time = __("End time must be after start time");
     return false;
   }
@@ -264,7 +264,8 @@ function validateBreak() {
 /** End a newly picked break an hour later, within the working hours. */
 function setDefaultBreakEnd(breakStart: string) {
   if (!breakStart) return;
-  const dayEnd = workDayData.end_time ? toMinutes(workDayData.end_time) : MINUTES_IN_DAY - 1;
+  // 23:59 at most: a time input has no 24:00
+  const dayEnd = Math.min(toEndMinutes(workDayData.end_time), MINUTES_IN_DAY - 1);
   const breakEnd = Math.floor(Math.min(toMinutes(breakStart) + DEFAULT_BREAK_MINUTES, dayEnd));
   workDayData.break_end = formatTimeToHHMMSS(`${Math.floor(breakEnd / 60)}:${breakEnd % 60}`);
 }
@@ -392,8 +393,9 @@ watch(
   () => dialog.value.show,
   (isOpen) => {
     if (!isOpen) return;
-    if (dialog.value.isEditing && dialog.value.data) loadForm(dialog.value.data);
-    else resetForm();
+    resetForm();
+    // Add can come prefilled too, e.g. with the next free day
+    if (dialog.value.data) loadForm(dialog.value.data);
   }
 );
 </script>

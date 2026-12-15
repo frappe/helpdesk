@@ -64,7 +64,10 @@
     </Popover>
   </div>
   <div class="mt-5">
-    <SlaWorkDaysList />
+    <SlaWorkDaysList
+      :rows="slaData.support_and_resolution"
+      :error="slaDataErrors.support_and_resolution"
+    />
   </div>
 </template>
 
@@ -77,7 +80,7 @@ import {
   resetHolidayData,
 } from "@/stores/holidayList";
 import { watchDebounced } from "@vueuse/core";
-import { slaData, validateSlaData } from "@/stores/sla";
+import { slaData, slaDataErrors, validateSlaData } from "@/stores/sla";
 
 const createNewHolidayList = () => {
   setActiveSettingsTab("Business Holidays");
