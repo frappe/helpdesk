@@ -15,6 +15,8 @@ STEPS = {
 }
 # Unavailable: the whole pool is this step only when every agent is Unavailable
 LAST_STEP = 7
+# Deactivated agents (HD Agent is_active = 0) never get a ticket
+INACTIVE_STEP = 8
 
 # "Based on Field" assigns through the document field, so it has no pool to rank.
 POOL_FIELDS = {
@@ -27,7 +29,8 @@ POOL_FIELDS = {
 class HelpdeskAssignmentRule(AssignmentRule):
     def get_user(self, doc):
         """Pick from the first step in STEPS that has agents of the rule, in the rule's normal order.
-        Nobody is left out, so a ticket is always assigned."""
+        Only deactivated agents are left out, so a ticket is assigned unless all are deactivated.
+        """
         # Frappe's round robin indexes the user list, so a rule left without
         # users would fail every save of a matching ticket.
         if self.rule == "Round Robin" and not self.users:
@@ -40,6 +43,8 @@ class HelpdeskAssignmentRule(AssignmentRule):
 
         steps = get_steps([row.user for row in original_pool])
         first_step = min(steps.values())
+        if first_step == INACTIVE_STEP:
+            return None
         preferred_pool = [row for row in original_pool if steps[row.user] == first_step]
         if len(preferred_pool) == len(original_pool):
             return super().get_user(doc)
@@ -59,7 +64,7 @@ def get_steps(users: list[str]) -> dict[str, int]:
     agents = frappe.get_all(
         "HD Agent",
         filters={"user": ["in", users]},
-        fields=["name", "user", "availability"],
+        fields=["name", "user", "availability", "is_active"],
     )
     # Off: every agent counts as "Any time", so the order is Active → Away → all.
     shifts = (
@@ -69,6 +74,9 @@ def get_steps(users: list[str]) -> dict[str, int]:
     )
     steps = {}
     for agent in agents:
+        if not agent.is_active:
+            steps[agent.user] = INACTIVE_STEP
+            continue
         category = categories.get(agent.availability) or "Active"
         steps[agent.user] = STEPS.get((shifts.get(agent.name), category), LAST_STEP)
     return {user: steps.get(user, STEPS[(None, "Active")]) for user in users}

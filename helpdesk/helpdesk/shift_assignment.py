@@ -69,6 +69,9 @@ def move_tickets_due_before_next_shift():
         returns = back_at[todo.allocated_to]
         if not due or (returns and get_datetime(due) >= returns):
             continue
+        # Another assignee who works now (or any time) keeps the ticket; read now, as an earlier move may have added one.
+        if any(user not in back_at for user in open_assignees(ticket.name)):
+            continue
 
         # one failing ticket must not stop the others
         frappe.db.savepoint("shift_end_move")
@@ -107,6 +110,18 @@ def get_off_shift_agents(at: datetime) -> dict[str, datetime | None]:
     }
 
 
+def open_assignees(ticket: str) -> list[str]:
+    return frappe.get_all(
+        "ToDo",
+        filters={
+            "reference_type": "HD Ticket",
+            "reference_name": ticket,
+            "status": "Open",
+        },
+        pluck="allocated_to",
+    )
+
+
 def without_breaks(name: str):
     """A copy of the record with no breaks: a break is not a shift end."""
     doc = frappe.copy_doc(frappe.get_cached_doc("HD Working Hours", name))
@@ -122,7 +137,7 @@ def move_ticket(ticket, agent: str):
         return
     rule = frappe.get_doc("Assignment Rule", rule_name)
     fieldname = POOL_FIELDS.get(rule.rule)
-    if rule.disabled or not fieldname:
+    if rule.disabled or not fieldname or rule.is_rule_not_applicable_today():
         return
 
     pool = [row for row in rule.get(fieldname) if row.user != agent]

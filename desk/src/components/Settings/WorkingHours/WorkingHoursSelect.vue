@@ -88,8 +88,9 @@ const props = defineProps<{
 const model = defineModel<string[]>({ required: true });
 
 // A link to a record the list has not loaded yet still shows, in gray.
+// Each name once: a script can link the same hours twice.
 const selected = computed(() =>
-  model.value.map(
+  [...new Set(model.value)].map(
     (name) =>
       props.records.find((record) => record.name === name) || {
         name,
@@ -107,10 +108,11 @@ const options = computed(() => {
       {
         label: __("Create working hours"),
         icon: "lucide-plus",
-        onClick: () => {
-          setActiveSettingsTab("Working Hours");
-          activeWorkingHours.value = "new";
-        },
+        onClick: () =>
+          setActiveSettingsTab(
+            "Working Hours",
+            () => (activeWorkingHours.value = "new")
+          ),
       },
     ];
   }

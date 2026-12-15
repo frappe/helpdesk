@@ -137,6 +137,19 @@ class TestShiftAssignment(IntegrationTestCase):
             with self.subTest(at=moment), freeze_time(moment):
                 self.assertEqual(rule.get_user(make_ticket(subject="Union")), expected)
 
+    def test_deactivated_agent_gets_no_ticket(self):
+        on_shift = make_agent("shift_inactive_on@test.com", first_name="On")
+        off_shift = make_agent("shift_inactive_off@test.com", first_name="Off")
+        link_shifts(on_shift, make_shift("08:00", "17:00"))
+        link_shifts(off_shift, make_shift("18:00", "20:00"))
+        rule = self.make_rule([on_shift, off_shift])
+        frappe.db.set_value("HD Agent", on_shift, "is_active", 0)
+
+        with freeze_time(at(10)):
+            self.assertEqual(rule.get_user(make_ticket(subject="Inactive")), off_shift)
+            frappe.db.set_value("HD Agent", off_shift, "is_active", 0)
+            self.assertIsNone(rule.get_user(make_ticket(subject="Inactive")))
+
     def test_load_balancing_ranks_the_pool_too(self):
         on_shift = make_agent("shift_lb_on@test.com", first_name="LB On")
         off_shift = make_agent("shift_lb_off@test.com", first_name="LB Off")

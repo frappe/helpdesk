@@ -142,7 +142,10 @@ import { slaData, slaDataErrors, validateSlaData } from "@/stores/sla";
 const workingHoursList = useWorkingHoursList();
 
 const workingHours = computed({
-  get: () => slaData.value.working_hours.map((row) => row.working_hours),
+  // each name once, so a record linked twice shows and saves once
+  get: () => [
+    ...new Set(slaData.value.working_hours.map((row) => row.working_hours)),
+  ],
   set: (names: string[]) => {
     // keep the loaded rows, so an unchanged selection leaves the form clean
     slaData.value.working_hours = names.map(
@@ -186,35 +189,21 @@ const selectHolidayList = (name: string) => {
   validateSlaData("holiday_list");
 };
 
-const openWorkingHours = (name: string) => {
-  setActiveSettingsTab("Working Hours");
-  activeWorkingHours.value = name;
-};
+const openWorkingHours = (name: string) =>
+  setActiveSettingsTab(
+    "Working Hours",
+    () => (activeWorkingHours.value = name)
+  );
 
-const createNewHolidayList = () => {
-  setActiveSettingsTab("Business Holidays");
-  holidayListActiveScreen.value = {
-    screen: "view",
-    data: null,
-    previousScreen: {
-      screen: "view",
-      data: slaData.value.name,
-    },
-  };
-  resetHolidayData();
+const openHolidayList = (data: any) => {
+  const previousScreen = { screen: "view", data: slaData.value.name };
+  setActiveSettingsTab("Business Holidays", () => {
+    holidayListActiveScreen.value = { screen: "view", data, previousScreen };
+    if (!data) resetHolidayData();
+  });
 };
-
-const editHolidayList = (data: any) => {
-  setActiveSettingsTab("Business Holidays");
-  holidayListActiveScreen.value = {
-    screen: "view",
-    data: data,
-    previousScreen: {
-      screen: "view",
-      data: slaData.value.name,
-    },
-  };
-};
+const createNewHolidayList = () => openHolidayList(null);
+const editHolidayList = (data: any) => openHolidayList(data);
 
 const holidayListData = createListResource({
   doctype: "HD Service Holiday List",

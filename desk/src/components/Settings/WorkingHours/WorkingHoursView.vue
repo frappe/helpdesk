@@ -180,6 +180,8 @@ const props = defineProps<{ name: string }>();
 const emit = defineEmits<{ saved: [] }>();
 
 const isNew = props.name === "new";
+// The record's name once it exists: a retry after a failed agents save updates it, not inserts again.
+const savedName = ref(isNew ? "" : props.name);
 const doc = ref({
   working_hours_name: "",
   color: "Blue",
@@ -256,7 +258,7 @@ async function save() {
   if (!validate()) return;
   saving.value = true;
   try {
-    const name = isNew ? await insert() : await update();
+    const name = savedName.value ? await update() : await insert();
     await saveMembers(name);
     toast.success(__("Working hours saved."));
     emit("saved");
@@ -304,6 +306,7 @@ async function insert(): Promise<string> {
       working_hours_name: doc.value.working_hours_name.trim(),
     },
   });
+  savedName.value = saved.name;
   return saved.name;
 }
 
@@ -311,22 +314,23 @@ async function insert(): Promise<string> {
 async function update(): Promise<string> {
   await call("frappe.client.set_value", {
     doctype: DOCTYPE,
-    name: props.name,
+    name: savedName.value,
     fieldname: { color: doc.value.color, hours: doc.value.hours },
   });
   const newName = doc.value.working_hours_name.trim();
-  if (newName === props.name) return props.name;
+  if (newName === savedName.value) return savedName.value;
   // The fields are saved now; if the rename fails, only the name stays unsaved.
   initial.value = JSON.stringify({
     ...doc.value,
-    working_hours_name: props.name,
+    working_hours_name: savedName.value,
   });
   emit("saved");
-  return call("frappe.client.rename_doc", {
+  savedName.value = await call("frappe.client.rename_doc", {
     doctype: DOCTYPE,
-    old_name: props.name,
+    old_name: savedName.value,
     new_name: newName,
   });
+  return savedName.value;
 }
 
 async function confirmDelete() {
@@ -392,10 +396,15 @@ function leave() {
 }
 
 function openSlaPolicy(name: string) {
-  if (isDirty.value)
-    return toast.warning(__("Save or discard your changes first."));
-  setActiveSettingsTab("SLA Policies");
-  slaActiveScreen.value = { screen: "view", data: { name }, fetchData: true };
+  setActiveSettingsTab(
+    "SLA Policies",
+    () =>
+      (slaActiveScreen.value = {
+        screen: "view",
+        data: { name },
+        fetchData: true,
+      })
+  );
 }
 
 watch(isDirty, (dirty) => (disableSettingModalOutsideClick.value = dirty));

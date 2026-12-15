@@ -72,7 +72,9 @@
       </div>
     </template>
   </Dialog>
+  <!-- mounted per ask: a reopened confirm was left aria-hidden by the modal's focus trap -->
   <ConfirmDialog
+    v-if="showConfirmDialog"
     v-model="showConfirmDialog"
     :title="__('Unsaved changes')"
     :message="
@@ -80,29 +82,26 @@
     "
     :onConfirm="
       () => {
-        if (nextActiveTab !== null) {
-          activeTab = nextActiveTab;
-        }
-        nextActiveTab = null;
-        showConfirmDialog = false;
         disableSettingModalOutsideClick = false;
+        pendingTabSwitch?.();
+        pendingTabSwitch = null;
       }
     "
     :onCancel="
       () => {
-        nextActiveTab = null;
+        pendingTabSwitch = null;
       }
     "
   />
 </template>
 <script setup lang="ts">
 import { Dialog, Tooltip } from "frappe-ui";
-import { ModelRef, ref } from "vue";
+import { computed, ModelRef } from "vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import {
   activeTab,
   disableSettingModalOutsideClick,
-  nextActiveTab,
+  pendingTabSwitch,
   tabs,
 } from "./settingsModal";
 
@@ -110,7 +109,12 @@ const show: ModelRef<boolean> = defineModel();
 const isCloudOverlayOpen = () =>
   !!document.querySelector("fc-cloud-settings[overlay-open]");
 
-const showConfirmDialog = ref(false);
+const showConfirmDialog = computed({
+  get: () => Boolean(pendingTabSwitch.value),
+  set: (open: boolean) => {
+    if (!open) pendingTabSwitch.value = null;
+  },
+});
 
 // runs once per open: opened on a low tab (e.g. Billing), show its whole group
 function revealActiveGroup(nav) {
@@ -126,7 +130,6 @@ function onTabChange(tab) {
     activeTab.value = tab;
     return;
   }
-  nextActiveTab.value = tab;
-  showConfirmDialog.value = true;
+  pendingTabSwitch.value = () => (activeTab.value = tab);
 }
 </script>

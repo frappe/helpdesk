@@ -110,6 +110,54 @@ class TestShiftEndJob(IntegrationTestCase):
 
         self.assertEqual(assignees(ticket), [self.nina])
 
+    def test_never_moves_to_a_deactivated_agent(self):
+        for agent in [self.priya, self.sam]:
+            frappe.db.set_value("HD Agent", agent, "is_active", 0)
+            # the class shares one transaction, so later tests would see them deactivated
+            self.addCleanup(frappe.db.set_value, "HD Agent", agent, "is_active", 1)
+        ticket = self.assigned_ticket(self.nina, response_by=BEFORE_NEXT_SHIFT)
+
+        run_job()
+
+        self.assertEqual(assignees(ticket), [self.nina])
+
+    def test_another_assignee_who_works_keeps_the_ticket(self):
+        ticket = self.assigned_ticket(self.nina, response_by=BEFORE_NEXT_SHIFT)
+        assign_to.add(
+            {"assign_to": [self.priya], "doctype": "HD Ticket", "name": ticket}
+        )
+
+        run_job()
+
+        self.assertCountEqual(assignees(ticket), [self.nina, self.priya])
+
+    def test_two_off_shift_assignees_get_one_teammate(self):
+        ticket = self.assigned_ticket(self.nina, response_by=BEFORE_NEXT_SHIFT)
+        assign_to.add(
+            {"assign_to": [self.omar], "doctype": "HD Ticket", "name": ticket}
+        )
+
+        run_job()
+
+        on_shift = [
+            agent for agent in assignees(ticket) if agent in [self.priya, self.sam]
+        ]
+        self.assertEqual(len(on_shift), 1)
+        self.assertEqual(len(assignees(ticket)), 2)
+
+    def test_rule_off_today_moves_nothing(self):
+        rule = frappe.get_doc(
+            "Assignment Rule",
+            frappe.db.get_value("HD Team", self.team, "assignment_rule"),
+        )
+        rule.set("assignment_days", [{"day": "Tuesday"}])
+        rule.save(ignore_permissions=True)
+        ticket = self.assigned_ticket(self.nina, response_by=BEFORE_NEXT_SHIFT)
+
+        run_job()
+
+        self.assertEqual(assignees(ticket), [self.nina])
+
     def assigned_ticket(self, agent: str, **values) -> str:
         """A team ticket assigned only to `agent`, with the SLA fields in `values`."""
         ticket = make_ticket(subject="Shift end").name
