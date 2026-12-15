@@ -11,7 +11,6 @@ import { siteHeader } from "../helpers/site";
 
 // Flow is on only with an enabled provider and chat model: each run adds its own model, with a
 // fake key, so a parallel run that removes its model can't turn Flow off; both go after the run.
-// SHOTS=<folder> also saves screenshots there.
 const PROVIDER = "cerebras";
 const MODEL = `Helpdesk flow settings spec model ${uid()}`;
 const ITEMS = [
@@ -55,6 +54,7 @@ test.afterAll(async ({ api }) => {
       .catch(() => api.update(doctype, name, { enabled: 0 }));
 });
 
+// SHOTS=<folder> saves screenshots there
 async function shot(page: Page, name: string) {
   if (process.env.SHOTS)
     await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });

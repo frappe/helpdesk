@@ -153,13 +153,13 @@ export default defineConfig(async ({ mode }) => {
         "prosemirror-tables",
         // shared/ imports it from outside desk/
         "vuedraggable",
-        // @whatsapp/ui imports these from a whatsapp checkout, which has no node_modules;
-        // lang-python, lint and the lezer grammars nest their own @codemirror copies, and
-        // a second copy drops the syntax colours and lint marks in the code editor
+        // @whatsapp/ui imports these from a whatsapp checkout, which has no node_modules
         "@vueuse/core",
         "@codemirror/autocomplete",
         "@codemirror/state",
         "@codemirror/view",
+        // lang-python, lint and the lezer grammars nest their own copies: a second copy
+        // drops the syntax colours and lint marks in the code editor
         "@codemirror/language",
         "@lezer/common",
       ],
