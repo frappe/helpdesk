@@ -17,7 +17,7 @@ export interface WorkingHoursRecord {
   hours: HoursRow[];
 }
 
-/** The open record on Settings › Working Hours: a name, "new", or null for the list. */
+/** The open record on Settings › Working Hours: a name, "" for a new one (no name is empty), or null for the list. */
 export const activeWorkingHours = ref<string | null>(null);
 
 /** All records with their hours; one cached resource shared by every caller. */
@@ -108,6 +108,23 @@ export const COLORS: Record<string, string> = {
 };
 
 export const colorClass = (color: string) => COLORS[color] || COLORS.Gray;
+
+// Solid dots: the pale bar fill is too faint at 10px. Tailwind builds no bg-ink-*, so bg-current takes the ink.
+const DOTS: Record<string, string> = {
+  Gray: "bg-current text-ink-gray-5",
+  Blue: "bg-current text-ink-blue-5",
+  Cyan: "bg-current text-ink-cyan-5",
+  Teal: "bg-current text-ink-teal-5",
+  Green: "bg-current text-ink-green-5",
+  Yellow: "bg-current text-ink-yellow-5",
+  Amber: "bg-current text-ink-amber-5",
+  Orange: "bg-current text-ink-orange-5",
+  Pink: "bg-current text-ink-pink-5",
+  Purple: "bg-current text-ink-purple-5",
+  Violet: "bg-current text-ink-violet-5",
+};
+
+export const dotClass = (color: string) => DOTS[color] || DOTS.Gray;
 
 /** "08:00" for 480; 1440 (midnight as an end) shows as "00:00". */
 export function formatMinutes(minutes: number): string {

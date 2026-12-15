@@ -1,0 +1,263 @@
+import type { Locator, Page } from "@playwright/test";
+import type { Api } from "../../helpers/api";
+import { expect, test, uid, usePersona } from "../../helpers/fixtures";
+import { createThrowawayAgent, openSettings } from "../../helpers/settings";
+
+const WORKING_HOURS = "HD Working Hours";
+const SLA = "HD Service Level Agreement";
+const HOLIDAYS = "HD Service Holiday List";
+const PRIORITIES = ["Low", "Medium", "High", "Urgent"];
+
+usePersona("admin");
+
+// SLAs first: they link the working hours and the holiday lists.
+const created: { doctype: string; name: string }[] = [];
+
+test.afterEach(async ({ api }) => {
+  // inactive and unlinked, so other specs never assign to them and the records can go
+  for (const agent of await agentNames(api)) {
+    await api.update("HD Agent", agent, { is_active: 0, working_hours: [] });
+  }
+  const order = [SLA, WORKING_HOURS, HOLIDAYS];
+  const records = created.splice(0).sort((a, b) => order.indexOf(a.doctype) - order.indexOf(b.doctype));
+  for (const { doctype, name } of records) {
+    if (await api.exists(doctype, { name })) await api.delete(doctype, name);
+  }
+});
+
+// Settings has no entry point below 640px (MobileLayout mounts no SettingsModal).
+for (const [label, viewport] of [
+  ["desktop", null],
+  ["phone", { width: 640, height: 900 }],
+] as const) {
+  test(`the list shows solid color dots, whole agent names and a keyboard "+n more" (${label})`, async ({ page, api }) => {
+    if (viewport) await page.setViewportSize(viewport);
+    const gray = await createRecord(api, "Gray hours", "Gray", "08:00:00", "17:00:00");
+    const agents = await linkAgents(api, gray, 4);
+    await page.goto("/helpdesk/tickets");
+    const dialog = await openSettings(page, "Working Hours");
+
+    const row = dialog.getByRole("button", { name: new RegExp(gray) });
+    const dot = row.locator(".size-2\\.5").first();
+    // bg-current: the dot is filled with its own ink color, not the pale bar fill
+    const { background, ink } = await dot.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { background: style.backgroundColor, ink: style.color };
+    });
+    expect(background).toBe(ink);
+    expect(background).not.toBe("rgba(0, 0, 0, 0)");
+
+    await expect(row).toContainText(`${agents[0]}, ${agents[1]}`);
+    const more = row.getByRole("button", { name: "+2 more" });
+    // Tab from the row, as a keyboard user does: the tooltip opens on keyboard focus only.
+    // Again on a miss: a list reload while the tooltip waits to open can close it.
+    await expect(async () => {
+      await row.focus();
+      await page.keyboard.press("Tab");
+      await expect(more).toBeFocused();
+      await expect(page.getByText(`${agents[2]}, ${agents[3]}`, { exact: true }).first()).toBeVisible({ timeout: 3_000 });
+    }).toPass({ timeout: 20_000 });
+    await page.keyboard.press("Enter");
+    // the trigger keeps the list open; the row itself opens the record
+    await expect(dialog.getByRole("textbox", { name: "Name" })).toBeHidden();
+    await row.focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(gray);
+  });
+
+  test(`delete says "1 agent uses" and "2 agents and 1 SLA policy use" (${label})`, async ({ page, api }) => {
+    if (viewport) await page.setViewportSize(viewport);
+    const single = await createRecord(api, "Single", "Blue", "08:00:00", "17:00:00");
+    const shared = await createRecord(api, "Shared", "Violet", "16:00:00", "00:00:00");
+    const [first, second, third] = await agentIds(api, 3);
+    await api.update("HD Agent", first, { is_active: 1, working_hours: [{ working_hours: single }] });
+    for (const agent of [second, third]) {
+      await api.update("HD Agent", agent, { is_active: 1, working_hours: [{ working_hours: shared }] });
+    }
+    await createSla(api, [shared]);
+    await page.goto("/helpdesk/tickets");
+    const dialog = await openSettings(page, "Working Hours");
+
+    await expectDeleteMessage(page, dialog, single, `1 agent uses "${single}". Move it to other working hours first.`);
+    await expectDeleteMessage(
+      page,
+      dialog,
+      shared,
+      `2 agents and 1 SLA policy use "${shared}". Move them to other working hours first.`,
+    );
+  });
+
+  test(`the SLA chart legend lists every record with its agent count (${label})`, async ({ page, api }) => {
+    if (viewport) await page.setViewportSize(viewport);
+    const long = "with a long name for the legend";
+    const morning = await createRecord(api, `Morning ${long}`, "Teal", "08:00:00", "17:00:00");
+    const evening = await createRecord(api, `Evening ${long}`, "Purple", "16:00:00", "00:00:00");
+    const [first, second, third] = await agentIds(api, 3);
+    await api.update("HD Agent", first, { is_active: 1, working_hours: [{ working_hours: morning }] });
+    for (const agent of [second, third]) {
+      await api.update("HD Agent", agent, { is_active: 1, working_hours: [{ working_hours: evening }] });
+    }
+    const sla = await createSla(api, [morning, evening]);
+    await page.goto("/helpdesk/tickets");
+    const dialog = await openSettings(page, "SLA Policies");
+    await dialog.locator("div.cursor-pointer").filter({ has: page.getByText(sla, { exact: true }) }).click();
+
+    const chart = dialog.getByRole("region", { name: "Shift timings" });
+    // the form shows the chart once the working hours list has loaded the new records
+    await expect(chart).toBeAttached({ timeout: 30_000 });
+    for (const [record, count] of [
+      [morning, "1 agent"],
+      [evening, "2 agents"],
+    ]) {
+      const item = chart.locator("span[title]").filter({ hasText: record });
+      // the count first: the legend renders again when the agents load
+      await expect(item).toContainText(`· ${count}`);
+      await item.scrollIntoViewIfNeeded();
+      // whole, so no record is cut off by the legend's edge
+      await expect(item).toBeInViewport({ ratio: 1 });
+      const name = item.getByText(record, { exact: true });
+      expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    }
+    // the site has agents with no working hours, and the banner says so next to the counts
+    await expect(dialog.getByText(/agents? (has|have) no working hours and can get tickets at any time/)).toBeVisible();
+  });
+
+  test(`a record named "new" opens as that record (${label})`, async ({ page, api }) => {
+    if (viewport) await page.setViewportSize(viewport);
+    if (await api.exists(WORKING_HOURS, { name: "new" })) await api.delete(WORKING_HOURS, "new");
+    await api.insert(WORKING_HOURS, {
+      working_hours_name: "new",
+      color: "Green",
+      hours: [{ workday: "Monday", start_time: "10:00:00", end_time: "14:00:00" }],
+    });
+    created.push({ doctype: WORKING_HOURS, name: "new" });
+    await page.goto("/helpdesk/tickets");
+    const dialog = await openSettings(page, "Working Hours");
+
+    await dialog.getByRole("button", { name: /^new Mon 10:00–14:00/ }).click();
+    await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("new");
+    await expect(dialog.getByRole("button", { name: "Delete" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: /SLA policies on these hours/ })).toBeVisible();
+  });
+}
+
+test("Settings › Agents on a phone keeps the agent name whole and the working hours under it", async ({ page, api }) => {
+  await page.setViewportSize({ width: 640, height: 900 });
+  const [agent] = await agentIds(api, 1);
+  const name = `Polish Agent ${uid()}`;
+  await api.update("HD Agent", agent, { is_active: 1, agent_name: name });
+  await page.goto("/helpdesk/tickets");
+  const dialog = await openSettings(page, "Agents");
+  await dialog.getByPlaceholder("Search").fill(name);
+
+  const nameText = dialog.getByText(name, { exact: true });
+  await expect(nameText).toBeVisible();
+  expect(await nameText.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  const hours = dialog.getByRole("group", { name: `Working hours of ${name}` });
+  const [nameBox, hoursBox] = [await nameText.boundingBox(), await hours.boundingBox()];
+  expect(hoursBox!.y).toBeGreaterThan(nameBox!.y + nameBox!.height);
+});
+
+test("Coverage on a phone opens at the hour of the earliest shift", async ({ page, api }) => {
+  await page.setViewportSize({ width: 640, height: 900 });
+  await createRecord(api, "Coverage", "Amber", "16:00:00", "00:00:00");
+  await page.goto("/helpdesk/tickets");
+  const dialog = await openSettings(page, "Working Hours");
+  await dialog.getByRole("radio", { name: "Coverage" }).click();
+
+  const chart = dialog.getByRole("region", { name: "Shift timings" });
+  const scroller = chart.locator(".overflow-x-auto");
+  await expect(chart.getByRole("button").first()).toBeVisible();
+  // other specs add records too, so the test reads the earliest bar from the screen
+  await expect
+    .poll(() =>
+      scroller.evaluate((element) => {
+        const lefts = [...element.querySelectorAll<HTMLElement>("button")].map((bar) => bar.getBoundingClientRect().left);
+        // the day names take 48px and stay in place; the track scrolls under them
+        const trackStart = element.getBoundingClientRect().left + 48;
+        const hourWidth = (element.scrollWidth - 48) / 24;
+        const offset = Math.min(...lefts) - trackStart;
+        return offset >= -1 && offset < hourWidth;
+      }),
+    )
+    .toBe(true);
+});
+
+async function expectDeleteMessage(page: Page, dialog: Locator, record: string, message: string) {
+  await dialog.getByRole("button", { name: new RegExp(record) }).click();
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  const confirm = page.getByRole("dialog", { name: "Cannot delete" });
+  await expect(confirm).toContainText(message);
+  await confirm.getByRole("button", { name: "OK" }).click();
+  await expect(confirm).toBeHidden();
+  // the back button carries the record's name
+  await dialog.getByRole("button", { name: record, exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "New", exact: true })).toBeVisible();
+}
+
+async function createRecord(api: Api, prefix: string, color: string, start: string, end: string) {
+  const saved = await api.insert(WORKING_HOURS, {
+    working_hours_name: `${prefix} ${uid()}`,
+    color,
+    hours: [{ workday: "Monday", start_time: start, end_time: end }],
+  });
+  created.push({ doctype: WORKING_HOURS, name: saved.name as string });
+  return saved.name as string;
+}
+
+/** Links `count` agents to a record; returns their names in the list's order (by name). */
+async function linkAgents(api: Api, record: string, count: number) {
+  const ids = await agentIds(api, count);
+  const names: string[] = [];
+  for (const [index, agent] of ids.entries()) {
+    // sorted names, so the list shows the first two and the tooltip the rest
+    const name = `Polish ${String.fromCharCode(65 + index)} Longer Agent Name`;
+    await api.update("HD Agent", agent, { is_active: 1, agent_name: name, working_hours: [{ working_hours: record }] });
+    names.push(name);
+  }
+  return names;
+}
+
+/** The same agents every run: the site lets only 60 new users in an hour. */
+async function agentIds(api: Api, count: number) {
+  const ids: string[] = [];
+  for (let index = 1; index <= count; index++) {
+    const email = `wh-display-${index}@example.com`;
+    const user = await api.exists("User", { email });
+    ids.push(user ? user : ((await createThrowawayAgent(api, email)).name as string));
+  }
+  return ids;
+}
+
+async function agentNames(api: Api) {
+  const rows = await api.list("User", { filters: { email: ["like", "wh-display-%@example.com"] } });
+  return rows.map((row) => row.name as string);
+}
+
+async function createSla(api: Api, workingHours: string[]) {
+  const holidayList = `E2E Holidays ${uid()}`;
+  created.push({ doctype: HOLIDAYS, name: holidayList });
+  await api.insert(HOLIDAYS, {
+    holiday_list_name: holidayList,
+    from_date: "2027-01-01",
+    to_date: "2027-12-31",
+    holidays: [{ holiday_date: "2027-01-26", description: "Republic Day", weekly_off: 0 }],
+  });
+  const name = `E2E SLA ${uid()}`;
+  created.push({ doctype: SLA, name });
+  await api.insert(SLA, {
+    service_level: name,
+    holiday_list: holidayList,
+    enabled: 1,
+    default_sla: 0,
+    apply_sla_for_resolution: 1,
+    priorities: PRIORITIES.map((priority) => ({
+      priority,
+      response_time: 3600,
+      resolution_time: 86400,
+      default_priority: priority === "Medium" ? 1 : 0,
+    })),
+    working_hours: workingHours.map((working_hours) => ({ working_hours })),
+  });
+  return name;
+}

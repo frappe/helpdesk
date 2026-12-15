@@ -142,8 +142,11 @@ for (const [label, viewport] of [
     await expect(dialog.getByText("Select at least one working hours.")).toBeHidden();
     await expectBars(dialog, [`${hours} · 09:00–13:00`], "Wednesday");
     const chart = dialog.getByRole("region", { name: "Shift timings" });
-    const hidden = await chart.locator("div:has(> [data-day])").evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth);
-    expect(hidden).toBeLessThanOrEqual(0);
+    // On a phone the chart scrolls in its own card and opens at the first shift hour, so the bar is in view.
+    const bar = chart.locator('[data-day="Wednesday"]').getByRole("button").first();
+    // the day name, not the row: it stays at the left edge, so this scrolls the modal only
+    await bar.evaluate((element) => element.closest("[data-day]")!.firstElementChild!.scrollIntoView({ block: "center", inline: "nearest" }));
+    await expect(bar).toBeInViewport({ ratio: 0.9 });
 
     // Nothing in the modal scrolls the page sideways; the chart scrolls in its own card.
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

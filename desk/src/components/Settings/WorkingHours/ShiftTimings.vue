@@ -18,10 +18,10 @@
           :title="agentNames(record.name)"
         >
           <span
-            class="size-2.5 shrink-0 rounded-1 border"
-            :class="colorClass(record.color)"
+            class="size-2.5 shrink-0 rounded-1"
+            :class="dotClass(record.color)"
           />
-          <span class="truncate">{{ record.name }}</span>
+          <span class="min-w-0 break-words">{{ record.name }}</span>
           <span
             v-if="agents"
             class="shrink-0 whitespace-nowrap text-ink-gray-5"
@@ -31,8 +31,9 @@
         </span>
       </div>
     </div>
-    <div class="overflow-x-auto">
-      <div ref="chart" class="flex flex-col gap-1.5 pt-0.5">
+    <!-- below 36rem the bars scroll sideways; the day names stay in place -->
+    <div ref="scroller" class="overflow-x-auto">
+      <div ref="chart" class="flex min-w-[36rem] flex-col gap-1.5 pt-0.5">
         <div class="relative ms-12 h-4 text-xs text-ink-gray-5">
           <span
             v-for="hour in TICKS"
@@ -49,7 +50,9 @@
           class="flex items-center gap-2"
           :data-day="day.name"
         >
-          <span class="w-10 shrink-0 text-sm text-ink-gray-7">
+          <span
+            class="sticky start-0 z-10 -my-1 -me-2 flex w-12 shrink-0 items-center self-stretch bg-surface-elevation-2 py-1 pe-2 text-sm text-ink-gray-7"
+          >
             {{ day.name.slice(0, 3) }}
           </span>
           <div
@@ -95,12 +98,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watchEffect } from "vue";
 import { useElementSize, useNow } from "@vueuse/core";
 import { dayjs } from "frappe-ui";
 import { __ } from "@/translation";
 import {
   colorClass,
+  dotClass,
   formatMinutes,
   MINUTES_IN_DAY,
   rowSpan,
@@ -133,6 +137,7 @@ canvas.font = `500 12px ${getComputedStyle(document.body).fontFamily}`;
 const textWidth = (text: string) => canvas.measureText(text).width * 1.04 + 16;
 
 const chart = ref<HTMLElement>();
+const scroller = ref<HTMLElement>();
 const { width: chartWidth } = useElementSize(chart);
 const trackWidth = computed(() => chartWidth.value - DAY_LABEL_WIDTH);
 
@@ -258,4 +263,24 @@ function toBar(shift: ReturnType<typeof shiftsOn>[number], lanes: number) {
     },
   };
 }
+
+// On a narrow screen the chart opens, once, at the hour of the earliest shift.
+const firstStart = computed(() =>
+  Math.min(
+    ...props.records.flatMap((record) =>
+      record.hours.map((row) => rowSpan(row)[0])
+    )
+  )
+);
+let scrolled = false;
+watchEffect(
+  () => {
+    if (scrolled || !scroller.value || trackWidth.value <= 0) return;
+    if (!Number.isFinite(firstStart.value)) return;
+    scrolled = true;
+    const hour = Math.floor(firstStart.value / 60) * 60;
+    scroller.value.scrollLeft = (hour / MINUTES_IN_DAY) * trackWidth.value;
+  },
+  { flush: "post" }
+);
 </script>

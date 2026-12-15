@@ -14,7 +14,7 @@
         variant="solid"
         icon-left="lucide-plus"
         class="rtl:flex-row-reverse"
-        @click="activeWorkingHours = 'new'"
+        @click="activeWorkingHours = ''"
       />
     </template>
     <template #header-bottom>
@@ -62,20 +62,24 @@
         </div>
         <hr class="mx-2 mt-2 hidden md:block" />
         <template v-for="(record, index) in records.data" :key="record.name">
-          <button
-            type="button"
-            class="grid min-h-14 w-full items-center gap-1 rounded-4 px-2 py-3 text-start hover:bg-surface-sidebar md:gap-4"
+          <!-- not a <button>: it holds the focusable "+n more" -->
+          <div
+            role="button"
+            tabindex="0"
+            class="grid min-h-14 w-full cursor-pointer items-center gap-1 rounded-4 px-2 py-3 text-start outline-none hover:bg-surface-sidebar focus-visible:ring-2 focus-visible:ring-outline-gray-3 md:gap-4"
             :class="COLUMNS"
             @click="activeWorkingHours = record.name"
+            @keydown.enter.self="activeWorkingHours = record.name"
+            @keydown.space.self.prevent="activeWorkingHours = record.name"
           >
             <span
               class="flex min-w-0 items-center gap-2 text-base-medium text-ink-gray-8"
             >
               <span
-                class="size-2.5 shrink-0 rounded-1 border"
-                :class="colorClass(record.color)"
+                class="size-2.5 shrink-0 rounded-1"
+                :class="dotClass(record.color)"
               />
-              <span class="truncate">{{ record.name }}</span>
+              <span class="min-w-0 break-words">{{ record.name }}</span>
             </span>
             <span
               class="flex min-w-0 flex-wrap gap-x-1 text-sm text-ink-gray-7"
@@ -97,24 +101,30 @@
                 class="shrink-0"
                 hide-name
               />
-              <span class="truncate">{{ agentsOf(record.name).names }}</span>
-              <Tooltip
-                v-if="agentsOf(record.name).rest"
-                :text="agentsOf(record.name).rest"
-              >
-                <span class="ms-1 shrink-0 text-ink-gray-5">
-                  {{
-                    __("+{0} more", [
-                      String(agentsOf(record.name).all.length - 2),
-                    ])
-                  }}
-                </span>
-              </Tooltip>
+              <span class="min-w-0">
+                {{ agentsOf(record.name).names }}
+                <Tooltip
+                  v-if="agentsOf(record.name).rest"
+                  :text="agentsOf(record.name).rest"
+                >
+                  <button
+                    type="button"
+                    class="whitespace-nowrap rounded-2 text-ink-gray-5 outline-none hover:text-ink-gray-8 focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+                    @click.stop
+                  >
+                    {{
+                      __("+{0} more", [
+                        String(agentsOf(record.name).all.length - 2),
+                      ])
+                    }}
+                  </button>
+                </Tooltip>
+              </span>
             </span>
             <span v-else class="text-sm text-ink-gray-5">
               {{ __("No agents") }}
             </span>
-          </button>
+          </div>
           <hr v-if="index < records.data.length - 1" class="mx-2" />
         </template>
       </div>
@@ -192,7 +202,7 @@ import ShiftTimings from "./ShiftTimings.vue";
 import {
   activeWorkingHours,
   agentsByRecord,
-  colorClass,
+  dotClass,
   hoursWithoutShift,
   recordsOf,
   summarizeHours,
@@ -207,7 +217,8 @@ const tabs = [
   { label: __("Coverage"), value: "coverage" },
 ];
 
-const COLUMNS = "md:grid-cols-[minmax(7rem,2fr)_4fr_minmax(9rem,3fr)]";
+const COLUMNS =
+  "md:grid-cols-[minmax(9rem,3fr)_minmax(0,3fr)_minmax(10rem,4fr)]";
 
 const shiftsEnabled = createResource({
   url: "frappe.client.get_single_value",

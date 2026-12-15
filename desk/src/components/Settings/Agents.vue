@@ -107,7 +107,7 @@
           v-if="!agents.loading && Boolean(agents.data?.length)"
         >
           <div
-            class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm text-ink-gray-5"
+            class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 text-sm text-ink-gray-5"
             :class="COLUMNS"
           >
             <div class="text-p-sm">{{ __("Agent name") }}</div>
@@ -129,7 +129,7 @@
                 />
                 <div class="min-w-0">
                   <div class="flex items-center gap-2">
-                    <p class="truncate text-base">
+                    <p class="min-w-0 break-words text-base md:truncate">
                       {{ agent.agent_name }}
                     </p>
                     <Badge
@@ -144,32 +144,42 @@
                   </div>
                 </div>
               </div>
-              <WorkingHoursSelect
-                class="col-span-2 row-start-2 w-fit max-w-full md:col-span-1 md:col-start-2 md:row-start-1"
-                :model-value="recordsOf(agent)"
-                :records="workingHoursList.data || []"
-                :empty-label="__('Any time')"
-                :aria-label="__('Working hours of {0}', [agent.agent_name])"
-                @update:model-value="setWorkingHours(agent, $event)"
-              />
-              <div class="flex items-center justify-end gap-2 md:col-start-3">
-                <Dropdown
-                  v-if="isManager"
-                  class="flex justify-end items-center"
-                  :options="getRoles(agent.name)"
-                  :label="getUserRole(agent.name)"
-                  :button="{
-                    label: getUserRole(agent.name),
-                    iconRight: 'lucide-chevron-down',
-                    iconLeft:
-                      getUserRole(agent.name) === 'Agent'
-                        ? 'lucide-user'
-                        : getUserRole(agent.name) === 'Manager'
-                        ? 'lucide-briefcase'
-                        : null,
-                  }"
-                  align="end"
+              <!-- narrow: name and menu on top, hours and role on a row under them; md: grid cells again -->
+              <div
+                class="col-span-2 flex flex-wrap items-center justify-between gap-2 md:contents"
+              >
+                <WorkingHoursSelect
+                  class="w-fit max-w-full md:col-start-2 md:row-start-1"
+                  :model-value="recordsOf(agent)"
+                  :records="workingHoursList.data || []"
+                  :empty-label="__('Any time')"
+                  :aria-label="__('Working hours of {0}', [agent.agent_name])"
+                  @update:model-value="setWorkingHours(agent, $event)"
                 />
+                <div
+                  v-if="isManager"
+                  class="ms-auto flex justify-end md:col-start-3 md:row-start-1"
+                >
+                  <Dropdown
+                    :options="getRoles(agent.name)"
+                    :label="getUserRole(agent.name)"
+                    :button="{
+                      label: getUserRole(agent.name),
+                      iconRight: 'lucide-chevron-down',
+                      iconLeft:
+                        getUserRole(agent.name) === 'Agent'
+                          ? 'lucide-user'
+                          : getUserRole(agent.name) === 'Manager'
+                          ? 'lucide-briefcase'
+                          : null,
+                    }"
+                    align="end"
+                  />
+                </div>
+              </div>
+              <div
+                class="col-start-2 row-start-1 flex justify-end md:col-start-4"
+              >
                 <Dropdown :options="getOptions(agent)" :key="agent" align="end">
                   <Button icon="lucide-more-horizontal" variant="ghost" />
                 </Dropdown>
@@ -211,8 +221,8 @@ import { setActiveSettingsTab } from "./settingsModal";
 import WorkingHoursSelect from "./WorkingHours/WorkingHoursSelect.vue";
 import { recordsOf, useWorkingHoursList } from "./WorkingHours/workingHours";
 
-// A fixed actions track, so the header and every row share the same columns.
-const COLUMNS = "md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem]";
+// Fixed role and menu tracks, so the header and every row share the same columns.
+const COLUMNS = "md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7.5rem_1.75rem]";
 
 const { getUserRole, updateUserRoleCache } = useUserStore();
 const { isManager } = useAuthStore();

@@ -1,6 +1,6 @@
 <template>
   <WorkingHoursView
-    v-if="activeWorkingHours"
+    v-if="activeWorkingHours !== null"
     :key="activeWorkingHours"
     :name="activeWorkingHours"
     @saved="records.reload()"
