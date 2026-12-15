@@ -76,7 +76,7 @@ test("agents are assigned and unassigned from the sidebar", async ({ page, api, 
   await page.getByPlaceholder("Search agents...").fill("Bela");
   await page.getByRole("button", { name: "Bela E2E" }).click();
   await page.keyboard.press("Escape");
-  await expect.poll(assignees).toEqual([personas.agent2.email]);
+  await expect.poll(assignees).toEqual([(await api.userId(personas.agent2.email))]);
 
   await page.locator("body").click();
   await page.keyboard.press("a");

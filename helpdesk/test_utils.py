@@ -17,7 +17,14 @@ from frappe.model.document import Document
 from frappe.permissions import rights
 from frappe.tests import IntegrationTestCase
 from frappe.tests.classes.context_managers import freeze_time
-from frappe.utils import add_to_date, getdate, now_datetime, random_string
+from frappe.utils import (
+    add_to_date,
+    get_email_address,
+    get_user_by_email,
+    getdate,
+    now_datetime,
+    random_string,
+)
 
 from helpdesk.api.banners import BANNERS, dismiss_banner
 from helpdesk.api.dashboard import HelpdeskDashboard
@@ -184,7 +191,10 @@ def make_ticket(
 ):
     """
     Creates a test HD Ticket with the given subject, description, priority, and ticket type.
+    `raised_by` may be a user: the ticket is raised from their email.
     """
+    if frappe.db.exists("User", args.get("raised_by")):
+        args["raised_by"] = get_email_address(args["raised_by"])
     ticket = frappe.get_doc(
         {"doctype": "HD Ticket", "subject": subject, "description": description, **args}
     )
@@ -345,10 +355,10 @@ def set_default_template_visibility(fieldname: str, visible_to: str):
     return undo
 
 
-def get_customer_ticket(email: str):
-    """Make a ticket and return it as the customer `email` sees it."""
-    ticket = make_ticket(raised_by=email)
-    frappe.set_user(email)
+def get_customer_ticket(user: str):
+    """Make a ticket and return it as the customer `user` sees it."""
+    ticket = make_ticket(raised_by=user)
+    frappe.set_user(user)
     return frappe.get_doc("HD Ticket", ticket.name)
 
 
@@ -437,30 +447,22 @@ def create_agent(
     """
     Creates a test agent user with the Agent role.
     """
-    if not frappe.db.exists("User", email):
-        user = frappe.get_doc(
-            {
-                "doctype": "User",
-                "email": email,
-                "first_name": first_name or email.split("@")[0],
-                "last_name": last_name or "Agent",
-                "send_welcome_email": 0,
-            }
-        )
-        user.insert(ignore_permissions=True)
-    else:
-        user = frappe.get_doc("User", email)
+    user = get_or_make_user(
+        email,
+        first_name=first_name or email.split("@")[0],
+        last_name=last_name or "Agent",
+    )
 
-    if "Agent" not in frappe.get_roles(email):
+    if "Agent" not in frappe.get_roles(user.name):
         user.add_roles("Agent")
 
     agent_name = f"{user.first_name} {user.last_name or ''}".strip()
-    existing_agent = frappe.db.exists("HD Agent", {"user": email})
+    existing_agent = frappe.db.exists("HD Agent", {"user": user.name})
     if not existing_agent:
         frappe.get_doc(
             {
                 "doctype": "HD Agent",
-                "user": email,
+                "user": user.name,
                 "agent_name": agent_name or email,
                 "is_active": 1,
             }
@@ -568,19 +570,16 @@ def make_agent_status(agent_status: str, category="Away", enabled=1, status_orde
 def make_agent(email: str, first_name: str = "Test Agent"):
     """
     Creates a test user and HD Agent if they don't exist.
-    Returns the user email.
+    Returns the user's ID.
     """
-    if not frappe.db.exists("User", email):
+    user = get_or_make_user(email, first_name=first_name, send_welcome_email=1).name
+
+    if not frappe.db.exists("HD Agent", {"user": user}):
         frappe.get_doc(
-            {"doctype": "User", "first_name": first_name, "email": email}
+            {"doctype": "HD Agent", "user": user, "agent_name": first_name}
         ).insert(ignore_permissions=True)
 
-    if not frappe.db.exists("HD Agent", {"user": email}):
-        frappe.get_doc(
-            {"doctype": "HD Agent", "user": email, "agent_name": first_name}
-        ).insert(ignore_permissions=True)
-
-    return email
+    return user
 
 
 def set_agent_status_enabled(status: str, enabled: bool | int):
@@ -716,14 +715,13 @@ def create_contact(name, email, user=True, role="HD Customer"):
     if not user:
         return result
 
-    if frappe.db.exists("User", email):
+    if get_user_by_email(email):
         # User may have linked docs (tickets) — just strip roles and reuse
-        _user = frappe.get_doc("User", email)
+        _user = get_or_make_user(email)
         _user.roles = []
         _user.save(ignore_permissions=True)
     else:
-        _user = frappe.get_doc({"doctype": "User", "first_name": name, "email": email})
-        _user.insert(ignore_permissions=True)
+        _user = get_or_make_user(email, first_name=name, send_welcome_email=1)
 
     _user.add_roles(role)
 
@@ -731,6 +729,7 @@ def create_contact(name, email, user=True, role="HD Customer"):
     frappe.db.set_value("Contact", contact.name, "user", _user.name)
 
     result["user"] = _user.name
+    result["email"] = email
     return result
 
 
@@ -756,16 +755,20 @@ def create_customer(name, contacts=[], primary_contact=None):
     return customer.insert()
 
 
+def get_or_make_user(email: str, **values):
+    """A user's ID is not their email, so they are found by email."""
+    if name := get_user_by_email(email) or frappe.db.exists("User", email):
+        return frappe.get_doc("User", name)
+    values.setdefault("first_name", email.split("@")[0])
+    values.setdefault("send_welcome_email", 0)
+    return frappe.get_doc(doctype="User", email=email, **values).insert(
+        ignore_permissions=True
+    )
+
+
 def create_user(email: str):
     """Create (or fetch) a plain User with no helpdesk roles."""
-    if frappe.db.exists("User", email):
-        return frappe.get_doc("User", email)
-    return frappe.get_doc(
-        doctype="User",
-        email=email,
-        first_name=email.split("@")[0],
-        send_welcome_email=0,
-    ).insert(ignore_permissions=True)
+    return get_or_make_user(email)
 
 
 def make_organization(label: str) -> tuple:
@@ -869,7 +872,8 @@ def cleanup_contact_users(contacts, customers=[]):
     frappe.set_user("Administrator")
     for contact in contacts:
         contact_name = contact.get("contact")
-        user_email = contact.get("user")
+        user = contact.get("user")
+        user_email = get_email_address(user) if user else None
 
         # remove from any customer
         linked_customers = get_customers(contact=contact_name)
@@ -882,8 +886,8 @@ def cleanup_contact_users(contacts, customers=[]):
             ]
             customer_doc.save()
 
-        if user_email and frappe.db.exists("User", user_email):
-            frappe.delete_doc("User", user_email, force=True)
+        if user and frappe.db.exists("User", user):
+            frappe.delete_doc("User", user, force=True)
 
         existing = (
             frappe.db.get_all("Contact", filters={"email_id": user_email}, pluck="name")

@@ -179,9 +179,9 @@ test("an @mention notifies the agent and the notification opens the comment", as
   await page.getByRole("button", { name: /^Comment \(/ }).click();
 
   await expect
-    .poll(() =>
+    .poll(async () =>
       api.list("Notification Log", {
-        filters: { for_user: personas.agent2.email, document_name: ticket.name, type: "Mention" },
+        filters: { for_user: (await api.userId(personas.agent2.email)), document_name: ticket.name, type: "Mention" },
       })
     )
     .toHaveLength(1);
@@ -236,10 +236,10 @@ test.describe("reactions", () => {
   test("reactions roll up into one notification for the author", async ({ api, apiAs, pageAs, ticket }) => {
     const agentApi = await apiAs("agent");
     const name = await addComment(agentApi, ticket.name, `React to me ${uid()}`);
-    const reactionLogs = () =>
+    const reactionLogs = async () =>
       api.list("Notification Log", {
         fields: ["subject"],
-        filters: { for_user: personas.agent.email, type: "Reaction", source_name: name },
+        filters: { for_user: (await api.userId(personas.agent.email)), type: "Reaction", source_name: name },
       });
 
     const agent2 = await pageAs("agent2");

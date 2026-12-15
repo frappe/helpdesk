@@ -18,14 +18,10 @@ from helpdesk.test_utils import (
 
 
 class TestTicketStatsPermissions(IntegrationTestCase):
-    agent_a = "stats-agent-a@example.com"
-    agent_b = "stats-agent-b@example.com"
-    manager = "stats-agent-manager@example.com"
-
     def setUp(self) -> None:
-        create_agent(self.agent_a)
-        create_agent(self.agent_b)
-        create_agent(self.manager)
+        self.agent_a = create_agent("stats-agent-a@example.com").name
+        self.agent_b = create_agent("stats-agent-b@example.com").name
+        self.manager = create_agent("stats-agent-manager@example.com").name
         frappe.get_doc("User", self.manager).add_roles("Agent Manager")
         frappe.set_user("Administrator")
 

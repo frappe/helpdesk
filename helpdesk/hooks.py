@@ -137,6 +137,9 @@ user_invitation = {
 
 studio_app_boot = {"helpdesk": "helpdesk.helpdesk.hooks.studio_app.get_boot"}
 update_website_context = "helpdesk.helpdesk.hooks.studio_app.update_website_context"
+get_website_user_home_page = (
+    "helpdesk.helpdesk.doctype.hd_settings.helpers.get_agent_home_page"
+)
 
 doc_events = {
     "Assignment Rule": {
@@ -272,6 +275,4 @@ setup_wizard_auto_complete = True
 # ---------------
 
 before_tests = "helpdesk.test_utils.before_tests"
-# Helpdesk tests still find users by email; Frappe 17 gives new users random IDs
-email_as_user_id_in_tests = True
 auth_hooks = ["helpdesk.auth.authenticate"]

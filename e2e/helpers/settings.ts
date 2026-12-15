@@ -24,14 +24,17 @@ export async function snapshotSettings(api: Api, fields: string[]) {
   return () => api.update("HD Settings", "HD Settings", saved);
 }
 
-/** Create an active agent nobody else uses, safe to disable or delete. */
+/**
+ * Create an active agent nobody else uses, safe to disable or delete.
+ * Returns the HD Agent; its `name` and `user` are the user's ID, not the email.
+ */
 export async function createThrowawayAgent(api: Api, email: string, password?: string) {
-  await api.insert("User", {
+  const user = await api.insert("User", {
     email,
     first_name: email.split("@")[0],
     send_welcome_email: 0,
     roles: [{ role: "Agent" }],
     ...(password && { new_password: password }),
   });
-  return api.insert("HD Agent", { user: email, agent_name: email.split("@")[0], is_active: 1 });
+  return api.insert("HD Agent", { user: user.name, agent_name: email.split("@")[0], is_active: 1 });
 }

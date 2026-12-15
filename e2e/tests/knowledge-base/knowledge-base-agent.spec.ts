@@ -445,7 +445,7 @@ test("select all, then Delete, deletes the categories, not just their articles",
       .poll(async () =>
         JSON.stringify(
           await api.list("HD View", {
-            filters: { dt: "HD Article", user: "e2e-manager@example.com" },
+            filters: { dt: "HD Article", user: await api.userId("e2e-manager@example.com") },
             fields: ["filters"],
           }),
         ),
@@ -493,7 +493,7 @@ test("select all, then Delete, deletes the categories, not just their articles",
 // quick filters save to the persona's default view
 async function clearQuickFilters(api: Api) {
   const [view] = await api.list("HD View", {
-    filters: { dt: "HD Article", user: "e2e-manager@example.com" },
+    filters: { dt: "HD Article", user: await api.userId("e2e-manager@example.com") },
     fields: ["name"],
   });
   if (view) await api.update("HD View", view.name, { filters: "[]" });
