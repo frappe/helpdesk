@@ -59,7 +59,8 @@ scheduler_events = {
     ],
     "cron": {
         "*/5 * * * *": [
-            "helpdesk.helpdesk.doctype.hd_agent.hd_agent.reset_expired_availability"
+            "helpdesk.helpdesk.doctype.hd_agent.hd_agent.reset_expired_availability",
+            "helpdesk.helpdesk.shift_assignment.move_tickets_due_before_next_shift",
         ]
     },
 }

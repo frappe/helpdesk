@@ -1,0 +1,142 @@
+# Copyright (c) 2026, Frappe Technologies and Contributors
+# See license.txt
+
+from datetime import datetime
+
+import frappe
+from frappe.desk.form import assign_to
+from frappe.tests import IntegrationTestCase
+from frappe.tests.classes.context_managers import freeze_time
+
+from helpdesk.helpdesk.shift_assignment import move_tickets_due_before_next_shift
+from helpdesk.test_utils import (
+    make_agent,
+    make_team,
+    make_ticket,
+    set_agent_availability,
+    unique_name,
+)
+
+MONDAY_23 = datetime(2025, 1, 6, 23)
+# Nina's next shift starts on Tuesday at 18:00
+BEFORE_NEXT_SHIFT = datetime(2025, 1, 7, 10)
+AFTER_NEXT_SHIFT = datetime(2025, 1, 7, 19)
+
+
+class TestShiftEndJob(IntegrationTestCase):
+    """The Night example of the final plan: Nina and Omar work 18:00-23:00, Priya and Sam any time."""
+
+    def setUp(self):
+        night = make_night_shift()
+        self.nina = make_agent("shift_end_nina@test.com", first_name="Nina")
+        self.omar = make_agent("shift_end_omar@test.com", first_name="Omar")
+        self.priya = make_agent("shift_end_priya@test.com", first_name="Priya")
+        self.sam = make_agent("shift_end_sam@test.com", first_name="Sam")
+        for agent in [self.nina, self.omar]:
+            link_shift(agent, night)
+        for agent in [self.nina, self.omar, self.priya, self.sam]:
+            set_agent_availability(agent, "Active")
+        self.team = make_team(
+            unique_name("Shift End Team"), [self.nina, self.omar, self.priya, self.sam]
+        ).name
+
+    def test_ticket_due_before_next_shift_moves_to_an_any_time_teammate(self):
+        ticket = self.assigned_ticket(self.nina, response_by=BEFORE_NEXT_SHIFT)
+
+        run_job()
+
+        new_agent = assignees(ticket)[0]
+        self.assertEqual(len(assignees(ticket)), 1)
+        self.assertIn(new_agent, [self.priya, self.sam])
+        name = "Priya" if new_agent == self.priya else "Sam"
+        self.assertIn(
+            f"moved from Nina to {name}: Nina's shift ended and the ticket is due before their next shift.",
+            frappe.get_all(
+                "Comment",
+                filters={"reference_name": ticket, "comment_type": "Info"},
+                pluck="content",
+            ),
+        )
+
+    def test_tickets_that_stay(self):
+        cases = {
+            "due after the next shift starts": {"response_by": AFTER_NEXT_SHIFT},
+            "paused": {"response_by": BEFORE_NEXT_SHIFT, "status_category": "Paused"},
+            "no SLA due": {"response_by": None},
+            "responded, resolution due after the next shift": {
+                "response_by": BEFORE_NEXT_SHIFT,
+                "first_responded_on": datetime(2025, 1, 6, 19),
+                "resolution_by": AFTER_NEXT_SHIFT,
+            },
+        }
+        for case, values in cases.items():
+            with self.subTest(case):
+                ticket = self.assigned_ticket(self.nina, **values)
+                run_job()
+                self.assertEqual(assignees(ticket), [self.nina])
+
+    def test_no_teammate_on_shift_keeps_the_ticket(self):
+        for agent in [self.priya, self.sam]:
+            set_agent_availability(agent, "Unavailable")
+        ticket = self.assigned_ticket(self.nina, response_by=BEFORE_NEXT_SHIFT)
+
+        run_job()
+
+        self.assertEqual(assignees(ticket), [self.nina])
+
+    def test_agent_with_no_working_hours_keeps_tickets(self):
+        ticket = self.assigned_ticket(self.priya, response_by=BEFORE_NEXT_SHIFT)
+
+        run_job()
+
+        self.assertEqual(assignees(ticket), [self.priya])
+
+    def assigned_ticket(self, agent: str, **values) -> str:
+        """A team ticket assigned only to `agent`, with the SLA fields in `values`."""
+        ticket = make_ticket(subject="Shift end").name
+        assign_to.clear("HD Ticket", ticket, ignore_permissions=True)
+        assign_to.add({"assign_to": [agent], "doctype": "HD Ticket", "name": ticket})
+        # set in the database: a save would apply the team rule and the SLA again
+        frappe.db.set_value(
+            "HD Ticket",
+            ticket,
+            {"agent_group": self.team, "first_responded_on": None, **values},
+        )
+        return ticket
+
+
+def run_job():
+    with freeze_time(MONDAY_23):
+        move_tickets_due_before_next_shift()
+
+
+def assignees(ticket: str) -> list[str]:
+    return frappe.get_all(
+        "ToDo",
+        filters={"reference_name": ticket, "status": "Open"},
+        pluck="allocated_to",
+    )
+
+
+def make_night_shift() -> str:
+    hours = [
+        {"workday": day, "start_time": "18:00", "end_time": "23:00"}
+        for day in ["Monday", "Tuesday"]
+    ]
+    return (
+        frappe.get_doc(
+            {
+                "doctype": "HD Working Hours",
+                "working_hours_name": unique_name("Night"),
+                "hours": hours,
+            }
+        )
+        .insert()
+        .name
+    )
+
+
+def link_shift(agent: str, shift: str):
+    doc = frappe.get_doc("HD Agent", agent)
+    doc.set("working_hours", [{"working_hours": shift}])
+    doc.save(ignore_permissions=True)

@@ -1,8 +1,8 @@
-import type { Api } from "../../helpers/api";
+import { runScheduledJob, type Api } from "../../helpers/api";
 import { raiseTicket } from "../../helpers/factories";
 import { expect, test, uid, usePersona } from "../../helpers/fixtures";
 import { PASSWORD } from "../../helpers/personas";
-import { createTeam, openTicket } from "../../helpers/ticket";
+import { createTeam, openTicket, runTicketMethod } from "../../helpers/ticket";
 
 const WEEK = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -87,5 +87,49 @@ for (const [label, viewport] of [
     await openTicket(page, ticket.name);
     await expect(page.getByText(on.name).first()).toBeVisible();
     await expect(page.getByText(off.name)).toHaveCount(0);
+  });
+}
+
+for (const [label, viewport] of [
+  ["desktop", null],
+  ["phone", { width: 390, height: 844 }],
+] as const) {
+  test(`the shift-end job moves a ticket due before the agent's next shift to a teammate on shift (${label})`, async ({
+    page,
+    api,
+    apiAs,
+  }) => {
+    if (viewport) await page.setViewportSize(viewport);
+    // Yesterday in the site's time zone: the off agent's next shift is about 6 days away.
+    const { time_zone } = await api.get("System Settings", "System Settings");
+    const today = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: time_zone }).format(new Date());
+    const yesterday = WEEK[(WEEK.indexOf(today) + 6) % 7];
+    const off = await createAgent(api, `Off ${uid()}`, await createWorkingHours(api, [yesterday], "09:00:00", "10:00:00"));
+    const on = await createAgent(api, `On ${uid()}`, await createWorkingHours(api, WEEK, "00:00:00", "00:00:00"));
+    const team = `E2E Shift End Team ${uid()}`;
+    await createTeam(api, team, [off.email, on.email]);
+    created.push({ doctype: "HD Team", name: team });
+
+    const ticket = await raiseTicket(await apiAs("customer"));
+    created.push({ doctype: "HD Ticket", name: ticket.name });
+    // Urgent: the first response falls due within days, before the off agent is back
+    await api.update("HD Ticket", ticket.name, { priority: "Urgent" });
+    await runTicketMethod(api, ticket.name, "assign_agent", { agent: off.user });
+    await api.update("HD Ticket", ticket.name, { agent_group: team });
+    expect(await assignees(api, ticket.name)).toContain(off.user);
+
+    await runScheduledJob(api, "helpdesk.helpdesk.shift_assignment.move_tickets_due_before_next_shift");
+    await expect.poll(() => assignees(api, ticket.name), { timeout: 30_000 }).toContain(on.user);
+    expect(await assignees(api, ticket.name)).not.toContain(off.user);
+
+    await openTicket(page, ticket.name);
+    if (viewport) await page.getByRole("tab", { name: "Activity" }).click();
+    await expect(
+      page
+        .getByRole("tabpanel", { name: "Activity" })
+        .getByText(
+          `moved from ${off.name} to ${on.name}: ${off.name}'s shift ended and the ticket is due before their next shift.`
+        )
+    ).toBeVisible();
   });
 }
