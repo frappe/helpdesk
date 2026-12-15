@@ -48,9 +48,6 @@
                 @update:model-value="toggle(reason.value)"
               />
               <span class="flex-1">{{ reason.label }}</span>
-              <span class="text-xs tabular-nums text-ink-gray-4">
-                {{ i + 1 }}
-              </span>
             </label>
           </li>
         </ul>
@@ -156,24 +153,11 @@ const canSend = computed(
 
 useEventListener(window, "keydown", onKey);
 
-// Mod+Enter sends; 1 to 5 toggle a reason, except while typing
 function onKey(event: KeyboardEvent) {
-  if (sent.value) return;
   const isModified = event.metaKey || event.ctrlKey;
-  if (isModified && event.key === "Enter") return runShortcut(event, send);
-  const reason = REASONS[Number(event.key) - 1];
-  if (!reason || isModified || isTyping(event)) return;
-  runShortcut(event, () => toggle(reason.value));
-}
-
-function runShortcut(event: KeyboardEvent, action: () => void) {
+  if (!isModified || event.key !== "Enter") return;
   event.preventDefault();
-  action();
-}
-
-function isTyping(event: KeyboardEvent) {
-  const field = 'textarea, input[type="text"]';
-  return Boolean((event.target as Element).closest?.(field));
+  send();
 }
 
 async function send() {
