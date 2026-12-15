@@ -1,12 +1,61 @@
-# -*- coding: utf-8 -*-
 # Copyright (c) 2019, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
-from __future__ import unicode_literals
+from datetime import timedelta
 
-# import frappe
+import frappe
+from frappe import _
 from frappe.model.document import Document
+from frappe.utils import to_timedelta
 
 
 class HDServiceDay(Document):
-    pass
+    """One weekday's hours, shared by SLA day tables and HD Working Hours."""
+
+    def validate_hours(self):
+        """End after start (00:00 ends at midnight); a break needs both ends and sits inside."""
+        start, end = self.get_start_and_end()
+        if start >= end:
+            frappe.throw(
+                _(
+                    "End Time must be after Start Time in row <u>{0}</u>. A row cannot cross midnight: end it at 00:00 and add the rest to the next day."
+                ).format(self.idx)
+            )
+        if not self.break_start and not self.break_end:
+            return
+        if not (self.break_start and self.break_end):
+            frappe.throw(
+                _(
+                    "Set both Break Start and Break End in row <u>{0}</u>, or neither."
+                ).format(self.idx)
+            )
+        times = [
+            start,
+            to_timedelta(self.break_start),
+            to_timedelta(self.break_end),
+            end,
+        ]
+        if not all(earlier < later for earlier, later in zip(times, times[1:])):
+            frappe.throw(
+                _(
+                    "Break must start after Start Time, end after it starts and end before End Time in row <u>{0}</u>."
+                ).format(self.idx)
+            )
+
+    def get_working_intervals(self) -> list[tuple[timedelta, timedelta]]:
+        """
+        Working time as (start, end) offsets from midnight: one interval, or two
+        around the break. The only place that reads a row's hours.
+        """
+        start, end = self.get_start_and_end()
+        if not (self.break_start and self.break_end):
+            return [(start, end)]
+        return [
+            (start, to_timedelta(self.break_start)),
+            (to_timedelta(self.break_end), end),
+        ]
+
+    def get_start_and_end(self) -> tuple[timedelta, timedelta]:
+        start, end = to_timedelta(self.start_time), to_timedelta(self.end_time)
+        # 00:00 as an end means the following midnight, since a row never crosses it
+        return start, end or timedelta(days=1)

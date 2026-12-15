@@ -12,7 +12,6 @@ from frappe.utils import (
     get_weekdays,
     getdate,
     now_datetime,
-    to_timedelta,
 )
 
 from helpdesk.utils import capture_event, get_context, is_json_valid, publish_event
@@ -121,16 +120,7 @@ class HDServiceLevelAgreement(Document):
         support_days = []
 
         for support_and_resolution in self.support_and_resolution:
-            if to_timedelta(support_and_resolution.start_time) >= to_timedelta(
-                support_and_resolution.end_time
-            ):
-                frappe.throw(
-                    _(
-                        "Start Time can't be greater than or equal to End Time in row <u>{0}</u>."
-                    ).format(support_and_resolution.idx)
-                )
-            self.validate_break(support_and_resolution)
-
+            support_and_resolution.validate_hours()
             support_days.append(support_and_resolution.workday)
 
         # Check for repeated workday
@@ -138,27 +128,6 @@ class HDServiceLevelAgreement(Document):
         if not len(set(support_days)) == len(support_days):
             repeated_days = get_repeated(support_days)
             frappe.throw(_("Workday {0} has been repeated.").format(repeated_days))
-
-    def validate_break(self, workday: Document):
-        """A break is optional, but needs both ends and must sit inside the workday."""
-        if not workday.break_start and not workday.break_end:
-            return
-        if not (workday.break_start and workday.break_end):
-            frappe.throw(
-                _(
-                    "Set both Break Start and Break End in row <u>{0}</u>, or neither."
-                ).format(workday.idx)
-            )
-        times = [
-            to_timedelta(workday.get(fieldname))
-            for fieldname in ("start_time", "break_start", "break_end", "end_time")
-        ]
-        if not all(earlier < later for earlier, later in zip(times, times[1:])):
-            frappe.throw(
-                _(
-                    "Break must start after Start Time, end after it starts and end before End Time in row <u>{0}</u>."
-                ).format(workday.idx)
-            )
 
     def validate_default_sla(self):
         default_sla_exists = frappe.db.exists(
@@ -401,30 +370,14 @@ class HDServiceLevelAgreement(Document):
             workday = workdays.get(get_weekdays()[day.weekday()])
             if workday and day not in holidays:
                 midnight = datetime.combine(day, time())
-                for start, end in self.get_working_intervals(workday):
+                for start, end in workday.get_working_intervals():
                     yield midnight + start, midnight + end
             day += timedelta(days=1)
-
-    def get_working_intervals(
-        self, workday: Document
-    ) -> list[tuple[timedelta, timedelta]]:
-        """
-        A workday's working time as (start, end) offsets from midnight: one
-        interval, or two around its break. The only place that reads a workday's
-        hours, so every SLA calculation skips the break the same way.
-        """
-        start, end = to_timedelta(workday.start_time), to_timedelta(workday.end_time)
-        if not (workday.break_start and workday.break_end):
-            return [(start, end)]
-        return [
-            (start, to_timedelta(workday.break_start)),
-            (to_timedelta(workday.break_end), end),
-        ]
 
     def get_working_hours(self) -> dict[str, list[tuple[timedelta, timedelta]]]:
         """Working intervals per weekday name, for is_working_time."""
         return {
-            row.workday: self.get_working_intervals(row)
+            row.workday: row.get_working_intervals()
             for row in self.support_and_resolution
         }
 
