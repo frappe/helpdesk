@@ -146,3 +146,14 @@ class TestHDTeam(FrappeTestCase):
         team.save(ignore_permissions=True)
         ar.reload()
         self.assertFalse(ar.disabled)
+
+    def test_refused_delete_keeps_the_assignment_rule(self):
+        team = make_team("Test AR Refused Delete")
+        make_ticket(agent_group=team.name)
+
+        frappe.db.savepoint("refused_delete")
+        with self.assertRaises(frappe.LinkExistsError):
+            frappe.delete_doc("HD Team", team.name)
+        frappe.db.rollback(save_point="refused_delete")
+
+        self.assertTrue(frappe.db.exists("Assignment Rule", team.assignment_rule))
