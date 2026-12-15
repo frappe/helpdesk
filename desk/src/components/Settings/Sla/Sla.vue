@@ -13,7 +13,15 @@ import { SlaPolicyListResourceSymbol } from "@/types";
 
 const slaPolicyListData = createListResource({
   doctype: "HD Service Level Agreement",
-  fields: ["name", "default_sla", "enabled", "description", "rank", "creation"],
+  fields: [
+    "name",
+    "default_sla",
+    "enabled",
+    "description",
+    "rank",
+    "creation",
+    { working_hours: ["working_hours"] },
+  ],
   cache: ["SLAPolicyList"],
   orderBy: "modified desc",
   start: 0,

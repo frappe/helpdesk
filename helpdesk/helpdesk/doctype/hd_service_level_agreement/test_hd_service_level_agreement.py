@@ -480,6 +480,31 @@ class TestSLAWorkingHours(IntegrationTestCase):
             sla.calc_time(self.at(0, 9), "High", "response_time"), self.at(0, 11)
         )
 
+    def test_form_save_follows_the_new_links(self):
+        """The SLA form sends the loaded day table back with the links it changed."""
+        first = self.make_working_hours(day_rows("09:00:00", "17:00:00"))
+        second = self.make_working_hours(day_rows("16:00:00", "00:00:00"))
+        sla = self.make_sla([first.name])
+
+        for row in sla.support_and_resolution:
+            row.start_time, row.end_time = str(row.start_time), str(row.end_time)
+        sla.working_hours = []
+        sla.append("working_hours", {"working_hours": second.name})
+        sla.save()
+
+        sla.reload()
+        self.assertEqual(
+            [row.working_hours for row in sla.working_hours], [second.name]
+        )
+        self.assertEqual(get_rows(sla), get_rows(second))
+
+        # a new form sends no day table; two links need none
+        both = self.make_sla([first.name, second.name])
+        self.assertFalse(both.support_and_resolution)
+        self.assertEqual(
+            both.calc_time(self.at(0, 16.5), "High", "response_time"), self.at(0, 17.5)
+        )
+
     def test_a_policy_needs_working_hours_or_workdays(self):
         with self.assertRaisesRegex(frappe.ValidationError, "Link Working Hours"):
             self.make_sla()

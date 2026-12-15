@@ -9,27 +9,13 @@
 </template>
 
 <script setup lang="ts">
-import { createListResource } from "frappe-ui";
 import { onUnmounted, ref } from "vue";
 import WorkingHoursList from "./WorkingHoursList.vue";
 import WorkingHoursView from "./WorkingHoursView.vue";
-import { activeWorkingHours } from "./workingHours";
+import { activeWorkingHours, useWorkingHoursList } from "./workingHours";
 
 const tab = ref("list");
-const records = createListResource({
-  doctype: "HD Working Hours",
-  fields: [
-    "name",
-    "color",
-    {
-      hours: ["workday", "start_time", "end_time", "break_start", "break_end"],
-    },
-  ],
-  cache: ["WorkingHoursList"],
-  orderBy: "creation asc",
-  pageLength: 999,
-  auto: true,
-});
+const records = useWorkingHoursList();
 
 onUnmounted(() => (activeWorkingHours.value = null));
 </script>

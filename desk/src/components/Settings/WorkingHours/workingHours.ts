@@ -1,3 +1,4 @@
+import { createListResource } from "frappe-ui";
 import { ref } from "vue";
 import { toEndMinutes, toMinutes } from "@/stores/sla";
 import { __ } from "@/translation";
@@ -18,6 +19,24 @@ export interface WorkingHoursRecord {
 
 /** The open record on Settings › Working Hours: a name, "new", or null for the list. */
 export const activeWorkingHours = ref<string | null>(null);
+
+/** All records with their hours; one cached resource shared by every caller. */
+export function useWorkingHoursList() {
+  return createListResource({
+    doctype: "HD Working Hours",
+    fields: [
+      "name",
+      "color",
+      {
+        hours: ["workday", "start_time", "end_time", "break_start", "break_end"],
+      },
+    ],
+    cache: ["WorkingHoursList"],
+    orderBy: "creation asc",
+    pageLength: 999,
+    auto: true,
+  });
+}
 
 export const WEEKDAYS = [
   "Monday",

@@ -112,6 +112,89 @@ test("a name is required and a row cannot end before it starts", async ({ page }
   await expect(workday.getByText("End time must be after start time")).toBeVisible();
 });
 
+for (const [label, viewport] of [
+  ["desktop", null],
+  ["phone", { width: 640, height: 900 }],
+] as const) {
+  test(`a workday's lunch break is validated, copied to the other workdays and cleared (${label})`, async ({ page, api }) => {
+    if (viewport) await page.setViewportSize(viewport);
+    const saved = await api.insert(WORKING_HOURS, {
+      working_hours_name: `Lunch ${uid()}`,
+      hours: [
+        ["Monday", "17:00:00"],
+        ["Tuesday", "17:00:00"],
+        ["Wednesday", "12:00:00"],
+      ].map(([workday, end_time]) => ({ workday, start_time: "09:00:00", end_time })),
+    });
+    const name = saved.name as string;
+    created.push(name);
+    await page.goto("/helpdesk/tickets");
+    const dialog = await openSettings(page, "Working Hours");
+    await dialog.getByRole("button", { name: new RegExp(name) }).click();
+    const saveRecord = dialog.getByRole("button", { name: "Save", exact: true });
+
+    // Saving a workday without changes leaves the record clean.
+    await expect(saveRecord).toBeDisabled();
+    await rowMenu(page, tableRow(dialog, "Wednesday"), "Edit");
+    const workday = page.getByRole("dialog", { name: "Edit workday" });
+    await workday.getByRole("button", { name: "Save" }).click();
+    await expect(workday).toBeHidden();
+    await expect(saveRecord).toBeDisabled();
+
+    await rowMenu(page, tableRow(dialog, "Monday"), "Edit");
+    await expect(workday.getByLabel("Break end")).toBeDisabled();
+    await workday.getByLabel("Break start").fill("13:00");
+    await workday.getByLabel("Break start").press("Tab");
+    await expect(workday.getByLabel("Break end")).toHaveValue("14:00");
+    await workday.getByLabel("Break end").fill("12:30");
+    await workday.getByRole("button", { name: "Save" }).click();
+    await expect(workday.getByText("Break end must be after break start.")).toBeVisible();
+    await workday.getByLabel("Break end").fill("14:00");
+    await workday.getByLabel("Break end").press("Tab");
+    await expect(workday.getByText("Break end must be after break start.")).toBeHidden();
+    await workday.getByRole("checkbox", { name: "Apply break to all workdays" }).check();
+    await workday.getByRole("button", { name: "Save" }).click();
+    await expect(workday).toBeHidden();
+    await expect(page.getByText("Break applied to 2 workdays. Skipped Wednesday: outside working hours.")).toBeVisible();
+    await expect(tableRow(dialog, "Tuesday")).toContainText(/13:00(:00)?\s*–\s*14:00(:00)?/);
+    await expect(tableRow(dialog, "Wednesday")).not.toContainText(/\d\s*–\s*\d/);
+    await saveRecord.click();
+
+    await expect.poll(async () => breaksOf(await api.get(WORKING_HOURS, name))).toEqual([
+      ["Monday", "13:00:00", "14:00:00"],
+      ["Tuesday", "13:00:00", "14:00:00"],
+      ["Wednesday", null, null],
+    ]);
+
+    await rowMenu(page, tableRow(dialog, "Tuesday"), "Edit");
+    await expect(workday.getByLabel("Break start")).toHaveValue("13:00");
+    await workday.getByRole("button", { name: "Remove break" }).click();
+    await expect(workday.getByLabel("Break end")).toBeDisabled();
+    await workday.getByRole("button", { name: "Save" }).click();
+    await expect(workday).toBeHidden();
+
+    // Delete removes the row being edited, even after the Workday select names another day.
+    await rowMenu(page, tableRow(dialog, "Wednesday"), "Edit");
+    await workday.getByRole("combobox", { name: "Workday" }).click();
+    await page.getByRole("option", { name: "Thursday" }).click();
+    await workday.getByRole("button", { name: "Delete" }).click();
+    await workday.getByRole("button", { name: "Confirm Delete" }).click();
+    await expect(workday).toBeHidden();
+    await expect(tableRow(dialog, "Wednesday")).toHaveCount(0);
+    await saveRecord.click();
+
+    await expect.poll(async () => breaksOf(await api.get(WORKING_HOURS, name))).toEqual([
+      ["Monday", "13:00:00", "14:00:00"],
+      ["Tuesday", null, null],
+    ]);
+  });
+}
+
+function breaksOf(doc: { hours: Record<string, string | null>[] }) {
+  // REST leaves out empty fields, so a missing break reads as null.
+  return doc.hours.map((row) => [row.workday, row.break_start ?? null, row.break_end ?? null]);
+}
+
 function hoursOf(doc: { hours: Record<string, string>[] }) {
   return doc.hours.map((row) => [row.workday, row.start_time, row.end_time]);
 }

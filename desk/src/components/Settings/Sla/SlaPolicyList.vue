@@ -24,18 +24,20 @@
         </div>
       </div>
     </div>
-    <div v-else class="-ms-2">
+    <div v-else class="-mx-2">
       <div
-        class="grid grid-cols-6 items-center gap-3 text-sm text-ink-gray-5 ms-2"
+        class="grid grid-cols-[minmax(0,1fr)_5.5rem] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5.5rem] items-center gap-x-4 px-2 text-sm text-ink-gray-5"
       >
-        <div class="col-span-5">
-          {{ __("Policy name") }}
-        </div>
-        <div class="col-span-1">{{ __("Enabled") }}</div>
+        <div>{{ __("Policy name") }}</div>
+        <div class="hidden md:block">{{ __("Working hours") }}</div>
+        <div>{{ __("Enabled") }}</div>
       </div>
       <hr class="mt-2 mx-2" />
       <div v-for="(sla, index) in orderedPolicies" :key="sla.name">
-        <SlaPolicyListItem :data="sla" />
+        <SlaPolicyListItem
+          :data="sla"
+          :working-hours="workingHoursList.data || []"
+        />
         <hr v-if="index !== orderedPolicies.length - 1" class="mx-2" />
       </div>
     </div>
@@ -48,8 +50,10 @@ import SlaPolicyListItem from "./SlaPolicyListItem.vue";
 import { computed, inject } from "vue";
 import ShieldCheck from "~icons/lucide/shield-check";
 import { SlaPolicy, SlaPolicyListResourceSymbol } from "@/types";
+import { useWorkingHoursList } from "../WorkingHours/workingHours";
 
 const slaPolicyList = inject(SlaPolicyListResourceSymbol);
+const workingHoursList = useWorkingHoursList();
 
 // rank 0 means unranked, which is applied last
 const rankOrder = (sla: SlaPolicy) => sla.rank || Infinity;
