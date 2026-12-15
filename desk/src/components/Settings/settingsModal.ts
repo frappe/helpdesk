@@ -117,6 +117,44 @@ export const tabs = computed(() => {
       ],
     },
     {
+      label: __("Flow AI"),
+      // Flow's records are site-wide, so only System Managers see them
+      condition: () => auth.isAdmin,
+      items: [
+        {
+          label: __("Set up"),
+          icon: markRaw(LucidePlug),
+          component: FlowSetup,
+          condition: () => !flowOn(),
+        },
+        {
+          label: __("Models"),
+          icon: markRaw(LucideBox),
+          component: FlowModels,
+          condition: flowOn,
+        },
+        {
+          // not "Agents": setActiveSettingsTab finds items by label
+          label: __("AI agents"),
+          icon: markRaw(LucideBot),
+          component: FlowAgents,
+          condition: flowOn,
+        },
+        {
+          label: __("Knowledge"),
+          icon: markRaw(LucideDatabase),
+          component: FlowKnowledge,
+          condition: flowOn,
+        },
+        {
+          label: __("Advanced"),
+          icon: markRaw(LucideSlidersVertical),
+          component: FlowAdvanced,
+          condition: flowOn,
+        },
+      ],
+    },
+    {
       label: __("App Settings"),
       items: [
         {
@@ -235,44 +273,6 @@ export const tabs = computed(() => {
           label: __("Advanced"),
           icon: markRaw(LucideBolt),
           component: CloudAdvanced,
-        },
-      ],
-    },
-    {
-      label: __("Flow AI"),
-      // Flow's records are site-wide, so only System Managers see them
-      condition: () => auth.isAdmin,
-      items: [
-        {
-          label: __("Set up"),
-          icon: markRaw(LucidePlug),
-          component: FlowSetup,
-          condition: () => !flowOn(),
-        },
-        {
-          label: __("Models"),
-          icon: markRaw(LucideBox),
-          component: FlowModels,
-          condition: flowOn,
-        },
-        {
-          // not "Agents": setActiveSettingsTab finds items by label
-          label: __("AI agents"),
-          icon: markRaw(LucideBot),
-          component: FlowAgents,
-          condition: flowOn,
-        },
-        {
-          label: __("Knowledge"),
-          icon: markRaw(LucideDatabase),
-          component: FlowKnowledge,
-          condition: flowOn,
-        },
-        {
-          label: __("Advanced"),
-          icon: markRaw(LucideSlidersVertical),
-          component: FlowAdvanced,
-          condition: flowOn,
         },
       ],
     },
