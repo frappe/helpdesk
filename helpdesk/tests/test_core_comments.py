@@ -461,6 +461,7 @@ class TestCommentTrustBoundary(CoreCommentsTestCase):
 
 class TestActivityRider(CoreCommentsTestCase):
     def test_tag_batch_writes_tag_comments(self):
+        make_ticket()  # takes the "First Ticket" tag
         ticket = make_ticket()
         frappe.set_user(get_user_by_email(AGENT_ONE))
         update_tags(
