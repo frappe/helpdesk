@@ -59,6 +59,8 @@ _Avoid_: online, available (those are Agent Status)
 
 **"Any time"**: an agent with no Working Hours linked. For assignment they count as on shift at every hour, ranked after agents whose hours work now.
 
+**Shift end**: the end of the working stretch an on-shift agent is in, across all their linked records and past midnight when the next day starts at 00:00. A break is not a shift end. When several on-shift agents could take a new ticket (as in an overlap hour, Morning 08-17 and Evening 16-24 at 16:30), those whose shift end is on or after the ticket's next SLA date (`response_by`, or `resolution_by` once answered) come first. If none of them lasts that long, all of them stay in.
+
 ## WhatsApp
 
 **WhatsApp Ticket**:

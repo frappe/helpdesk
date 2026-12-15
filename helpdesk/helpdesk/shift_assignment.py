@@ -12,6 +12,7 @@ from frappe.utils import get_datetime, now_datetime
 from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
     is_working,
     next_start,
+    without_breaks,
 )
 from helpdesk.overrides.assignment_rule import (
     LAST_STEP,
@@ -127,14 +128,6 @@ def open_assignees(ticket: str) -> list[str]:
         },
         pluck="allocated_to",
     )
-
-
-def without_breaks(name: str):
-    """A copy of the record with no breaks: a break is not a shift end."""
-    doc = frappe.copy_doc(frappe.get_cached_doc("HD Working Hours", name))
-    for row in doc.hours:
-        row.break_start = row.break_end = None
-    return doc
 
 
 def move_ticket(ticket, agent: str):

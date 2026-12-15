@@ -232,3 +232,40 @@ for (const [label, viewport] of [
     ).toBeVisible();
   });
 }
+
+for (const [label, viewport] of [
+  ["desktop", null],
+  ["phone", { width: 390, height: 844 }],
+] as const) {
+  test(`when two agents are on shift, the one whose shift lasts until the ticket is due gets it (${label})`, async ({
+    page,
+    api,
+    apiAs,
+  }) => {
+    if (viewport) await page.setViewportSize(viewport);
+    const { time_zone } = await api.get("System Settings", "System Settings");
+    const now = new Date();
+    const today = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: time_zone }).format(now);
+    const todayDate = new Intl.DateTimeFormat("en-CA", { timeZone: time_zone }).format(now);
+    // Both work now; the first one stops at midnight tonight
+    const ending = await createAgent(api, `Ending ${uid()}`, await createWorkingHours(api, [today], "00:00:00", "00:00:00"));
+    const staying = await createAgent(api, `Staying ${uid()}`, await createWorkingHours(api, WEEK, "00:00:00", "00:00:00"));
+    const team = `E2E Overlap Team ${uid()}`;
+    // the ending agent first, so Round Robin alone would pick them
+    await createTeam(api, team, [ending.email, staying.email]);
+    created.push({ doctype: "HD Team", name: team });
+
+    const ticket = await raiseTicket(await apiAs("customer"));
+    created.push({ doctype: "HD Ticket", name: ticket.name });
+    // Low: the first response falls due after today
+    await api.update("HD Ticket", ticket.name, { priority: "Low" });
+    const { response_by } = await api.get("HD Ticket", ticket.name);
+    expect(response_by.slice(0, 10) > todayDate).toBe(true);
+    await api.update("HD Ticket", ticket.name, { agent_group: team });
+    await expect.poll(() => assignees(api, ticket.name)).toEqual([staying.user]);
+
+    await openTicket(page, ticket.name);
+    await expect(page.getByText(staying.name).first()).toBeVisible();
+    await expect(page.getByText(ending.name)).toHaveCount(0);
+  });
+}

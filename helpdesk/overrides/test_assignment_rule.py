@@ -8,6 +8,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.tests.classes.context_managers import freeze_time
 
 from helpdesk.helpdesk.doctype.hd_agent.hd_agent import get_shift_states
+from helpdesk.overrides.assignment_rule import get_shift_ends
 from helpdesk.test_utils import (
     make_agent,
     make_team,
@@ -23,6 +24,7 @@ def at(hour: int, minute: int = 0) -> datetime:
 
 
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
+WEEK = (*WEEKDAYS, "Saturday", "Sunday")
 
 
 def make_shift(start: str, end: str, days: tuple[str, ...] = ("Monday",)) -> str:
@@ -306,3 +308,87 @@ class TestShiftAssignment(IntegrationTestCase):
             assignment_rule.reload()
         assignment_rule.db_set("last_user", None)
         return assignment_rule
+
+
+class TestOverlapHour(IntegrationTestCase):
+    """16:00-17:00: Morning and Evening are both on shift, so the ticket's SLA date picks."""
+
+    def setUp(self):
+        set_agent_shifts(self, 1)
+        self.morning = make_agent("overlap_morning@test.com", first_name="Morning")
+        self.evening = make_agent("overlap_evening@test.com", first_name="Evening")
+        link_shifts(self.morning, make_shift("08:00", "17:00"))
+        link_shifts(self.evening, make_shift("16:00", "00:00"))
+        for agent in [self.morning, self.evening]:
+            set_agent_availability(agent, "Active")
+
+    def test_agent_on_shift_until_due_comes_first(self):
+        # Morning first, so plain round robin picks Morning
+        rows = [
+            ({"response_by": at(18)}, self.evening),
+            ({"response_by": at(16, 45)}, self.morning),
+            # once responded, the resolution date counts
+            (
+                {
+                    "first_responded_on": at(16),
+                    "response_by": at(16, 45),
+                    "resolution_by": at(18),
+                },
+                self.evening,
+            ),
+            (
+                {
+                    "first_responded_on": at(16),
+                    "response_by": at(18),
+                    "resolution_by": at(16, 45),
+                },
+                self.morning,
+            ),
+        ]
+        for dates, expected in rows:
+            with self.subTest(**dates):
+                rule = self.make_rule()
+                self.assertEqual(self.pick(rule, dates), expected)
+
+    def test_switch_off_assigns_as_today(self):
+        rule = self.make_rule()
+        set_agent_shifts(self, 0)
+        self.assertEqual(self.pick(rule, {"response_by": at(18)}), self.morning)
+
+    def test_shift_end_ignores_breaks_and_runs_past_midnight(self):
+        evening = frappe.get_doc(
+            {
+                "doctype": "HD Working Hours",
+                "working_hours_name": unique_name("Shift"),
+                "hours": [
+                    {
+                        "workday": "Monday",
+                        "start_time": "16:00",
+                        "end_time": "00:00",
+                        "break_start": "18:00",
+                        "break_end": "19:00",
+                    },
+                    {"workday": "Tuesday", "start_time": "00:00", "end_time": "02:00"},
+                ],
+            }
+        ).insert()
+        link_shifts(self.evening, evening.name)
+
+        ends = get_shift_ends([self.evening, self.morning], at(16, 30))
+        self.assertEqual(
+            ends, {self.evening: datetime(2025, 1, 7, 2), self.morning: at(17)}
+        )
+        self.assertIsNone(get_shift_ends([self.morning], at(18))[self.morning])
+        link_shifts(self.morning, make_shift("00:00", "00:00", WEEK))
+        self.assertEqual(
+            get_shift_ends([self.morning], at(18))[self.morning], datetime.max
+        )
+
+    def make_rule(self):
+        return TestShiftAssignment.make_rule(self, [self.morning, self.evening])
+
+    def pick(self, rule, dates: dict) -> str:
+        with freeze_time(at(16, 30)):
+            ticket = make_ticket(subject="Overlap")
+            ticket.update(dates)
+            return rule.get_user(ticket)
