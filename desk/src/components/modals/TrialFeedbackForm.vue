@@ -113,22 +113,25 @@ export interface TrialFeedback {
 // `value` is what the event carries, in English whatever the display language
 const REASONS = [
   {
-    value: "A feature I need is missing",
-    label: __("A feature I need is missing"),
+    value: "My support emails are not turning into tickets",
+    label: __("My support emails are not turning into tickets"),
   },
   {
-    value: "Connecting my support email is taking too long",
-    label: __("Connecting my support email is taking too long"),
+    value: "SLAs or assignment rules do not fit how my team works",
+    label: __("SLAs or assignment rules do not fit how my team works"),
   },
   {
-    value: "I need to bring tickets from my current helpdesk",
-    label: __("I need to bring tickets from my current helpdesk"),
+    value: "I do not get notified about new tickets and replies",
+    label: __("I do not get notified about new tickets and replies"),
   },
   {
-    value: "I am not sure how to set up my team and SLAs",
-    label: __("I am not sure how to set up my team and SLAs"),
+    value: "I cannot control what each agent can see or do",
+    label: __("I cannot control what each agent can see or do"),
   },
-  { value: "Pricing is not clear", label: __("Pricing is not clear") },
+  {
+    value: "Reports do not show what I need",
+    label: __("Reports do not show what I need"),
+  },
 ];
 
 const sendLabel = isMac
