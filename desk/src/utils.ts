@@ -563,3 +563,8 @@ export function citedMessage(cited: number) {
     )
   );
 }
+
+/** A menu section without a heading, set off from the others by a divider. */
+export function menuGroup(options: object[]) {
+  return { group: "", hideLabel: true, options };
+}

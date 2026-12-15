@@ -11,23 +11,27 @@
     @click="emit('toggle')"
   />
 
-  <button
-    type="button"
-    class="absolute bottom-1/3 start-full z-20 flex size-6 -translate-x-1/2 translate-y-1/2 items-center justify-center rounded-full border border-outline-gray-2 bg-surface-base text-ink-gray-5 opacity-0 shadow-sm transition-opacity hover:bg-surface-gray-2 hover:opacity-100 focus-visible:opacity-100 focus-visible:focus-ring peer-hover/edge:opacity-100 peer-hover/sidebar:opacity-100 rtl:translate-x-1/2"
-    :aria-label="collapsed ? __('Expand sidebar') : __('Collapse sidebar')"
+  <Button
+    variant="outline"
+    size="xs"
+    class="absolute bottom-1/3 start-full z-20 -translate-x-1/2 translate-y-1/2 !rounded-full !text-ink-gray-5 opacity-0 shadow-sm !transition-opacity hover:opacity-100 focus-visible:opacity-100 peer-hover/edge:opacity-100 peer-hover/sidebar:opacity-100 rtl:translate-x-1/2"
+    :label="collapsed ? __('Expand sidebar') : __('Collapse sidebar')"
     :aria-expanded="!collapsed"
     @click="emit('toggle')"
   >
-    <span
-      class="lucide-chevron-left size-4 transition-transform"
-      :class="collapsed ? 'rotate-180 rtl:rotate-0' : 'rtl:rotate-180'"
-      aria-hidden="true"
-    />
-  </button>
+    <template #icon>
+      <span
+        class="lucide-chevron-left size-4 transition-transform"
+        :class="collapsed ? 'rotate-180 rtl:rotate-0' : 'rtl:rotate-180'"
+        aria-hidden="true"
+      />
+    </template>
+  </Button>
 </template>
 
 <script setup lang="ts">
 import { __ } from "@/translation";
+import { Button } from "frappe-ui";
 
 defineProps<{ collapsed?: boolean }>();
 

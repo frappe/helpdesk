@@ -85,7 +85,7 @@ import {
 } from "@/pages/ticket/modalStates";
 import { useAuthStore } from "@/stores/auth";
 import { capture } from "@/telemetry";
-import { CUSTOMER_PORTAL_ROOT } from "@/utils";
+import { CUSTOMER_PORTAL_ROOT, menuGroup } from "@/utils";
 import { call, toast } from "frappe-ui";
 import {
   GettingStartedBanner,
@@ -197,7 +197,7 @@ const profileSettings = computed(() =>
       },
     ],
     [helpMenuOption.value],
-  ].map((options) => ({ group: "", hideLabel: true, options }))
+  ].map(menuGroup)
 );
 
 const userSettings = computed(() => [
