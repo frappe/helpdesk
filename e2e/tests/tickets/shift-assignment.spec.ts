@@ -21,7 +21,7 @@ test.beforeEach(async ({ api }) => {
 test.afterEach(async ({ api }) => {
   await restoreSettings?.();
   // Tickets link to teams, agents link to working hours.
-  const order = ["HD Ticket", "HD Team", "HD Agent", "HD Working Hours", "User"];
+  const order = ["HD Ticket", "HD Team", "Assignment Rule", "HD Agent", "HD Working Hours", "User"];
   const records = created.splice(0).sort((a, b) => order.indexOf(a.doctype) - order.indexOf(b.doctype));
   for (const { doctype, name } of records) {
     if (await api.exists(doctype, { name })) await api.delete(doctype, name);
@@ -161,6 +161,65 @@ for (const [label, viewport] of [
     await runScheduledJob(api, "helpdesk.helpdesk.shift_assignment.move_tickets_due_before_next_shift");
     await expect.poll(() => assignees(api, ticket.name), { timeout: 30_000 }).toContain(on.user);
     expect(await assignees(api, ticket.name)).not.toContain(off.user);
+
+    await openTicket(page, ticket.name);
+    if (viewport) await page.getByRole("tab", { name: "Activity" }).click();
+    await expect(
+      page
+        .getByRole("tabpanel", { name: "Activity" })
+        .getByText(
+          `moved from ${off.name} to ${on.name}: ${off.name}'s shift ended and the ticket is due before their next shift.`
+        )
+    ).toBeVisible();
+  });
+}
+
+for (const [label, viewport] of [
+  ["desktop", null],
+  ["phone", { width: 390, height: 844 }],
+] as const) {
+  test(`the shift-end job moves a ticket with no team by the rule that assigned it (${label})`, async ({
+    page,
+    api,
+    apiAs,
+  }) => {
+    if (viewport) await page.setViewportSize(viewport);
+    const { time_zone } = await api.get("System Settings", "System Settings");
+    const today = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: time_zone }).format(new Date());
+    const yesterday = WEEK[(WEEK.indexOf(today) + 6) % 7];
+    const off = await createAgent(api, `Off ${uid()}`, await createWorkingHours(api, [yesterday], "09:00:00", "10:00:00"));
+    const on = await createAgent(api, `On ${uid()}`, await createWorkingHours(api, WEEK, "00:00:00", "00:00:00"));
+    // A rule tied to no team, as Settings > Assignment Rules makes it
+    const rule = await api.insert("Assignment Rule", {
+      name: `E2E No Team Rule ${uid()}`,
+      document_type: "HD Ticket",
+      description: "Not tied to a team",
+      assign_condition: "subject == 'never matches'",
+      rule: "Round Robin",
+      priority: 0,
+      assignment_days: WEEK.map((day) => ({ day })),
+      users: [{ user: off.user }, { user: on.user }],
+    });
+    created.push({ doctype: "Assignment Rule", name: rule.name });
+
+    const ticket = await raiseTicket(await apiAs("customer"));
+    created.push({ doctype: "HD Ticket", name: ticket.name });
+    await api.update("HD Ticket", ticket.name, { priority: "Urgent", agent_group: null });
+    // The site's own rules may have assigned it: leave only the off agent, assigned by the rule
+    await api.call("frappe.desk.form.assign_to.remove_multiple", {
+      doctype: "HD Ticket",
+      names: JSON.stringify([ticket.name]),
+    });
+    await api.call("frappe.desk.form.assign_to.add", {
+      doctype: "HD Ticket",
+      name: ticket.name,
+      assign_to: JSON.stringify([off.user]),
+      assignment_rule: rule.name,
+    });
+    expect(await assignees(api, ticket.name)).toEqual([off.user]);
+
+    await runScheduledJob(api, "helpdesk.helpdesk.shift_assignment.move_tickets_due_before_next_shift");
+    await expect.poll(() => assignees(api, ticket.name), { timeout: 30_000 }).toEqual([on.user]);
 
     await openTicket(page, ticket.name);
     if (viewport) await page.getByRole("tab", { name: "Activity" }).click();

@@ -54,7 +54,6 @@ def move_tickets_due_before_next_shift():
                 "name": ["in", [todo.reference_name for todo in todos]],
                 # Paused and resolved tickets have no clock running
                 "status_category": "Open",
-                "agent_group": ["is", "set"],
             },
             fields=[
                 "name",
@@ -93,7 +92,7 @@ def move_tickets_due_before_next_shift():
                 reference_name=ticket.name,
             )
             continue
-        # A move locks the team's Assignment Rule row; commit so new tickets of the team do not wait for the whole run.
+        # A move locks the Assignment Rule row; commit so new tickets of the rule do not wait for the whole run.
         if not frappe.flags.in_test:
             frappe.db.commit()  # nosemgrep
 
@@ -139,8 +138,25 @@ def without_breaks(name: str):
 
 
 def move_ticket(ticket, agent: str):
-    """Hand `ticket` from `agent` to a teammate in steps 1-4, picked by the team's rule. No teammate: it stays."""
-    rule_name = frappe.db.get_value("HD Team", ticket.agent_group, "assignment_rule")
+    """Hand `ticket` from `agent` to a teammate in steps 1-4, picked by the rule that assigned it. No teammate: it stays."""
+    # A manual assignment leaves the ToDo without a rule: then the team's rule picks.
+    # Deleting a rule keeps its name on old ToDos, so a missing rule counts as none.
+    rule_name = frappe.db.get_value(
+        "ToDo",
+        {
+            "reference_type": "HD Ticket",
+            "reference_name": ticket.name,
+            "allocated_to": agent,
+            "status": "Open",
+        },
+        "assignment_rule",
+    )
+    if rule_name and not frappe.db.exists("Assignment Rule", rule_name):
+        rule_name = None
+    if not rule_name and ticket.agent_group:
+        rule_name = frappe.db.get_value(
+            "HD Team", ticket.agent_group, "assignment_rule"
+        )
     if not rule_name:
         return
     rule = frappe.get_doc("Assignment Rule", rule_name)

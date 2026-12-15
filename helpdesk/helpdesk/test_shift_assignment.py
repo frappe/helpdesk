@@ -4,6 +4,7 @@
 from datetime import datetime
 
 import frappe
+from frappe.cache_manager import clear_doctype_map
 from frappe.desk.form import assign_to
 from frappe.tests import IntegrationTestCase
 from frappe.tests.classes.context_managers import freeze_time
@@ -221,6 +222,51 @@ class TestShiftEndJob(IntegrationTestCase):
         self.assertEqual(assignees(stays), [asha])
         self.assertEqual(assignees(moves), [ravi])
 
+    def test_ticket_with_no_team_moves_by_the_rule_on_its_todo(self):
+        rule = self.standalone_rule([self.nina, self.priya])
+        ticket = self.assigned_ticket(
+            self.nina, response_by=BEFORE_NEXT_SHIFT, agent_group=None, rule=rule
+        )
+
+        run_job()
+
+        # Sam is in the team of setUp but not in the rule
+        self.assertEqual(assignees(ticket), [self.priya])
+
+    def test_ticket_with_no_team_and_no_rule_on_its_todo_stays(self):
+        self.standalone_rule([self.nina, self.priya])
+        ticket = self.assigned_ticket(
+            self.nina, response_by=BEFORE_NEXT_SHIFT, agent_group=None
+        )
+
+        run_job()
+
+        self.assertEqual(assignees(ticket), [self.nina])
+
+    def standalone_rule(self, users: list[str]) -> str:
+        """An HD Ticket Round Robin rule tied to no team, as Settings › Assignment Rules makes it."""
+        frappe.db.after_rollback.add(
+            lambda: clear_doctype_map("Assignment Rule", "HD Ticket")
+        )
+        return (
+            frappe.get_doc(
+                {
+                    "doctype": "Assignment Rule",
+                    "name": unique_name("No Team Rule"),
+                    "document_type": "HD Ticket",
+                    "description": "Not tied to a team",
+                    # matches no ticket, so the rule assigns only in the test's own call
+                    "assign_condition": "subject == 'never matches'",
+                    "rule": "Round Robin",
+                    "priority": 0,
+                    "assignment_days": [{"day": day} for day in WEEKDAYS],
+                    "users": [{"user": user} for user in users],
+                }
+            )
+            .insert(ignore_permissions=True)
+            .name
+        )
+
     def asha_and_ravi_team(self) -> tuple[str, str]:
         """Asha works Morning 08-17, Ravi Evening 16-24, Priya any time; Priya first in the rule."""
         asha = make_agent("shift_end_asha@test.com", first_name="Asha")
@@ -235,11 +281,18 @@ class TestShiftEndJob(IntegrationTestCase):
         ).name
         return asha, ravi
 
-    def assigned_ticket(self, agent: str, **values) -> str:
-        """A team ticket assigned only to `agent`, with the SLA fields in `values`."""
+    def assigned_ticket(self, agent: str, rule: str | None = None, **values) -> str:
+        """A team ticket assigned only to `agent` (by `rule`, else by hand), with the SLA fields in `values`."""
         ticket = make_ticket(subject="Shift end").name
         assign_to.clear("HD Ticket", ticket, ignore_permissions=True)
-        assign_to.add({"assign_to": [agent], "doctype": "HD Ticket", "name": ticket})
+        assign_to.add(
+            {
+                "assign_to": [agent],
+                "doctype": "HD Ticket",
+                "name": ticket,
+                "assignment_rule": rule,
+            }
+        )
         # set in the database: a save would apply the team rule and the SLA again
         frappe.db.set_value(
             "HD Ticket",
