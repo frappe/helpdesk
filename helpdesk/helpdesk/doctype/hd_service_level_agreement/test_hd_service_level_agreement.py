@@ -8,8 +8,13 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, get_datetime, getdate
 
 from helpdesk.consts import DEFAULT_SLA
+from helpdesk.helpdesk.doctype.hd_service_level_agreement.hd_service_level_agreement import (
+    DAY_FIELDS,
+)
+from helpdesk.patches import link_sla_working_hours
 from helpdesk.test_utils import (
     SLA_PRIORITY_NAME,
+    TEST_HOLIDAY_LIST_NAME,
     add_holiday,
     get_current_week_monday,
     make_priority,
@@ -347,3 +352,241 @@ class TestHDServiceLevelAgreement(IntegrationTestCase):
         self.assertEqual(
             sla.get_next_working_day_start(self.at(0, 13.5)), self.at(1, 10)
         )
+
+
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
+
+
+class TestSLAWorkingHours(IntegrationTestCase):
+    """The clock on linked Working Hours, the two sync rules and the grouping patch."""
+
+    def at(self, day: int, hours: float):
+        """A moment in the current week, day 0 being Monday."""
+        monday = get_datetime(get_current_week_monday(hours=0))
+        return monday + timedelta(days=day, hours=hours)
+
+    def make_working_hours(self, rows, name=None):
+        return frappe.get_doc(
+            {
+                "doctype": "HD Working Hours",
+                "working_hours_name": name or f"Shift {frappe.generate_hash(length=8)}",
+                "hours": rows,
+            }
+        ).insert()
+
+    def make_sla(self, links=(), rows=()):
+        """A policy with High at 1h to respond and 4h to resolve."""
+        sla = make_sla(
+            f"Hours SLA {frappe.generate_hash(length=8)}", priorities=["High"]
+        )
+        sla.holiday_list = TEST_HOLIDAY_LIST_NAME
+        sla.working_hours = []
+        for link in links:
+            sla.append("working_hours", {"working_hours": link})
+        sla.support_and_resolution = []
+        for row in rows:
+            sla.append("support_and_resolution", row)
+        return sla.save()
+
+    def test_clock_runs_in_the_union_of_linked_hours(self):
+        """Morning breaks 13-14 but Evening works 16-24, so the clock runs 08-13, 14-24."""
+        morning = self.make_working_hours(
+            day_rows("08:00:00", "17:00:00", "13:00:00", "14:00:00")
+        )
+        evening = self.make_working_hours(day_rows("16:00:00", "00:00:00"))
+        sla = self.make_sla([morning.name, evening.name])
+        hour = timedelta(hours=1)
+
+        self.assertEqual(
+            sla.get_working_hours()["Monday"],
+            [(8 * hour, 13 * hour), (14 * hour, 24 * hour)],
+        )
+        self.assertNotIn("Saturday", sla.get_working_hours())
+        self.assertEqual(
+            sla.calc_time(self.at(0, 12.5), "High", "response_time"), self.at(0, 14.5)
+        )
+        # 1h on Monday night, the rest from Tuesday 08:00
+        self.assertEqual(
+            sla.calc_time(self.at(0, 23), "High", "resolution_time"), self.at(1, 11)
+        )
+        self.assertEqual(
+            sla.calc_elapsed_time(self.at(0, 12), self.at(1, 9)), 12 * 3600
+        )
+        for moment, working in (
+            (self.at(0, 23.5), True),
+            (self.at(0, 13.5), False),
+            (self.at(1, 7), False),
+        ):
+            self.assertEqual(
+                sla.is_working_time(moment, sla.get_working_hours()), working
+            )
+        self.assertEqual(sla.get_next_working_day_start(self.at(0, 20)), self.at(1, 8))
+
+        # the SLA holiday list still stops the clock
+        add_holiday(getdate(self.at(1, 0)), "Union holiday")
+        self.addCleanup(remove_holidays)
+        self.assertEqual(
+            sla.calc_time(self.at(0, 23), "High", "resolution_time"), self.at(2, 11)
+        )
+
+    def test_one_link_copies_its_record_into_the_day_table(self):
+        record = self.make_working_hours(day_rows("09:00:00", "17:00:00"))
+        other = self.make_working_hours(day_rows("18:00:00", "20:00:00"))
+        single = self.make_sla([record.name])
+        double = self.make_sla(
+            [record.name, other.name], day_rows("10:00:00", "11:00:00")
+        )
+        self.assertEqual(get_rows(single), get_rows(record))
+
+        record.hours[0].end_time = "18:00:00"
+        record.append(
+            "hours",
+            {"workday": "Saturday", "start_time": "10:00:00", "end_time": "12:00:00"},
+        )
+        record.save()
+
+        self.assertEqual(get_rows(single.reload()), get_rows(record))
+        self.assertEqual(
+            [row.working_hours for row in single.working_hours], [record.name]
+        )
+        # several links: the table is left alone, the clock reads the records
+        self.assertEqual(
+            get_rows(double.reload()),
+            [(day, "10:00:00", "11:00:00") for day in WEEKDAYS],
+        )
+
+    def test_writing_the_day_table_unlinks_the_record(self):
+        record = self.make_working_hours(day_rows("16:00:00", "00:00:00"))
+        sla = self.make_sla([record.name])
+
+        # the API sends times as strings, and 00:00 must still match the stored rows
+        for row in sla.support_and_resolution:
+            row.start_time, row.end_time = str(row.start_time), str(row.end_time)
+        sla.description = "Saved without touching the hours"
+        sla.save()
+        self.assertEqual(len(sla.reload().working_hours), 1)
+
+        sla.support_and_resolution = []
+        sla.append(
+            "support_and_resolution",
+            {"workday": "Monday", "start_time": "10:00", "end_time": "12:00"},
+        )
+        sla.save()
+
+        sla.reload()
+        self.assertFalse(sla.working_hours)
+        self.assertEqual(get_rows(sla), [("Monday", "10:00:00", "12:00:00")])
+        self.assertEqual(
+            sla.calc_time(self.at(0, 9), "High", "response_time"), self.at(0, 11)
+        )
+
+    def test_a_policy_needs_working_hours_or_workdays(self):
+        with self.assertRaisesRegex(frappe.ValidationError, "Link Working Hours"):
+            self.make_sla()
+
+    def test_patch_keeps_due_dates(self):
+        """A weekday SLA, one with breaks and one over a holiday give the same due dates after the patch."""
+        prefix = frappe.generate_hash(length=8)
+        weekday = self.make_patch_sla(
+            f"{prefix} A weekday", day_rows("09:30:00", "17:30:00")
+        )
+        breaks = self.make_patch_sla(
+            f"{prefix} B breaks",
+            day_rows("09:30:00", "17:30:00", "12:00:00", "12:45:00"),
+        )
+        holiday = self.make_patch_sla(
+            f"{prefix} C holiday", day_rows("09:30:00", "17:30:00")
+        )
+        add_holiday(getdate(self.at(1, 0)), "Patch holiday")
+        self.addCleanup(remove_holidays)
+        # the first name of the group is taken, so the patch numbers it
+        self.make_working_hours(
+            day_rows("01:00:00", "02:00:00"), name=f"{weekday.name} hours"
+        )
+        slas = (weekday, breaks, holiday)
+        before = [self.due_dates(sla) for sla in slas]
+
+        link_sla_working_hours.execute()
+        records = frappe.db.count("HD Working Hours")
+        link_sla_working_hours.execute()
+        self.assertEqual(frappe.db.count("HD Working Hours"), records)
+
+        for sla in slas:
+            sla.reload()
+        links = [[row.working_hours for row in sla.working_hours] for sla in slas]
+        self.assertEqual(
+            links,
+            [
+                [f"{weekday.name} hours 2"],
+                [f"{breaks.name} hours"],
+                [f"{weekday.name} hours 2"],
+            ],
+        )
+        self.assertEqual(
+            frappe.db.get_value("HD Working Hours", links[1][0], "color"), "Gray"
+        )
+        self.assertEqual([self.due_dates(sla) for sla in slas], before)
+
+        # read through the records, as with several links: still the same
+        for sla, expected in zip(slas, before):
+            record = frappe.get_doc(
+                "HD Working Hours", sla.working_hours[0].working_hours
+            )
+            twin = self.make_working_hours(
+                [
+                    {field: row.get(field) for field in DAY_FIELDS}
+                    for row in record.hours
+                ]
+            )
+            sla.append("working_hours", {"working_hours": twin.name})
+            self.assertEqual(self.due_dates(sla), expected)
+
+    def make_patch_sla(self, name, rows):
+        sla = make_sla(name, priorities=["High"])
+        sla.holiday_list = TEST_HOLIDAY_LIST_NAME
+        sla.support_and_resolution = []
+        for row in rows:
+            sla.append("support_and_resolution", row)
+        return sla.save()
+
+    def due_dates(self, sla):
+        """Response and resolution due from moments around breaks, nights and the holiday."""
+        starts = [
+            self.at(0, 8),
+            self.at(0, 12.2),
+            self.at(0, 16),
+            self.at(0, 17.4),
+            self.at(2, 10),
+            self.at(4, 16),
+        ]
+        return [
+            (
+                sla.calc_time(start, "High", "response_time"),
+                sla.calc_time(start, "High", "resolution_time", hold_time=1800),
+                sla.calc_elapsed_time(start, self.at(3, 12)),
+            )
+            for start in starts
+        ]
+
+
+def day_rows(start, end, break_start=None, break_end=None):
+    return [
+        {
+            "workday": workday,
+            "start_time": start,
+            "end_time": end,
+            "break_start": break_start,
+            "break_end": break_end,
+        }
+        for workday in WEEKDAYS
+    ]
+
+
+def get_rows(doc):
+    rows = (
+        doc.hours if doc.doctype == "HD Working Hours" else doc.support_and_resolution
+    )
+    return [
+        (row.workday, str(row.start_time).zfill(8), str(row.end_time).zfill(8))
+        for row in rows
+    ]

@@ -12,9 +12,15 @@ from frappe.utils import (
     get_weekdays,
     getdate,
     now_datetime,
+    to_timedelta,
 )
 
+from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
+    get_working_hours as get_union_of_hours,
+)
 from helpdesk.utils import capture_event, get_context, is_json_valid, publish_event
+
+DOCTYPE = "HD Service Level Agreement"
 
 
 class HDServiceLevelAgreement(Document):
@@ -23,6 +29,7 @@ class HDServiceLevelAgreement(Document):
     def validate(self):
         self.validate_default_sla()
         self.validate_priorities()
+        self.sync_day_table()
         self.validate_support_and_resolution()
         self.validate_condition()
         self.warn_removed_priorities()
@@ -115,8 +122,35 @@ class HDServiceLevelAgreement(Document):
             {"sla": self.name, "status_category": ["!=", "Resolved"], **filters},
         )
 
+    def sync_day_table(self):
+        """
+        With exactly one link the day table mirrors that record. A write to the
+        table that keeps the link unlinks it, so the clock follows the table as before.
+        """
+        links = self.get_linked_hours()
+        if len(links) != 1:
+            return
+        before = self.get_doc_before_save()
+        if (
+            before
+            and before.get_linked_hours() == links
+            and get_day_rows(before.support_and_resolution)
+            != get_day_rows(self.support_and_resolution)
+        ):
+            self.working_hours = []
+            return
+        # not cached: during the record's on_update the cache still holds the old rows
+        record = frappe.get_doc("HD Working Hours", links[0])
+        self.support_and_resolution = []
+        for row in record.hours:
+            self.append(
+                "support_and_resolution",
+                {fieldname: row.get(fieldname) for fieldname in DAY_FIELDS},
+            )
+
     def validate_support_and_resolution(self):
-        week = get_weekdays()
+        if not self.working_hours and not self.support_and_resolution:
+            frappe.throw(_("Link Working Hours or add at least one workday."))
         support_days = []
 
         for support_and_resolution in self.support_and_resolution:
@@ -363,23 +397,45 @@ class HDServiceLevelAgreement(Document):
         without to_datetime, so callers stop once they have what they need.
         """
         holidays = set(self.get_holidays())
-        workdays = self.get_workdays()
+        working_hours = self.get_working_hours()
         day = getdate(from_datetime)
         last_day = getdate(to_datetime) if to_datetime else None
         while not last_day or day <= last_day:
-            workday = workdays.get(get_weekdays()[day.weekday()])
-            if workday and day not in holidays:
+            if day not in holidays:
                 midnight = datetime.combine(day, time())
-                for start, end in workday.get_working_intervals():
+                for start, end in working_hours.get(get_weekdays()[day.weekday()], []):
                     yield midnight + start, midnight + end
             day += timedelta(days=1)
 
     def get_working_hours(self) -> dict[str, list[tuple[timedelta, timedelta]]]:
-        """Working intervals per weekday name, for is_working_time."""
-        return {
-            row.workday: row.get_working_intervals()
-            for row in self.support_and_resolution
-        }
+        """
+        Working intervals per weekday name: the union of the linked Working Hours,
+        each minus its own break, or the day table when at most one is linked.
+        """
+        # one link: sync_day_table keeps the table equal to it, and scripts that
+        # edit the table in memory keep working
+        links = self.get_linked_hours()
+        if len(links) < 2:
+            return {
+                row.workday: row.get_working_intervals()
+                for row in self.support_and_resolution
+            }
+        records = [frappe.get_cached_doc("HD Working Hours", link) for link in links]
+        # hours repeat every week, so this week's dates stand for every week
+        monday = getdate() - timedelta(days=getdate().weekday())
+        week = {}
+        for offset, weekday in enumerate(get_weekdays()):
+            day = monday + timedelta(days=offset)
+            midnight = datetime.combine(day, time())
+            if intervals := get_union_of_hours(records, day):
+                week[weekday] = [
+                    (start - midnight, end - midnight) for start, end in intervals
+                ]
+        return week
+
+    def get_linked_hours(self) -> list[str]:
+        """Linked Working Hours names, each once: a script can link one twice."""
+        return list(dict.fromkeys(row.working_hours for row in self.working_hours))
 
     def is_working_time(self, date_time: datetime, working_hours: dict) -> bool:
         """True when date_time falls in one of its weekday's working intervals."""
@@ -434,6 +490,44 @@ class HDServiceLevelAgreement(Document):
 
     def after_insert(self):
         capture_event("sla_created")
+
+
+DAY_FIELDS = ("workday", "start_time", "end_time", "break_start", "break_end")
+
+
+def get_day_rows(rows: list[Document]) -> tuple:
+    """Day rows as comparable values; times arrive as strings or timedeltas."""
+    days = [
+        (
+            row.workday,
+            *(
+                # 00:00 loads as a falsy timedelta(0), so test for empty explicitly
+                (
+                    None
+                    if row.get(fieldname) in (None, "")
+                    else to_timedelta(row.get(fieldname))
+                )
+                for fieldname in DAY_FIELDS[1:]
+            ),
+        )
+        for row in rows
+    ]
+    return tuple(sorted(days, key=lambda day: day[0]))
+
+
+def sync_day_tables(working_hours: str):
+    """Copy a Working Hours record into the day table of each SLA that links only it."""
+    record = frappe.get_doc("HD Working Hours", working_hours)
+    for name in frappe.get_all(
+        "HD SLA Working Hours",
+        filters={"working_hours": working_hours, "parenttype": DOCTYPE},
+        pluck="parent",
+    ):
+        sla = frappe.get_doc(DOCTYPE, name)
+        if len(sla.get_linked_hours()) == 1 and get_day_rows(
+            sla.support_and_resolution
+        ) != get_day_rows(record.hours):
+            sla.save(ignore_permissions=True)
 
 
 def get_repeated(values):

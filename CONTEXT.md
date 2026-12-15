@@ -47,9 +47,17 @@ The Access shared by every Article in a Category and its Subcategories; Mixed wh
 
 ## SLA
 
-**Working hours**: the hours of a workday, set per weekday on an SLA policy (HD Service Day: start and end time). Only working hours count towards an SLA: due dates (response by, resolution by), elapsed times (first response, resolution, hold, failed by), ticket analytics and the outside-hours banner all skip holidays, non-workdays and the time outside these hours.
+**Working hours**: the hours of a workday, set per weekday on a Working Hours record or, for an SLA policy with no record linked, on the policy's day table (HD Service Day: start and end time). Only working hours count towards an SLA: due dates (response by, resolution by), elapsed times (first response, resolution, hold, failed by), ticket analytics and the outside-hours banner all skip holidays, non-workdays and the time outside these hours.
 
 **Break**: an optional pause inside a workday, such as lunch, set as a break start and end on that workday's row. A row has at most one break, which must sit strictly inside its working hours. The break is not working time: the SLA clock stops for it everywhere working hours apply, and a ticket raised during it is raised outside working hours. Open tickets pick up a new or changed break the next time they are updated.
+
+**Working Hours** (record): a named set of weekly hours, at most one row per weekday, each with an optional break (HD Working Hours). SLA policies and agents link to records, never copy them. An SLA policy's clock runs when any linked record works, each minus its own break, and stops on the policy's holidays. With exactly one record linked, the policy's day table mirrors it; a script that writes the day table unlinks the record.
+_Avoid_: shift (for the record), schedule, calendar
+
+**On shift**: an agent whose linked Working Hours work at this moment. Holidays do not apply: they stop only the SLA clock.
+_Avoid_: online, available (those are Agent Status)
+
+**"Any time"**: an agent with no Working Hours linked. For assignment they count as on shift at every hour, ranked after agents whose hours work now.
 
 ## WhatsApp
 
@@ -79,6 +87,12 @@ An inbound message sent after a **Closed-Ticket Prompt** and before the contact 
 
 **Reply Window**:
 The 24 hours after the contact's last message, when an agent may send any message. Once it closes, only an approved template can be sent, and the agent is told so before typing.
+
+## Hot spots
+
+Every ticket runs these, so a change gets a full review and keeps their existing tests passing unchanged:
+- The SLA clock: `hd_service_level_agreement.py` (`get_working_hours`, `iter_working_spans`, `calc_time`, `calc_elapsed_time`).
+- Assignment: `overrides/assignment_rule.py`, `hd_team.py` and frappe's `assignment_rule.py`.
 
 ## Relationships
 
