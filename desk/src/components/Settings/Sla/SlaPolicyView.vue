@@ -347,11 +347,8 @@ const getSlaData = createResource({
       condition_json = [];
     }
 
-    // the server copies the day table from the linked working hours; sending
-    // a stale copy back would unlink them and wipe the rows
-    const { support_and_resolution, ...doc } = data;
     const newData = {
-      ...doc,
+      ...data,
       loading: false,
       condition_json: condition_json,
     };

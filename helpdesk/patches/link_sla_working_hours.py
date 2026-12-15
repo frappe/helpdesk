@@ -1,34 +1,62 @@
 import frappe
+from frappe.utils import to_timedelta
 
-from helpdesk.helpdesk.doctype.hd_service_level_agreement.hd_service_level_agreement import (
-    DAY_FIELDS,
-    DOCTYPE,
-    get_day_rows,
-)
+DOCTYPE = "HD Service Level Agreement"
+DAY_FIELDS = ("workday", "start_time", "end_time", "break_start", "break_end")
+# the old day table: model sync removed the field, but its rows stay in the table
+OLD_ROWS = {"parenttype": DOCTYPE, "parentfield": "support_and_resolution"}
 
 
 def execute():
     """
-    Link each SLA to an HD Working Hours copied from its day table; SLAs with the
-    same rows share one. SLAs that already have a link are left as they are.
+    Link each SLA to an HD Working Hours copied from its old day table, then delete
+    the day rows. SLAs with the same rows share one; SLAs with a link keep it.
     """
-    groups = {}
-    for name in frappe.get_all(DOCTYPE, order_by="name asc", pluck="name"):
-        sla = frappe.get_doc(DOCTYPE, name)
-        if sla.working_hours or not sla.support_and_resolution:
-            continue
-        groups.setdefault(get_day_rows(sla.support_and_resolution), []).append(sla)
+    linked = set(
+        frappe.get_all(
+            "HD SLA Working Hours", filters={"parenttype": DOCTYPE}, pluck="parent"
+        )
+    )
+    days = {}
+    for row in frappe.get_all(
+        "HD Service Day", filters=OLD_ROWS, fields=["parent", *DAY_FIELDS]
+    ):
+        if row.parent not in linked:
+            days.setdefault(row.parent, []).append(row)
 
-    for slas in groups.values():
-        record = make_working_hours(slas[0])
-        for sla in slas:
+    groups = {}
+    for name in sorted(days):
+        groups.setdefault(get_day_rows(days[name]), []).append(name)
+
+    for names in groups.values():
+        record = make_working_hours(names[0], days[names[0]])
+        for name in names:
             # insert the row only: a full save would re-validate old SLAs
+            sla = frappe.get_doc(DOCTYPE, name)
             sla.append("working_hours", {"working_hours": record}).db_insert()
 
+    frappe.db.delete("HD Service Day", OLD_ROWS)
 
-def make_working_hours(sla) -> str:
+
+def get_day_rows(rows: list[dict]) -> tuple:
+    """Day rows as comparable values; times arrive as strings or timedeltas."""
+    days = [
+        (
+            row["workday"],
+            *(
+                # 00:00 loads as a falsy timedelta(0), so test for empty explicitly
+                None if row.get(field) in (None, "") else to_timedelta(row.get(field))
+                for field in DAY_FIELDS[1:]
+            ),
+        )
+        for row in rows
+    ]
+    return tuple(sorted(days, key=lambda day: day[0]))
+
+
+def make_working_hours(sla_name: str, rows: list[dict]) -> str:
     # the name field holds 140 characters, and an SLA name can be that long too
-    base = sla.name[: 140 - len(" hours 999")]
+    base = sla_name[: 140 - len(" hours 999")]
     name, number = f"{base} hours", 2
     while frappe.db.exists("HD Working Hours", name):
         name, number = f"{base} hours {number}", number + 1
@@ -37,10 +65,7 @@ def make_working_hours(sla) -> str:
             "doctype": "HD Working Hours",
             "working_hours_name": name,
             "color": "Gray",
-            "hours": [
-                {fieldname: row.get(fieldname) for fieldname in DAY_FIELDS}
-                for row in sla.support_and_resolution
-            ],
+            "hours": [{field: row.get(field) for field in DAY_FIELDS} for row in rows],
         }
     )
     return record.insert(ignore_permissions=True).name

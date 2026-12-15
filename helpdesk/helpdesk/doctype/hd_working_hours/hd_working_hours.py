@@ -30,19 +30,6 @@ class HDWorkingHours(Document):
                 )
             )
 
-    def on_update(self):
-        # imported here: the SLA module imports this one
-        from helpdesk.helpdesk.doctype.hd_service_level_agreement.hd_service_level_agreement import (
-            sync_day_tables,
-        )
-
-        sync_day_tables(self.name)
-
-    def after_rename(self, old, new, merge=False):
-        # a merge moves SLA links onto `new` without running on_update
-        if merge:
-            self.on_update()
-
     def get_working_hours(self, day: date) -> list[tuple[datetime, datetime]]:
         return get_working_hours([self], day)
 

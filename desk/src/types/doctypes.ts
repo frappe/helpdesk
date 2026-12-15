@@ -272,9 +272,7 @@ export interface HDServiceLevelAgreement extends DocType {
   /** End Date: Date */
   end_date?: string;
   /** Working Hours: Table MultiSelect (HD SLA Working Hours) */
-  working_hours?: HDSLAWorkingHours[];
-  /** Workdays: Table (HD Service Day) */
-  support_and_resolution?: HDServiceDay[];
+  working_hours: HDSLAWorkingHours[];
   /** Priorities: Table (HD Service Level Priority) */
   priorities: HDServiceLevelPriority[];
   /** Default SLA: Check */

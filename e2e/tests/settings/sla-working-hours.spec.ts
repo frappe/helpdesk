@@ -24,32 +24,18 @@ test.afterEach(async ({ api }) => {
   }
 });
 
-test("an SLA on one working hours record copies it, and writing its days unlinks it", async ({ apiAs }) => {
+test("an SLA needs working hours, and a script that sends day rows only is refused", async ({ api, apiAs }) => {
   const manager = await apiAs("manager");
+  const days = [{ workday: "Monday", start_time: "09:00:00", end_time: "17:00:00" }];
+  await expect(createSla(manager, [], { support_and_resolution: days })).rejects.toThrow("Select at least one working hours.");
+
+  // A script that edits an SLA sets its working hours instead.
   const record = await createWorkingHours(manager, [["Monday", "09:00:00", "17:00:00"]]);
   const sla = await createSla(manager, [record]);
-
-  expect(daysOf(await manager.get(SLA, sla))).toEqual([["Monday", "9:00:00", "17:00:00"]]);
-
-  await manager.update(WORKING_HOURS, record, {
-    hours: [
-      { workday: "Monday", start_time: "08:00:00", end_time: "16:00:00" },
-      { workday: "Tuesday", start_time: "10:00:00", end_time: "12:00:00" },
-    ],
-  });
-  const synced = await manager.get(SLA, sla);
-  expect(daysOf(synced)).toEqual([
-    ["Monday", "8:00:00", "16:00:00"],
-    ["Tuesday", "10:00:00", "12:00:00"],
-  ]);
-  expect(synced.working_hours.map((row) => row.working_hours)).toEqual([record]);
-
-  await manager.update(SLA, sla, {
-    support_and_resolution: [{ workday: "Friday", start_time: "09:00:00", end_time: "11:00:00" }],
-  });
-  const unlinked = await manager.get(SLA, sla);
-  expect(unlinked.working_hours).toEqual([]);
-  expect(daysOf(unlinked)).toEqual([["Friday", "9:00:00", "11:00:00"]]);
+  await expect(manager.update(SLA, sla, { working_hours: [] })).rejects.toThrow("Select at least one working hours.");
+  const saved = await api.get(SLA, sla);
+  expect(saved.working_hours.map((row) => row.working_hours)).toEqual([record]);
+  expect(saved).not.toHaveProperty("support_and_resolution");
 });
 
 test("a ticket's response is due in the union of the SLA's working hours", async ({ api, apiAs }) => {
@@ -83,7 +69,6 @@ for (const [label, viewport] of [
     await expect.poll(async () => (await api.get(SLA, sla)).enabled).toBe(0);
     const saved = await api.get(SLA, sla);
     expect(saved.working_hours.map((row) => row.working_hours)).toEqual([record]);
-    expect(daysOf(saved)).toEqual([["Wednesday", "9:00:00", "13:00:00"]]);
   });
 }
 
@@ -123,10 +108,6 @@ async function createSla(api: Api, workingHours: string[], overrides: Record<str
     ...overrides,
   });
   return name;
-}
-
-function daysOf(sla: { support_and_resolution: Record<string, string>[] }) {
-  return sla.support_and_resolution.map((row) => [row.workday, row.start_time, row.end_time]);
 }
 
 function time(value: string) {

@@ -68,18 +68,8 @@ def make_new_sla():
     sla_doc = make_sla(SLA_PRIORITY_NAME, condition)
     sla_doc = sla_doc.reload()
     sla_doc.holiday_list = TEST_HOLIDAY_LIST_NAME
-
-    sla_doc.support_and_resolution = []
-    for day in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]:
-        service_day = frappe.get_doc(
-            {
-                "doctype": "HD Service Day",
-                "workday": day,
-                "start_time": "10:00:00",
-                "end_time": "18:00:00",
-            }
-        )
-        sla_doc.append("support_and_resolution", service_day)
+    # the default SLA's hours (Mon-Fri 10:00-18:00); a rerun's insert adds them again
+    sla_doc.working_hours = sla_doc.working_hours[:1]
 
     low_priority = frappe.get_doc(
         {

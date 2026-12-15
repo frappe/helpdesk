@@ -1,20 +1,27 @@
-# One Working Hours record for agents and SLAs, and the day table stays
+# One Working Hours record for agents and SLAs, and the day table is removed
 
 SLA policies and agents both need weekly hours: the SLA clock runs in them, and assignment prefers agents whose hours work now. Both link to one DocType, HD Working Hours, the way a policy links a holiday list. One record means one place to change "Morning" for every policy and agent on it, one calendar helper (`hd_working_hours.get_working_hours`) shared by the clock and assignment, and one Settings screen. A copy per policy and per agent would drift apart, and the clock and assignment would disagree about when Morning ends.
 
 A policy or agent links several records and works in their union, each record minus its own break. Two teams on Morning and Evening then share one policy whose clock runs from Morning's start to Evening's end.
 
-The policy's day table (`support_and_resolution`, HD Service Day rows) stays. Scripts, reports and API clients read and write it today, and removing it is a breaking change for a later major version. Two rules keep it honest:
+A policy must link at least one record ("Select at least one working hours."). The policy's day table (`support_and_resolution`, HD Service Day rows) is removed. This is a breaking change. We first kept the table and synced it with a single linked record, but two sources of the same hours made bugs: a stale copy from an open form or a script unlinked the record. One source is simpler and the clock has one code path.
 
-- With exactly one record linked, a change to the record is copied into the table, so a reader of the table sees the hours the clock uses. With one link the clock reads the table, which equals the record, so a script that edits the table in memory still works.
-- A script or API call that writes the table of a policy with one link unlinks the record, so the clock follows the table as before.
+The patch `link_sla_working_hours` reads the old rows straight from `tabHD Service Day`, because the field is gone after the model sync. It groups policies by identical rows, links one new record per group, named "<first policy name> hours", and then deletes the old rows. Every migrated policy keeps the same due dates. A policy that already has a link keeps it.
 
-With two or more records linked, the clock reads the records and the table is left as it was. With none, the clock reads the table exactly as before this change.
+### Migrating a script
 
-The patch `link_sla_working_hours` groups existing policies by identical day rows and links one new record per group, named "<first policy name> hours", so every migrated policy keeps the same due dates.
+A script or API call that wrote `support_and_resolution` now makes or picks an HD Working Hours record and sets `working_hours`:
+
+```python
+sla.working_hours = []
+sla.append("working_hours", {"working_hours": "Morning"})
+sla.save()
+```
+
+A script that read the day table reads the linked records' `hours` rows, or calls `sla.get_working_hours()` for the union the clock uses.
 
 ## Consequences
 
 - A record that a policy or agent links cannot be deleted (Frappe's link check).
-- A policy with several records ignores its day table, so a script that reads that table sees stale hours.
+- A script or API call that sends `support_and_resolution` has no effect, and a policy saved without `working_hours` fails.
 - Holidays stay on the policy, not on the record; agents' hours ignore them.

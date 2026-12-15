@@ -22,7 +22,8 @@ test.afterEach(async ({ api }) => {
 });
 
 test("an SLA is disabled, duplicated and deleted from the policy list", async ({ page, api }) => {
-  const sla = await createSla(api, await createHolidayList(api));
+  const hours = await createWorkingHours(api, "Blue", [["Monday", "09:00:00", "17:00:00"]]);
+  const sla = await createSla(api, await createHolidayList(api), [hours]);
   const copy = `${sla} (Copy)`;
   created.push({ doctype: SLA, name: copy });
   await page.goto("/helpdesk/tickets");
@@ -40,6 +41,7 @@ test("an SLA is disabled, duplicated and deleted from the policy list", async ({
   const duplicated = await api.get(SLA, copy);
   expect(duplicated.default_sla).toBe(0);
   expect(duplicated.priorities.map((row) => row.priority).sort()).toEqual([...PRIORITIES].sort());
+  expect(duplicated.working_hours.map((row) => row.working_hours)).toEqual([hours]);
 
   await dialog.getByRole("button", { name: copy, exact: true }).click();
   await deleteFromMenu(page, listRow(dialog, copy).getByRole("button"));
@@ -78,10 +80,7 @@ test("an SLA's targets, working hours and holiday list are edited and saved", as
   await dialog.getByRole("button", { name: firstList, exact: true }).click();
   await page.getByText(secondList, { exact: true }).click();
   await page.keyboard.press("Escape");
-  const saveRequest = page.waitForRequest((request) => request.url().includes("frappe.client.set_value"));
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  // A stale day table from the open form would unlink a record edited meanwhile.
-  expect((await saveRequest).postData()).not.toContain("support_and_resolution");
 
   await expect.poll(async () => (await api.get(SLA, sla)).holiday_list).toBe(secondList);
   const saved = await api.get(SLA, sla);
@@ -110,14 +109,12 @@ for (const [label, viewport] of [
     const holidays = await createHolidayList(api);
     const hours = await createWorkingHours(api, "Teal", [["Wednesday", "09:00:00", "13:00:00"]]);
     const linked = await createSla(api, holidays, [hours]);
-    const unlinked = await createSla(api, holidays);
     await page.goto("/helpdesk/tickets");
     const dialog = await openSettings(page, "SLA Policies");
 
     // Below 768px the chips sit under the policy name, so the column has no header.
     await expect(dialog.getByText("Working hours", { exact: true })).toBeVisible({ visible: !viewport });
     await expect(listRow(dialog, linked)).toContainText(hours);
-    await expect(listRow(dialog, unlinked)).toContainText("Not set");
 
     // A new policy starts with no working hours and no chart.
     await dialog.getByRole("button", { name: "New", exact: true }).click();
@@ -282,8 +279,7 @@ async function createWorkingHours(api: Api, color: string, days: [string, string
   return saved.name as string;
 }
 
-/** An SLA on the given working hours, or on a Mon–Tue day table when none is given. */
-async function createSla(api: Api, holidayList: string, workingHours: string[] = []) {
+async function createSla(api: Api, holidayList: string, workingHours: string[]) {
   const name = `E2E SLA ${uid()}`;
   created.push({ doctype: SLA, name });
   await api.insert(SLA, {
@@ -299,9 +295,6 @@ async function createSla(api: Api, holidayList: string, workingHours: string[] =
       default_priority: priority === "Medium" ? 1 : 0,
     })),
     working_hours: workingHours.map((working_hours) => ({ working_hours })),
-    support_and_resolution: workingHours.length
-      ? []
-      : ["Monday", "Tuesday"].map((workday) => ({ workday, start_time: "09:00:00", end_time: "17:00:00" })),
   });
   return name;
 }
