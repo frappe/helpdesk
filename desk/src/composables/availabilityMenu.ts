@@ -1,9 +1,11 @@
+import { IndicatorIcon } from "@/components/icons";
 import { useAgentStatusStore } from "@/stores/agentStatus";
 import {
   expiryLabel,
   expiryPresets,
   type ExpiryPreset,
 } from "@/stores/statusExpiry";
+import { parseColor } from "@/stores/ticketStatus";
 import { __ } from "@/translation";
 import { menuGroup } from "@/utils";
 import { computed, h } from "vue";
@@ -87,13 +89,9 @@ export function useAvailabilityMenu(openCustomTimer?: () => void) {
     }
   }
 
-  // The menu sizes icons to 16px; the dot is centred in that box so labels line up.
   function statusDot(status: string) {
-    const color = agentStatusStore.statusColor(status);
-    return () =>
-      h("span", { class: "flex items-center justify-center" }, [
-        h("span", { class: ["size-2.5 shrink-0 rounded-full", color] }),
-      ]);
+    const color = parseColor(agentStatusStore.getStatus(status)?.color);
+    return () => h(IndicatorIcon, { class: color });
   }
 }
 
