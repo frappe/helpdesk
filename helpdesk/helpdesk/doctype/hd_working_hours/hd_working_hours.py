@@ -38,6 +38,11 @@ class HDWorkingHours(Document):
 
         sync_day_tables(self.name)
 
+    def after_rename(self, old, new, merge=False):
+        # a merge moves SLA links onto `new` without running on_update
+        if merge:
+            self.on_update()
+
     def get_working_hours(self, day: date) -> list[tuple[datetime, datetime]]:
         return get_working_hours([self], day)
 

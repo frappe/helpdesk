@@ -455,6 +455,17 @@ class TestSLAWorkingHours(IntegrationTestCase):
             [(day, "10:00:00", "11:00:00") for day in WEEKDAYS],
         )
 
+    def test_merge_rename_copies_the_target_into_the_day_table(self):
+        source = self.make_working_hours(day_rows("09:00:00", "12:00:00"))
+        target = self.make_working_hours(day_rows("14:00:00", "18:00:00"))
+        sla = self.make_sla([source.name])
+
+        frappe.rename_doc("HD Working Hours", source.name, target.name, merge=True)
+
+        sla.reload()
+        self.assertEqual(sla.get_linked_hours(), [target.name])
+        self.assertEqual(get_rows(sla), get_rows(target))
+
     def test_writing_the_day_table_unlinks_the_record(self):
         record = self.make_working_hours(day_rows("16:00:00", "00:00:00"))
         sla = self.make_sla([record.name])
@@ -528,10 +539,17 @@ class TestSLAWorkingHours(IntegrationTestCase):
         self.make_working_hours(
             day_rows("01:00:00", "02:00:00"), name=f"{weekday.name} hours"
         )
+        # an SLA name can fill the 140 characters of the record name
+        long_name = f"{prefix} D long name ".ljust(140, "x")
+        long = self.make_patch_sla(long_name, day_rows("08:00:00", "16:00:00"))
         slas = (weekday, breaks, holiday)
         before = [self.due_dates(sla) for sla in slas]
 
         link_sla_working_hours.execute()
+        self.assertEqual(
+            [row.working_hours for row in long.reload().working_hours],
+            [f"{long_name[:130]} hours"],
+        )
         records = frappe.db.count("HD Working Hours")
         link_sla_working_hours.execute()
         self.assertEqual(frappe.db.count("HD Working Hours"), records)

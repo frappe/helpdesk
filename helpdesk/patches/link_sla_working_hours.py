@@ -27,9 +27,11 @@ def execute():
 
 
 def make_working_hours(sla) -> str:
-    name, number = f"{sla.name} hours", 2
+    # the name field holds 140 characters, and an SLA name can be that long too
+    base = sla.name[: 140 - len(" hours 999")]
+    name, number = f"{base} hours", 2
     while frappe.db.exists("HD Working Hours", name):
-        name, number = f"{sla.name} hours {number}", number + 1
+        name, number = f"{base} hours {number}", number + 1
     record = frappe.get_doc(
         {
             "doctype": "HD Working Hours",
