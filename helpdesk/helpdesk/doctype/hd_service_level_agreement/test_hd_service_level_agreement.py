@@ -454,6 +454,28 @@ class TestSLAWorkingHours(IntegrationTestCase):
         ):
             sla.save()
 
+    def test_clock_errors_on_a_policy_with_no_hours(self):
+        sla = self.make_sla([make_working_hours(day_rows("09:00:00", "17:00:00")).name])
+        frappe.db.delete("HD SLA Working Hours", {"parent": sla.name})
+        sla.reload()
+
+        # without the check the clock walks day by day to year 9999
+        with self.assertRaisesRegex(
+            frappe.ValidationError, f"SLA policy {sla.name} has no working hours"
+        ):
+            sla.calc_time(self.at(0, 8), "High", "response_time")
+
+    def test_link_patch_runs_before_the_failed_by_backfill(self):
+        """The backfill reads each SLA's working hours, so the link patch must run first."""
+        with open(frappe.get_app_path("helpdesk", "patches.txt")) as f:
+            patches = [line.strip() for line in f]
+        self.assertLess(
+            patches.index("helpdesk.patches.link_sla_working_hours"),
+            patches.index(
+                "helpdesk.helpdesk.doctype.hd_ticket.patches.backfill_sla_failed_by"
+            ),
+        )
+
     def test_the_same_working_hours_are_linked_once(self):
         name = make_working_hours(day_rows("09:00:00", "17:00:00")).name
         sla = self.make_sla([name, name])

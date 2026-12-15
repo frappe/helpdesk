@@ -361,10 +361,14 @@ class HDServiceLevelAgreement(Document):
         """
         Yield each working interval as (start, end) datetimes, day by day from
         from_datetime's date, skipping holidays and non-workdays. Endless
-        without to_datetime, so callers stop once they have what they need.
+        without to_datetime, so callers stop once they have what they need;
+        raises then if the policy has no working hours.
         """
         holidays = set(self.get_holidays())
         working_hours = self.get_working_hours()
+        if not working_hours and not to_datetime:
+            # with no end date the loop below runs to year 9999, then overflows
+            frappe.throw(_("SLA policy {0} has no working hours.").format(self.name))
         day = getdate(from_datetime)
         last_day = getdate(to_datetime) if to_datetime else None
         while not last_day or day <= last_day:
