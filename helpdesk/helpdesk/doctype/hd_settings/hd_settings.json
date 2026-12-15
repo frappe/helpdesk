@@ -371,7 +371,7 @@
    "reqd": 1
   },
   {
-   "default": "1",
+   "default": "0",
    "description": "Assign tickets to agents on shift first. Agents with no working hours get tickets at any time.",
    "fieldname": "enable_agent_shifts",
    "fieldtype": "Check",
