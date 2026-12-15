@@ -108,26 +108,6 @@ def next_start(records: list[HDWorkingHours], after: datetime) -> datetime | Non
     return None
 
 
-def shift_end(records: list[HDWorkingHours], at: datetime) -> datetime | None:
-    """
-    End of the working stretch that holds `at`, run on past midnight; None when off at `at`.
-    A stretch with no gap in 8 days works every hour of the week, so it never ends: datetime.max.
-    """
-    end = None
-    for offset in range(8):
-        for start, stop in get_working_hours(
-            records, getdate(at) + timedelta(days=offset)
-        ):
-            if end is None:
-                if start <= at < stop:
-                    end = stop
-            elif start == end:
-                end = stop
-            elif start > end:
-                return end
-    return end and datetime.max
-
-
 def without_breaks(name: str) -> HDWorkingHours:
     """A copy of the record with no breaks: a break is not a shift end."""
     doc = frappe.copy_doc(frappe.get_cached_doc("HD Working Hours", name))

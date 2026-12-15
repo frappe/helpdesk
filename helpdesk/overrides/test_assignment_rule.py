@@ -8,10 +8,6 @@ from frappe.tests import IntegrationTestCase
 from frappe.tests.classes.context_managers import freeze_time
 
 from helpdesk.helpdesk.doctype.hd_agent.hd_agent import get_agent_working_hours
-from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
-    shift_end,
-    without_breaks,
-)
 from helpdesk.test_utils import (
     make_agent,
     make_team,
@@ -251,14 +247,14 @@ class TestShiftAssignment(IntegrationTestCase):
         team_a = team_of(self.make_rule(team_a_morning + [team_a_evening]))
         team_b_team = team_of(self.make_rule(team_b))
 
-        # Nobody works before 08:00, so round robin goes through all of Team A
+        # Nobody works before 08:00. The default SLA makes these due 18:00, when only Evening
+        # works, so the shift-end job would move them off a Morning agent at 17:00.
         early = [
             self.assigned_agent(team_a, at(5, 30)),
             self.assigned_agent(team_a, at(6, 10)),
             self.assigned_agent(team_a, at(6, 30)),
         ]
-        self.assertEqual(len(set(early)), 3)
-        self.assertTrue(set(early) <= set(team_a_agents))
+        self.assertEqual(early, [team_a_evening] * 3)
 
         self.assertIn(self.assigned_agent(team_a, at(11, 30)), team_a_morning)
         self.assertEqual(self.assigned_agent(team_a, at(17, 30)), team_a_evening)
@@ -358,33 +354,29 @@ class TestOverlapHour(IntegrationTestCase):
         set_agent_shifts(self, 0)
         self.assertEqual(self.pick(rule, {"response_by": at(18)}), self.morning)
 
-    def test_shift_end_ignores_breaks_and_runs_past_midnight(self):
-        evening = frappe.get_doc(
-            {
-                "doctype": "HD Working Hours",
-                "working_hours_name": unique_name("Shift"),
-                "hours": [
-                    {
-                        "workday": "Monday",
-                        "start_time": "16:00",
-                        "end_time": "00:00",
-                        "break_start": "18:00",
-                        "break_end": "19:00",
-                    },
-                    {"workday": "Tuesday", "start_time": "00:00", "end_time": "02:00"},
-                ],
-            }
-        ).insert()
-
-        self.assertEqual(
-            shift_end([without_breaks(evening.name)], at(16, 30)),
-            datetime(2025, 1, 7, 2),
+    def test_a_break_at_the_due_time_still_counts_as_work(self):
+        link_shifts(
+            self.evening,
+            frappe.get_doc(
+                {
+                    "doctype": "HD Working Hours",
+                    "working_hours_name": unique_name("Shift"),
+                    "hours": [
+                        {
+                            "workday": "Monday",
+                            "start_time": "16:00",
+                            "end_time": "00:00",
+                            "break_start": "18:00",
+                            "break_end": "19:00",
+                        }
+                    ],
+                }
+            )
+            .insert()
+            .name,
         )
-        morning = [without_breaks(make_shift("08:00", "17:00"))]
-        self.assertEqual(shift_end(morning, at(16, 30)), at(17))
-        self.assertIsNone(shift_end(morning, at(18)))
-        always = [without_breaks(make_shift("00:00", "00:00", WEEK))]
-        self.assertEqual(shift_end(always, at(18)), datetime.max)
+        rule = self.make_rule()
+        self.assertEqual(self.pick(rule, {"response_by": at(18, 30)}), self.evening)
 
     def make_rule(self):
         return TestShiftAssignment.make_rule(self, [self.morning, self.evening])
@@ -425,15 +417,31 @@ class TestJobKeepsRule(IntegrationTestCase):
     def test_nobody_the_job_keeps_leaves_the_step_as_it_is(self):
         self.assertEqual(self.pick(TUESDAY_3, datetime(2025, 1, 7, 7)), self.eve)
 
+    def test_agent_off_shift_again_before_due_is_left_out(self):
+        # Morning first in round robin, but Morning is off shift at 20:00, so a later run would move it
+        for now, resolution_by in [
+            (at(16, 30), datetime(2025, 1, 7, 20)),
+            (TUESDAY_3, datetime(2025, 1, 8, 20)),
+        ]:
+            with self.subTest(now=now):
+                rule = TestShiftAssignment.make_rule(self, [self.morning, self.eve])
+                self.assertEqual(
+                    self.pick(now, resolution_by, rule, responded=True), self.eve
+                )
+
     def test_switch_off_assigns_as_today(self):
         set_agent_shifts(self, 0)
         self.assertEqual(self.pick(TUESDAY_3, datetime(2025, 1, 7, 9)), self.eve)
 
-    def pick(self, now: datetime, response_by: datetime) -> str:
+    def pick(self, now: datetime, due: datetime, rule=None, responded=False) -> str:
         with freeze_time(now):
             ticket = make_ticket(subject="Job keeps")
-            ticket.response_by = response_by
-            return self.rule.get_user(ticket)
+            if responded:
+                ticket.first_responded_on = now
+                ticket.resolution_by = due
+            else:
+                ticket.response_by = due
+            return (rule or self.rule).get_user(ticket)
 
 
 TUESDAY_3 = datetime(2025, 1, 7, 3)

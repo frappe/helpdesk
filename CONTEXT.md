@@ -59,7 +59,7 @@ _Avoid_: online, available (those are Agent Status)
 
 **"Any time"**: an agent with no Working Hours linked. For assignment they count as on shift at every hour, ranked after agents whose hours work now.
 
-**Shift end**: the end of the working stretch an on-shift agent is in, across all their linked records and past midnight when the next day starts at 00:00. A break is not a shift end. When the rule picks inside a step of agents with Working Hours (on shift or off shift), it first takes the agents the shift-end job would keep the ticket with: those whose shift end is on or after the ticket's next SLA date (`response_by`, or `resolution_by` once answered), or whose next shift starts on or before it. Example: Morning 08-17 and Evening 16-24; at 16:30 a ticket due 08:30 tomorrow goes to Morning. If no agent of the step passes, all of them stay in.
+**Shift end**: the end of the working stretch an on-shift agent is in, across all their linked records and past midnight when the next day starts at 00:00. A break is not a shift end. When the rule picks inside a step of agents with Working Hours (on shift or off shift), it first takes the agents the shift-end job would keep the ticket with: those who work at the ticket's next SLA date (`response_by`, or `resolution_by` once answered), breaks counted as work. Example: Morning 08-17 and Evening 16-24 on weekdays; at 16:30 a ticket due 08:30 tomorrow goes to Morning, and a ticket due 20:00 tomorrow goes to Evening. If no agent of the step passes, all of them stay in.
 
 ## WhatsApp
 

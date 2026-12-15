@@ -7,8 +7,7 @@ from helpdesk.helpdesk.doctype.hd_agent.hd_agent import (
     get_shift_states,
 )
 from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
-    next_start,
-    shift_end,
+    is_working,
     without_breaks,
 )
 
@@ -101,20 +100,18 @@ def get_steps(
 
 def job_keeps(pool: list, doc, hours: dict[str, list[str]]) -> list:
     """
-    Rows the shift-end job would leave the ticket with: the shift lasts until it is due,
-    or the next shift starts by then. Rows of SHIFT_STEPS always have Working Hours.
+    Rows the shift-end job never moves the ticket from: the agent works when it is due,
+    breaks counted as work. Rows of SHIFT_STEPS always have Working Hours.
     """
     due = sla_due(doc)
     if not due:
         return pool
-    due, now = get_datetime(due), now_datetime()
-    kept = []
-    for row in pool:
-        records = [without_breaks(name) for name in hours[row.user]]
-        end, start = shift_end(records, now), next_start(records, now)
-        if (end and end >= due) or (start and start <= due):
-            kept.append(row)
-    return kept
+    due = get_datetime(due)
+    return [
+        row
+        for row in pool
+        if is_working([without_breaks(name) for name in hours[row.user]], due)
+    ]
 
 
 def sla_due(ticket):

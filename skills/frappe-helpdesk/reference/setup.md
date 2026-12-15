@@ -58,7 +58,7 @@ When the team's rule picks an agent (Round Robin, Load Balancing or Weighted Dis
 | 6 | Off shift, Away |
 | 7 | All agents, Unavailable too |
 
-Inside steps 1, 2, 5 and 6, the rule first takes only the agents the shift-end job (below) would keep the ticket with. That is an agent whose current shift lasts until the ticket's next SLA date (`response_by`, or `resolution_by` once answered), or whose next shift starts on or before that date. Shifts join all the agent's records and ignore breaks. When no agent of the step passes, the step stays as it is. Examples, with Morning (08-17) and Evening (16-24) on weekdays: at 16:30 a ticket due at 18:00 goes to Evening, and a ticket due at 16:45 goes to either, by the rule. At 16:30 a ticket due at 08:30 tomorrow goes to Morning. At 03:00 nobody works, and a ticket due at 09:00 goes to Morning.
+Inside steps 1, 2, 5 and 6, the rule first takes only the agents the shift-end job (below) would keep the ticket with. That is an agent who works at the ticket's next SLA date (`response_by`, or `resolution_by` once answered). Shifts join all the agent's records, and a break counts as work. When no agent of the step passes, the step stays as it is. Examples, with Morning (08-17) and Evening (16-24) on weekdays: at 16:30 a ticket due at 18:00 goes to Evening, and a ticket due at 16:45 goes to either, by the rule. At 16:30 a ticket due at 08:30 tomorrow goes to Morning, and a ticket due at 20:00 tomorrow goes to Evening. At 03:00 nobody works, and a ticket due at 09:00 goes to Morning.
 
 So when nobody of the team works now, the ticket is still assigned, as it was before shifts. An agent with `is_active` 0 never gets a ticket. "Based on Field" rules do not use shifts.
 
