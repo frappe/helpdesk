@@ -627,7 +627,7 @@ ACTIVITY_SOURCES = [
     ),
     (
         "Comment",
-        "comment_email",
+        "owner",
         "reference_name",
         "commented",
         {"reference_doctype": "HD Ticket", "comment_type": "Comment"},

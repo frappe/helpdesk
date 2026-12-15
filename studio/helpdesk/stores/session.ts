@@ -34,6 +34,7 @@ function createSessionStore() {
   let sessionRequest = null
 
   const isGuest = computed(() => (config.value?.session_user || 'Guest') === 'Guest')
+  const userEmail: string = window.boot?.user_email || ''
   const canCreateTicket = computed(() => !isGuest.value)
   const canGiveFeedback = computed(() => !isGuest.value || Boolean(config.value?.allow_anonymous_article_voting))
   const isPublicKnowledgeBase = computed(() => Boolean(config.value?.public_knowledge_base))
@@ -95,6 +96,7 @@ function createSessionStore() {
 
   return {
     config,
+    userEmail,
     reloadOnSettingsUpdate,
     isGuest,
     isPublicKnowledgeBase,

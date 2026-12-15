@@ -3,7 +3,7 @@ import json
 import frappe
 from frappe.desk.form import assign_to
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_to_date
+from frappe.utils import add_to_date, get_user_by_email
 
 from helpdesk.api.ticket_analytics import get_ticket_analytics
 from helpdesk.test_utils import (
@@ -84,7 +84,7 @@ class TestTicketAnalytics(IntegrationTestCase):
             {
                 "doctype": "HD Ticket",
                 "name": ticket.name,
-                "assign_to": [AGENT, AGENT_TWO],
+                "assign_to": [get_user_by_email(AGENT), get_user_by_email(AGENT_TWO)],
             }
         )
 

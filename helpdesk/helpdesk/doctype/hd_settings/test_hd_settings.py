@@ -12,7 +12,7 @@ from helpdesk.helpdesk.doctype.hd_settings.helpers import (
     KNOWLEDGE_BASE_HOME,
     TICKETS_HOME,
 )
-from helpdesk.test_utils import create_agent
+from helpdesk.test_utils import create_agent, get_or_make_user
 
 CUSTOMER = "home-page-customer@example.com"
 AGENT_CUSTOMER = "home-page-agent@example.com"
@@ -25,9 +25,9 @@ class TestCustomerHomePage(IntegrationTestCase):
         return get_response()
 
     def setUp(self) -> None:
-        make_customer(CUSTOMER)
-        create_agent(AGENT_CUSTOMER)
-        frappe.get_doc("User", AGENT_CUSTOMER).add_roles("HD Customer")
+        self.customer = make_customer(CUSTOMER)
+        self.agent_customer = create_agent(AGENT_CUSTOMER).name
+        frappe.get_doc("User", self.agent_customer).add_roles("HD Customer")
         # get_response commits, so the rollback alone would leave the setting off.
         prefer = frappe.db.get_single_value("HD Settings", "prefer_knowledge_base")
         self.addCleanup(self.restore_prefer_knowledge_base, prefer)
@@ -41,21 +41,21 @@ class TestCustomerHomePage(IntegrationTestCase):
         frappe.db.commit()  # nosemgrep
 
     def test_customers_go_on_to_their_tickets(self) -> None:
-        response = self.open_desk(CUSTOMER)
+        response = self.open_desk(self.customer)
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers["Location"], TICKETS_HOME)
 
     def test_customers_go_on_to_the_knowledge_base_when_preferred(self) -> None:
         frappe.db.set_single_value("HD Settings", "prefer_knowledge_base", 1)
         self.assertEqual(
-            self.open_desk(CUSTOMER).headers["Location"], KNOWLEDGE_BASE_HOME
+            self.open_desk(self.customer).headers["Location"], KNOWLEDGE_BASE_HOME
         )
 
     def test_an_agent_who_is_also_a_customer_stays_on_the_desk(self) -> None:
-        self.assertEqual(self.open_desk(AGENT_CUSTOMER).status_code, 200)
+        self.assertEqual(self.open_desk(self.agent_customer).status_code, 200)
 
     def test_a_deep_link_is_left_to_the_desk_router(self) -> None:
-        response = self.open_desk(CUSTOMER, "/helpdesk/tickets/1")
+        response = self.open_desk(self.customer, "/helpdesk/tickets/1")
         self.assertEqual(response.status_code, 200)
 
 
@@ -196,19 +196,10 @@ class TestBannerImage(IntegrationTestCase):
         )
 
 
-def make_customer(email: str) -> None:
-    if frappe.db.exists("User", email):
-        return
-    user = frappe.get_doc(
-        {
-            "doctype": "User",
-            "email": email,
-            "first_name": "Home Page",
-            "send_welcome_email": 0,
-            "user_type": "Website User",
-        }
-    ).insert(ignore_permissions=True)
+def make_customer(email: str) -> str:
+    user = get_or_make_user(email, first_name="Home Page", user_type="Website User")
     user.add_roles("HD Customer")
+    return user.name
 
 
 class TestKnowledgeBaseFooter(IntegrationTestCase):

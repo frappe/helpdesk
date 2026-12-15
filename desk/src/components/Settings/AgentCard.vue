@@ -18,7 +18,7 @@
           />
         </div>
         <div class="text-base text-ink-gray-6 mt-1">
-          {{ agent.name }}
+          {{ agent.email }}
         </div>
       </div>
     </div>

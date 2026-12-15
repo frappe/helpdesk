@@ -295,8 +295,8 @@ class TestInvitations(IntegrationTestCase):
 
     def test_a_disabled_user_is_reported_apart(self) -> None:
         email = unique_email("disabled")
-        create_contact("Disabled User", email)
-        frappe.db.set_value("User", email, "enabled", 0)
+        user = create_contact("Disabled User", email)["user"]
+        frappe.db.set_value("User", user, "enabled", 0)
         with self.set_user(self.manager["user"]):
             result = invite_members(self.customer.name, [email], False)
 
@@ -555,7 +555,7 @@ class TestInvitableContacts(IntegrationTestCase):
         cls.invitee = create_contact("Invite Invitee", f"invitee@{cls.domain}")
         cls.outsider = create_contact("Invite Outsider", unique_email("outsider"))
         cls.agent = create_contact("Invite Agent", f"agent@{cls.domain}")
-        create_agent(cls.agent["user"])
+        create_agent(cls.agent["email"])
         cls.customer = create_customer(
             unique_name("Test Invitable"),
             [{"contact_name": cls.manager["contact"], "is_manager": 1}],
@@ -572,13 +572,13 @@ class TestInvitableContacts(IntegrationTestCase):
             ]
 
     def test_suggests_only_contacts_at_the_organization_domain(self) -> None:
-        self.assertIn(self.colleague["user"], self.emails("Invite Colleague"))
-        self.assertEqual(self.emails(self.outsider["user"]), [])
+        self.assertIn(self.colleague["email"], self.emails("Invite Colleague"))
+        self.assertEqual(self.emails(self.outsider["email"]), [])
 
     def test_an_organization_without_a_domain_suggests_nobody(self) -> None:
         self.customer.db_set("domain", "")
         self.addCleanup(self.customer.db_set, "domain", self.domain)
-        self.assertEqual(self.emails(self.colleague["user"]), [])
+        self.assertEqual(self.emails(self.colleague["email"]), [])
 
     def test_an_organization_on_a_public_domain_suggests_nobody(self) -> None:
         stranger = create_contact(
@@ -586,17 +586,17 @@ class TestInvitableContacts(IntegrationTestCase):
         )
         self.customer.db_set("domain", "Gmail.com")
         self.addCleanup(self.customer.db_set, "domain", self.domain)
-        self.assertNotIn(stranger["user"], self.emails(stranger["user"]))
+        self.assertNotIn(stranger["email"], self.emails(stranger["email"]))
         self.assertEqual(self.emails(), [])
 
     def test_members_agents_and_pending_invitees_are_not_suggested(self) -> None:
         with self.set_user(self.manager["user"]):
-            invite_members(self.customer.name, [self.invitee["user"]], False)
-        self.addCleanup(delete_invitations, self.invitee["user"])
+            invite_members(self.customer.name, [self.invitee["email"]], False)
+        self.addCleanup(delete_invitations, self.invitee["email"])
 
         emails = self.emails(self.domain)
         for person in (self.manager, self.agent, self.invitee):
-            self.assertNotIn(person["user"], emails)
+            self.assertNotIn(person["email"], emails)
 
     def test_a_non_manager_cannot_read_the_suggestions(self) -> None:
         with (
