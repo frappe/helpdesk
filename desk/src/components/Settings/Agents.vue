@@ -162,12 +162,11 @@
                   class="flex shrink-0 md:col-start-3 md:row-start-1"
                 >
                   <Dropdown :options="getRoles(agent.name)" align="end">
-                    <template #default="{ open }">
-                      <!-- -ms-1.5 puts the text under the Role header; only the hover fill bleeds -->
+                    <template #default>
+                      <!-- -ms-1.5 puts the text under the Role header; only the focus ring bleeds. No hover fill (user ask) -->
                       <button
                         type="button"
-                        class="-ms-1.5 flex h-7 items-center gap-1 rounded-4 px-1.5 text-base text-ink-gray-7 hover:bg-surface-gray-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 md:group-hover:bg-surface-gray-3"
-                        :class="{ 'bg-surface-gray-3': open }"
+                        class="-ms-1.5 flex h-7 items-center gap-1 rounded-4 px-1.5 text-base text-ink-gray-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
                         :aria-label="
                           __('Role of {0}: {1}', [
                             agent.agent_name,
