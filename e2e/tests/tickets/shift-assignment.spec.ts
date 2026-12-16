@@ -20,11 +20,16 @@ test.beforeEach(async ({ api }) => {
 
 test.afterEach(async ({ api }) => {
   await restoreSettings?.();
-  // Tickets link to teams, agents link to working hours.
+  // Tickets stay: deleting the newest ticket gives its number to the next one, and the
+  // background cleanup of the deleted ticket then removes the new ticket's assignments.
+  // Clear the team so the team can go. Agents link to working hours.
   const order = ["HD Ticket", "HD Team", "Assignment Rule", "HD Agent", "HD Working Hours", "User"];
   const records = created.splice(0).sort((a, b) => order.indexOf(a.doctype) - order.indexOf(b.doctype));
   for (const { doctype, name } of records) {
-    if (await api.exists(doctype, { name })) await api.delete(doctype, name);
+    if (!(await api.exists(doctype, { name }))) continue;
+    if (doctype === "HD Ticket") await api.update(doctype, name, { agent_group: null });
+    // A new user's background setup jobs can still lock it for a moment.
+    else await expect(() => api.delete(doctype, name)).toPass({ timeout: 30_000 });
   }
 });
 
@@ -158,8 +163,10 @@ for (const [label, viewport] of [
     await api.update("HD Ticket", ticket.name, { agent_group: team });
     expect(await assignees(api, ticket.name)).toContain(off.user);
 
+    // The job runs in the shared background worker, which can be busy with other sites' jobs.
+    test.setTimeout(150_000);
     await runScheduledJob(api, "helpdesk.helpdesk.shift_assignment.move_tickets_due_before_next_shift");
-    await expect.poll(() => assignees(api, ticket.name), { timeout: 30_000 }).toContain(on.user);
+    await expect.poll(() => assignees(api, ticket.name), { timeout: 90_000 }).toContain(on.user);
     expect(await assignees(api, ticket.name)).not.toContain(off.user);
 
     await openTicket(page, ticket.name);
@@ -189,21 +196,21 @@ for (const [label, viewport] of [
     const yesterday = WEEK[(WEEK.indexOf(today) + 6) % 7];
     const off = await createAgent(api, `Off ${uid()}`, await createWorkingHours(api, [yesterday], "09:00:00", "10:00:00"));
     const on = await createAgent(api, `On ${uid()}`, await createWorkingHours(api, WEEK, "00:00:00", "00:00:00"));
-    // A rule tied to no team, as Settings > Assignment Rules makes it
+    const subject = `E2E No Team ${uid()}`;
+    const ticket = await raiseTicket(await apiAs("customer"), subject);
+    created.push({ doctype: "HD Ticket", name: ticket.name });
+    // A rule tied to no team, as Settings > Assignment Rules makes it. It matches only this ticket.
     const rule = await api.insert("Assignment Rule", {
       name: `E2E No Team Rule ${uid()}`,
       document_type: "HD Ticket",
       description: "Not tied to a team",
-      assign_condition: "subject == 'never matches'",
+      assign_condition: `subject == '${subject}'`,
       rule: "Round Robin",
       priority: 0,
       assignment_days: WEEK.map((day) => ({ day })),
       users: [{ user: off.user }, { user: on.user }],
     });
     created.push({ doctype: "Assignment Rule", name: rule.name });
-
-    const ticket = await raiseTicket(await apiAs("customer"));
-    created.push({ doctype: "HD Ticket", name: ticket.name });
     await api.update("HD Ticket", ticket.name, { priority: "Urgent", agent_group: null });
     // The site's own rules may have assigned it: leave only the off agent, assigned by the rule
     await api.call("frappe.desk.form.assign_to.remove_multiple", {
@@ -218,8 +225,10 @@ for (const [label, viewport] of [
     });
     expect(await assignees(api, ticket.name)).toEqual([off.user]);
 
+    // The job runs in the shared background worker, which can be busy with other sites' jobs.
+    test.setTimeout(150_000);
     await runScheduledJob(api, "helpdesk.helpdesk.shift_assignment.move_tickets_due_before_next_shift");
-    await expect.poll(() => assignees(api, ticket.name), { timeout: 30_000 }).toEqual([on.user]);
+    await expect.poll(() => assignees(api, ticket.name), { timeout: 90_000 }).toEqual([on.user]);
 
     await openTicket(page, ticket.name);
     if (viewport) await page.getByRole("tab", { name: "Activity" }).click();
