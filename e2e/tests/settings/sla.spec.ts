@@ -104,7 +104,7 @@ for (const [label, viewport] of [
   ["desktop", null],
   ["phone", { width: 640, height: 900 }],
 ] as const) {
-  test(`the SLA list shows working hours, and the form needs at least one (${label})`, async ({ page, api }) => {
+  test(`the SLA list has no working hours column, and the form needs at least one (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const holidays = await createHolidayList(api);
     const hours = await createWorkingHours(api, "Teal", [["Wednesday", "09:00:00", "13:00:00"]]);
@@ -112,9 +112,9 @@ for (const [label, viewport] of [
     await page.goto("/helpdesk/tickets");
     const dialog = await openSettings(page, "SLA Policies");
 
-    // Below 768px the chips sit under the policy name, so the column has no header.
-    await expect(dialog.getByText("Working hours", { exact: true })).toBeVisible({ visible: !viewport });
-    await expect(listRow(dialog, linked)).toContainText(hours);
+    await expect(listRow(dialog, linked)).toBeVisible();
+    await expect(dialog.getByText("Working hours", { exact: true })).toHaveCount(0);
+    await expect(listRow(dialog, linked)).not.toContainText(hours);
 
     // A new policy starts with no working hours and no chart.
     await dialog.getByRole("button", { name: "New", exact: true }).click();

@@ -1,7 +1,6 @@
 <template>
-  <!-- below md the working hours go under the name, so the name keeps its width -->
   <div
-    class="grid grid-cols-[minmax(0,1fr)_5.5rem] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5.5rem] items-center gap-x-4 px-2 cursor-pointer hover:bg-surface-sidebar rounded-4"
+    class="grid grid-cols-[minmax(0,1fr)_5.5rem] items-center gap-x-4 px-2 cursor-pointer hover:bg-surface-sidebar rounded-4"
   >
     <div
       @click="openPolicy"
@@ -17,25 +16,6 @@
       >
         {{ data.description }}
       </div>
-    </div>
-    <div
-      class="order-last col-span-2 -mt-2 flex min-w-0 flex-wrap items-center gap-1 self-stretch pb-3 md:order-none md:col-span-1 md:mt-0 md:py-2"
-      @click="openPolicy"
-    >
-      <span
-        v-for="record in linkedHours"
-        :key="record.name"
-        class="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-full bg-surface-gray-2 px-2 text-sm text-ink-gray-7"
-      >
-        <span
-          class="size-2.5 shrink-0 rounded-1 border"
-          :class="colorClass(record.color)"
-        />
-        <span class="truncate">{{ record.name }}</span>
-      </span>
-      <span v-if="!linkedHours.length" class="text-sm text-ink-gray-5">
-        {{ __("Not set") }}
-      </span>
     </div>
     <div class="flex justify-between items-center w-full">
       <div>
@@ -91,16 +71,12 @@ import {
   Badge,
   Dropdown,
 } from "frappe-ui";
-import { computed, inject, ref, type PropType } from "vue";
+import { inject, ref } from "vue";
 import { slaActiveScreen } from "@/stores/sla";
 import { ConfirmDelete } from "@/utils";
 import { __ } from "@/translation";
 import { SlaPolicyListResourceSymbol } from "@/types";
 import { HDServiceLevelAgreement } from "@/types/doctypes";
-import {
-  colorClass,
-  type WorkingHoursRecord,
-} from "../WorkingHours/workingHours";
 
 const slaPolicyList = inject(SlaPolicyListResourceSymbol);
 
@@ -115,21 +91,7 @@ const props = defineProps({
     type: Object,
     required: true,
   },
-  workingHours: {
-    type: Array as PropType<WorkingHoursRecord[]>,
-    default: () => [],
-  },
 });
-
-const linkedHours = computed(() =>
-  (props.data.working_hours || []).map(
-    ({ working_hours: name }: { working_hours: string }) =>
-      props.workingHours.find((record) => record.name === name) || {
-        name,
-        color: "Gray",
-      }
-  )
-);
 
 const openPolicy = () => {
   slaActiveScreen.value = { screen: "view", data: props.data, fetchData: true };

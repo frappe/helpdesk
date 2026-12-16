@@ -19,6 +19,7 @@
         :records="workingHoursList.data || []"
         :placeholder="__('Select working hours')"
         :aria-label="__('Working hours')"
+        menu-beside
       />
       <ErrorMessage :message="slaDataErrors.working_hours" />
     </div>
@@ -93,26 +94,10 @@
   >
     {{ __("Select working hours to see when the clock runs.") }}
   </p>
-  <Alert
-    v-if="selectedRecords.length && agentHours.data"
-    class="mt-3"
-    :theme="clockGaps ? 'amber' : 'green'"
-    :title="
-      clockGaps
-        ? __('No agent works in some clock hours: {0}.', [clockGaps])
-        : __('Agents work in all the hours this clock runs.')
-    "
-    :description="
-      clockGaps
-        ? __('Tickets go to agents who are off shift, and the clock runs.')
-        : anyTimeText
-    "
-  />
 </template>
 
 <script setup lang="ts">
 import {
-  Alert,
   Button,
   createListResource,
   ErrorMessage,
@@ -126,11 +111,8 @@ import WorkingHoursSelect from "../WorkingHours/WorkingHoursSelect.vue";
 import {
   activeWorkingHours,
   agentsByRecord,
-  clockHoursWithoutAgents,
-  recordsOf,
   useAgentHours,
   useWorkingHoursList,
-  type AgentHours,
   type WorkingHoursRecord,
 } from "../WorkingHours/workingHours";
 import {
@@ -167,30 +149,6 @@ const selectedRecords = computed(() =>
 
 const agentHours = useAgentHours();
 const agentsOnRecord = computed(() => agentsByRecord(agentHours.data ?? []));
-
-// Agents with no working hours cover every hour without a count in the legend, so the banner says so.
-const anyTimeText = computed(() => {
-  const count = (agentHours.data ?? []).filter(
-    (agent: AgentHours) => !recordsOf(agent).length
-  ).length;
-  if (!count) return undefined;
-  return count === 1
-    ? __("1 agent has no working hours and can get tickets at any time.")
-    : __("{0} agents have no working hours and can get tickets at any time.", [
-        String(count),
-      ]);
-});
-
-/** e.g. "Mon–Fri 00:00–08:00 · Sat 10:00–14:00"; "" when agents work in every clock hour. */
-const clockGaps = computed(() => {
-  if (anyTimeText.value) return "";
-  const agentRecords = (workingHoursList.data ?? []).filter(
-    (record: WorkingHoursRecord) => agentsOnRecord.value[record.name]
-  );
-  return clockHoursWithoutAgents(selectedRecords.value, agentRecords)
-    .map((group) => `${group.days} ${group.text}`)
-    .join(" · ");
-});
 
 const selectHolidayList = (name: string) => {
   slaData.value.holiday_list = name;

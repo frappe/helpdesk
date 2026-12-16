@@ -30,7 +30,7 @@ for (const [label, viewport] of [
   ["desktop", null],
   ["phone", { width: 640, height: 900 }],
 ] as const) {
-  test(`the list shows solid color dots, whole agent names and a "+n more" for keyboard and touch (${label})`, async ({ page, api }) => {
+  test(`the list shows solid color dots, agent avatars and a "+n" avatar (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const gray = await createRecord(api, "Gray hours", "Gray", "08:00:00", "17:00:00");
     const agents = await linkAgents(api, gray, 4);
@@ -48,22 +48,12 @@ for (const [label, viewport] of [
     expect(background).toBe(ink);
     expect(background).not.toBe("rgba(0, 0, 0, 0)");
 
-    await expect(row).toContainText(`${agents[0]}, ${agents[1]}`);
-    const more = row.getByRole("button", { name: "+2 more" });
-    const rest = page.getByText(`${agents[2]}, ${agents[3]}`, { exact: true });
-    // Tab from the name, as a keyboard user does; Enter opens the names and not the record.
-    await open.focus();
-    await page.keyboard.press("Tab");
-    await expect(more).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(rest).toBeVisible();
-    await expect(dialog.getByRole("textbox", { name: "Name" })).toBeHidden();
-    await page.keyboard.press("Escape");
-    await expect(rest).toBeHidden();
-    // a click (or a tap) opens the names too: touch screens have no hover
-    await more.click();
-    await expect(rest).toBeVisible();
-    await page.keyboard.press("Escape");
+    // avatars only: two agents and a "+2" for the rest, with their names in its tooltip
+    await expect(row.locator(".user-avatar")).toHaveCount(3);
+    for (const agent of agents) await expect(row.getByText(agent, { exact: true })).not.toBeVisible();
+    const more = row.getByText("+2", { exact: true });
+    await more.hover();
+    await expect(page.getByRole("tooltip")).toContainText(`${agents[2]}, ${agents[3]}`);
     await open.focus();
     await page.keyboard.press("Enter");
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(gray);
@@ -122,8 +112,6 @@ for (const [label, viewport] of [
       const name = item.getByText(record, { exact: true });
       expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     }
-    // the site has agents with no working hours, and the banner says so next to the counts
-    await expect(dialog.getByText(/agents? (has|have) no working hours and can get tickets at any time/)).toBeVisible();
   });
 
   test(`a record named "new" opens as that record (${label})`, async ({ page, api }) => {
@@ -189,7 +177,8 @@ test("Coverage on a phone opens at the hour of the earliest shift", async ({ pag
 
 async function expectDeleteMessage(page: Page, dialog: Locator, record: string, message: string) {
   await dialog.getByRole("button", { name: new RegExp(record) }).click();
-  await dialog.getByRole("button", { name: "Delete" }).click();
+  await dialog.getByRole("button", { name: "Options" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   const confirm = page.getByRole("dialog", { name: "Cannot delete" });
   await expect(confirm).toContainText(message);
   await confirm.getByRole("button", { name: "OK" }).click();
