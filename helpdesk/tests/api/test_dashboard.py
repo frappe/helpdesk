@@ -280,7 +280,7 @@ class TestTagDashboard(FrappeTestCase):
         return {row["tag"]: row["Tickets"] for row in charts["top_tags"]["data"]}
 
 
-class TestChannelChart(IntegrationTestCase):
+class TestChannelChart(FrappeTestCase):
     def test_tickets_are_counted_by_source(self) -> None:
         team = make_team(f"Channel Team {frappe.generate_hash(length=6)}", []).name
         for source in ("Email", "Portal", "Email"):
