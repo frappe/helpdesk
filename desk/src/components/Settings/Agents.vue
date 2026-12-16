@@ -98,13 +98,10 @@
               : 'Add one to get started.'
           "
         />
-        <!-- Agent List: rows bleed 0.5rem past the text so the hover sits outside it -->
-        <div
-          class="-mx-2"
-          v-if="!agents.loading && Boolean(agents.data?.length)"
-        >
+        <!-- Agent List: no row hover (user ask); only the role button has one -->
+        <div v-if="!agents.loading && Boolean(agents.data?.length)">
           <div
-            class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-2 text-sm text-ink-gray-5"
+            class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 text-sm text-ink-gray-5"
             :class="COLUMNS"
           >
             <div class="text-p-sm">{{ __("Agent") }}</div>
@@ -115,10 +112,10 @@
               {{ __("Role") }}
             </div>
           </div>
-          <hr class="mx-2 mt-2" />
+          <hr class="mt-2" />
           <div v-for="(agent, index) in agents.data" :key="agent.agent_name">
             <div
-              class="group grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-4 px-2 py-2.5 hover:bg-surface-sidebar"
+              class="group grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-2.5"
               :class="COLUMNS"
             >
               <div class="flex min-w-0 items-center gap-x-2.5">
@@ -162,11 +159,12 @@
                   class="flex shrink-0 md:col-start-3 md:row-start-1"
                 >
                   <Dropdown :options="getRoles(agent.name)" align="end">
-                    <template #default>
-                      <!-- -ms-1.5 puts the text under the Role header; only the focus ring bleeds. No hover fill (user ask) -->
+                    <template #default="{ open }">
+                      <!-- -ms-1.5 puts the text under the Role header; only the hover fill bleeds -->
                       <button
                         type="button"
-                        class="-ms-1.5 flex h-7 items-center gap-1 rounded-4 px-1.5 text-base text-ink-gray-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+                        class="-ms-1.5 flex h-7 items-center gap-1 rounded-4 px-1.5 text-base text-ink-gray-7 hover:bg-surface-gray-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+                        :class="{ 'bg-surface-gray-3': open }"
                         :aria-label="
                           __('Role of {0}: {1}', [
                             agent.agent_name,
@@ -198,7 +196,7 @@
                 </Dropdown>
               </div>
             </div>
-            <hr v-if="index !== agents.data.length - 1" class="mx-2" />
+            <hr v-if="index !== agents.data.length - 1" />
           </div>
           <!-- Load More Button -->
           <div class="flex justify-center">
