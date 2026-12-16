@@ -3,23 +3,27 @@
     <h2 class="text-base-semibold text-ink-gray-9">
       {{ __("Agent shift settings") }}
     </h2>
-    <Switch
-      v-model="shiftsOn"
-      class="mt-6"
-      :description="
-        __(
-          'Assign tickets to agents on shift first, preferring agents who work when the ticket is due. At shift end, a ticket due before its agent is back moves to a teammate on shift. Agents with no working hours get tickets at any time.'
-        )
-      "
-      :disabled="shiftsEnabled.data == null"
-    >
-      <!-- the size of the other settings rows, e.g. General › Tickets -->
-      <template #label>
+    <!-- the row layout of the other General switches, e.g. Workflow Settings -->
+    <div class="mt-6 flex items-center justify-between gap-4">
+      <div class="flex flex-col gap-1">
         <span class="text-base-medium text-ink-gray-8">
           {{ __("Enable agent shifts") }}
         </span>
-      </template>
-    </Switch>
+        <span class="text-p-sm text-ink-gray-6">
+          {{
+            __(
+              "Assign tickets to agents on shift first, preferring agents who work when the ticket is due. At shift end, a ticket due before its agent is back moves to a teammate on shift. Agents with no working hours get tickets at any time."
+            )
+          }}
+        </span>
+      </div>
+      <Switch
+        v-model="shiftsOn"
+        class="shrink-0"
+        :aria-label="__('Enable agent shifts')"
+        :disabled="shiftsEnabled.data == null"
+      />
+    </div>
     <ConfirmDialog
       v-model="confirmingOff"
       :title="__('Turn off agent shifts')"

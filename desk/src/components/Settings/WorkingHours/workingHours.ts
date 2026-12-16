@@ -46,12 +46,23 @@ export function useWorkingHoursList() {
   });
 }
 
-/** Copy a record as "<name> (copy)" with the same hours and color but no agents; returns its name. */
+/** Copy a record as "<name> (copy)", "<name> (copy 2)"… with the same hours and color but no agents; returns its name. */
 export async function duplicateWorkingHours(record: WorkingHoursRecord) {
+  const rows: { name: string }[] = await call("frappe.client.get_list", {
+    doctype: DOCTYPE,
+    fields: ["name"],
+    filters: { name: ["like", `${record.name}%`] },
+    limit_page_length: 0,
+  });
+  const taken = rows.map((row) => row.name);
+  let copyName = __("{0} (copy)", [record.name]);
+  for (let n = 2; taken.includes(copyName); n++) {
+    copyName = __("{0} (copy {1})", [record.name, String(n)]);
+  }
   const copy = await call("frappe.client.insert", {
     doc: {
       doctype: DOCTYPE,
-      working_hours_name: __("{0} (copy)", [record.name]),
+      working_hours_name: copyName,
       color: record.color,
       hours: record.hours.map(
         ({ workday, start_time, end_time, break_start, break_end }) => ({
