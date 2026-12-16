@@ -18,7 +18,13 @@
       :description="
         __('It may have been deleted. Try again, or pick another email.')
       "
-      :actions="[{ label: __('Retry'), onClick: () => email.reload() }]"
+      :actions="[
+        {
+          label: __('Retry'),
+          iconLeft: 'lucide-refresh-cw',
+          onClick: () => email.reload(),
+        },
+      ]"
     />
   </div>
 
@@ -184,7 +190,7 @@
 </template>
 
 <script setup lang="ts">
-import EmptyState from "@/components/EmptyState.vue";
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import { __ } from "@/translation";
 import { dateFormat } from "@/utils";
 import { plainTextToHtml } from "@helpdesk/shared/utils";

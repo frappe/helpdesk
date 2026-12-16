@@ -107,6 +107,7 @@ The stores are module-level singletons, not Pinia.
 - `translation.ts`: `__()` and `fetchTranslations()`.
 - `utils.ts`: dates, `CUSTOMER_PORTAL_ROOT`, `updateTicket`, `addHeadingIds`, `countLabel` and more.
 - `settings/`: `KnowledgeBaseForm` and `PortalPermissionsForm`, used by both the desk Settings and the portal Settings dialog.
+- `EmptyState.vue`: every empty list and page, with its create, docs and clear filters buttons.
 - `filter/`, `ticketCells.ts`, `ticketStatus.ts`, `tiptap.ts`, `formScripts.ts` and shared icons.
 
 Put code in `shared/src` only when both apps use it. Inside `shared/src`, use relative imports.

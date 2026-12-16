@@ -90,8 +90,12 @@ const route = useRoute();
 const { findView } = useView("HD Ticket");
 
 const activeView = computed(() => findView(route.query.view as string).value);
-const hasActiveFilters = computed(
-  () => Object.keys(listViewRef.value?.list?.params?.filters || {}).length > 0
+const viewDescription = computed(() =>
+  activeView.value?.public || activeView.value?.pinned
+    ? __(
+        "No tickets found for this view. Try adjusting your filters or creating a new view."
+      )
+    : undefined
 );
 
 const { $socket } = globalStore();
@@ -237,19 +241,11 @@ const options = computed(() => ({
   selectBannerActions,
   emptyState: {
     title: __("No tickets found"),
-    icon: h(TicketIcon, {
-      class: "h-10 w-10",
-    }),
-    description:
-      activeView.value?.public || activeView.value?.pinned
-        ? __(
-            "No tickets found for this view. Try adjusting your filters or creating a new view."
-          )
-        : hasActiveFilters.value
-        ? __(
-            "No tickets found for the applied filters. Try adjusting or clearing your filters."
-          )
-        : undefined,
+    icon: TicketIcon,
+    description: viewDescription.value,
+    filteredDescription: viewDescription.value,
+    onCreate: () => router.push({ name: "TicketAgentNew" }),
+    documentationLink: "https://docs.frappe.io/helpdesk/ticket",
   },
   rowRoute: {
     name: "TicketAgent",

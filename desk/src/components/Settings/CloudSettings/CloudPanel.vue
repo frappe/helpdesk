@@ -23,7 +23,7 @@
 </template>
 
 <script setup lang="ts">
-import EmptyState from "@/components/EmptyState.vue";
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import { useBanners } from "@/composables/useBanners";
 import { __ } from "@/translation";
 import {

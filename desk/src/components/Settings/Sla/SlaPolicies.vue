@@ -57,7 +57,7 @@
       </div>
     </template>
     <template #content>
-      <SlaPolicyList />
+      <SlaPolicyList @create="goToNew" />
     </template>
   </SettingsLayoutBase>
 </template>
