@@ -90,7 +90,7 @@ for (const [label, viewport] of [
     await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
     expect(await api.exists(WORKING_HOURS, { name })).toBeFalsy();
 
-    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await recordMenu(page, dialog, "Delete");
     const confirm = page.getByRole("dialog", { name: "Delete working hours" });
     await expect(confirm).toContainText(`Delete "${renamed}"?`);
     await confirm.getByRole("button", { name: "Delete" }).click();
@@ -219,7 +219,7 @@ for (const [label, viewport] of [
     await expect(chips).toHaveCount(3);
     await expect(dialog.getByText("+1 more")).toBeVisible();
 
-    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await recordMenu(page, dialog, "Delete");
     const blocked = page.getByRole("dialog", { name: "Cannot delete" });
     await expect(blocked).toContainText(`4 SLA policies use "${name}".`);
     await blocked.getByRole("button", { name: "OK" }).click();
@@ -275,14 +275,15 @@ for (const [label, viewport] of [
   ["desktop", null],
   ["phone", { width: 640, height: 900 }],
 ] as const) {
-  test(`a row's menu duplicates working hours, deletes them, and blocks a delete while in use (${label})`, async ({ page, api }) => {
+  test(`the row and edit view menus duplicate working hours, delete them, and blocks a delete while in use (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const hours = [{ workday: "Monday", start_time: "08:00:00", end_time: "17:00:00", break_start: "12:00:00", break_end: "13:00:00" }];
     const saved = await api.insert(WORKING_HOURS, { working_hours_name: `Dup ${uid()}`, color: "Violet", hours });
     const name = saved.name as string;
     const copy = `${name} (copy)`;
+    const copyOfCopy = `${copy} (copy)`;
     const used = (await api.insert(WORKING_HOURS, { working_hours_name: `Used ${uid()}`, hours })).name as string;
-    created.push(name, copy, used);
+    created.push(name, copy, copyOfCopy, used);
     await createSla(api, used);
 
     await page.goto("/helpdesk/tickets");
@@ -307,7 +308,25 @@ for (const [label, viewport] of [
     expect(hoursOf(duplicate)).toEqual(hoursOf(original));
     expect(breaksOf(duplicate)).toEqual(breaksOf(original));
 
-    await dialog.getByRole("button", { name: copy, exact: true }).click();
+    // The edit view's menu duplicates the saved hours, and asks first when there are unsaved edits.
+    await dialog.getByLabel("Name").fill(`${copy} edited`);
+    await recordMenu(page, dialog, "Duplicate");
+    const unsaved = page.getByRole("dialog", { name: "Unsaved changes" });
+    await expect(unsaved).toContainText("Duplicate the saved hours?");
+    await unsaved.getByRole("button", { name: "Confirm" }).click();
+    await expect(dialog.getByLabel("Name")).toHaveValue(copyOfCopy);
+    expect(hoursOf(await api.get(WORKING_HOURS, copyOfCopy))).toEqual(hoursOf(original));
+
+    await dialog.getByRole("button", { name: copyOfCopy, exact: true }).click();
+
+    // A second copy of the same row takes the next free name.
+    const copy2 = `${name} (copy 2)`;
+    created.push(copy2);
+    await rowOptions(dialog, name).click();
+    await page.getByRole("menuitem", { name: "Duplicate" }).click();
+    await expect(dialog.getByLabel("Name")).toHaveValue(copy2);
+    await dialog.getByRole("button", { name: copy2, exact: true }).click();
+
     await rowOptions(dialog, copy).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
     const confirm = page.getByRole("dialog", { name: "Delete working hours" });
@@ -375,5 +394,11 @@ function tableRow(dialog: Locator, value: string) {
 
 async function rowMenu(page: Page, row: Locator, action: string) {
   await row.getByRole("button").click();
+  await page.getByRole("menuitem", { name: action }).click();
+}
+
+/** The edit view's "..." menu, right of Save. */
+async function recordMenu(page: Page, dialog: Locator, action: string) {
+  await dialog.getByRole("button", { name: "Options" }).click();
   await page.getByRole("menuitem", { name: action }).click();
 }

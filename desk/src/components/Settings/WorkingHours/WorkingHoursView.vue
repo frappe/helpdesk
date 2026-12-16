@@ -7,14 +7,6 @@
     <template #header-actions>
       <div class="flex gap-2">
         <Button
-          v-if="!isNew"
-          :label="__('Delete')"
-          theme="red"
-          variant="subtle"
-          :loading="usage.loading"
-          @click="confirmDelete"
-        />
-        <Button
           :label="__('Save')"
           theme="gray"
           variant="solid"
@@ -22,6 +14,9 @@
           :loading="saving"
           @click="save"
         />
+        <Dropdown v-if="!isNew" align="end" :options="actions">
+          <Button icon="lucide-more-horizontal" :label="__('Options')" />
+        </Dropdown>
       </div>
     </template>
     <template #content>
@@ -167,6 +162,7 @@ import {
   activeWorkingHours,
   deleteWorkingHours,
   dotClass,
+  duplicateWorkingHours,
   COLORS,
   type HoursRow,
   recordsOf,
@@ -333,6 +329,40 @@ async function update(): Promise<string> {
   return savedName.value;
 }
 
+const actions = [
+  {
+    label: __("Duplicate"),
+    icon: "lucide-copy",
+    onClick: () =>
+      confirmLeave(
+        duplicate,
+        __("Duplicate the saved hours? Unsaved changes will be lost.")
+      ),
+  },
+  {
+    label: __("Delete"),
+    icon: "lucide-trash-2",
+    theme: "red" as const,
+    onClick: confirmDelete,
+  },
+];
+
+/** Copies the saved record, so unsaved edits stay out of the copy. */
+async function duplicate() {
+  try {
+    const name = await duplicateWorkingHours({
+      ...record.data,
+      name: savedName.value,
+    });
+    emit("saved");
+    activeWorkingHours.value = name;
+  } catch (error) {
+    toast.error(
+      error?.messages?.[0] || __("Could not duplicate the working hours.")
+    );
+  }
+}
+
 function confirmDelete() {
   deleteWorkingHours(savedName.value, () => {
     emit("saved");
@@ -341,14 +371,15 @@ function confirmDelete() {
 }
 
 function goBack() {
-  if (!isDirty.value) return leave();
-  dialog.confirm({
-    title: __("Unsaved changes"),
-    message: __(
-      "Are you sure you want to go back? Unsaved changes will be lost."
-    ),
-    onConfirm: leave,
-  });
+  confirmLeave(
+    leave,
+    __("Are you sure you want to go back? Unsaved changes will be lost.")
+  );
+}
+
+function confirmLeave(next: () => void, message: string) {
+  if (!isDirty.value) return next();
+  dialog.confirm({ title: __("Unsaved changes"), message, onConfirm: next });
 }
 
 function leave() {

@@ -46,7 +46,7 @@
         <hr class="mx-2 mt-2 hidden md:block" />
         <ul>
           <li v-for="(record, index) in records.data" :key="record.name">
-            <!-- the name button's overlay opens the record; "+n more" and "..." sit above it (z-10) -->
+            <!-- the name button's overlay opens the record; the avatars and "..." sit above it (z-10) -->
             <div
               class="relative grid min-h-14 w-full items-center gap-1 rounded-4 py-3 pe-10 ps-2 hover:bg-surface-sidebar md:gap-4 md:pe-2"
               :class="COLUMNS"
@@ -77,35 +77,24 @@
                   {{ groupIndex ? ` · ${group}` : group }}
                 </span>
               </span>
+              <!-- z-10 lifts the avatars over the name's overlay, so their tooltips show -->
               <span
-                v-if="agentsOf(record.name).all.length"
-                class="flex min-w-0 items-center text-sm text-ink-gray-7"
+                v-if="byRecord[record.name]?.length"
+                class="relative z-10 flex w-fit min-w-0"
               >
                 <MultipleAvatar
-                  :avatars="agentsOf(record.name).avatars"
-                  class="shrink-0"
+                  :avatars="avatarsOf(record.name)"
+                  :max="2"
                   hide-name
                 />
-                <span class="min-w-0">
-                  {{ agentsOf(record.name).names }}
-                  <!-- a click popover, not a tooltip: touch screens have no hover -->
-                  <Popover v-if="agentsOf(record.name).rest" align="start">
-                    <template #trigger>
-                      <button
-                        type="button"
-                        class="relative z-10 whitespace-nowrap rounded-2 text-ink-gray-5 outline-none hover:text-ink-gray-8 focus-visible:ring-2 focus-visible:ring-outline-gray-3"
-                      >
-                        {{
-                          __("+{0} more", [
-                            String(agentsOf(record.name).all.length - 2),
-                          ])
-                        }}
-                      </button>
-                    </template>
-                    <p class="max-w-64 p-2 text-sm text-ink-gray-8">
-                      {{ agentsOf(record.name).rest }}
-                    </p>
-                  </Popover>
+                <!-- the "+n" names live in a hover tooltip; screen readers get them here -->
+                <span class="sr-only">
+                  {{
+                    avatarsOf(record.name)
+                      .slice(2)
+                      .map((agent) => agent.label)
+                      .join(", ")
+                  }}
                 </span>
               </span>
               <span v-else class="text-sm text-ink-gray-5">
@@ -174,7 +163,6 @@ import {
   Button,
   Dropdown,
   LoadingIndicator,
-  Popover,
   TabButtons,
   toast,
 } from "frappe-ui";
@@ -245,22 +233,11 @@ const anyTimeCount = computed(
   () => (agents.data ?? []).filter((agent) => !recordsOf(agent).length).length
 );
 
-/** 1–3 agents show all; 4 or more show 2 and "+n more" with the rest on click. */
-function agentsOf(record: string) {
-  const all = byRecord.value[record] ?? [];
-  const shown = all.length > 3 ? all.slice(0, 2) : all;
-  return {
-    all,
-    avatars: shown.map((agent) => ({
-      name: agent.name,
-      label: agent.agent_name,
-      image: agent.user_image,
-    })),
-    names: shown.map((agent) => agent.agent_name).join(", "),
-    rest: all
-      .slice(shown.length)
-      .map((agent) => agent.agent_name)
-      .join(", "),
-  };
+function avatarsOf(record: string) {
+  return (byRecord.value[record] ?? []).map((agent) => ({
+    name: agent.name,
+    label: agent.agent_name,
+    image: agent.user_image,
+  }));
 }
 </script>

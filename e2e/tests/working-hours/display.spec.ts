@@ -53,7 +53,8 @@ for (const [label, viewport] of [
     for (const agent of agents) await expect(row.getByText(agent, { exact: true })).not.toBeVisible();
     const more = row.getByText("+2", { exact: true });
     await more.hover();
-    await expect(page.getByRole("tooltip")).toContainText(`${agents[2]}, ${agents[3]}`);
+    // reka hides its role="tooltip" copy from the a11y tree, so read the visible popper
+    await expect(page.locator("[data-reka-popper-content-wrapper]")).toContainText(`${agents[2]}, ${agents[3]}`);
     await open.focus();
     await page.keyboard.press("Enter");
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(gray);
@@ -128,7 +129,7 @@ for (const [label, viewport] of [
 
     await dialog.getByRole("button", { name: "new", exact: true }).click();
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("new");
-    await expect(dialog.getByRole("button", { name: "Delete" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Options" })).toBeVisible();
     await expect(dialog.getByRole("heading", { name: /SLA policies on these hours/ })).toBeVisible();
   });
 }
