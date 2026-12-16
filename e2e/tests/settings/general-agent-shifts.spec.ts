@@ -20,9 +20,7 @@ for (const [label, viewport] of [
       let toggle = dialog.getByRole("switch", { name: "Enable agent shifts" });
       await expect(toggle).toBeChecked();
       await expect(dialog.getByRole("heading", { name: "Agent shift settings" })).toBeVisible();
-      await expect(dialog).toContainText(
-        "Assign tickets only to agents on shift, and hand them over when a shift ends.",
-      );
+      await expect(dialog).toContainText("Assign new tickets only to agents on shift.");
 
       const confirm = page.getByRole("dialog", { name: "Disable agent shifts" });
       await toggle.click();
@@ -32,9 +30,7 @@ for (const [label, viewport] of [
       expect(await saved()).toBe(1);
 
       await toggle.click();
-      await expect(confirm).toContainText(
-        "New tickets can go to agents who are off shift, and open tickets are no longer handed over when a shift ends.",
-      );
+      await expect(confirm).toContainText("New tickets can go to agents who are off shift.");
       await confirm.getByRole("button", { name: "Confirm" }).click();
       await expect(confirm).toBeHidden();
       await expect(toggle).not.toBeChecked();

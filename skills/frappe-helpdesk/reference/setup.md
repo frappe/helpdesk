@@ -43,7 +43,7 @@ frappectl -s <p> doc update "HD Agent" <user> --input agent.json   # {"working_h
 ```
 
 - The list replaces the agent's links. Send every record the agent keeps. An empty list means "Any time": the agent has no shift.
-- The agent works when any linked record works. During a break the agent ranks as off shift for new tickets, but a break is not a shift end.
+- The agent works when any linked record works. During a break the agent ranks as off shift for new tickets.
 - Agent shifts ignore the SLA's holiday list. On a holiday the SLA clock stops, but assignment still follows the shifts.
 
 When the team's rule picks an agent (Round Robin, Load Balancing or Weighted Distribution), it ranks the team's agents in these steps. The first step that has an agent wins. Inside that step, the rule shares tickets out as usual.
@@ -58,13 +58,11 @@ When the team's rule picks an agent (Round Robin, Load Balancing or Weighted Dis
 | 6 | Off shift, Away |
 | 7 | All agents, Unavailable too |
 
-Inside steps 1, 2, 5 and 6, the rule first takes only the agents the shift-end job (below) would keep the ticket with. That is an agent who works at the ticket's next SLA date (`response_by`, or `resolution_by` once answered). Shifts join all the agent's records, and a break counts as work. When no agent of the step passes, the step stays as it is. Examples, with Morning (08-17) and Evening (16-24) on weekdays: at 16:30 a ticket due at 18:00 goes to Evening, and a ticket due at 16:45 goes to either, by the rule. At 16:30 a ticket due at 08:30 tomorrow goes to Morning, and a ticket due at 20:00 tomorrow goes to Evening. At 03:00 nobody works, and a ticket due at 09:00 goes to Morning.
+Inside steps 1, 2, 5 and 6, the rule first takes only the agents who work at the ticket's next SLA date (`response_by`, or `resolution_by` once answered). Shifts join all the agent's records, and a break counts as work. When no agent of the step passes, the step stays as it is. Examples, with Morning (08-17) and Evening (16-24) on weekdays: at 16:30 a ticket due at 18:00 goes to Evening, and a ticket due at 16:45 goes to either, by the rule. At 16:30 a ticket due at 08:30 tomorrow goes to Morning, and a ticket due at 20:00 tomorrow goes to Evening. At 03:00 nobody works, and a ticket due at 09:00 goes to Morning.
 
-So when nobody of the team works now, the ticket is still assigned, as it was before shifts. An agent with `is_active` 0 never gets a ticket. "Based on Field" rules do not use shifts.
+So when nobody of the team works now, the ticket is still assigned, as it was before shifts. An assigned ticket stays with its agent when their shift ends. An agent with `is_active` 0 never gets a ticket. "Based on Field" rules do not use shifts.
 
-Every 5 minutes a job looks at agents whose shift has ended. An open ticket of theirs moves to another agent in steps 1 to 4 when its next SLA date (`response_by`, or `resolution_by` once answered) falls before the agent's next shift starts. With several records, the next shift is the earliest next start. The rule that assigned the ticket (`ToDo.assignment_rule`) picks the agent, when it is enabled and its assign condition still holds for the ticket. Otherwise the team's current rule picks the agent. Example: the team changed, so the old team's rule no longer holds. A manual assignment has no rule on its ToDo, so a ticket with no team and a manual assignment stays. The ticket stays when the rule picks nobody in steps 1 to 4, when the rule is disabled, not applicable today or "Based on Field", when the ticket is paused, or when another assignee is not off shift. The ticket gets an activity line: "moved from Nina to Priya: Nina's shift ended and the ticket is due before their next shift."
-
-HD Settings `enable_agent_shifts` (the "Enable agent shifts" switch in Settings › General › Agent shift settings, for admins) is off by default. Turn it on to use agent shifts. Off, assignment ignores working hours (Active, then Away, then all) and the shift-end job moves nothing. The SLA clock does not read it. Ask the human before you change it.
+HD Settings `enable_agent_shifts` (the "Enable agent shifts" switch in Settings › General › Agent shift settings, for admins) is off by default. Turn it on to use agent shifts. Off, assignment ignores working hours (Active, then Away, then all). The SLA clock does not read it. Ask the human before you change it.
 
 ## SLAs
 

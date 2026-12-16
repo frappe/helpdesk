@@ -54,12 +54,10 @@ The Access shared by every Article in a Category and its Subcategories; Mixed wh
 **Working Hours** (record): a named set of weekly hours, at most one row per weekday, each with an optional break (HD Working Hours). SLA policies and agents link to records, never copy them. An SLA policy links at least one record; its clock runs when any linked record works, each minus its own break, and stops on the policy's holidays. The policy has no day table any more (removed in ADR 0003): a script sets `working_hours` instead.
 _Avoid_: shift (for the record), schedule, calendar
 
-**On shift**: an agent whose linked Working Hours work at this moment. Holidays do not apply: they stop only the SLA clock.
+**On shift**: an agent whose linked Working Hours work at this moment. Holidays do not apply: they stop only the SLA clock. Among agents with Working Hours, assignment prefers those who also work at the ticket's next SLA date (`response_by`, or `resolution_by` once answered), breaks counted as work; if none do, all stay in.
 _Avoid_: online, available (those are Agent Status)
 
 **"Any time"**: an agent with no Working Hours linked. For assignment they count as on shift at every hour, ranked after agents whose hours work now.
-
-**Shift end**: the end of the working stretch an on-shift agent is in, across all their linked records and past midnight when the next day starts at 00:00. A break is not a shift end. When the rule picks inside a step of agents with Working Hours (on shift or off shift), it first takes the agents the shift-end job would keep the ticket with: those who work at the ticket's next SLA date (`response_by`, or `resolution_by` once answered), breaks counted as work. Example: Morning 08-17 and Evening 16-24 on weekdays; at 16:30 a ticket due 08:30 tomorrow goes to Morning, and a ticket due 20:00 tomorrow goes to Evening. If no agent of the step passes, all of them stay in.
 
 ## WhatsApp
 

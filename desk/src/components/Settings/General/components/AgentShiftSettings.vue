@@ -10,11 +10,7 @@
           {{ __("Enable agent shifts") }}
         </span>
         <span class="text-p-sm text-ink-gray-6">
-          {{
-            __(
-              "Assign tickets only to agents on shift, and hand them over when a shift ends."
-            )
-          }}
+          {{ __("Assign new tickets only to agents on shift.") }}
         </span>
       </div>
       <Switch
@@ -27,11 +23,7 @@
     <ConfirmDialog
       v-model="confirmingOff"
       :title="__('Disable agent shifts')"
-      :message="
-        __(
-          'New tickets can go to agents who are off shift, and open tickets are no longer handed over when a shift ends.'
-        )
-      "
+      :message="__('New tickets can go to agents who are off shift.')"
       :on-confirm="() => saveShifts(false)"
     />
   </div>

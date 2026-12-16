@@ -248,7 +248,7 @@ class TestShiftAssignment(IntegrationTestCase):
         team_b_team = team_of(self.make_rule(team_b))
 
         # Nobody works before 08:00. The default SLA makes these due 18:00, when only Evening
-        # works, so the shift-end job would move them off a Morning agent at 17:00.
+        # works, so Evening is preferred over Morning.
         early = [
             self.assigned_agent(team_a, at(5, 30)),
             self.assigned_agent(team_a, at(6, 10)),
@@ -388,10 +388,10 @@ class TestOverlapHour(IntegrationTestCase):
             return rule.get_user(ticket)
 
 
-class TestJobKeepsRule(IntegrationTestCase):
+class TestWorksWhenDueRule(IntegrationTestCase):
     """
     Morning 08-17 and Eve 16-24 on weekdays, Eve first in round robin.
-    The pick goes to an agent the shift-end job would leave the ticket with.
+    The pick goes to an agent who works when the ticket is due.
     """
 
     def setUp(self):
@@ -414,11 +414,11 @@ class TestJobKeepsRule(IntegrationTestCase):
             self.pick(at(16, 30), datetime(2025, 1, 7, 8, 30)), self.morning
         )
 
-    def test_nobody_the_job_keeps_leaves_the_step_as_it_is(self):
+    def test_nobody_works_when_due_leaves_the_step_as_it_is(self):
         self.assertEqual(self.pick(TUESDAY_3, datetime(2025, 1, 7, 7)), self.eve)
 
     def test_agent_off_shift_again_before_due_is_left_out(self):
-        # Morning first in round robin, but Morning is off shift at 20:00, so a later run would move it
+        # Morning first in round robin, but Morning is off shift at 20:00, when it is due
         for now, resolution_by in [
             (at(16, 30), datetime(2025, 1, 7, 20)),
             (TUESDAY_3, datetime(2025, 1, 8, 20)),
@@ -434,12 +434,12 @@ class TestJobKeepsRule(IntegrationTestCase):
         self.assertEqual(self.pick(TUESDAY_3, datetime(2025, 1, 7, 9)), self.eve)
 
     def test_overdue_ticket_leaves_the_step_as_it_is(self):
-        # Morning worked at 10:00, but the job moves an overdue ticket from either agent.
+        # Morning worked at 10:00, but an overdue ticket has no due time ahead to prefer.
         self.assertEqual(self.pick(at(16, 30), at(10, 0)), self.eve)
 
     def pick(self, now: datetime, due: datetime, rule=None, responded=False) -> str:
         with freeze_time(now):
-            ticket = make_ticket(subject="Job keeps")
+            ticket = make_ticket(subject="Works when due")
             if responded:
                 ticket.first_responded_on = now
                 ticket.resolution_by = due

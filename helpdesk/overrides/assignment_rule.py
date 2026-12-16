@@ -20,7 +20,7 @@ STEPS = {
     (False, "Active"): 5,
     (False, "Away"): 6,
 }
-# Steps of agents with Working Hours: inside them, agents the shift-end job would keep come first
+# Steps of agents with Working Hours: inside them, agents who work when the ticket is due come first
 SHIFT_STEPS = (1, 2, 5, 6)
 # Unavailable: the whole pool is this step only when every agent is Unavailable
 LAST_STEP = 7
@@ -58,7 +58,9 @@ class HelpdeskAssignmentRule(AssignmentRule):
             return None
         preferred_pool = [row for row in original_pool if steps[row.user] == first_step]
         if first_step in SHIFT_STEPS:
-            preferred_pool = job_keeps(preferred_pool, doc, hours) or preferred_pool
+            preferred_pool = (
+                works_when_due(preferred_pool, doc, hours) or preferred_pool
+            )
         if len(preferred_pool) == len(original_pool):
             return super().get_user(doc)
 
@@ -98,13 +100,13 @@ def get_steps(
     return {user: steps.get(user, STEPS[(None, "Active")]) for user in users}
 
 
-def job_keeps(pool: list, doc, hours: dict[str, list[str]]) -> list:
+def works_when_due(pool: list, doc, hours: dict[str, list[str]]) -> list:
     """
-    Rows the shift-end job never moves the ticket from: the agent works when it is due,
-    breaks counted as work. Rows of SHIFT_STEPS always have Working Hours.
+    Rows whose agent works at the ticket's next SLA date, breaks counted as work.
+    Rows of SHIFT_STEPS always have Working Hours.
     """
     due = sla_due(doc)
-    # The job moves an overdue ticket from every off-shift agent, so no one is kept.
+    # An overdue ticket has no due time ahead to prefer, so every row stays.
     if not due or get_datetime(due) <= now_datetime():
         return pool
     due = get_datetime(due)

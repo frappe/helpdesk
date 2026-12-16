@@ -9,7 +9,6 @@ from frappe.tests import IntegrationTestCase
 
 from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
     get_working_hours,
-    next_start,
     update_agents,
 )
 from helpdesk.test_utils import create_agent, make_agent_manager, unique_name
@@ -73,7 +72,6 @@ class TestHDWorkingHours(IntegrationTestCase):
         )
         self.assertFalse(morning.is_working(at(0, 13, 30)))
         self.assertTrue(morning.is_working(at(0, 14)))
-        self.assertEqual(morning.next_start(at(0, 13)), at(0, 14))
 
     def test_union_of_overlapping_records(self):
         morning = make_working_hours([(day, "08:00", "17:00") for day in WEEKDAYS])
@@ -81,18 +79,6 @@ class TestHDWorkingHours(IntegrationTestCase):
         self.assertEqual(
             get_working_hours([morning, evening], MONDAY), [(at(0, 8), at(1, 0))]
         )
-        # 16:00 is inside the union, so the next start is the next morning
-        self.assertEqual(next_start([morning, evening], at(0, 12)), at(1, 8))
-
-    def test_next_start_across_weekend(self):
-        weekdays = make_working_hours([(day, "08:00", "17:00") for day in WEEKDAYS])
-        self.assertEqual(weekdays.next_start(at(4, 18)), at(7, 8))
-        self.assertEqual(weekdays.next_start(at(0, 8)), at(1, 8))
-        # Tuesday 00:00 continues Monday's stretch, so it is not a start
-        overnight = make_working_hours(
-            [("Monday", "16:00", "00:00"), ("Tuesday", "00:00", "06:00")]
-        )
-        self.assertEqual(overnight.next_start(at(0, 17)), at(7, 16))
 
     def test_permissions(self):
         manager = make_agent_manager()

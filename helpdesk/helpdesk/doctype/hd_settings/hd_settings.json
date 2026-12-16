@@ -372,7 +372,7 @@
   },
   {
    "default": "0",
-   "description": "Assign tickets to agents on shift first, preferring agents who work when the ticket is due. At shift end, a ticket due before its agent is back moves to a teammate on shift. Agents with no working hours get tickets at any time.",
+   "description": "Assign new tickets only to agents on shift.",
    "fieldname": "enable_agent_shifts",
    "fieldtype": "Check",
    "label": "Enable agent shifts"
@@ -712,7 +712,7 @@
  "grid_page_length": 50,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-15 12:00:00.000000",
+ "modified": "2026-12-17 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
  "name": "HD Settings",

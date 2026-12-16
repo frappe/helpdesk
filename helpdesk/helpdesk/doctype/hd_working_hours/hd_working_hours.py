@@ -2,7 +2,7 @@
 # For license information, please see license.txt
 
 from collections import Counter
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 
 import frappe
 from frappe import _
@@ -52,9 +52,6 @@ class HDWorkingHours(Document):
     def is_working(self, at: datetime) -> bool:
         return is_working([self], at)
 
-    def next_start(self, after: datetime) -> datetime | None:
-        return next_start([self], after)
-
     def get_intervals(self, day: date) -> list[tuple[datetime, datetime]]:
         """This record's intervals on `day` without the break, not merged."""
         midnight = datetime.combine(day, time())
@@ -90,26 +87,8 @@ def is_working(records: list[HDWorkingHours], at: datetime) -> bool:
     )
 
 
-def next_start(records: list[HDWorkingHours], after: datetime) -> datetime | None:
-    """
-    Start of the first working stretch strictly after `after`, or None with no hours.
-    A stretch that runs on past midnight does not start again at 00:00.
-    """
-    previous_end = None
-    yesterday = getdate(after) - timedelta(days=1)
-    # yesterday shows if 00:00 continues a stretch; 7 days more reach every weekday
-    for offset in range(9):
-        for start, end in get_working_hours(
-            records, yesterday + timedelta(days=offset)
-        ):
-            if start > after and start != previous_end:
-                return start
-            previous_end = end
-    return None
-
-
 def without_breaks(name: str) -> HDWorkingHours:
-    """A copy of the record with no breaks: a break is not a shift end."""
+    """A copy of the record with no breaks, so a break counts as work."""
     doc = frappe.copy_doc(frappe.get_cached_doc("HD Working Hours", name))
     for row in doc.hours:
         row.break_start = row.break_end = None
