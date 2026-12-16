@@ -3,33 +3,32 @@
     class="flex min-w-0 flex-col gap-3 rounded-6 border border-outline-gray-2 p-4"
     :aria-label="__('Shift timings')"
   >
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <div class="flex items-center gap-4">
       <h2 class="shrink-0 text-base-medium text-ink-gray-8">
         {{ __("Shift timings") }}
       </h2>
-      <!-- md+: the right half of the card only (user ask); wraps under the title when it does not fit -->
-      <div
-        class="ms-auto flex min-w-0 flex-wrap gap-x-3.5 gap-y-1 text-sm text-ink-gray-7 md:max-w-[50%]"
+      <!-- one line, at most the right half on md+ (user ask); it scrolls sideways and fades at the cut edge -->
+      <FadedScrollableDiv
+        :key="records.length"
+        orientation="horizontal"
+        class="ms-auto flex min-w-0 gap-x-3.5 overflow-x-auto whitespace-nowrap text-sm text-ink-gray-7 [scrollbar-width:none] md:max-w-[50%]"
       >
         <span
           v-for="record in records"
           :key="record.name"
-          class="inline-flex min-w-0 max-w-full items-center gap-1.5"
+          class="inline-flex shrink-0 items-center gap-1.5"
           :title="agentNames(record.name)"
         >
           <span
             class="size-2.5 shrink-0 rounded-1"
             :class="dotClass(record.color)"
           />
-          <span class="min-w-0 break-words">{{ record.name }}</span>
-          <span
-            v-if="agents"
-            class="shrink-0 whitespace-nowrap text-ink-gray-5"
-          >
+          <span>{{ record.name }}</span>
+          <span v-if="agents" class="text-ink-gray-5">
             · {{ agentCount(record.name) }}
           </span>
         </span>
-      </div>
+      </FadedScrollableDiv>
     </div>
     <!-- below 36rem the bars scroll sideways; the day names stay in place -->
     <div ref="scroller" class="overflow-x-auto">
@@ -101,6 +100,7 @@
 import { computed, ref, watchEffect } from "vue";
 import { useElementSize, useNow } from "@vueuse/core";
 import { dayjs } from "frappe-ui";
+import { FadedScrollableDiv } from "@/components";
 import { __ } from "@/translation";
 import {
   colorClass,

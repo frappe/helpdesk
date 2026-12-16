@@ -8,6 +8,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { useResizeObserver } from "@vueuse/core";
 import { computed, onMounted, ref } from "vue";
 
 const props = defineProps({
@@ -72,4 +73,6 @@ function updateMaskStyle() {
 }
 
 onMounted(() => setTimeout(() => updateMaskStyle(), 300));
+// a narrower box can start to overflow without a scroll event
+useResizeObserver(scrollableDiv, updateMaskStyle);
 </script>
