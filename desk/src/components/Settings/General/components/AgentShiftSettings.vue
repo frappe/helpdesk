@@ -21,7 +21,7 @@
         v-model="shiftsOn"
         class="shrink-0"
         :aria-label="__('Enable agent shifts')"
-        :disabled="shiftsEnabled.data == null"
+        :disabled="enabled == null"
       />
     </div>
     <ConfirmDialog
@@ -38,20 +38,17 @@
 </template>
 
 <script setup lang="ts">
-import { call, createResource, Switch, toast } from "frappe-ui";
+import { call, Switch, toast } from "frappe-ui";
 import { computed, ref } from "vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import { __ } from "@/translation";
 
-const shiftsEnabled = createResource({
-  url: "frappe.client.get_single_value",
-  params: { doctype: "HD Settings", field: "enable_agent_shifts" },
-  auto: true,
-});
+// HD Settings › enable_agent_shifts, as General loaded it; null until then.
+const enabled = defineModel<number | null>({ required: true });
 const confirmingOff = ref(false);
 // Turning off stops assignment by shift, so it waits for the confirmation.
 const shiftsOn = computed({
-  get: () => Boolean(shiftsEnabled.data),
+  get: () => Boolean(enabled.value),
   set(on: boolean) {
     if (on) saveShifts(true);
     else confirmingOff.value = true;
@@ -67,7 +64,7 @@ async function saveShifts(on: boolean) {
       fieldname: "enable_agent_shifts",
       value: on ? 1 : 0,
     });
-    shiftsEnabled.setData(on ? 1 : 0);
+    enabled.value = on ? 1 : 0;
   } catch (error) {
     toast.error(error?.messages?.[0] || __("Could not save the setting."));
   }
