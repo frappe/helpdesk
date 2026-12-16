@@ -281,6 +281,17 @@ def get_attachments(doctype, name):
     )
 
 
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
+def export_tickets() -> None:
+    """Download tickets as CSV or Excel, as Frappe's report export does.
+    Takes its form arguments; the doctype is always HD Ticket, so the ticket
+    permission query limits the rows to the ones the caller may read."""
+    from frappe.desk.reportview import export_query
+
+    frappe.form_dict.doctype = "HD Ticket"
+    export_query()
+
+
 @frappe.whitelist()
 @agent_only
 def merge_ticket(source: str, target: str):
