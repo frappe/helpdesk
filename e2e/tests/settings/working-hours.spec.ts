@@ -76,7 +76,7 @@ for (const [label, viewport] of [
     await expect(dialog.getByRole("heading", { name: "Shift timings" })).toBeVisible();
     const bar = dialog.locator('[data-day="Monday"]').getByRole("button", { name: `${name} · 16:00–00:00` });
     await expect(bar).toBeVisible();
-    await expect(dialog.getByRole("heading", { name: "When no shift works" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Non-working hours" })).toBeVisible();
     await bar.click();
 
     await dialog.getByLabel("Name").fill(renamed);

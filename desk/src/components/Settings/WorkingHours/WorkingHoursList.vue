@@ -141,10 +141,10 @@
         />
         <section
           class="flex flex-col gap-2 rounded-6 border border-outline-gray-2 p-4"
-          :aria-label="__('When no shift works')"
+          :aria-label="__('Non-working hours')"
         >
           <h2 class="text-base-medium text-ink-gray-8">
-            {{ __("When no shift works") }}
+            {{ __("Non-working hours") }}
           </h2>
           <div
             v-for="group in gaps"
