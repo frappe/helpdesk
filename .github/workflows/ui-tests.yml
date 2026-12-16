@@ -124,8 +124,6 @@ jobs:
           bench --site $SITE set-config -p mute_emails 1
           # The suite creates more users in an hour than the default limit (60) allows.
           bench --site $SITE set-config -p throttle_user_limit 10000
-          # The WhatsApp specs point the app at a mock of Meta on 127.0.0.1.
-          bench --site $SITE set-config whatsapp_allow_local_api_url 1
           bench build --apps frappe,helpdesk
         env:
           CI: "Yes"
