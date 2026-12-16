@@ -1,6 +1,7 @@
 <template>
   <div class="relative h-full min-h-60">
     <EmptyState
+      variant="badge"
       :title="__('You\'re all caught up')"
       :description="__('No unread notifications at the moment.')"
       :icon="LucideBellCheck"
