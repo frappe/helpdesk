@@ -105,7 +105,17 @@
                     :value="tab.value"
                     :label="tab.label"
                     :icon-left="tab.iconLeft"
-                  />
+                  >
+                    <template
+                      v-if="tab.value === 'task' && ticketTasks.open.value"
+                      #suffix
+                    >
+                      <Badge
+                        :label="String(ticketTasks.open.value)"
+                        size="sm"
+                      />
+                    </template>
+                  </TabTrigger>
                 </TabList>
               </div>
               <!-- own border, so the tab underline runs on beneath it -->
@@ -189,6 +199,7 @@
                   (message) => communicationAreaRef?.replyToWhatsApp(message)
                 "
               />
+              <TicketTasksTab v-else-if="tab.value === 'task'" />
               <!-- Rest Activities -->
               <TicketTimeline
                 v-else
@@ -270,6 +281,7 @@ import LucideChevronUp from "~icons/lucide/chevron-up";
 import LucideChevronDown from "~icons/lucide/chevron-down";
 import { __ } from "@/translation";
 import {
+  Badge,
   Breadcrumbs,
   call,
   createResource,
@@ -313,6 +325,12 @@ import TicketTimeline from "@/components/ticket-agent/timeline/TicketTimeline.vu
 import CustomActions from "../../../../studio/helpdesk/components/header/CustomActions.vue";
 import AssignTo from "@/components/ticket-agent/AssignTo.vue";
 import TicketResolveGuard from "@/components/ticket-agent/tasks/TicketResolveGuard.vue";
+import TicketTasksTab from "@/components/ticket-agent/tasks/TicketTasksTab.vue";
+import {
+  TicketTasksSymbol,
+  useTicketTasks,
+} from "@/composables/useTicketTasks";
+import LucideListChecks from "~icons/lucide/list-checks";
 import SetContactPhoneModal from "@/components/ticket/SetContactPhoneModal.vue";
 import TicketSLA from "@/components/ticket-agent/TicketSLA.vue";
 import TicketTags from "@/components/ticket-agent/TicketTags.vue";
@@ -481,6 +499,10 @@ const ticketWithFields = computed(() => ({
 }));
 
 provide(TicketSymbol, ticket);
+const ticketTasks = useTicketTasks(
+  computed(() => String(ticket.value.doc?.name || ""))
+);
+provide(TicketTasksSymbol, ticketTasks);
 provide(
   AssigneeSymbol,
   computed(() => ticketComposable.value.assignees)
@@ -559,6 +581,11 @@ const tabs: ComputedRef<TabObject[]> = computed(() => {
         value: "comment",
         label: __("Comments"),
         iconLeft: CommentIcon,
+      },
+      {
+        value: "task",
+        label: __("Tasks"),
+        iconLeft: LucideListChecks,
       },
     ],
     ticket.value.doc?.source === "WhatsApp"
