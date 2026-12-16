@@ -9,7 +9,7 @@ from helpdesk.utils import is_agent
 RECIPIENT_FIELDS = ("to", "cc", "bcc")
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_activity_timeline(
     doctype: str,
     name: str | int,
@@ -25,7 +25,7 @@ def get_activity_timeline(
     return strip_recipients(doctype, result)
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_more_email_activities(doctype: str, name: str | int, start: int) -> dict:
     """Desk's email activities from `start`, without recipients for customers.
     On HD Ticket, non-agents get them without to, cc and bcc. Portal users get them
@@ -60,7 +60,7 @@ def getdoc(doctype: str, name: str | int):
     return load.getdoc(doctype, name)
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def getdoctype(doctype: str, with_parent: int | bool = False):
     """Desk's getdoctype: a doctype's meta, with its linked doctypes and scripts.
     Portal users asking for HD Ticket get only its own meta."""
