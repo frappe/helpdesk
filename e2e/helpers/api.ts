@@ -107,5 +107,5 @@ export async function expectDenied(pending: Promise<APIResponse>) {
   const response = await pending;
   const body = await response.text();
   expect(response.ok(), body).toBeFalsy();
-  expect(body).toMatch(/PermissionError|not permitted|Insufficient Permission/i);
+  expect(body).toMatch(/PermissionError|not permitted|Insufficient Permission|WebsiteUserNotAllowedError/i);
 }
