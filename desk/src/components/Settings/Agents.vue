@@ -110,7 +110,7 @@
           <hr class="mt-2" />
           <div v-for="(agent, index) in agents.data" :key="agent.agent_name">
             <div
-              class="group grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-2.5"
+              class="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-2.5"
               :class="COLUMNS"
             >
               <div class="flex min-w-0 items-center gap-x-2.5">
@@ -181,12 +181,10 @@
                 class="col-start-2 row-start-1 flex justify-end md:col-start-4"
               >
                 <Dropdown :options="getOptions(agent)" :key="agent" align="end">
-                  <!-- md: shown on row hover or focus, and while its menu is open -->
                   <Button
                     icon="lucide-more-horizontal"
                     variant="ghost"
                     :aria-label="__('More for {0}', [agent.agent_name])"
-                    class="md:opacity-0 md:focus-visible:opacity-100 md:group-focus-within:opacity-100 md:group-hover:opacity-100 data-[state=open]:opacity-100"
                   />
                 </Dropdown>
               </div>
