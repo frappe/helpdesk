@@ -160,7 +160,7 @@ const sections = computed(() => [
   },
   {
     label: "Source",
-    value: props.ticket.via_customer_portal ? "Portal" : "Mail",
+    value: props.ticket.source === "Portal" ? "Portal" : "Mail",
   },
 ]);
 
