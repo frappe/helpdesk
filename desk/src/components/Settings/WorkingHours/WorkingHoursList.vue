@@ -22,8 +22,8 @@
     </template>
     <template #content>
       <div
-        v-if="records.loading && !records.data"
-        class="flex justify-center py-10"
+        v-if="records.list.loading && !records.data"
+        class="flex items-center justify-center absolute inset-x-0 top-5.5 bottom-0"
       >
         <LoadingIndicator class="w-4" />
       </div>

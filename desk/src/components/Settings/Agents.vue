@@ -74,21 +74,16 @@
     </template>
     <template #content>
       <div class="grow">
-        <!-- loading state -->
+        <!-- first load only, centred as in Assignment Rules; a list resource has no .loading, only .list.loading -->
         <div
-          v-if="agents.loading"
-          class="flex mt-28 justify-between w-full h-full"
+          v-if="agents.list.loading && !agents.data"
+          class="flex items-center justify-center absolute inset-x-0 top-5.5 bottom-0"
         >
-          <Button
-            :loading="agents.loading"
-            variant="ghost"
-            class="w-full"
-            size="lg"
-          />
+          <LoadingIndicator class="w-4" />
         </div>
         <!-- Empty State -->
         <EmptyState
-          v-if="!agents.loading && !agents.data?.length"
+          v-if="agents.data && !agents.data.length"
           variant="badge"
           :icon="AgentIcon"
           title="No agent found"
@@ -99,7 +94,7 @@
           "
         />
         <!-- Agent List: no row hover (user ask); only the role button has one -->
-        <div v-if="!agents.loading && Boolean(agents.data?.length)">
+        <div v-if="agents.data?.length">
           <div
             class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 text-sm text-ink-gray-5"
             :class="COLUMNS"
@@ -201,10 +196,10 @@
           <!-- Load More Button -->
           <div class="flex justify-center">
             <Button
-              v-if="!agents.loading && agents.hasNextPage"
+              v-if="agents.hasNextPage"
               class="mt-3.5 p-2"
               @click="() => agents.next()"
-              :loading="agents.loading"
+              :loading="agents.list.loading"
               :label="__('Load More')"
               icon-left="lucide-refresh-cw"
             />
@@ -224,7 +219,14 @@ import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
 import { useAuthStore } from "@/stores/auth";
 import { useUserStore } from "@/stores/user";
 import { __ } from "@/translation";
-import { Avatar, Button, call, Dropdown, toast } from "frappe-ui";
+import {
+  Avatar,
+  Button,
+  call,
+  Dropdown,
+  LoadingIndicator,
+  toast,
+} from "frappe-ui";
 import { h, onUnmounted, watch } from "vue";
 import AgentIcon from "../icons/AgentIcon.vue";
 import { activeFilter, useAgents } from "./agents";

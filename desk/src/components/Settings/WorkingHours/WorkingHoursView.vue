@@ -20,7 +20,10 @@
       </div>
     </template>
     <template #content>
-      <div v-if="record.loading" class="flex justify-center py-10">
+      <div
+        v-if="record.loading"
+        class="flex items-center justify-center absolute inset-x-0 top-5.5 bottom-0"
+      >
         <LoadingIndicator class="w-4" />
       </div>
       <div v-else class="flex flex-col gap-8">
