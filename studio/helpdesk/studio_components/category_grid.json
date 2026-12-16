@@ -4,7 +4,7 @@
   "children": [
    {
     "baseStyles": {
-     "--category-columns": "{{ inputs.columns || 3 }}",
+     "--category-columns": "{{ props.columns || 3 }}",
      "display": "grid",
      "gap": "16px",
      "gridAutoColumns": "minmax(0, 1fr)",
@@ -136,10 +136,10 @@
     "componentId": "category-grid-repeater",
     "componentName": "Repeater",
     "componentProps": {
-     "data": "{{ inputs.categories || [] }}",
+     "data": "{{ props.categories || [] }}",
      "dataKey": "name"
     },
-    "visibilityCondition": "{{ inputs.categories && inputs.categories.length }}"
+    "visibilityCondition": "{{ props.categories && props.categories.length }}"
    }
   ],
   "classes": [
@@ -160,21 +160,11 @@
  "docstatus": 0,
  "doctype": "Studio Component",
  "idx": 0,
- "inputs": [
-  {
-   "input_name": "categories",
-   "required": 0,
-   "type": "Data"
-  },
-  {
-   "input_name": "columns",
-   "required": 0,
-   "type": "Data"
-  }
- ],
  "is_disabled": 0,
- "modified": "2026-11-24 14:20:00.000000",
+ "is_standard": 1,
+ "modified": "2026-12-02 12:00:00.000000",
  "modified_by": "Administrator",
- "name": "category_grid",
- "owner": "Administrator"
+ "name": "helpdesk/category_grid",
+ "owner": "Administrator",
+ "studio_app": "helpdesk"
 }

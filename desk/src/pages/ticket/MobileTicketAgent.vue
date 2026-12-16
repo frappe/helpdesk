@@ -128,6 +128,7 @@
                   v-if="contact.data"
                   :contact="contact.data"
                   :ticketId="ticket.doc?.name"
+                  :whatsapp="ticket.doc?.source === 'WhatsApp'"
                   @email:open="communicationAreaRef.toggleEmailBox()"
                 />
                 <!-- feedback component -->
@@ -155,6 +156,18 @@
                     {{ __(ticket.doc?.source || "Email") }}
                   </div>
                 </div>
+                <div
+                  class="flex items-start border-b px-6 py-3 text-base leading-5"
+                >
+                  <div
+                    class="w-[126px] shrink-0 pt-0.5 text-sm text-ink-gray-5"
+                  >
+                    {{ __("Tags") }}
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <TicketTags />
+                  </div>
+                </div>
                 <!-- Ticket Fields -->
                 <h3 class="px-6 pt-3 text-base-semibold">
                   {{ __("Details") }}
@@ -169,6 +182,13 @@
                 />
               </div>
 
+              <WhatsAppConversation
+                v-else-if="tab.value === 'whatsapp'"
+                :whatsapp="whatsapp"
+                @reply="
+                  (message) => communicationAreaRef?.replyToWhatsApp(message)
+                "
+              />
               <!-- Rest Activities -->
               <TicketTimeline
                 v-else
@@ -183,6 +203,8 @@
           <CommunicationArea
             ref="communicationAreaRef"
             :ticketId="ticket.doc?.name"
+            :whatsapp="ticket.doc?.source === 'WhatsApp' ? whatsapp : null"
+            :conversation="activeTab === 'whatsapp'"
             :key="ticket.doc?.name"
             @update="
               () => {
@@ -278,11 +300,13 @@ import {
   ActivityIcon,
   CommentIcon,
   DetailsIcon,
-  EmailIcon,
   IndicatorIcon,
   PhoneIcon,
 } from "@/components/icons";
 import TicketCallActions from "@/components/ticket/TicketCallActions.vue";
+import { withConversationTab } from "@/components/whatsapp/conversationTab";
+import { useTicketWhatsApp } from "@/components/whatsapp/useTicketWhatsApp";
+import WhatsAppConversation from "@/components/whatsapp/WhatsAppConversation.vue";
 import TicketTimeline from "@/components/ticket-agent/timeline/TicketTimeline.vue";
 
 // Lives in studio/ so Studio pages can use it as a block too.
@@ -291,6 +315,7 @@ import AssignTo from "@/components/ticket-agent/AssignTo.vue";
 import TicketResolveGuard from "@/components/ticket-agent/tasks/TicketResolveGuard.vue";
 import SetContactPhoneModal from "@/components/ticket/SetContactPhoneModal.vue";
 import TicketSLA from "@/components/ticket-agent/TicketSLA.vue";
+import TicketTags from "@/components/ticket-agent/TicketTags.vue";
 import TicketAgentFields from "@/components/ticket/TicketAgentFields.vue";
 import { parseField } from "@/composables/fieldDependsOn";
 import { setupCustomizations } from "@helpdesk/shared/formScripts";
@@ -348,6 +373,7 @@ const ticketComposable = computed(() => useTicket(props.ticketId));
 const ticket = computed(() => ticketComposable.value.ticket);
 const assignees = computed(() => ticketComposable.value.assignees);
 const contact = computed(() => ticketComposable.value.contact);
+const whatsapp = useTicketWhatsApp(() => ticket.value?.doc);
 
 const customizations: Resource<Customizations> = createResource({
   url: "helpdesk.helpdesk.doctype.hd_ticket.api.get_ticket_customizations",
@@ -516,29 +542,27 @@ const dropdownOptions = computed(() =>
 );
 
 const tabs: ComputedRef<TabObject[]> = computed(() => {
-  const _tabs = [
-    {
-      value: "details",
-      label: __("Details"),
-      iconLeft: DetailsIcon,
-      condition: () => isMobileView.value,
-    },
-    {
-      value: "activity",
-      label: __("Activity"),
-      iconLeft: ActivityIcon,
-    },
-    {
-      value: "email",
-      label: __("Emails"),
-      iconLeft: EmailIcon,
-    },
-    {
-      value: "comment",
-      label: __("Comments"),
-      iconLeft: CommentIcon,
-    },
-  ];
+  const _tabs = withConversationTab(
+    [
+      {
+        value: "details",
+        label: __("Details"),
+        iconLeft: DetailsIcon,
+        condition: () => isMobileView.value,
+      },
+      {
+        value: "activity",
+        label: __("Activity"),
+        iconLeft: ActivityIcon,
+      },
+      {
+        value: "comment",
+        label: __("Comments"),
+        iconLeft: CommentIcon,
+      },
+    ],
+    ticket.value.doc?.source === "WhatsApp"
+  );
 
   if (isCallingEnabled.value) {
     _tabs.push({

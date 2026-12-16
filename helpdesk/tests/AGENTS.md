@@ -24,7 +24,7 @@ The site needs `allow_tests` set. `before_tests` in `test_utils.py` seeds the SL
 
 ## Writing a test
 
-- **Base class.** Subclass `FrappeTestCase` (`frappe.tests.utils`) or `IntegrationTestCase` (`frappe.tests`). Both give `self.set_user` and `self.freeze_time`, and both roll back after the class.
+- **Base class.** Subclass `IntegrationTestCase` (`frappe.tests`); it rolls back after the class. Use `UnitTestCase` (`frappe.tests`) only for a test that never writes to the database. Both give `self.set_user` and `self.freeze_time`. Do not use the deprecated `FrappeTestCase`.
 - **Call the API directly.** Import the whitelisted function and call it as Python. This skips the HTTP layer, so `@frappe.whitelist(methods=...)` and `allow_guest` are not exercised; test the permission checks inside the function instead.
 - **Act as a persona.** Seed as Administrator, then switch for the call under test with `with self.set_user(agent.name):`. The context manager restores the user even when the test fails, so there is no `tearDown` to write.
 - **Test who may not.** For every write endpoint, assert the role that must be refused: `with self.assertRaises(frappe.PermissionError):`. An agent calling a manager-only API is the most common bug here.

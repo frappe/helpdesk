@@ -11,11 +11,15 @@
         <div class="group relative flex-shrink-0 size-16">
           <Avatar
             class="!size-16"
+            size="3xl"
             :image="image"
             :label="name"
             :shape="shape"
-          />
-          <slot name="badge" />
+          >
+            <template v-if="$slots.indicator" #indicator>
+              <slot name="indicator" />
+            </template>
+          </Avatar>
           <template v-if="editable">
             <!-- one Tooltip each: it wires only its first child -->
             <Tooltip :hoverDelay="0" side="bottom" :text="uploadTooltip">

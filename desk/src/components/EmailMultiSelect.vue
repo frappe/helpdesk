@@ -77,9 +77,9 @@
                   class="text-base leading-none text-ink-gray-7 rounded-4 flex items-center px-2 py-1 relative select-none data-[highlighted]:outline-none data-[highlighted]:bg-surface-gray-3 cursor-pointer"
                   @mousedown.prevent="onSelect(option.value)"
                 >
-                  <UserAvatar
+                  <Avatar
                     class="mr-0.5 shrink-0"
-                    :name="getUsernameLabel(option.label)"
+                    :label="getUsernameLabel(option.label)"
                     size="lg"
                   />
                   <div class="flex min-w-0 flex-col gap-1 p-1 text-ink-gray-8">
@@ -110,11 +110,10 @@
 <script setup>
 import LucideSearch from "~icons/lucide/search";
 import LucideX from "~icons/lucide/x";
-import UserAvatar from "@/components/UserAvatar.vue";
 import { useUserStore } from "@/stores/user";
 import { copyToClipboard } from "@helpdesk/shared/utils";
 import { watchDebounced } from "@vueuse/core";
-import { createResource } from "frappe-ui";
+import { Avatar, createResource } from "frappe-ui";
 import {
   ComboboxAnchor,
   ComboboxContent,

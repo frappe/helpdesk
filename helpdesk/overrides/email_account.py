@@ -1,5 +1,6 @@
 import re
 from email import message_from_string
+from functools import cached_property
 
 import frappe
 from frappe import _
@@ -7,7 +8,17 @@ from frappe.core.doctype.communication.communication import Communication
 from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.email.doctype.email_queue.email_queue import EmailQueue
 from frappe.email.receive import InboundMail
+from frappe.model.document import Document
 from frappe.utils import parse_addr
+
+from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
+
+# the signals auto_generated_reason returns
+X_AUTO_GENERATED = "X-Auto-Generated"
+DELIVERY_REPORT = "delivery status notification"
+NULL_RETURN_PATH = "null return-path"
+BOUNCE_REASONS = (DELIVERY_REPORT, NULL_RETURN_PATH)
+BLOCKED_SENDER = "blocked sender"
 
 
 def auto_generated_reason(msg) -> str | None:
@@ -19,7 +30,7 @@ def auto_generated_reason(msg) -> str | None:
     it, and agents should see it on the ticket.
     """
     if msg.get("X-Auto-Generated"):
-        return "X-Auto-Generated"
+        return X_AUTO_GENERATED
 
     # bounce markers first: a DSN usually carries Auto-Submitted too
 
@@ -28,11 +39,11 @@ def auto_generated_reason(msg) -> str | None:
         msg.get_content_type() == "multipart/report"
         and msg.get_param("report-type") == "delivery-status"
     ):
-        return "delivery status notification"
+        return DELIVERY_REPORT
 
     # bounces must use an empty sender (RFC 5321)
     if (msg.get("Return-Path") or "").strip() == "<>":
-        return "null return-path"
+        return NULL_RETURN_PATH
 
     # RFC 3834; "no" means a human sent it and may carry parameters
     auto_submitted = (msg.get("Auto-Submitted") or "no").split(";")[0].strip().lower()
@@ -42,8 +53,8 @@ def auto_generated_reason(msg) -> str | None:
     return None
 
 
-def _failed_recipient(msg) -> str | None:
-    """The address a DSN reports as undeliverable, if it names one."""
+def get_failed_recipient(msg) -> str | None:
+    """The address a delivery report names as undeliverable, if it names one."""
     for part in msg.walk():
         if part.get_content_type() != "message/delivery-status":
             continue
@@ -54,11 +65,22 @@ def _failed_recipient(msg) -> str | None:
     return None
 
 
+def is_blocked(address: str | None) -> bool:
+    """Whether an Email Rule marks this exact address as spam."""
+    address = (address or "").strip().lower()
+    return bool(
+        address and frappe.db.exists("Email Rule", {"email_id": address, "is_spam": 1})
+    )
+
+
 class CustomInboundMail(InboundMail):
     """
     Extend InboundMail with robust thread stitching for forwarded emails.
        1. Run the standard Frappe parent_communication lookups first (In-Reply-To → Communication, EmailQueue, communication-name fallback)
        2. If still no parent, use the References header from emails, which may contain multiple message IDs in a thread
+
+    Held mail never opens or joins a ticket. It is kept as a Communication marked Spam,
+    and machine mail answering a ticket leaves a comment there for agents.
     """
 
     def _find_communication_by_message_id(self, msg_id: str):
@@ -100,6 +122,81 @@ class CustomInboundMail(InboundMail):
         self._parent_communication = ""
         return self._parent_communication
 
+    @property
+    def opens_tickets(self) -> bool:
+        account = self.email_account
+        append_to = self.append_to if account.use_imap else account.append_to
+        return append_to == "HD Ticket"
+
+    @cached_property
+    def hold_reason(self) -> str | None:
+        """Why this mail must not open a ticket, or None for mail a person sent."""
+        # other apps' inboxes are theirs to filter
+        if not self.opens_tickets:
+            return None
+        if is_blocked(self.from_email):
+            return BLOCKED_SENDER
+        return auto_generated_reason(self.mail)
+
+    def process(self) -> Communication:
+        communication = super().process()
+        if self.flags.is_new_communication:
+            self.comment_on_bounced_ticket()
+        return communication
+
+    def comment_on_bounced_ticket(self) -> None:
+        """Tell agents their reply bounced: held mail itself never shows on the ticket."""
+        # a blocked sender, or our own looped-back ack, is not news for agents
+        if self.hold_reason in (None, BLOCKED_SENDER, X_AUTO_GENERATED):
+            return
+        parent = self.parent_communication()
+        if not parent or parent.reference_doctype != "HD Ticket":
+            return
+        ticket = self.get_doc("HD Ticket", parent.reference_name, ignore_error=True)
+        if ticket:
+            # a system note, not the pulling user's
+            ticket.add_comment(
+                "Comment", self.get_ticket_comment(), comment_email="Administrator"
+            )
+
+    def get_ticket_comment(self) -> str:
+        if self.hold_reason not in BOUNCE_REASONS:
+            sender = parse_addr(self.mail.get("From") or "")[1]
+            return _("Auto-reply received from {0}.").format(
+                frappe.utils.escape_html(sender or _("the customer"))
+            )
+        if recipient := get_failed_recipient(self.mail):
+            return _(
+                "Delivery failed: the reply to this ticket could not be delivered to {0}."
+            ).format(frappe.utils.escape_html(recipient))
+        return _("Delivery failed: the reply to this ticket could not be delivered.")
+
+    def reference_document(self) -> Document | str:
+        """Mail threaded onto a WhatsApp ticket opens a new ticket, as refusing it stalls the mailbox."""
+        if self.hold_reason:
+            return ""
+        document = super().reference_document()
+        if document and (document.doctype, document.get("source")) == (
+            "HD Ticket",
+            WHATSAPP_SOURCE,
+        ):
+            self._reference_document = ""
+        # the sent mail it answers is on no ticket, as when that ticket was deleted
+        if document and self.opens_tickets and document.doctype == "Communication":
+            self._reference_document = ""
+        return self._reference_document
+
+    def _create_reference_document(self, doctype):
+        if self.hold_reason:
+            return None
+        return super()._create_reference_document(doctype)
+
+    def as_dict(self):
+        data = super().as_dict()
+        if self.hold_reason:
+            data["email_status"] = "Spam"
+        return data
+
 
 class CustomEmailAccount(EmailAccount):
     def handle_bad_emails(self, uid, raw, reason):
@@ -128,43 +225,11 @@ class CustomEmailAccount(EmailAccount):
         # keep the record even if a later mail in this batch fails
         frappe.db.commit()  # nosemgrep
 
-    def is_parked(self, message_id: str | None) -> bool:
-        """A mail without a Message-ID cannot be matched, so it is parked again."""
-        return bool(
-            message_id
-            and frappe.db.exists(
-                "Unhandled Email",
-                {"email_account": self.name, "message_id": message_id},
-            )
-        )
-
-    def notify_ticket_of_parked_mail(self, message, msg, reason):
-        """Parked mail never shows on the ticket, so leave a comment
-        there -- agents must know their reply bounced."""
-        communication = CustomInboundMail(message, self).parent_communication()
-        if not communication or communication.reference_doctype != "HD Ticket":
+    def send_auto_reply(self, communication, email):
+        """Never answer held mail: a blocked sender, or a machine that may answer back."""
+        if getattr(email, "hold_reason", None):
             return
-
-        if reason.startswith("Auto-Submitted"):
-            sender = parse_addr(msg.get("From") or "")[1]
-            content = _("Auto-reply received from {0}.").format(
-                sender or _("the customer")
-            )
-        else:
-            recipient = _failed_recipient(msg)
-            content = (
-                _(
-                    "Delivery failed: the reply to this ticket could not be delivered to {0}."
-                ).format(recipient)
-                if recipient
-                else _(
-                    "Delivery failed: the reply to this ticket could not be delivered."
-                )
-            )
-
-        ticket = frappe.get_doc("HD Ticket", communication.reference_name)
-        # a system note, not the pulling user's
-        ticket.add_comment("Comment", content, comment_email="Administrator")
+        super().send_auto_reply(communication, email)
 
     def get_inbound_mails(self) -> list[InboundMail]:
         """retrive and return inbound mails."""
@@ -173,32 +238,11 @@ class CustomEmailAccount(EmailAccount):
         def process_mail(messages, append_to=None):
             for index, message in enumerate(messages.get("latest_messages", [])):
                 try:
-                    _msg = message_from_string(
-                        message.decode("utf-8", errors="replace")
-                    )
-
                     uid = (
                         messages["uid_list"][index]
                         if messages.get("uid_list")
                         else None
                     )
-
-                    # machine mail starts loops -- park it, with a trace
-                    if reason := auto_generated_reason(_msg):
-                        # IMAP "ALL" sync fetches parked mail again on every pull
-                        if self.is_parked(_msg.get("Message-ID")):
-                            continue
-                        self.handle_bad_emails(uid, message, reason)
-                        # our own looped-back ack is not news for agents
-                        if reason != "X-Auto-Generated":
-                            try:
-                                self.notify_ticket_of_parked_mail(message, _msg, reason)
-                            except Exception:
-                                frappe.log_error(
-                                    title=_("Could not note parked mail on ticket"),
-                                    message=frappe.get_traceback(),
-                                )
-                        continue
 
                     seen_status = messages.get("seen_status", {}).get(uid)
                     if self.email_sync_option != "UNSEEN" or seen_status != "SEEN":

@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 import frappe
 from frappe.client import set_value as client_set_value
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, get_datetime, get_system_timezone, now_datetime
 
 from helpdesk.api.auth import get_user
@@ -26,14 +26,12 @@ from helpdesk.test_utils import (
 from helpdesk.utils import is_agent_manager
 
 
-class TestHDAgent(FrappeTestCase):
-    test_user = "test_user@test.com"
-
+class TestHDAgent(IntegrationTestCase):
     def setUp(self):
         # Frappe only resets the session user per class, so tests that switch user
         # leak into every later one. Reset both ends, as the rest of the suite does.
         frappe.set_user("Administrator")
-        make_agent(self.test_user, first_name="Test User")
+        self.test_user = make_agent("test_user@test.com", first_name="Test User")
         # Rollback is per-class, so availability leaks between tests. Reset to a
         # known status or "did this change?" assertions depend on test order.
         set_agent_availability(self.test_user, "Active")

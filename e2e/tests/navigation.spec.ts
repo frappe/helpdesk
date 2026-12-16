@@ -124,7 +124,7 @@ test("the command palette finds a ticket and opens it", async ({ page, api, apiA
   // The Desktop Chrome device reports a Windows user agent, so Mod is Control.
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "Command Palette" });
-  await palette.getByRole("combobox").fill(token);
+  await palette.getByRole("textbox", { name: "Search commands" }).fill(token);
   await palette.getByRole("option", { name: new RegExp(`${token} subject`) }).click();
   await expect(page).toHaveURL(new RegExp(`/helpdesk/tickets/${ticket.name}`));
 });
@@ -174,13 +174,13 @@ test("a notification opens its ticket and mark all as read clears it", async ({
     await api.call("frappe.desk.form.assign_to.add", {
       doctype: "HD Ticket",
       name: ticket.name,
-      assign_to: JSON.stringify([personas.agent2.email]),
+      assign_to: JSON.stringify([(await api.userId(personas.agent2.email))]),
     });
   }
-  const log = (ticket: { name: string }) =>
+  const log = async (ticket: { name: string }) =>
     api.list("Notification Log", {
       fields: ["name", "read"],
-      filters: { for_user: personas.agent2.email, document_name: ticket.name },
+      filters: { for_user: (await api.userId(personas.agent2.email)), document_name: ticket.name },
     });
   await expect.poll(async () => (await log(second)).length).toBe(1);
 
@@ -272,12 +272,12 @@ async function seedFilterNotifications(api: Api, apiAs: (key: PersonaKey) => Pro
     await api.call("frappe.desk.form.assign_to.add", {
       doctype: "HD Ticket",
       name: ticket.name,
-      assign_to: JSON.stringify([personas.agent2.email]),
+      assign_to: JSON.stringify([(await api.userId(personas.agent2.email))]),
     });
   }
   const mentioned = await raiseTicket(customer);
   const note = `Filter mention ${uid()}`;
-  const email = personas.agent2.email;
+  const email = (await api.userId(personas.agent2.email));
   await addComment(
     await apiAs("agent"),
     mentioned.name,
@@ -311,7 +311,7 @@ function chartBoxes(layout: any[]) {
 }
 
 async function dropHomeLayout(api: Api) {
-  const name = await api.exists("HD Field Layout", { user: personas.agent2.email });
+  const name = await api.exists("HD Field Layout", { user: (await api.userId(personas.agent2.email)) });
   if (name) await api.delete("HD Field Layout", name);
 }
 

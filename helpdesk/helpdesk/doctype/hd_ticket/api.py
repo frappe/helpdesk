@@ -6,11 +6,12 @@ from bs4 import BeautifulSoup
 from frappe import _
 from frappe.model.document import get_controller
 from frappe.rate_limiter import rate_limit
-from frappe.utils import get_user_info_for_avatar, now_datetime
+from frappe.utils import get_email_address, get_user_info_for_avatar, now_datetime
 from frappe.utils.caching import redis_cache
 from pypika import Order
 
 from helpdesk.api.doc import handle_at_me_support
+from helpdesk.api.ticket_analytics import user_ids
 from helpdesk.helpdesk.doctype.hd_form_script.hd_form_script import get_form_script
 from helpdesk.helpdesk.doctype.hd_settings.helpers import get_rendered_banner_msg
 from helpdesk.helpdesk.doctype.hd_ticket.ticket_origin import TICKET_ORIGIN_FIELDS
@@ -19,6 +20,8 @@ from helpdesk.helpdesk.doctype.hd_ticket_task.hd_ticket_task import (
     is_ticket_resolved,
     move_tasks_to_ticket,
 )
+from helpdesk.integrations.whatsapp.outgoing import get_first_agent_reply_on
+from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
 from helpdesk.ticket_fields import TicketFields
 from helpdesk.utils import agent_only, is_agent, parse_call_logs
 
@@ -38,7 +41,7 @@ def new(doc: dict, attachments: list[dict] = [], origin: dict | None = None):
     doc["doctype"] = "HD Ticket"
     doc["source"] = "Portal"
     doc["attachments"] = attachments
-    doc["raised_by"] = frappe.session.user
+    doc["raised_by"] = get_email_address()
     d = frappe.get_doc(doc)
     # only the portal sends an origin
     d.flags.ticket_origin = origin
@@ -101,6 +104,9 @@ def get_one(name: str):
     doc.add_seen()
     outside_hours_banner = get_outside_hours_banner(doc)
     overdue_by = doc.get_overdue_by()
+    is_whatsapp = doc.source == WHATSAPP_SOURCE
+    # validate_feedback's rule for a rating; it reads `source`, which the strip hides
+    has_agent_replied = doc.has_agent_replied
     # strips permlevel fields the caller cannot read; no-op for agents
     doc.apply_fieldlevel_read_permissions()
     ticket = fields.strip_hidden_fields(doc.as_dict())
@@ -137,8 +143,13 @@ def get_one(name: str):
         and frappe.db.get_value("HD Customer", ticket.customer, "image"),
         "outside_hours_banner": outside_hours_banner,
         "overdue_by": overdue_by,
-        # validate_feedback's rule for when closing needs a rating
-        "has_agent_replied": bool(doc.has_agent_replied),
+        "has_agent_replied": has_agent_replied,
+        # `source` is internal; the page only needs to know which thread to show
+        "is_whatsapp": is_whatsapp,
+        # first_responded_on is also stamped by a status change
+        "first_whatsapp_reply_on": (
+            get_first_agent_reply_on(name) if is_whatsapp else None
+        ),
         "template": {"fields": fields.get_form()},
         # the page decides, not the reader: an agent here sees the portal too
         "_form_script": get_form_script("HD Ticket", is_customer_portal=True),
@@ -189,8 +200,12 @@ def get_communications(ticket: str):
         .orderby(QBCommunication.creation, order=Order.asc)
         .run(as_dict=True)
     )
+    sender_ids = user_ids([c.sender for c in communications if c.sender])
     for c in communications:
-        c.author_id = c.user if c.sent_or_received == "Sent" and c.user else c.sender
+        if c.sent_or_received == "Sent" and c.user:
+            c.author_id = c.user
+        else:
+            c.author_id = sender_ids.get(c.sender, c.sender)
     authors = {c.author_id for c in communications if c.author_id}
     agents = {author for author in authors if is_agent(author)}
     viewer_is_agent = is_agent()
@@ -297,6 +312,10 @@ def merge_ticket(source: str, target: str):
             ),
             title=_("Ticket is resolved"),
         )
+    if WHATSAPP_SOURCE in frappe.get_all(
+        "HD Ticket", filters={"name": ("in", (source, target))}, pluck="source"
+    ):
+        frappe.throw(_("WhatsApp tickets cannot be merged"))
 
     controller = get_controller("HD Ticket")
 
@@ -347,7 +366,6 @@ def merge_ticket(source: str, target: str):
     # comment in target ticket that
     c = frappe.new_doc("Comment")
     c.comment_type = "Comment"
-    c.comment_email = frappe.session.user
     c.reference_doctype = "HD Ticket"
     c.reference_name = target
     source_link = frappe.utils.get_url("/helpdesk/tickets/" + str(source))
@@ -432,6 +450,8 @@ def split_ticket(subject: str, communication_id: str):
         frappe.throw(_("Email is not part of a ticket"), frappe.DoesNotExistError)
     frappe.has_permission("HD Ticket", "write", doc=ticket_id, throw=True)
 
+    if frappe.db.get_value("HD Ticket", ticket_id, "source") == WHATSAPP_SOURCE:
+        frappe.throw(_("WhatsApp tickets cannot be split"))
     ticket_doc = frappe.get_doc("HD Ticket", ticket_id)
     new_ticket = duplicate_ticket(ticket_doc, subject)
 
