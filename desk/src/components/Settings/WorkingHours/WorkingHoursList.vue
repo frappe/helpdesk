@@ -18,25 +18,7 @@
       />
     </template>
     <template #header-bottom>
-      <div class="flex flex-col gap-6">
-        <Switch
-          v-model="shiftsOn"
-          :description="
-            __(
-              'Assign tickets to agents on shift first, preferring agents who work when the ticket is due. At shift end, a ticket due before its agent is back moves to a teammate on shift. Agents with no working hours get tickets at any time.'
-            )
-          "
-          :disabled="shiftsEnabled.data == null"
-        >
-          <!-- the size of the other settings rows, e.g. General › Tickets -->
-          <template #label>
-            <span class="text-base-medium text-ink-gray-8">
-              {{ __("Enable agent shifts") }}
-            </span>
-          </template>
-        </Switch>
-        <TabButtons v-model="tab" :options="tabs" class="w-fit" />
-      </div>
+      <TabButtons v-model="tab" :options="tabs" class="w-fit" />
     </template>
     <template #content>
       <div
@@ -59,13 +41,14 @@
           <span>{{ __("Name") }}</span>
           <span>{{ __("Hours") }}</span>
           <span>{{ __("Agents") }}</span>
+          <span />
         </div>
         <hr class="mx-2 mt-2 hidden md:block" />
         <ul>
           <li v-for="(record, index) in records.data" :key="record.name">
-            <!-- the name button's overlay opens the record; "+n more" sits above it (z-10) -->
+            <!-- the name button's overlay opens the record; "+n more" and "..." sit above it (z-10) -->
             <div
-              class="relative grid min-h-14 w-full items-center gap-1 rounded-4 px-2 py-3 hover:bg-surface-sidebar md:gap-4"
+              class="relative grid min-h-14 w-full items-center gap-1 rounded-4 py-3 pe-10 ps-2 hover:bg-surface-sidebar md:gap-4 md:pe-2"
               :class="COLUMNS"
             >
               <span
@@ -128,6 +111,15 @@
               <span v-else class="text-sm text-ink-gray-5">
                 {{ __("No agents") }}
               </span>
+              <!-- below md the columns stack, so the menu pins to the row's top end -->
+              <Dropdown align="end" :options="rowActions(record)">
+                <Button
+                  icon="lucide-more-horizontal"
+                  variant="ghost"
+                  :label="__('Options')"
+                  class="absolute end-2 top-3 z-10 md:relative md:end-auto md:top-auto"
+                />
+              </Dropdown>
             </div>
             <hr v-if="index < records.data.length - 1" class="mx-2" />
           </li>
@@ -175,31 +167,18 @@
       </div>
     </template>
   </SettingsLayoutBase>
-  <ConfirmDialog
-    v-model="confirmingOff"
-    :title="__('Turn off agent shifts')"
-    :message="
-      __(
-        'Tickets will be assigned without agent working hours, and the shift-end job stops.'
-      )
-    "
-    :on-confirm="() => saveShifts(false)"
-  />
 </template>
 
 <script setup lang="ts">
 import {
   Button,
-  call,
-  createResource,
+  Dropdown,
   LoadingIndicator,
   Popover,
-  Switch,
   TabButtons,
   toast,
 } from "frappe-ui";
-import { computed, ref } from "vue";
-import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import { computed } from "vue";
 import MultipleAvatar from "@/components/MultipleAvatar.vue";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
 import { __ } from "@/translation";
@@ -207,11 +186,14 @@ import ShiftTimings from "./ShiftTimings.vue";
 import {
   activeWorkingHours,
   agentsByRecord,
+  deleteWorkingHours,
   dotClass,
+  duplicateWorkingHours,
   hoursWithoutShift,
   recordsOf,
   summarizeHours,
   useAgentHours,
+  type WorkingHoursRecord,
 } from "./workingHours";
 
 const props = defineProps<{ records: any }>();
@@ -222,36 +204,36 @@ const tabs = [
   { label: __("Coverage"), value: "coverage" },
 ];
 
+// The last column is the row's "..." menu button.
 const COLUMNS =
-  "md:grid-cols-[minmax(9rem,3fr)_minmax(0,3fr)_minmax(10rem,4fr)]";
+  "md:grid-cols-[minmax(9rem,3fr)_minmax(0,3fr)_minmax(10rem,4fr)_1.75rem]";
 
-const shiftsEnabled = createResource({
-  url: "frappe.client.get_single_value",
-  params: { doctype: "HD Settings", field: "enable_agent_shifts" },
-  auto: true,
-});
-const confirmingOff = ref(false);
-// Turning off stops assignment by shift, so it waits for the confirmation.
-const shiftsOn = computed({
-  get: () => Boolean(shiftsEnabled.data),
-  set(on: boolean) {
-    if (on) saveShifts(true);
-    else confirmingOff.value = true;
-  },
-});
+function rowActions(record: WorkingHoursRecord) {
+  return [
+    {
+      label: __("Duplicate"),
+      icon: "lucide-copy",
+      onClick: () => duplicate(record),
+    },
+    {
+      label: __("Delete"),
+      icon: "lucide-trash-2",
+      theme: "red" as const,
+      onClick: () =>
+        deleteWorkingHours(record.name, () => props.records.reload()),
+    },
+  ];
+}
 
-async function saveShifts(on: boolean) {
-  confirmingOff.value = false;
+async function duplicate(record: WorkingHoursRecord) {
   try {
-    await call("frappe.client.set_value", {
-      doctype: "HD Settings",
-      name: "HD Settings",
-      fieldname: "enable_agent_shifts",
-      value: on ? 1 : 0,
-    });
-    shiftsEnabled.setData(on ? 1 : 0);
+    const name = await duplicateWorkingHours(record);
+    props.records.reload();
+    activeWorkingHours.value = name;
   } catch (error) {
-    toast.error(error?.messages?.[0] || __("Could not save the setting."));
+    toast.error(
+      error?.messages?.[0] || __("Could not duplicate the working hours.")
+    );
   }
 }
 

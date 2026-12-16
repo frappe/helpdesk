@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import type { Api } from "../../helpers/api";
 import { expect, test, uid, usePersona } from "../../helpers/fixtures";
-import { openSettings, snapshotSettings } from "../../helpers/settings";
+import { openSettings } from "../../helpers/settings";
 
 const WORKING_HOURS = "HD Working Hours";
 
@@ -275,49 +275,56 @@ for (const [label, viewport] of [
   ["desktop", null],
   ["phone", { width: 640, height: 900 }],
 ] as const) {
-  test(`agent shifts stay on when the confirmation is closed, turn off after it, stay off after a reload and turn on (${label})`, async ({ page, api }) => {
+  test(`a row's menu duplicates working hours, deletes them, and blocks a delete while in use (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
-    const restore = await snapshotSettings(api, ["enable_agent_shifts"]);
-    const saved = async () => (await api.get("HD Settings", "HD Settings")).enable_agent_shifts;
-    try {
-      await api.update("HD Settings", "HD Settings", { enable_agent_shifts: 1 });
-      await page.goto("/helpdesk/tickets");
-      let dialog = await openSettings(page, "Working Hours");
-      let toggle = dialog.getByRole("switch", { name: "Enable agent shifts" });
-      await expect(toggle).toBeChecked();
-      await expect(dialog).toContainText(
-        "Assign tickets to agents on shift first, preferring agents who work when the ticket is due. At shift end, a ticket due before its agent is back moves to a teammate on shift. Agents with no working hours get tickets at any time.",
-      );
+    const hours = [{ workday: "Monday", start_time: "08:00:00", end_time: "17:00:00", break_start: "12:00:00", break_end: "13:00:00" }];
+    const saved = await api.insert(WORKING_HOURS, { working_hours_name: `Dup ${uid()}`, color: "Violet", hours });
+    const name = saved.name as string;
+    const copy = `${name} (copy)`;
+    const used = (await api.insert(WORKING_HOURS, { working_hours_name: `Used ${uid()}`, hours })).name as string;
+    created.push(name, copy, used);
+    await createSla(api, used);
 
-      const confirm = page.getByRole("dialog", { name: "Turn off agent shifts" });
-      await toggle.click();
-      await confirm.getByRole("button", { name: /close/i }).click();
-      await expect(confirm).toBeHidden();
-      await expect(toggle).toBeChecked();
-      expect(await saved()).toBe(1);
+    await page.goto("/helpdesk/tickets");
+    const dialog = await openSettings(page, "Working Hours");
+    await expect(dialog.getByRole("switch", { name: "Enable agent shifts" })).toHaveCount(0);
 
-      await toggle.click();
-      await expect(confirm).toContainText(
-        "Tickets will be assigned without agent working hours, and the shift-end job stops.",
-      );
-      await confirm.getByRole("button", { name: "Confirm" }).click();
-      await expect(confirm).toBeHidden();
-      await expect(toggle).not.toBeChecked();
-      await expect.poll(saved).toBe(0);
-
-      await page.reload();
-      dialog = await openSettings(page, "Working Hours");
-      toggle = dialog.getByRole("switch", { name: "Enable agent shifts" });
-      await expect(toggle).not.toBeChecked();
-
-      // turning on stops nothing, so it asks no confirmation
-      await toggle.click();
-      await expect(toggle).toBeChecked();
-      await expect(confirm).toBeHidden();
-      await expect.poll(saved).toBe(1);
-    } finally {
-      await restore();
+    // Desktop drives the menu by keyboard; the phone taps it.
+    const options = rowOptions(dialog, name);
+    if (viewport) {
+      await options.click();
+      await page.getByRole("menuitem", { name: "Duplicate" }).click();
+    } else {
+      await options.focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("menuitem", { name: "Duplicate" })).toBeFocused();
+      await page.keyboard.press("Enter");
     }
+    await expect(dialog.getByLabel("Name")).toHaveValue(copy);
+    const duplicate = await api.get(WORKING_HOURS, copy);
+    expect(duplicate.color).toBe("Violet");
+    const original = await api.get(WORKING_HOURS, name);
+    expect(hoursOf(duplicate)).toEqual(hoursOf(original));
+    expect(breaksOf(duplicate)).toEqual(breaksOf(original));
+
+    await dialog.getByRole("button", { name: copy, exact: true }).click();
+    await rowOptions(dialog, copy).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    const confirm = page.getByRole("dialog", { name: "Delete working hours" });
+    await expect(confirm).toContainText(`Delete "${copy}"?`);
+    await confirm.getByRole("button", { name: "Delete" }).click();
+    await expect.poll(() => api.exists(WORKING_HOURS, { name: copy })).toBeFalsy();
+    await expect(rowOptions(dialog, copy)).toHaveCount(0);
+
+    await rowOptions(dialog, used).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    const blocked = page.getByRole("dialog", { name: "Cannot delete" });
+    await expect(blocked).toContainText(`1 SLA policy uses "${used}".`);
+    await blocked.getByRole("button", { name: "OK" }).click();
+    expect(await api.exists(WORKING_HOURS, { name: used })).toBeTruthy();
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
   });
 }
 
@@ -351,6 +358,14 @@ function breaksOf(doc: { hours: Record<string, string | null>[] }) {
 
 function hoursOf(doc: { hours: Record<string, string>[] }) {
   return doc.hours.map((row) => [row.workday, row.start_time, row.end_time]);
+}
+
+/** The "..." menu button of a Working Hours list row, found by the row's exact name. */
+function rowOptions(dialog: Locator, name: string) {
+  return dialog
+    .getByRole("listitem")
+    .filter({ has: dialog.page().getByRole("button", { name, exact: true }) })
+    .getByRole("button", { name: "Options" });
 }
 
 /** A work day row, found by the value selected in its dropdown. */

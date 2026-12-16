@@ -33,6 +33,8 @@
         <TicketSettings />
         <hr class="my-8" />
         <WorkflowSettings />
+        <hr class="my-8" />
+        <AgentShiftSettings />
       </div>
     </template>
   </SettingsLayoutBase>
@@ -47,6 +49,7 @@ import { HDSettings, HDSettingsSymbol } from "@/types";
 import { Button, createResource, LoadingIndicator, toast } from "frappe-ui";
 import { provide, ref, watch } from "vue";
 import { disableSettingModalOutsideClick } from "../settingsModal";
+import AgentShiftSettings from "./components/AgentShiftSettings.vue";
 import Branding from "./components/Branding.vue";
 import TicketSettings from "./components/TicketSettings.vue";
 import WorkflowSettings from "./components/WorkflowSettings.vue";

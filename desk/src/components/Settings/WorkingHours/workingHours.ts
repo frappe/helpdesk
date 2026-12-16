@@ -1,7 +1,9 @@
-import { createListResource } from "frappe-ui";
+import { call, createListResource, dialog, toast } from "frappe-ui";
 import { ref } from "vue";
 import { toEndMinutes, toMinutes } from "@/stores/sla";
 import { __ } from "@/translation";
+
+const DOCTYPE = "HD Working Hours";
 
 export interface HoursRow {
   workday: string;
@@ -23,12 +25,18 @@ export const activeWorkingHours = ref<string | null>(null);
 /** All records with their hours; one cached resource shared by every caller. */
 export function useWorkingHoursList() {
   return createListResource({
-    doctype: "HD Working Hours",
+    doctype: DOCTYPE,
     fields: [
       "name",
       "color",
       {
-        hours: ["workday", "start_time", "end_time", "break_start", "break_end"],
+        hours: [
+          "workday",
+          "start_time",
+          "end_time",
+          "break_start",
+          "break_end",
+        ],
       },
     ],
     cache: ["WorkingHoursList"],
@@ -36,6 +44,89 @@ export function useWorkingHoursList() {
     pageLength: 999,
     auto: true,
   });
+}
+
+/** Copy a record as "<name> (copy)" with the same hours and color but no agents; returns its name. */
+export async function duplicateWorkingHours(record: WorkingHoursRecord) {
+  const copy = await call("frappe.client.insert", {
+    doc: {
+      doctype: DOCTYPE,
+      working_hours_name: __("{0} (copy)", [record.name]),
+      color: record.color,
+      hours: record.hours.map(
+        ({ workday, start_time, end_time, break_start, break_end }) => ({
+          workday,
+          start_time,
+          end_time,
+          break_start,
+          break_end,
+        })
+      ),
+    },
+  });
+  return copy.name as string;
+}
+
+/** Ask to delete a record, or say what still uses it; calls onDeleted once it is gone. */
+export async function deleteWorkingHours(name: string, onDeleted: () => void) {
+  // Frappe's own link lookup, so it counts every DocType that links these hours.
+  const usage = await call("frappe.desk.form.linked_with.get", {
+    doctype: DOCTYPE,
+    docname: name,
+  });
+  const users = usageText(usage);
+  if (users) {
+    const message = users.single
+      ? __('{0} uses "{1}". Move it to other working hours first.', [
+          users.text,
+          name,
+        ])
+      : __('{0} use "{1}". Move them to other working hours first.', [
+          users.text,
+          name,
+        ]);
+    dialog.confirm({
+      title: __("Cannot delete"),
+      message,
+      actions: [
+        { label: __("OK"), variant: "solid", onClick: ({ close }) => close() },
+      ],
+    });
+    return;
+  }
+  dialog.danger({
+    title: __("Delete working hours"),
+    message: __('Delete "{0}"? This cannot be undone.', [name]),
+    onConfirm: async () => {
+      await call("frappe.client.delete", { doctype: DOCTYPE, name });
+      toast.success(__("Working hours deleted."));
+      onDeleted();
+    },
+  });
+}
+
+/** e.g. "2 agents and 1 SLA policy", or null when nothing links these hours; single picks "uses" over "use". */
+function usageText(
+  usage: Record<string, { docs?: unknown[]; hidden_count?: number }>
+) {
+  // Each DocType maps to { docs, hidden_count }; hidden ones still count as users.
+  const linkCount = (doctype: string) =>
+    (usage?.[doctype]?.docs?.length ?? 0) +
+    (usage?.[doctype]?.hidden_count ?? 0);
+  const agents = linkCount("HD Agent");
+  const policies = linkCount("HD Service Level Agreement");
+  if (!agents && !policies) return null;
+  const text = [
+    agents &&
+      (agents === 1 ? __("1 agent") : __("{0} agents", [String(agents)])),
+    policies &&
+      (policies === 1
+        ? __("1 SLA policy")
+        : __("{0} SLA policies", [String(policies)])),
+  ]
+    .filter(Boolean)
+    .join(__(" and "));
+  return { text, single: agents + policies === 1 };
 }
 
 export interface AgentHours {
@@ -156,22 +247,6 @@ export function hoursWithoutShift(records: WorkingHoursRecord[]) {
   });
 }
 
-/** Per group of days, the hours when the clock records work and no agent record works. */
-export function clockHoursWithoutAgents(
-  clock: WorkingHoursRecord[],
-  agentRecords: WorkingHoursRecord[]
-) {
-  return groupDays((day) => {
-    const running = clock.flatMap((record) => workingSpans(record, day));
-    const working = agentRecords.flatMap((record) => workingSpans(record, day));
-    // the complement of the complement merges overlapping clock spans
-    const merged = subtract(FULL_DAY, subtract(FULL_DAY, running));
-    return subtract(merged, working).map(spanText).join(", ");
-  });
-}
-
-const FULL_DAY: [number, number][] = [[0, MINUTES_IN_DAY]];
-
 /** Consecutive days with the same text share a group, e.g. "Mon–Fri". */
 function groupDays(textOf: (day: string) => string) {
   const groups: { days: string; text: string }[] = [];
@@ -182,8 +257,11 @@ function groupDays(textOf: (day: string) => string) {
     while (last + 1 < WEEKDAYS.length && textOf(WEEKDAYS[last + 1]) === text) {
       last++;
     }
-    const days = [WEEKDAYS[first], WEEKDAYS[last]].map((day) => day.slice(0, 3));
-    if (text) groups.push({ days: first === last ? days[0] : days.join("–"), text });
+    const days = [WEEKDAYS[first], WEEKDAYS[last]].map((day) =>
+      day.slice(0, 3)
+    );
+    if (text)
+      groups.push({ days: first === last ? days[0] : days.join("–"), text });
     first = last + 1;
   }
   return groups;
@@ -202,11 +280,12 @@ function workingSpans(record: WorkingHoursRecord, day: string) {
 function subtract(spans: [number, number][], cuts: [number, number][]) {
   return cuts.reduce(
     (rest, [cutStart, cutEnd]) =>
-      rest.flatMap(([start, end]) =>
-        [
-          [start, Math.min(end, cutStart)],
-          [Math.max(start, cutEnd), end],
-        ].filter(([from, to]) => to > from) as [number, number][]
+      rest.flatMap(
+        ([start, end]) =>
+          [
+            [start, Math.min(end, cutStart)],
+            [Math.max(start, cutEnd), end],
+          ].filter(([from, to]) => to > from) as [number, number][]
       ),
     spans
   );

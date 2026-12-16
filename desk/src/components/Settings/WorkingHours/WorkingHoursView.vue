@@ -165,6 +165,7 @@ import {
 } from "../settingsModal";
 import {
   activeWorkingHours,
+  deleteWorkingHours,
   dotClass,
   COLORS,
   type HoursRow,
@@ -238,15 +239,11 @@ const usage = createResource({
   makeParams: () => ({ doctype: DOCTYPE, docname: savedName.value }),
   auto: Boolean(props.name),
 });
-// Each DocType maps to { docs, hidden_count }; hidden ones still count as users.
 const slaPolicies = computed<string[]>(() =>
   (usage.data?.["HD Service Level Agreement"]?.docs ?? []).map(
     (policy) => policy.name
   )
 );
-const linkCount = (doctype: string) =>
-  (usage.data?.[doctype]?.docs?.length ?? 0) +
-  (usage.data?.[doctype]?.hidden_count ?? 0);
 
 const colorOptions = Object.keys(COLORS).map((color) => ({
   label: __(color),
@@ -336,59 +333,11 @@ async function update(): Promise<string> {
   return savedName.value;
 }
 
-async function confirmDelete() {
-  await usage.reload();
-  const users = usageText();
-  if (users) {
-    const message = users.single
-      ? __('{0} uses "{1}". Move it to other working hours first.', [
-          users.text,
-          savedName.value,
-        ])
-      : __('{0} use "{1}". Move them to other working hours first.', [
-          users.text,
-          savedName.value,
-        ]);
-    dialog.confirm({
-      title: __("Cannot delete"),
-      message,
-      actions: [
-        { label: __("OK"), variant: "solid", onClick: ({ close }) => close() },
-      ],
-    });
-    return;
-  }
-  dialog.danger({
-    title: __("Delete working hours"),
-    message: __('Delete "{0}"? This cannot be undone.', [savedName.value]),
-    onConfirm: async () => {
-      await call("frappe.client.delete", {
-        doctype: DOCTYPE,
-        name: savedName.value,
-      });
-      toast.success(__("Working hours deleted."));
-      emit("saved");
-      leave();
-    },
+function confirmDelete() {
+  deleteWorkingHours(savedName.value, () => {
+    emit("saved");
+    leave();
   });
-}
-
-/** e.g. "2 agents and 1 SLA policy", or null when nothing links these hours; single picks "uses" over "use". */
-function usageText() {
-  const agents = linkCount("HD Agent");
-  const policies = linkCount("HD Service Level Agreement");
-  if (!agents && !policies) return null;
-  const text = [
-    agents &&
-      (agents === 1 ? __("1 agent") : __("{0} agents", [String(agents)])),
-    policies &&
-      (policies === 1
-        ? __("1 SLA policy")
-        : __("{0} SLA policies", [String(policies)])),
-  ]
-    .filter(Boolean)
-    .join(__(" and "));
-  return { text, single: agents + policies === 1 };
 }
 
 function goBack() {
