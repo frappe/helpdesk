@@ -23,7 +23,7 @@ from helpdesk.utils import agent_only, is_agent, parse_call_logs
 TIMELINE_FIELDS = ("status",)
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 # far above anyone filling the form by hand; per user, since an office shares one IP
 @rate_limit(limit=300, seconds=60, user_based=True)
 # flake8: noqa
@@ -51,7 +51,7 @@ def _validate_attachments(attachments: list) -> None:
     frappe.throw(_("Attachments must be files uploaded with the ticket"))
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 def get_timeline_changes(name: str) -> list[dict]:
     """A ticket's status changes, oldest first, each with from, to, when and who.
     Who is a name and image only. Needs read on the ticket."""
@@ -85,7 +85,7 @@ def get_name_and_image(user: str) -> dict:
     return {"name": info["name"], "image": info["image"]}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_one(name: str):
     """A ticket with its conversation, as the customer portal's ticket page shows it.
     The ticket as this user may read it, its conversation, the contact card, the
