@@ -16,7 +16,11 @@ def get_activity_timeline(
     visible_types: list[str | dict[str, list[str]]] | str | None = None,
 ) -> dict:
     """Desk's activity timeline for a document, minus email recipients for customers.
-    On HD Ticket, non-agents get email rows without to, cc and bcc."""
+    On HD Ticket, non-agents get email rows without to, cc and bcc. Portal users get
+    only a ticket's emails, as the portal's ticket page shows them."""
+    if is_website_user():
+        deny_other_doctypes_to_portal(doctype)
+        visible_types = ["email"]
     result = activity.get_activity_timeline(doctype, name, visible_types)
     return strip_recipients(doctype, result)
 
@@ -24,9 +28,18 @@ def get_activity_timeline(
 @frappe.whitelist()
 def get_more_email_activities(doctype: str, name: str | int, start: int) -> dict:
     """Desk's email activities from `start`, without recipients for customers.
-    On HD Ticket, non-agents get them without to, cc and bcc."""
+    On HD Ticket, non-agents get them without to, cc and bcc. Portal users get them
+    only for a ticket."""
+    if is_website_user():
+        deny_other_doctypes_to_portal(doctype)
     result = activity.get_more_email_activities(doctype, name, start)
     return strip_recipients(doctype, result)
+
+
+def deny_other_doctypes_to_portal(doctype: str) -> None:
+    # Frappe keeps the timeline from Website Users; the portal shows it only on tickets.
+    if doctype != "HD Ticket":
+        frappe.throw(_("Not permitted"), frappe.PermissionError)
 
 
 def strip_recipients(doctype: str, result: dict) -> dict:
