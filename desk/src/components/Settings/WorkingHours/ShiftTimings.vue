@@ -7,9 +7,9 @@
       <h2 class="shrink-0 text-base-medium text-ink-gray-8">
         {{ __("Shift timings") }}
       </h2>
-      <!-- wraps under the title when it does not fit, so every count stays in view -->
+      <!-- md+: the right half of the card only (user ask); wraps under the title when it does not fit -->
       <div
-        class="ms-auto flex min-w-0 flex-wrap gap-x-3.5 gap-y-1 text-sm text-ink-gray-7"
+        class="ms-auto flex min-w-0 flex-wrap gap-x-3.5 gap-y-1 text-sm text-ink-gray-7 md:max-w-[50%]"
       >
         <span
           v-for="record in records"

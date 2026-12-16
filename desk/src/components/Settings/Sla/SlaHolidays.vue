@@ -19,7 +19,6 @@
         :records="workingHoursList.data || []"
         :placeholder="__('Select working hours')"
         :aria-label="__('Working hours')"
-        menu-beside
       />
       <ErrorMessage :message="slaDataErrors.working_hours" />
     </div>

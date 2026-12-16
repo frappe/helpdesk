@@ -1,7 +1,6 @@
 <template>
   <div
     class="flex min-h-7 flex-wrap items-center gap-1 rounded-4 bg-surface-gray-2 p-0.5"
-    :class="{ relative: menuBeside }"
     role="group"
   >
     <span
@@ -29,77 +28,49 @@
     >
       {{ emptyLabel }}
     </span>
-    <!-- the menu sits against a hidden anchor, so it can open beside the field and not under the button -->
-    <span
-      ref="buttons"
-      class="flex"
-      :class="{ relative: !menuBeside, 'flex-1': !model.length && placeholder }"
-    >
-      <button
-        v-if="!model.length && placeholder"
-        type="button"
-        class="flex h-6 flex-1 items-center rounded-3 px-1.5 text-start text-sm text-ink-gray-5"
-        aria-haspopup="menu"
-        :aria-expanded="open"
-        @click="open = true"
-        @keydown.down.prevent="open = true"
-      >
-        {{ placeholder }}
-        <span
-          class="ms-auto size-4 text-ink-gray-5"
-          :class="open ? 'lucide-chevron-up' : 'lucide-chevron-down'"
-          aria-hidden="true"
-        />
-      </button>
-      <button
-        v-else
-        type="button"
-        class="h-6 rounded-3 px-1.5 text-sm text-ink-gray-5 hover:bg-surface-gray-3 hover:text-ink-gray-8"
-        aria-haspopup="menu"
-        :aria-expanded="open"
-        @click="open = true"
-        @keydown.down.prevent="open = true"
-      >
-        {{ __("+ Add") }}
-      </button>
-      <Dropdown
-        v-model:open="open"
-        :options="options"
-        align="start"
-        :match-trigger-width="menuBeside"
-      >
-        <span
-          tabindex="-1"
-          aria-hidden="true"
-          class="pointer-events-none absolute"
-          :class="
-            menuBeside
-              ? 'start-0 top-full h-0 w-full md:start-full md:ms-5'
-              : 'inset-0'
-          "
-          @focus="buttons?.querySelector('button')?.focus()"
-        />
-        <template #item-prefix="{ item }">
+    <Dropdown :options="options" align="start">
+      <template #default="{ open }">
+        <!-- empty with a placeholder: the trigger fills the field, like a select -->
+        <button
+          v-if="!model.length && placeholder"
+          type="button"
+          class="flex h-6 flex-1 items-center rounded-3 px-1.5 text-start text-sm text-ink-gray-5"
+        >
+          {{ placeholder }}
           <span
-            v-if="item.color"
-            class="size-2.5 rounded-1"
-            :class="dotClass(item.color)"
-          />
-          <span
-            v-else-if="item.icon"
-            class="size-4 text-ink-gray-6"
-            :class="item.icon"
+            class="ms-auto size-4 text-ink-gray-5"
+            :class="open ? 'lucide-chevron-up' : 'lucide-chevron-down'"
             aria-hidden="true"
           />
-        </template>
-      </Dropdown>
-    </span>
+        </button>
+        <button
+          v-else
+          type="button"
+          class="h-6 rounded-3 px-1.5 text-sm text-ink-gray-5 hover:bg-surface-gray-3 hover:text-ink-gray-8"
+        >
+          {{ __("+ Add") }}
+        </button>
+      </template>
+      <template #item-prefix="{ item }">
+        <span
+          v-if="item.color"
+          class="size-2.5 rounded-1"
+          :class="dotClass(item.color)"
+        />
+        <span
+          v-else-if="item.icon"
+          class="size-4 text-ink-gray-6"
+          :class="item.icon"
+          aria-hidden="true"
+        />
+      </template>
+    </Dropdown>
   </div>
 </template>
 
 <script setup lang="ts">
 import { Dropdown } from "frappe-ui";
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import { __ } from "@/translation";
 import { setActiveSettingsTab } from "../settingsModal";
 import {
@@ -113,12 +84,8 @@ const props = defineProps<{
   placeholder?: string;
   // shown before "+ Add" while nothing is selected, e.g. "Any time"
   emptyLabel?: string;
-  // md and up: the menu fills the grid column right of the field (the parent's gap-5); below md it fills the field
-  menuBeside?: boolean;
 }>();
 const model = defineModel<string[]>({ required: true });
-const open = ref(false);
-const buttons = ref<HTMLElement>();
 
 // A link to a record the list has not loaded yet still shows, in gray.
 const selected = computed(() =>

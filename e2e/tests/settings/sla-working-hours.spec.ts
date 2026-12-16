@@ -154,17 +154,18 @@ for (const [label, viewport] of [
     const field = dialog.getByRole("group", { name: "Working hours" });
     await expect(field.getByRole("button", { name: `Remove ${record}` })).toHaveCount(1);
     await expect(dialog.locator('[data-day="Wednesday"]').getByRole("button")).toHaveCount(1);
-    const holidayList = dialog.getByRole("button", { name: (await api.get(SLA, sla)).holiday_list as string });
-    // measured before the menu opens: an open menu hides the rest of the page from role queries
-    const column = (await (viewport ? field : holidayList).boundingBox())!;
+    // desktop: the legend stays in the right half of the chart card; phone: it may use the full width
+    const card = (await dialog.getByRole("region", { name: "Shift timings" }).boundingBox())!;
+    const legend = (await dialog.getByRole("region", { name: "Shift timings" }).locator("h2 + div").boundingBox())!;
+    expect(legend.x + legend.width).toBeLessThanOrEqual(card.x + card.width - 16 + 1);
+    if (!viewport) {
+      expect(legend.x).toBeGreaterThanOrEqual(card.x + card.width / 2 - 1);
+      expect(legend.width).toBeLessThanOrEqual(card.width / 2);
+    }
     const add = field.getByRole("button", { name: "+ Add" });
     await add.click();
     await expect(page.getByRole("menuitem", { name: other })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: record })).toHaveCount(0);
-    // desktop: the list fills the right half of the row, under the holiday list; phone: the width of the field
-    const menu = (await page.getByRole("menu").boundingBox())!;
-    expect(Math.abs(menu.x - column.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(menu.width - column.width)).toBeLessThanOrEqual(1);
     // Escape gives the focus back to "+ Add"
     await page.keyboard.press("Escape");
     await expect(add).toBeFocused();
