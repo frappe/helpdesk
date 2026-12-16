@@ -8,6 +8,7 @@ set-based data patches (idempotency, name preservation, collisions).
 import frappe
 from frappe.desk.form import activity, load
 from frappe.tests import IntegrationTestCase
+from frappe.utils import get_user_by_email
 
 from helpdesk.api.comment import get_reactions, toggle_reaction
 from helpdesk.api.tags import update_tags
@@ -106,8 +107,8 @@ class CoreCommentsTestCase(IntegrationTestCase):
     def tearDown(self):
         frappe.set_user("Administrator")
 
-    def make_comment(self, ticket, content: str, author: str = AGENT_ONE):
-        frappe.set_user(author)
+    def make_comment(self, ticket, content: str):
+        frappe.set_user(get_user_by_email(AGENT_ONE))
         before = set(ticket_comments(ticket.name))
         ticket.new_comment(content)
         created = set(ticket_comments(ticket.name)) - before
@@ -119,12 +120,16 @@ class TestNotificationFunnel(CoreCommentsTestCase):
         """Core owns mentions: one row, referencing the ticket, with the
         comment as source, app-scoped for the panel, emailed once by core."""
         ticket = make_ticket()
-        allow_email_type(AGENT_TWO, "Mention")
+        allow_email_type(get_user_by_email(AGENT_TWO), "Mention")
         emails_before = frappe.db.count("Email Queue")
-        comment = self.make_comment(ticket, f"look {mention(AGENT_TWO)}")
+        comment = self.make_comment(
+            ticket, f"look {mention(get_user_by_email(AGENT_TWO))}"
+        )
 
-        frappe.set_user(AGENT_TWO)
-        rows = notification_rows(for_user=AGENT_TWO, source_name=comment.name)
+        frappe.set_user(get_user_by_email(AGENT_TWO))
+        rows = notification_rows(
+            for_user=get_user_by_email(AGENT_TWO), source_name=comment.name
+        )
         self.assertEqual(len(rows), 1)
         row = rows[0]
         self.assertEqual(row.type, "Mention")
@@ -136,24 +141,39 @@ class TestNotificationFunnel(CoreCommentsTestCase):
 
     def test_deleting_a_comment_removes_its_notifications(self):
         ticket = make_ticket()
-        comment = self.make_comment(ticket, f"gone soon {mention(AGENT_TWO)}")
-        frappe.set_user(AGENT_TWO)
+        comment = self.make_comment(
+            ticket, f"gone soon {mention(get_user_by_email(AGENT_TWO))}"
+        )
+        frappe.set_user(get_user_by_email(AGENT_TWO))
         self.assertEqual(
-            len(notification_rows(for_user=AGENT_TWO, source_name=comment.name)), 1
+            len(
+                notification_rows(
+                    for_user=get_user_by_email(AGENT_TWO), source_name=comment.name
+                )
+            ),
+            1,
         )
 
-        frappe.set_user(AGENT_ONE)
+        frappe.set_user(get_user_by_email(AGENT_ONE))
         comment.delete()
-        frappe.set_user(AGENT_TWO)
+        frappe.set_user(get_user_by_email(AGENT_TWO))
         self.assertEqual(
-            notification_rows(for_user=AGENT_TWO, source_name=comment.name), []
+            notification_rows(
+                for_user=get_user_by_email(AGENT_TWO), source_name=comment.name
+            ),
+            [],
         )
 
     def test_self_mention_is_suppressed(self):
         ticket = make_ticket()
-        comment = self.make_comment(ticket, f"note to self {mention(AGENT_ONE)}")
+        comment = self.make_comment(
+            ticket, f"note to self {mention(get_user_by_email(AGENT_ONE))}"
+        )
         self.assertEqual(
-            notification_rows(for_user=AGENT_ONE, source_name=comment.name), []
+            notification_rows(
+                for_user=get_user_by_email(AGENT_ONE), source_name=comment.name
+            ),
+            [],
         )
 
     def test_reaction_notification_updates_in_place(self):
@@ -161,29 +181,35 @@ class TestNotificationFunnel(CoreCommentsTestCase):
         ticket = make_ticket()
         comment = self.make_comment(ticket, "react to me")
 
-        frappe.set_user(AGENT_TWO)
+        frappe.set_user(get_user_by_email(AGENT_TWO))
         toggle_reaction(comment.name, "👍")
-        frappe.set_user(AGENT_ONE)
-        rows = notification_rows(for_user=AGENT_ONE, source_name=comment.name)
+        frappe.set_user(get_user_by_email(AGENT_ONE))
+        rows = notification_rows(
+            for_user=get_user_by_email(AGENT_ONE), source_name=comment.name
+        )
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0].type, "Reaction")
         frappe.db.set_value("Notification Log", rows[0].name, "read", 1)
 
-        frappe.set_user(AGENT_THREE)
+        frappe.set_user(get_user_by_email(AGENT_THREE))
         toggle_reaction(comment.name, "🎉")
-        frappe.set_user(AGENT_ONE)
-        rows = notification_rows(for_user=AGENT_ONE, source_name=comment.name)
+        frappe.set_user(get_user_by_email(AGENT_ONE))
+        rows = notification_rows(
+            for_user=get_user_by_email(AGENT_ONE), source_name=comment.name
+        )
         self.assertEqual(len(rows), 1, "reaction rolls up into one row")
         self.assertFalse(rows[0].read, "roll-up re-marks the row unread")
         self.assertIn("2 people", rows[0].subject)
 
-        frappe.set_user(AGENT_TWO)
+        frappe.set_user(get_user_by_email(AGENT_TWO))
         toggle_reaction(comment.name, "👍")
-        frappe.set_user(AGENT_THREE)
+        frappe.set_user(get_user_by_email(AGENT_THREE))
         toggle_reaction(comment.name, "🎉")
-        frappe.set_user(AGENT_ONE)
+        frappe.set_user(get_user_by_email(AGENT_ONE))
         self.assertEqual(
-            notification_rows(for_user=AGENT_ONE, source_name=comment.name),
+            notification_rows(
+                for_user=get_user_by_email(AGENT_ONE), source_name=comment.name
+            ),
             [],
             "nobody left reacting, the row goes",
         )
@@ -193,14 +219,14 @@ class TestNotificationFunnel(CoreCommentsTestCase):
         ticket = make_ticket()
         comment = self.make_comment(ticket, "toggle me")
 
-        frappe.set_user(AGENT_TWO)
+        frappe.set_user(get_user_by_email(AGENT_TWO))
         self.assertEqual(toggle_reaction(comment.name, "👍")["action"], "added")
         shape = get_reactions(comment.name)
         self.assertEqual(len(shape), 1)
         self.assertEqual(shape[0]["emoji"], "👍")
         self.assertEqual(shape[0]["count"], 1)
         self.assertTrue(shape[0]["current_user_reacted"])
-        self.assertEqual(shape[0]["users"][0]["user"], AGENT_TWO)
+        self.assertEqual(shape[0]["users"][0]["user"], get_user_by_email(AGENT_TWO))
 
         self.assertEqual(toggle_reaction(comment.name, "👍")["action"], "removed")
         self.assertEqual(get_reactions(comment.name), [])
@@ -210,7 +236,7 @@ class TestNotificationFunnel(CoreCommentsTestCase):
         ticket = make_ticket()
         comment = self.make_comment(ticket, "my own comment")
 
-        frappe.set_user(AGENT_TWO)
+        frappe.set_user(get_user_by_email(AGENT_TWO))
         self.assertRaises(frappe.ValidationError, toggle_reaction, comment.name, "🦄")
 
         unrelated = frappe.get_doc(
@@ -218,16 +244,19 @@ class TestNotificationFunnel(CoreCommentsTestCase):
                 "doctype": "Comment",
                 "comment_type": "Comment",
                 "reference_doctype": "User",
-                "reference_name": AGENT_ONE,
+                "reference_name": get_user_by_email(AGENT_ONE),
                 "content": "not a ticket comment",
             }
         ).insert(ignore_permissions=True)
         self.assertRaises(frappe.ValidationError, toggle_reaction, unrelated.name, "👍")
 
-        frappe.set_user(AGENT_ONE)
+        frappe.set_user(get_user_by_email(AGENT_ONE))
         self.assertEqual(toggle_reaction(comment.name, "👍")["action"], "added")
         self.assertEqual(
-            notification_rows(for_user=AGENT_ONE, source_name=comment.name), []
+            notification_rows(
+                for_user=get_user_by_email(AGENT_ONE), source_name=comment.name
+            ),
+            [],
         )
 
     def test_manual_assignment_notifies_once_with_email(self):
@@ -236,12 +265,14 @@ class TestNotificationFunnel(CoreCommentsTestCase):
         emails the agent exactly once."""
         ticket = make_ticket()
         emails_before = frappe.db.count("Email Queue")
-        frappe.set_user(AGENT_ONE)
-        ticket.assign_agent(AGENT_TWO)
+        frappe.set_user(get_user_by_email(AGENT_ONE))
+        ticket.assign_agent(get_user_by_email(AGENT_TWO))
 
-        frappe.set_user(AGENT_TWO)
+        frappe.set_user(get_user_by_email(AGENT_TWO))
         rows = notification_rows(
-            for_user=AGENT_TWO, type="Assignment", document_name=ticket.name
+            for_user=get_user_by_email(AGENT_TWO),
+            type="Assignment",
+            document_name=ticket.name,
         )
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0].app, "helpdesk")
@@ -249,30 +280,32 @@ class TestNotificationFunnel(CoreCommentsTestCase):
 
     def test_reopen_notifies_assignees_with_reopened_type(self):
         ticket = make_ticket()
-        frappe.set_user(AGENT_ONE)
-        ticket.assign_agent(AGENT_ONE)
+        frappe.set_user(get_user_by_email(AGENT_ONE))
+        ticket.assign_agent(get_user_by_email(AGENT_ONE))
         ticket.reload()
         ticket.status = "Resolved"
         ticket.save()
 
-        frappe.set_user(AGENT_TWO)
+        frappe.set_user(get_user_by_email(AGENT_TWO))
         ticket.reload()
         ticket.status = "Open"
         ticket.save()
 
-        frappe.set_user(AGENT_ONE)
+        frappe.set_user(get_user_by_email(AGENT_ONE))
         rows = notification_rows(
-            for_user=AGENT_ONE, type="Ticket Reopened", document_name=ticket.name
+            for_user=get_user_by_email(AGENT_ONE),
+            type="Ticket Reopened",
+            document_name=ticket.name,
         )
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0].document_type, "HD Ticket")
         self.assertEqual(rows[0].app, "helpdesk")
-        self.assertEqual(rows[0].from_user, AGENT_TWO)
+        self.assertEqual(rows[0].from_user, get_user_by_email(AGENT_TWO))
 
     def test_reopen_by_inbound_email_names_the_sender(self):
         ticket = make_ticket(raised_by=CUSTOMER)
-        frappe.set_user(AGENT_ONE)
-        ticket.assign_agent(AGENT_ONE)
+        frappe.set_user(get_user_by_email(AGENT_ONE))
+        ticket.assign_agent(get_user_by_email(AGENT_ONE))
         for direction in ("Sent", "Received"):
             self.make_communication(ticket, direction)
         ticket.reload()
@@ -283,10 +316,12 @@ class TestNotificationFunnel(CoreCommentsTestCase):
         self.make_communication(ticket, "Received")
 
         rows = notification_rows(
-            for_user=AGENT_ONE, type="Ticket Reopened", document_name=ticket.name
+            for_user=get_user_by_email(AGENT_ONE),
+            type="Ticket Reopened",
+            document_name=ticket.name,
         )
         self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0].from_user, CUSTOMER)
+        self.assertEqual(rows[0].from_user, get_user_by_email(CUSTOMER))
 
     @staticmethod
     def make_communication(ticket, direction: str):
@@ -317,7 +352,7 @@ class TestCommentTrustBoundary(CoreCommentsTestCase):
         ticket = make_ticket(raised_by=CUSTOMER, source="Portal")
         comment = self.make_comment(ticket, "internal note")
 
-        frappe.set_user(CUSTOMER)
+        frappe.set_user(get_user_by_email(CUSTOMER))
         self.assertFalse(frappe.has_permission("Comment", "read", comment.name))
         with self.assertRaises(frappe.PermissionError):
             frappe.get_list("Comment", filters={"reference_name": ticket.name})
@@ -339,19 +374,21 @@ class TestCommentTrustBoundary(CoreCommentsTestCase):
     def test_agent_reads_comments(self):
         ticket = make_ticket()
         comment = self.make_comment(ticket, "internal note")
-        frappe.set_user(AGENT_TWO)
+        frappe.set_user(get_user_by_email(AGENT_TWO))
         self.assertTrue(frappe.has_permission("Comment", "read", comment.name))
 
     def test_deactivated_agent_is_not_an_agent(self):
         ticket = make_ticket()
         comment = self.make_comment(ticket, "internal note")
-        frappe.db.set_value("HD Agent", AGENT_TWO, "is_active", 0)
+        frappe.db.set_value("HD Agent", get_user_by_email(AGENT_TWO), "is_active", 0)
         try:
-            frappe.set_user(AGENT_TWO)
+            frappe.set_user(get_user_by_email(AGENT_TWO))
             self.assertFalse(is_agent())
             self.assertFalse(frappe.has_permission("Comment", "read", comment.name))
         finally:
-            frappe.db.set_value("HD Agent", AGENT_TWO, "is_active", 1)
+            frappe.db.set_value(
+                "HD Agent", get_user_by_email(AGENT_TWO), "is_active", 1
+            )
 
     def test_extras_include_administrator_owned_comments(self):
         """Bot and script comments are owned by Administrator with a real
@@ -361,7 +398,7 @@ class TestCommentTrustBoundary(CoreCommentsTestCase):
         frappe.set_user("Administrator")
         by_admin = ticket.add_comment("Comment", "posted by a bot")
 
-        frappe.set_user(AGENT_ONE)
+        frappe.set_user(get_user_by_email(AGENT_ONE))
         self.assertTrue(frappe.has_permission("Comment", "read", by_admin.name))
         extras = get_comment_extras(ticket.name)["comments"]
         self.assertIn(mine.name, extras)
@@ -371,26 +408,26 @@ class TestCommentTrustBoundary(CoreCommentsTestCase):
         """The customer reads their ticket over HTTP, but must not enter the
         doc room where internal comment payloads are pushed."""
         ticket = make_ticket(raised_by=CUSTOMER)
-        frappe.set_user(CUSTOMER)
+        frappe.set_user(get_user_by_email(CUSTOMER))
         self.assertTrue(frappe.has_permission("HD Ticket", doc=ticket.name))
         self.assertFalse(realtime.has_permission("HD Ticket", ticket.name))
 
     def test_agent_can_join_ticket_room(self):
         ticket = make_ticket(raised_by=CUSTOMER)
-        frappe.set_user(AGENT_ONE)
+        frappe.set_user(get_user_by_email(AGENT_ONE))
         self.assertTrue(realtime.has_permission("HD Ticket", ticket.name))
 
     def test_system_manager_is_denied_like_core(self):
         """Non-agent System Managers have no doc-level HD Ticket access
         (permission hook), so the room gate matches core and denies too."""
         ticket = make_ticket(raised_by=CUSTOMER)
-        frappe.set_user(self.SYSTEM_MANAGER)
+        frappe.set_user(get_user_by_email(self.SYSTEM_MANAGER))
         self.assertFalse(frappe.has_permission("HD Ticket", doc=ticket.name))
         self.assertFalse(realtime.has_permission("HD Ticket", ticket.name))
 
     def test_team_restricted_agent_is_still_denied(self):
         """Agents delegate to core, so team restrictions keep applying."""
-        team = make_team("Realtime Gate Team", [AGENT_TWO])
+        team = make_team("Realtime Gate Team", [get_user_by_email(AGENT_TWO)])
         # rollback restores rows but not the singles cache; restore explicitly
         for field in (
             "restrict_tickets_by_agent_group",
@@ -408,34 +445,39 @@ class TestCommentTrustBoundary(CoreCommentsTestCase):
         )
         ticket = make_ticket(raised_by=CUSTOMER, agent_group=team.name)
 
-        frappe.set_user(AGENT_TWO)
+        frappe.set_user(get_user_by_email(AGENT_TWO))
         self.assertTrue(realtime.has_permission("HD Ticket", ticket.name))
-        frappe.set_user(AGENT_ONE)
+        frappe.set_user(get_user_by_email(AGENT_ONE))
         with self.assertRaises(frappe.PermissionError):
             realtime.has_permission("HD Ticket", ticket.name)
 
     def test_other_doctypes_delegate_to_core(self):
         frappe.set_user("Administrator")
         self.assertTrue(realtime.has_permission("User", "Administrator"))
-        frappe.set_user(CUSTOMER)
+        frappe.set_user(get_user_by_email(CUSTOMER))
         with self.assertRaises(frappe.PermissionError):
             realtime.has_permission("User", "Administrator")
 
 
 class TestActivityRider(CoreCommentsTestCase):
-    def test_tag_batch_writes_one_info_comment(self):
+    def test_tag_batch_writes_tag_comments(self):
+        make_ticket()  # takes the "First Ticket" tag
         ticket = make_ticket()
-        frappe.set_user(AGENT_ONE)
+        frappe.set_user(get_user_by_email(AGENT_ONE))
         update_tags(
             "HD Ticket", ticket.name, added=[{"name": "alpha"}, {"name": "beta"}]
         )
 
-        infos = ticket_comments(ticket.name, comment_type="Info")
-        self.assertEqual(len(infos), 1)
-        content = frappe.db.get_value("Comment", infos[0], "content")
-        self.assertIn("added tags alpha, beta", content)
+        # frappe writes one Tag comment per tag; helpdesk adds no Info line
+        tags = ticket_comments(ticket.name, comment_type="Tag")
+        contents = frappe.get_all(
+            "Comment", filters={"name": ["in", tags]}, pluck="content"
+        )
+        self.assertCountEqual(contents, ["alpha", "beta"])
+        self.assertEqual(len(ticket_comments(ticket.name, comment_type="Info")), 0)
         # tag lines are plain text: no mention markup, so no notifications
-        self.assertEqual(len(notification_rows(document_name=infos[0])), 0)
+        for name in tags:
+            self.assertEqual(len(notification_rows(document_name=name)), 0)
 
     def test_split_marker_writes_info_comment(self):
         source = make_ticket()
@@ -508,7 +550,9 @@ class TestMigrationPatches(IntegrationTestCase):
             "bklogother": {"type": "Assignment", "app": "frappe"},
         }
         for name, values in rows.items():
-            make_notification_log(name, self.ticket.name, AGENT_ONE, **values)
+            make_notification_log(
+                name, self.ticket.name, get_user_by_email(AGENT_ONE), **values
+            )
 
         mark_old_assignment_notifications_read.execute()
 
@@ -535,7 +579,7 @@ class TestMigrationPatches(IntegrationTestCase):
         frappe.db.delete("Notification Log", {"name": ["in", cls.SEEDED_NOTIFICATIONS]})
         frappe.db.delete("Comment", {"name": ["in", seeded_names]})
         frappe.db.delete("Comment", {"content": ["in", cls.SEEDED_CONTENTS]})
-        frappe.db.delete("HD Comment Reaction", {"user": AGENT_ONE})
+        frappe.db.delete("HD Comment Reaction", {"user": get_user_by_email(AGENT_ONE)})
         frappe.db.delete(
             "Notification Log",
             {"name": ["in", ["bklogassign", "bklogmention", "bklogother"]]},
@@ -547,7 +591,7 @@ class TestMigrationPatches(IntegrationTestCase):
         doc = frappe.new_doc("HD Ticket Comment")
         doc.name = name
         doc.reference_ticket = self.ticket.name
-        doc.commented_by = AGENT_ONE
+        doc.commented_by = get_user_by_email(AGENT_ONE)
         doc.content = content
         doc.db_insert()
 
@@ -558,8 +602,8 @@ class TestMigrationPatches(IntegrationTestCase):
         doc.name = name
         doc.update(
             {
-                "user_from": AGENT_ONE,
-                "user_to": AGENT_ONE,
+                "user_from": get_user_by_email(AGENT_ONE),
+                "user_to": get_user_by_email(AGENT_ONE),
                 "notification_type": "Assignment",
                 "reference_ticket": self.ticket.name,
                 **values,
@@ -602,7 +646,8 @@ class TestMigrationPatches(IntegrationTestCase):
 
         migrated = frappe.get_doc("Comment", "lgcy0000c1")
         self.assertEqual(migrated.comment_type, "Comment")
-        self.assertEqual(migrated.comment_email, AGENT_ONE)
+        # the patch copies `commented_by`, a user, as it is
+        self.assertEqual(migrated.comment_email, get_user_by_email(AGENT_ONE))
         self.assertEqual(migrated.reference_name, self.ticket.name)
         legacy_creation = frappe.db.get_value(
             "HD Ticket Comment", "lgcy0000c1", "creation"
@@ -625,7 +670,7 @@ class TestMigrationPatches(IntegrationTestCase):
         legacy.name = colliding
         legacy.creation = "2020-01-01 00:00:00"
         legacy.reference_ticket = self.ticket.name
-        legacy.commented_by = AGENT_ONE
+        legacy.commented_by = get_user_by_email(AGENT_ONE)
         legacy.content = "collided words"
         legacy.db_insert()
 
@@ -636,10 +681,12 @@ class TestMigrationPatches(IntegrationTestCase):
         reaction.parenttype = "HD Ticket Comment"
         reaction.idx = 1
         reaction.emoji = "👍"
-        reaction.user = AGENT_ONE
+        reaction.user = get_user_by_email(AGENT_ONE)
         reaction.db_insert()
         reaction_name = frappe.db.get_value(
-            "HD Comment Reaction", {"parent": colliding, "user": AGENT_ONE}, "name"
+            "HD Comment Reaction",
+            {"parent": colliding, "user": get_user_by_email(AGENT_ONE)},
+            "name",
         )
         self.seed_sidecar_comment("lgcyattach2", "Attachment", colliding)
 
@@ -652,7 +699,7 @@ class TestMigrationPatches(IntegrationTestCase):
         self.assertNotEqual(renamed[0], colliding)
         self.assertEqual(
             frappe.db.get_value("Comment", renamed[0], "comment_by"),
-            frappe.db.get_value("User", AGENT_ONE, "full_name"),
+            frappe.db.get_value("User", get_user_by_email(AGENT_ONE), "full_name"),
         )
         self.assertEqual(
             frappe.db.get_value("HD Comment Reaction", reaction_name, "parent"),

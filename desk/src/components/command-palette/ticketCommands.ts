@@ -180,6 +180,7 @@ function mergeCommand(ticketId: string): Command[] {
   const mergeable =
     doc &&
     !doc.is_merged &&
+    doc.source !== "WhatsApp" &&
     ["Open", "Paused"].includes(doc.status_category ?? "");
   if (!mergeable) return [];
   return [
@@ -275,7 +276,7 @@ async function agentChildren(ticketId: string): Promise<Command[]> {
     id: `agent-${agent.name}`,
     title: agent.agent_name || agent.name,
     // agent_name is often just the email; don't print it twice.
-    subtitle: agent.agent_name === agent.name ? "" : agent.name,
+    subtitle: agent.agent_name === agent.email ? "" : agent.email,
     group: "Assign to",
     avatar: {
       image: agent.user_image,

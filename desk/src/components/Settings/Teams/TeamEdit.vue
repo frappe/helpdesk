@@ -213,6 +213,7 @@ const teamMembers = computed(() => {
       name: user.user,
       user_image: _user.user_image,
       agent_name: _user.full_name,
+      email: _user.email,
     };
   });
 });

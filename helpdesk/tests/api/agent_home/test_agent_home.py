@@ -95,8 +95,8 @@ class TestAgentHome(IntegrationTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        make_agent(agent_email, "Test Agent")
-        frappe.set_user(agent_email)
+        cls.agent = make_agent(agent_email, "Test Agent")
+        frappe.set_user(cls.agent)
 
     @classmethod
     def tearDownClass(cls):
@@ -104,10 +104,10 @@ class TestAgentHome(IntegrationTestCase):
         super().tearDownClass()
 
     def setUp(self):
-        frappe.set_user(agent_email)
+        frappe.set_user(self.agent)
         # Clean up tickets before each test
         frappe.db.delete("HD Ticket")
-        frappe.db.delete("HD Field Layout", {"user": agent_email})
+        frappe.db.delete("HD Field Layout", {"user": self.agent})
         frappe.db.commit()  # nosemgrep
 
     def _create_ticket(
@@ -121,7 +121,7 @@ class TestAgentHome(IntegrationTestCase):
     ):
         """Helper to create a ticket with flexible options"""
         if agent is None:
-            agent = agent_email
+            agent = self.agent
 
         # Use default values if not provided in kwargs
         if "subject" not in kwargs:
@@ -153,7 +153,7 @@ class TestAgentHome(IntegrationTestCase):
         layout_doc = frappe.get_doc(
             {
                 "doctype": "HD Field Layout",
-                "user": agent_email,
+                "user": self.agent,
                 "layout": get_default_agent_dashboard(),
             }
         ).insert(ignore_permissions=True)
@@ -169,7 +169,7 @@ class TestAgentHome(IntegrationTestCase):
         frappe.get_doc(
             {
                 "doctype": "HD Field Layout",
-                "user": agent_email,
+                "user": self.agent,
                 "layout": custom_layout,
             }
         ).insert(ignore_permissions=True)
@@ -225,8 +225,7 @@ class TestAgentHome(IntegrationTestCase):
     def test_get_agent_tickets_count_per_agent(self):
         """Test that ticket count is retrieved correctly for each agent"""
         # Create a second agent
-        second_agent_email = "test_agent_2@test.com"
-        make_agent(second_agent_email, "Test Agent 2")
+        second_agent = make_agent("test_agent_2@test.com", "Test Agent 2")
 
         # Create 2 tickets assigned to the first agent (test_agent@test.com)
         self._create_ticket()
@@ -235,22 +234,22 @@ class TestAgentHome(IntegrationTestCase):
         # Create 3 tickets assigned to the second agent
         for _ in range(3):
             self._create_ticket(
-                agent=second_agent_email,
+                agent=second_agent,
                 subject="Test Ticket for Agent 2",
             )
 
         # Verify first agent sees only their 2 tickets
-        frappe.set_user(agent_email)
+        frappe.set_user(self.agent)
         result = get_agent_tickets()
         self.assertEqual(result["total"], 2)
 
         # Verify second agent sees only their 3 tickets
-        frappe.set_user(second_agent_email)
+        frappe.set_user(second_agent)
         result = get_agent_tickets()
         self.assertEqual(result["total"], 3)
 
         # Switch back to original agent
-        frappe.set_user(agent_email)
+        frappe.set_user(self.agent)
 
     def _test_avg_metric(self, method, field_name):
         """Helper to test average time metric calculations"""
@@ -481,16 +480,13 @@ class TestAgentHome(IntegrationTestCase):
     def test_get_pending_tickets_upcoming_sla_type(self):
         """Test getting upcoming SLA violation tickets"""
         # Create a second agent for non-matching tickets
-        other_agent_email = "other_agent_sla@test.com"
-        make_agent(other_agent_email, "Other Agent SLA")
+        other_agent = make_agent("other_agent_sla@test.com", "Other Agent SLA")
 
         # Create SLA ticket for current agent
         ticket = self._create_ticket_with_sla(priority="High")
 
         # Create SLA ticket for OTHER agent (should NOT be returned)
-        other_ticket = self._create_ticket_with_sla(
-            priority="High", agent=other_agent_email
-        )
+        other_ticket = self._create_ticket_with_sla(priority="High", agent=other_agent)
 
         result = get_pending_tickets(ticket_type="upcoming_sla")
 
@@ -509,8 +505,7 @@ class TestAgentHome(IntegrationTestCase):
     def test_get_pending_tickets_new_tickets_type(self):
         """Test getting newly assigned tickets"""
         # Create a second agent for non-matching tickets
-        other_agent_email = "other_agent_new@test.com"
-        make_agent(other_agent_email, "Other Agent New")
+        other_agent = make_agent("other_agent_new@test.com", "Other Agent New")
 
         # Create new tickets for current agent
         ticket1 = self._create_ticket(subject="New Test Ticket 1")
@@ -518,8 +513,8 @@ class TestAgentHome(IntegrationTestCase):
         ticket3 = self._create_ticket(subject="New Test Ticket 3")
 
         # Create tickets assigned to OTHER agent (should NOT be returned)
-        self._create_ticket(agent=other_agent_email, subject="Other Agent New Ticket 1")
-        self._create_ticket(agent=other_agent_email, subject="Other Agent New Ticket 2")
+        self._create_ticket(agent=other_agent, subject="Other Agent New Ticket 1")
+        self._create_ticket(agent=other_agent, subject="Other Agent New Ticket 2")
 
         result = get_pending_tickets(ticket_type="new_tickets")
 
@@ -541,8 +536,7 @@ class TestAgentHome(IntegrationTestCase):
     def test_get_pending_tickets_pending_type(self):
         """Test getting tickets pending response"""
         # Create a second agent for non-matching tickets
-        other_agent_email = "other_agent_pending@test.com"
-        make_agent(other_agent_email, "Other Agent Pending")
+        other_agent = make_agent("other_agent_pending@test.com", "Other Agent Pending")
 
         # Create tickets pending response for current agent
         ticket1 = self._create_ticket(subject="Pending Response Ticket 1")
@@ -571,7 +565,7 @@ class TestAgentHome(IntegrationTestCase):
 
         # Create ticket for OTHER agent with communication (should NOT be returned)
         other_ticket = self._create_ticket(
-            agent=other_agent_email, subject="Other Agent Pending Ticket"
+            agent=other_agent, subject="Other Agent Pending Ticket"
         )
         frappe.get_doc(
             {
@@ -610,7 +604,7 @@ class TestAgentHome(IntegrationTestCase):
                 "doctype": "View Log",
                 "reference_doctype": "HD Ticket",
                 "reference_name": ticket.name,
-                "viewed_by": agent_email,
+                "viewed_by": self.agent,
             }
         ).insert(ignore_permissions=True)
 
@@ -625,7 +619,7 @@ class TestAgentHome(IntegrationTestCase):
             }
         ).insert(ignore_permissions=True)
 
-        frappe.set_user(agent_email)
+        frappe.set_user(self.agent)
         ticket.reload()
         ticket.status = "Resolved"
         # test-mode saves skip Version creation unless asked
@@ -636,7 +630,7 @@ class TestAgentHome(IntegrationTestCase):
         ticket.reload()
         ticket.priority = "High"
         ticket.save(ignore_version=False)
-        frappe.set_user(agent_email)
+        frappe.set_user(self.agent)
 
         rows = [r for r in get_recent_activity() if r["name"] == ticket.name]
 

@@ -12,8 +12,8 @@ export function composer(page: Page) {
   return page.locator(".ProseMirror[contenteditable=true]").locator("visible=true").last();
 }
 
-/** Open the composer from its pill on the email or comment channel. */
-export async function openComposer(page: Page, channel: "Email" | "Comment") {
+/** Open the composer from its pill on one channel; a WhatsApp ticket's Email channel is WhatsApp. */
+export async function openComposer(page: Page, channel: "Email" | "Comment" | "WhatsApp") {
   await page.getByRole("button", { name: /Send a reply/ }).click();
   await page
     .locator(".ticket-composer-window")
@@ -67,7 +67,7 @@ export async function setHelpdeskSetting(api: Api, field: string, value: unknown
 export async function createTeam(api: Api, name: string, users: string[]) {
   return api.insert("HD Team", {
     team_name: name,
-    users: users.map((user) => ({ user })),
+    users: await Promise.all(users.map(async (email) => ({ user: await api.userId(email) }))),
   });
 }
 

@@ -53,7 +53,7 @@ test("inviting an agent shows it pending, and accepting creates the agent", asyn
   );
   expect(response.status()).toBeLessThan(400);
   expect(await invitationStatus(api, accepted)).toBe("Accepted");
-  expect(await api.exists("HD Agent", { user: accepted })).toBeTruthy();
+  expect(await api.exists("HD Agent", { user: await api.userId(accepted) })).toBeTruthy();
 });
 
 test("inviting an agent ticks the invite onboarding step", async ({ page, api }) => {
@@ -85,11 +85,12 @@ test("a disabled agent disappears from the assignee list", async ({ page, api })
   await expect(await assigneeOption(page, agent.agent_name)).toBeVisible();
 
   const dialog = await openSettings(page, "Agents");
-  await dialog.getByRole("textbox", { name: "Search" }).fill(email);
+  // the search is on the agent's name
+  await dialog.getByRole("textbox", { name: "Search" }).fill(agent.agent_name);
   const row = dialog.locator("div.group").filter({ hasText: email });
   await row.getByRole("button").last().click();
   await page.getByRole("menuitem", { name: "Disable Agent" }).click();
-  await expect.poll(async () => (await api.get("HD Agent", email)).is_active).toBe(0);
+  await expect.poll(async () => (await api.get("HD Agent", agent.name)).is_active).toBe(0);
 
   await page.goto(`/helpdesk/tickets/${ticket.name}`);
   await expect(await assigneeOption(page, agent.agent_name)).toHaveCount(0);
@@ -105,13 +106,13 @@ test("teams can be created, staffed, renamed, disabled and deleted", async ({ pa
   await dialog.getByRole("textbox", { name: /Team Name/ }).fill(name);
   await pickAgent(page, dialog, "Bela E2E");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect.poll(() => teamUsers(api, name)).toEqual([personas.agent2.email]);
+  await expect.poll(() => teamUsers(api, name)).toEqual([(await api.userId(personas.agent2.email))]);
 
   await pickAgent(page, dialog, "Arjun E2E");
   await dialog.getByRole("button", { name: "Add Member" }).click();
   await expect
     .poll(() => teamUsers(api, name))
-    .toEqual([personas.agent2.email, personas.agent.email].sort());
+    .toEqual([(await api.userId(personas.agent2.email)), (await api.userId(personas.agent.email))].sort());
 
   await teamMenu(page, dialog, "Rename");
   const rename = page.getByRole("dialog", { name: "Rename team" });

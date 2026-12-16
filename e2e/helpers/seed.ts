@@ -30,8 +30,9 @@ async function ensureOutgoingEmailAccount(api: Api) {
 // Filters typed on the ticket list auto save into the user's default view.
 async function resetDefaultTicketViews(api: Api) {
   const keys = ["admin", ...Object.keys(personas)] as PersonaKey[];
+  const users = await Promise.all(keys.map((key) => api.userId(emailOf(key))));
   const views = await api.list("HD View", {
-    filters: { dt: "HD Ticket", is_default: 1, user: ["in", keys.map(emailOf)] },
+    filters: { dt: "HD Ticket", is_default: 1, user: ["in", users] },
   });
   for (const view of views) await api.delete("HD View", view.name);
 }

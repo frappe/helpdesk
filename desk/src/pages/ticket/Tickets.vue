@@ -5,9 +5,8 @@
         <ViewBreadcrumbs
           :label="__('Tickets')"
           route-name="TicketsAgent"
-          :options="dropdownOptions"
-          :dropdown-actions="(view) => viewActions(view, viewDialogConfig)"
           :current-view="currentView"
+          :get-list="() => listViewRef?.list"
         />
       </template>
       <template #right-header>
@@ -43,11 +42,6 @@
         ({ export_type, export_all }) => exportRows(export_type, export_all)
       "
     />
-    <ViewModal
-      v-if="viewDialogConfig.show"
-      v-model="viewDialogConfig"
-      @update="onViewModalUpdate"
-    />
     <BulkReplyModal
       v-model="showBulkReplyModal"
       :selections="listSelections"
@@ -77,31 +71,23 @@ import BulkReplyModal from "@/components/ticket-agent/BulkReplyModal.vue";
 import ExportModal from "@helpdesk/shared/ExportModal.vue";
 import ViewBreadcrumbs from "@/components/ViewBreadcrumbs.vue";
 import { normalizeFilters } from "@helpdesk/shared/filter";
-import ViewModal from "@/components/ViewModal.vue";
 import { currentView, useView } from "@/composables/useView";
 import { useAuthStore } from "@/stores/auth";
 import { globalStore } from "@/stores/globalStore";
 import { useTicketStatusStore } from "@/stores/ticketStatus";
 import { __ } from "@/translation";
-import { View } from "@/types";
 import { resolutionBadge, responseBadge } from "@helpdesk/shared/ticketCells";
-import { Badge, usePageMeta } from "frappe-ui";
-import { computed, h, onMounted, onUnmounted, reactive, ref } from "vue";
+import WhatsAppIcon from "@/components/whatsapp/WhatsAppIcon.vue";
+import { Badge, Tooltip, usePageMeta } from "frappe-ui";
+import LucideGlobe from "~icons/lucide/globe";
+import LucideMail from "~icons/lucide/mail";
+import { computed, h, onMounted, onUnmounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 const router = useRouter();
 const route = useRoute();
 
-const {
-  getCurrentUserViews,
-  publicViews,
-  pinnedViews,
-  findView,
-  standardViews,
-  viewActions,
-  handleView,
-  resetViewDialog,
-} = useView("HD Ticket");
+const { findView } = useView("HD Ticket");
 
 const activeView = computed(() => findView(route.query.view as string).value);
 const hasActiveFilters = computed(
@@ -127,6 +113,7 @@ const selectBannerActions = [
     label: __("Reply"),
     icon: "lucide-corner-up-left",
     inline: true,
+    unavailable: whatsAppReplyBlock,
     onClick: (selections: Set<string>) => {
       listSelections.value = new Set(selections);
       showBulkReplyModal.value = true;
@@ -159,8 +146,36 @@ const selectBannerActions = [
   },
 ];
 
+/** Bulk reply goes by email, so WhatsApp tickets block it; the agent answers them on WhatsApp. */
+function whatsAppReplyBlock(rows: { name: string; source?: string }[]) {
+  const tickets = rows.filter((row) => row.source === "WhatsApp");
+  if (!tickets.length) return null;
+  return {
+    message: __("Bulk reply is unavailable for tickets raised via WhatsApp."),
+    items: tickets.map((row) => `#${row.name}`),
+  };
+}
+
+const SOURCE_ICONS = {
+  Email: LucideMail,
+  Portal: LucideGlobe,
+  WhatsApp: WhatsAppIcon,
+};
+
+function sourceIcon(row: { source?: string }) {
+  const icon = SOURCE_ICONS[row.source as keyof typeof SOURCE_ICONS];
+  if (!icon) return null;
+  return h(Tooltip, { text: __(row.source as string) }, () =>
+    h(icon, {
+      class: "size-4 shrink-0 text-ink-gray-5",
+      "data-source": row.source,
+    })
+  );
+}
+
 const options = computed(() => ({
   doctype: "HD Ticket",
+  rowPrefix: sourceIcon,
   groupBy: true,
   // two fields Helpdesk never fills in, and the per-ticket feedback-link token
   groupByExclude: ["avg_response_time", "user_resolution_time", "key"],
@@ -318,103 +333,6 @@ const slaStatusColorMap = {
   "First Response Due": "amber",
   Paused: "blue",
 };
-
-let viewDialogConfig = reactive({
-  show: false,
-  view: {
-    label: "",
-    icon: "",
-    name: "",
-  },
-  mode: "create",
-});
-
-const dropdownOptions = computed(() => {
-  const items = [
-    {
-      group: __("Default Views"),
-      options: [
-        {
-          label: __("List View"),
-          icon: "lucide-text-align-justify",
-          onClick: () =>
-            router.push({
-              name: "TicketsAgent",
-            }),
-        },
-      ],
-    },
-  ];
-
-  // Saved Views
-  if (getCurrentUserViews.value?.length !== 0) {
-    items.push({
-      group: __("Saved Views"),
-      options: parseViews(getCurrentUserViews.value),
-    });
-  }
-  if (pinnedViews.value?.length !== 0) {
-    items.push({
-      group: __("Private Views"),
-      options: parseViews(pinnedViews.value),
-    });
-  }
-
-  const allPublicViews = [
-    ...(standardViews.value || []),
-    ...(publicViews.value || []),
-  ];
-
-  const uniquePublicViews = Array.from(
-    new Map(allPublicViews.map((v) => [v.name, v])).values()
-  );
-
-  items.push({
-    group: __("Public Views"),
-    options: parseViews(uniquePublicViews),
-  });
-
-  items.push({
-    group: __("Create View"),
-    hideLabel: true,
-    options: [
-      {
-        label: __("Create View"),
-        icon: "lucide-plus",
-        onClick: () => {
-          resetViewDialog(viewDialogConfig);
-          viewDialogConfig.show = true;
-        },
-      },
-    ],
-  });
-
-  return items;
-});
-
-function parseViews(views: View[]) {
-  return views?.map((view) => {
-    return {
-      ...view,
-      onClick: () => {
-        currentView.value = {
-          label: view.label,
-          icon: view.icon,
-        };
-        router.push({
-          name: view.route_name,
-          query: {
-            view: view.name,
-          },
-        });
-      },
-    };
-  });
-}
-
-function onViewModalUpdate(viewInfo: any, action: string) {
-  handleView(viewInfo, action, viewDialogConfig, () => listViewRef.value?.list);
-}
 
 onMounted(() => {
   if (!route.query.view) {

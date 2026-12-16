@@ -167,9 +167,13 @@ class TestGetListData(IntegrationTestCase):
 
     def test_default_filters_resolve_at_me(self) -> None:
         make_default_view(self.customer["user"])
+        # "@me" is the user, which `raised_by`, an address, no longer holds
+        frappe.db.set_value(
+            "HD Ticket", self.own_ticket, "owner", self.customer["user"]
+        )
 
         with self.set_user(self.customer["user"]):
-            result = self.list_default({"raised_by": "@me"}, filters=[])
+            result = self.list_default({"owner": "@me"}, filters=[])
 
         self.assertEqual([row.name for row in result["data"]], [self.own_ticket])
 
@@ -189,7 +193,7 @@ class TestGetListData(IntegrationTestCase):
             result = get_list_data("HD Ticket", filters=[], view=view)
 
         options = result["group_by_field"]["options"]
-        self.assertIn(self.customer["user"], [o["value"] for o in options])
+        self.assertIn(self.customer["email"], [o["value"] for o in options])
         for option in options:
             self.assertNotEqual(option["label"], "secret-token")
             self.assertIsNone(option["icon"])
