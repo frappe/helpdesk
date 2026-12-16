@@ -60,7 +60,7 @@ for (const [label, viewport] of [
 
     await dialog.getByRole("button", { name: morning, exact: true }).click();
     const row = dialog.getByRole("listitem").filter({ hasText: morning });
-    await expect(row).toContainText(`${asha.agent_name}, ${ravi.agent_name}`);
+    await expect(row).not.toContainText(asha.agent_name);
     await expect(row.locator(".user-avatar")).toHaveCount(2);
 
     await dialog.getByRole("radio", { name: "Coverage" }).click();

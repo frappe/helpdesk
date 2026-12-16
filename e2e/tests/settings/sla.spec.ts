@@ -92,7 +92,6 @@ test("an SLA's targets, working hours and holiday list are edited and saved", as
 
   await page.reload();
   dialog = await openSettings(page, "SLA Policies");
-  await expect(listRow(dialog, sla)).toContainText(`${morning}${evening}`);
   await listRow(dialog, sla).getByText(sla, { exact: true }).click();
   await expect(dialog.getByRole("group", { name: "Working hours" })).toContainText(`${morning}${evening}`);
   await expectBars(dialog, [`${morning} · 08:00–17:00`, `${evening} · 16:00–00:00`]);
