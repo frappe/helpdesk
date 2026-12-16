@@ -1,6 +1,6 @@
 import copy
 import json
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import frappe
 
@@ -361,6 +361,7 @@ class TestWhatsAppIncoming(WhatsAppIncomingTestCase):
 
     def post_webhook(self, text: str) -> None:
         """Deliver a text the way Meta does, through the whatsapp app's webhook."""
+        from whatsapp.whatsapp.flows.meta_fixtures import webhook_request
         from whatsapp.whatsapp.webhook import _receive
 
         phone_id = frappe.db.get_value("WA Account", self.account, "phone_id")
@@ -379,14 +380,15 @@ class TestWhatsAppIncoming(WhatsAppIncomingTestCase):
             ],
         }
         payload = {"entry": [{"changes": [{"field": "messages", "value": value}]}]}
+        secret = "test_app_secret"
         with (
-            self.change_settings("WA Settings", {"webhook_secret": ""}),
+            # the app refuses every delivery until a secret is set, then checks the signature
+            self.change_settings("WA Settings", {"webhook_secret": secret}),
             patch.object(frappe.local, "form_dict", frappe._dict(payload)),
-            # the app reads signature headers off the request
             patch.object(
                 frappe.local,
                 "request",
-                MagicMock(method="POST", headers={}),
+                webhook_request(payload, secret),
                 create=True,
             ),
         ):
