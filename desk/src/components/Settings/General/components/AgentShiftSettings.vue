@@ -12,7 +12,7 @@
         <span class="text-p-sm text-ink-gray-6">
           {{
             __(
-              "Assign tickets to agents on shift first, preferring agents who work when the ticket is due. At shift end, a ticket due before its agent is back moves to a teammate on shift. Agents with no working hours get tickets at any time."
+              "Assign tickets only to agents on shift, and hand them over when a shift ends."
             )
           }}
         </span>
@@ -26,10 +26,10 @@
     </div>
     <ConfirmDialog
       v-model="confirmingOff"
-      :title="__('Turn off agent shifts')"
+      :title="__('Disable agent shifts')"
       :message="
         __(
-          'Tickets will be assigned without agent working hours, and the shift-end job stops.'
+          'New tickets can go to agents who are off shift, and open tickets are no longer handed over when a shift ends.'
         )
       "
       :on-confirm="() => saveShifts(false)"

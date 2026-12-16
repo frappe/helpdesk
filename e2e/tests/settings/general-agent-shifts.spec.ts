@@ -21,10 +21,10 @@ for (const [label, viewport] of [
       await expect(toggle).toBeChecked();
       await expect(dialog.getByRole("heading", { name: "Agent shift settings" })).toBeVisible();
       await expect(dialog).toContainText(
-        "Assign tickets to agents on shift first, preferring agents who work when the ticket is due. At shift end, a ticket due before its agent is back moves to a teammate on shift. Agents with no working hours get tickets at any time.",
+        "Assign tickets only to agents on shift, and hand them over when a shift ends.",
       );
 
-      const confirm = page.getByRole("dialog", { name: "Turn off agent shifts" });
+      const confirm = page.getByRole("dialog", { name: "Disable agent shifts" });
       await toggle.click();
       await confirm.getByRole("button", { name: /close/i }).click();
       await expect(confirm).toBeHidden();
@@ -33,7 +33,7 @@ for (const [label, viewport] of [
 
       await toggle.click();
       await expect(confirm).toContainText(
-        "Tickets will be assigned without agent working hours, and the shift-end job stops.",
+        "New tickets can go to agents who are off shift, and open tickets are no longer handed over when a shift ends.",
       );
       await confirm.getByRole("button", { name: "Confirm" }).click();
       await expect(confirm).toBeHidden();
