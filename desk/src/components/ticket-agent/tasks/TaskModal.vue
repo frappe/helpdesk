@@ -63,6 +63,7 @@
           />
         </div>
         <Combobox
+          v-if="parentOptions.length"
           v-model="draft.parent_task"
           :label="__('Parent task')"
           :options="parentOptions"

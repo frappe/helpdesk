@@ -2,26 +2,14 @@
   <div class="flex flex-1 flex-col pb-[var(--composer-reserve,0px)]">
     <div
       v-if="!total && !tasks.tasks.loading"
-      class="flex flex-1 flex-col items-center justify-center gap-3 p-8"
+      class="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-ink-gray-4"
     >
-      <span
-        class="flex size-10 items-center justify-center rounded-lg bg-surface-gray-2 text-ink-gray-6"
-      >
-        <LucideListChecks class="size-5" />
-      </span>
-      <span class="text-lg-semibold text-ink-gray-8">{{
-        __("No tasks yet")
-      }}</span>
-      <span class="max-w-sm text-center text-p-base text-ink-gray-6">{{
-        __(
-          "Break this ticket into steps for your team. Tasks stay internal and are never shown to the customer."
-        )
-      }}</span>
+      <LucideListChecks class="size-6" />
+      <p class="text-p-base text-ink-gray-5">{{ __("No tasks yet") }}</p>
       <Button
         v-if="canEditTasks"
         class="mt-1"
-        variant="solid"
-        :label="__('Add the first task')"
+        :label="__('Add task')"
         icon-left="lucide-plus"
         @click="openNew()"
       />
@@ -101,8 +89,6 @@
                   :class="
                     isTaskClosed(asTask(node))
                       ? 'text-ink-gray-5 line-through'
-                      : asTask(node).depth === 0
-                      ? 'font-medium text-ink-gray-8'
                       : 'text-ink-gray-8'
                   "
                   @mouseenter="checkTruncated($event, asTask(node))"
@@ -124,7 +110,7 @@
           <template #item-suffix="{ node }">
             <span class="flex items-center gap-3" @click.stop>
               <span
-                class="hidden w-20 items-center gap-1 text-sm text-ink-gray-6 sm:flex"
+                class="hidden w-20 items-center gap-1 text-base text-ink-gray-6 sm:flex"
               >
                 <component
                   :is="priorityIcon(asTask(node).priority)"
@@ -132,20 +118,22 @@
                 />
                 {{ __(asTask(node).priority) }}
               </span>
-              <span class="hidden w-36 sm:block">
-                <Badge
-                  v-if="isTaskOverdue(asTask(node))"
-                  theme="gray"
-                  variant="outline"
-                  size="sm"
-                  :label="__('Overdue · {0}', [formatDue(asTask(node))])"
-                />
+              <span class="hidden w-48 whitespace-nowrap sm:block">
                 <span
-                  v-else-if="asTask(node).due_date"
-                  class="flex items-center gap-1 text-sm text-ink-gray-6"
+                  v-if="asTask(node).due_date"
+                  class="flex items-center gap-2"
                 >
-                  <LucideCalendar class="size-3.5" />
-                  {{ formatDue(asTask(node)) }}
+                  <span
+                    class="flex items-center gap-1 text-base text-ink-gray-6"
+                  >
+                    <LucideCalendar class="size-3.5" />
+                    {{ formatDue(asTask(node)) }}
+                  </span>
+                  <Badge
+                    v-if="isTaskOverdue(asTask(node))"
+                    theme="red"
+                    :label="__('Overdue')"
+                  />
                 </span>
               </span>
               <Tooltip
