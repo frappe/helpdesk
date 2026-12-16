@@ -6,14 +6,12 @@
     >
       {{ isMobileView ? "..." : label }}
     </router-link>
-    <span class="ml-0.5 text-base text-ink-gray-4" aria-hidden="true"> / </span>
-    <Dropdown :options="options">
+    <span class="ms-0.5 me-1 text-base text-ink-gray-4" aria-hidden="true">
+      /
+    </span>
+    <Dropdown v-model:open="isOpen" :options="dropdownOptions">
       <template #default="{ open }">
-        <Button
-          variant="ghost"
-          class="max-w-[200px] sm:max-w-none !bg-transparent hover:!bg-surface-gray-3 focus-visible:!ring-0"
-          :class="open && '!bg-surface-gray-3'"
-        >
+        <Button variant="ghost" class="max-w-[200px] sm:max-w-none">
           <span class="text-lg-medium text-nowrap truncate">{{
             currentView.label
           }}</span>
@@ -24,8 +22,8 @@
             />
           </template>
           <template #suffix>
-            <FeatherIcon
-              :name="open ? 'chevron-up' : 'chevron-down'"
+            <component
+              :is="open ? LucideChevronUp : LucideChevronDown"
               class="h-4 text-ink-gray-8"
             />
           </template>
@@ -57,16 +55,17 @@
           v-if="item.name"
           class="flex items-center justify-end gap-2 min-w-11"
         >
-          <FeatherIcon
+          <LucideCheck
             v-if="isCurrentView(item)"
-            name="check"
             class="size-4 text-ink-gray-7"
           />
-          <Dropdown side="right" align="start" :options="dropdownActions(item)">
+          <!-- -my-0.5: at its full height the button would make the row 4px
+               taller than the rows without one -->
+          <Dropdown side="right" align="start" :options="viewActions(item)">
             <template #default="{ open }">
               <Button
                 variant="ghost"
-                class="kebab-btn !size-4 ms-0 rounded-sm"
+                class="kebab-btn !-my-0.5 !size-5 ms-0 !rounded-2"
                 :class="open ? 'inline-flex' : 'hidden'"
                 icon="lucide-more-horizontal"
                 @click.stop
@@ -76,50 +75,159 @@
         </div>
       </template>
     </Dropdown>
+    <ViewModal
+      v-if="viewDialogConfig.show"
+      v-model="viewDialogConfig"
+      @update="
+        (view, action) => handleView(view, action, viewDialogConfig, getList)
+      "
+    />
   </div>
 </template>
 
-<script setup>
-import Icon from "@/components/Icon.vue";
+<script setup lang="ts">
+import LucideChevronUp from "~icons/lucide/chevron-up";
+import LucideChevronDown from "~icons/lucide/chevron-down";
+import LucideCheck from "~icons/lucide/check";
+import Icon from "@helpdesk/shared/Icon.vue";
+import ViewModal from "@/components/ViewModal.vue";
 import { useScreenSize } from "@/composables/screen";
-import { Badge, Dropdown, FeatherIcon } from "frappe-ui";
-import { useRoute } from "vue-router";
+import {
+  currentView as activeTicketView,
+  useView,
+} from "@/composables/useView";
+import { useAuthStore } from "@/stores/auth";
+import { __ } from "@/translation";
+import { View } from "@/types";
+import { Badge, Dropdown } from "frappe-ui";
+import { computed, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 
-const props = defineProps({
-  routeName: {
-    type: String,
-    required: true,
-  },
-  label: {
-    type: String,
-    required: true,
-  },
-  options: {
-    type: Array,
-    required: true,
-  },
-  dropdownActions: {
-    type: Function,
-    required: true,
-  },
-  currentView: {
-    type: Object,
-    required: true,
-  },
-});
+const props = defineProps<{
+  routeName: string;
+  label: string;
+  currentView: { label: string; icon: any };
+  getList?: () => any;
+}>();
 
 const route = useRoute();
+const router = useRouter();
+const authStore = useAuthStore();
 const { isMobileView } = useScreenSize();
-const isCurrentView = (item) => {
+const isOpen = ref(false);
+const {
+  getCurrentUserViews,
+  publicViews,
+  pinnedViews,
+  standardViews,
+  viewActions: getViewActions,
+  handleView,
+  resetViewDialog,
+} = useView("HD Ticket");
+
+const viewDialogConfig = ref({
+  show: false,
+  view: { label: "", icon: "", name: "" },
+  mode: "create",
+});
+
+const dropdownOptions = computed(() => {
+  const defaultViews = [
+    {
+      label: __("List View"),
+      icon: "lucide-text-align-justify",
+      onClick: () => router.push({ name: "TicketsAgent" }),
+    },
+  ];
+  if (authStore.isAgent) {
+    defaultViews.push({
+      label: __("Suspended emails"),
+      icon: "lucide-mail-warning",
+      onClick: () => router.push({ name: "SuspendedEmails" }),
+    });
+  }
+  const items: any[] = [{ group: __("Default Views"), options: defaultViews }];
+
+  if (getCurrentUserViews.value?.length !== 0) {
+    items.push({
+      group: __("Saved Views"),
+      options: parseViews(getCurrentUserViews.value),
+    });
+  }
+  if (pinnedViews.value?.length !== 0) {
+    items.push({
+      group: __("Private Views"),
+      options: parseViews(pinnedViews.value),
+    });
+  }
+
+  const allPublicViews = [
+    ...(standardViews.value || []),
+    ...(publicViews.value || []),
+  ];
+  const uniquePublicViews = Array.from(
+    new Map(allPublicViews.map((v) => [v.name, v])).values()
+  );
+  items.push({
+    group: __("Public Views"),
+    options: parseViews(uniquePublicViews),
+  });
+
+  if (props.getList) {
+    items.push({
+      group: __("Create View"),
+      hideLabel: true,
+      options: [
+        {
+          label: __("Create View"),
+          icon: "lucide-plus",
+          onClick: () => {
+            resetViewDialog(viewDialogConfig.value);
+            viewDialogConfig.value.show = true;
+          },
+        },
+      ],
+    });
+  }
+
+  return items;
+});
+
+function parseViews(views: View[]) {
+  return views?.map((view) => ({
+    ...view,
+    onClick: () => {
+      activeTicketView.value = { label: view.label, icon: view.icon };
+      router.push({ name: view.route_name, query: { view: view.name } });
+    },
+  }));
+}
+
+// Every kebab action opens a dialog, and popovers paint above dialogs, so this
+// menu has to close itself first or it covers what it just opened.
+const viewActions = (item: View) =>
+  getViewActions(item, viewDialogConfig.value).map((group) => ({
+    ...group,
+    options: group.options.map((option) => ({
+      ...option,
+      onClick: () => {
+        isOpen.value = false;
+        option.onClick?.();
+      },
+    })),
+  }));
+
+const isCurrentView = (item: View) => {
   if (!route.query.view) return false;
   return item.name === route.query.view;
 };
 </script>
 
 <style>
+/* inline-flex, not block: the button centres its icon with flex */
 [data-slot="item"][data-highlighted] .kebab-btn,
 [data-slot="item"][data-state="checked"] .kebab-btn {
-  display: block;
+  display: inline-flex;
 }
 
 /* --fade-top / --fade-bottom + scroll-fade keyframes live in src/index.css */

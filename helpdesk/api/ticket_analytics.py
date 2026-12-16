@@ -42,6 +42,10 @@ TICKET_FIELDS = [
 @frappe.read_only()
 @agent_only
 def get_ticket_analytics(ticket: str) -> dict:
+    """One ticket's SLA timeline, reply-gap metrics, events and conversation summary.
+    Keys: has_sla, timeline (created, first response, hold, resolution), metrics,
+    events, summary. Durations are seconds, business hours under the ticket's SLA.
+    Agents who can read the ticket only."""
     frappe.has_permission("HD Ticket", "read", ticket, throw=True)
     details = frappe.db.get_value("HD Ticket", ticket, TICKET_FIELDS, as_dict=True)
     if not details:
@@ -109,6 +113,7 @@ def event_series(
     events = []
     gaps: dict[str, list[int]] = {"agent": [], "customer": []}
     names: dict[str, str] = {}
+    by_email = user_ids([m.sender for m in messages if m.sender])
     previous = None
     first_sent_seen = False
     for index, message in enumerate(messages):
@@ -146,7 +151,9 @@ def event_series(
             first_sent_seen = True
         if not is_description(index, message, details) and not is_first_response:
             if message.sender not in names:
-                names[message.sender] = frappe.utils.get_fullname(message.sender)
+                names[message.sender] = frappe.utils.get_fullname(
+                    by_email.get(message.sender, message.sender)
+                )
             events.append(
                 {
                     "side": (
@@ -228,7 +235,12 @@ def summary(
         "customer_messages": customer,
         "agent_messages": len(messages) - customer,
         "internal_comments": frappe.db.count(
-            "HD Ticket Comment", {"reference_ticket": ticket}
+            "Comment",
+            {
+                "reference_doctype": "HD Ticket",
+                "reference_name": ticket,
+                "comment_type": "Comment",
+            },
         ),
         "agents_involved": [
             get_user_info_for_avatar(user)

@@ -2,30 +2,36 @@
 # See license.txt
 
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 import frappe
 from frappe.client import set_value as client_set_value
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
+from frappe.utils import add_to_date, get_datetime, get_system_timezone, now_datetime
 
 from helpdesk.api.auth import get_user
-from helpdesk.helpdesk.doctype.hd_agent.hd_agent import update_agent_role
+from helpdesk.helpdesk.doctype.hd_agent.hd_agent import (
+    HDAgent,
+    reset_expired_availability,
+    update_agent_role,
+)
 from helpdesk.test_utils import (
+    create_user,
     make_agent,
     make_team,
     make_ticket,
     set_agent_availability,
     set_agent_status_enabled,
 )
+from helpdesk.utils import is_agent_manager
 
 
-class TestHDAgent(FrappeTestCase):
-    test_user = "test_user@test.com"
-
+class TestHDAgent(IntegrationTestCase):
     def setUp(self):
         # Frappe only resets the session user per class, so tests that switch user
         # leak into every later one. Reset both ends, as the rest of the suite does.
         frappe.set_user("Administrator")
-        make_agent(self.test_user, first_name="Test User")
+        self.test_user = make_agent("test_user@test.com", first_name="Test User")
         # Rollback is per-class, so availability leaks between tests. Reset to a
         # known status or "did this change?" assertions depend on test order.
         set_agent_availability(self.test_user, "Active")
@@ -47,8 +53,14 @@ class TestHDAgent(FrappeTestCase):
             value=availability,
         )
 
-    # a new agent defaults to the Active-category status (looked up, not hardcoded)
-    def test_new_agent_defaults_to_active_status(self):
+    # a new agent starts on the default from HD Settings
+    def test_a_deactivated_agent_record_keeps_administrator_a_manager(self):
+        make_agent("Administrator")
+        frappe.db.set_value("HD Agent", "Administrator", "is_active", 0)
+
+        self.assertTrue(is_agent_manager("Administrator"))
+
+    def test_new_agent_defaults_to_configured_status(self):
         agent = make_agent("defaults_active@test.com", first_name="Defaults Active")
 
         self.assertEqual(
@@ -61,8 +73,33 @@ class TestHDAgent(FrappeTestCase):
         with self.assertRaises(frappe.PermissionError):
             update_agent_role(self.test_user, "System Manager")
 
+    # saving an HD Agent grants its user the Agent role, so only managers may create one
+    def test_agent_cannot_make_another_user_an_agent(self):
+        user = create_user("not_an_agent@test.com").name
+        frappe.set_user(self.test_user)
+
+        with self.assertRaises(frappe.PermissionError):
+            frappe.get_doc(
+                {"doctype": "HD Agent", "user": user, "agent_name": "x"}
+            ).insert()
+
+        self.assertNotIn("Agent", frappe.get_roles(user))
+
     # the frontend now writes this straight through frappe.client.set_value, so a
     # plain agent must be able to save their own record without elevated rights
+    def test_availability_reaches_desk_users_only(self):
+        # the event names agents; the website room reaches portal sockets
+        agent = frappe.get_doc("HD Agent", self.test_user)
+        agent.availability = "Away"
+        with patch("frappe.publish_realtime") as publish:
+            agent.save()
+        rooms = [
+            call.kwargs["room"]
+            for call in publish.call_args_list
+            if call.args[0] == "agent_availability_updated"
+        ]
+        self.assertEqual(rooms, ["all"])
+
     def test_agent_can_set_own_availability(self):
         frappe.set_user(self.test_user)
 
@@ -102,12 +139,18 @@ class TestHDAgent(FrappeTestCase):
     # managers still administer everyone — the Agents settings page depends on it
     def test_manager_can_set_another_agents_availability(self):
         other = make_agent("managed_agent@test.com", first_name="Managed Agent")
+        # known starting point, so the write below is a real change
+        set_agent_availability(other, "Active")
         manager = make_agent("agent_manager@test.com", first_name="Agent Manager")
         frappe.get_doc("User", manager).add_roles("Agent Manager")
 
         self._set_availability_as(manager, other, "Away")
 
         self.assertEqual(frappe.db.get_value("HD Agent", other, "availability"), "Away")
+        # the stamp is what lets a login tell someone else changed it
+        self.assertEqual(
+            frappe.db.get_value("HD Agent", other, "availability_changed_by"), manager
+        )
 
     # reads stay open — presence dots and assignment pickers list every agent
     def test_agent_can_still_read_another_agent(self):
@@ -155,6 +198,8 @@ class TestHDAgent(FrappeTestCase):
         self.assertEqual(event, "agent_availability_updated")
         self.assertEqual(kwargs["data"]["agent"], agent.name)
         self.assertEqual(kwargs["data"]["availability"], "Away")
+        # the client uses this to tell its own change from one made for it
+        self.assertEqual(kwargs["data"]["changed_by"], frappe.session.user)
 
     def test_save_without_availability_change_is_not_published(self):
         set_agent_availability(self.test_user, "Away")
@@ -168,6 +213,16 @@ class TestHDAgent(FrappeTestCase):
 
         publish.assert_not_called()
 
+    def test_inserting_an_agent_is_not_published(self):
+        # a fresh email: make_agent skips an agent that already exists
+        email = f"{frappe.generate_hash(length=8)}@test.com"
+        with patch(
+            "helpdesk.helpdesk.doctype.hd_agent.hd_agent.publish_event"
+        ) as publish:
+            make_agent(email)
+
+        publish.assert_not_called()
+
     # the session payload (auth.get_user) carries the agent's current status, so
     # the frontend seeds availability without a dedicated round-trip
     def test_get_user_includes_availability(self):
@@ -178,6 +233,192 @@ class TestHDAgent(FrappeTestCase):
 
         self.assertEqual(result["availability"], "Away")
         self.assertIsNotNone(result["availability_changed_on"])
+        self.assertEqual(result["availability_changed_by"], "Administrator")
+
+    def _in_an_hour(self) -> str:
+        return str(add_to_date(now_datetime(), hours=1))
+
+    def _expires_on(self, agent: str):
+        return frappe.db.get_value("HD Agent", agent, "availability_expires_on")
+
+    def test_status_timer_must_be_in_the_future(self):
+        past = str(add_to_date(now_datetime(), minutes=-1))
+
+        with self.assertRaises(frappe.ValidationError):
+            set_agent_availability(self.test_user, "Away", past)
+
+    def _assert_expires_at(self, agent: str, expected):
+        stored = get_datetime(self._expires_on(agent)).replace(microsecond=0)
+        self.assertEqual(stored, get_datetime(expected).replace(microsecond=0))
+
+    def _end_of_today(self, agent: str):
+        return frappe.get_doc("HD Agent", agent).get_end_of_today()
+
+    # a new status starts on an end-of-day timer instead of inheriting the old one
+    def test_status_change_resets_the_timer_to_end_of_today(self):
+        set_agent_availability(self.test_user, "Away", self._in_an_hour())
+        agent = frappe.get_doc("HD Agent", self.test_user)
+        agent.availability = "Unavailable"
+        agent.save(ignore_permissions=True)
+
+        self._assert_expires_at(self.test_user, self._end_of_today(self.test_user))
+
+    # the exact payload agentStatus.ts submits for a status change
+    def test_client_set_value_status_change_defaults_to_end_of_today(self):
+        self._set_availability_as(self.test_user, self.test_user, "Away")
+
+        self._assert_expires_at(self.test_user, self._end_of_today(self.test_user))
+
+    # a timer sent with the status wins over the default
+    def test_status_change_keeps_a_timer_sent_with_it(self):
+        in_an_hour = self._in_an_hour()
+        set_agent_availability(self.test_user, "Away", in_an_hour)
+
+        self._assert_expires_at(self.test_user, in_an_hour)
+
+    # end of today is on the agent's clock, then stored in system time
+    def test_end_of_today_follows_the_agent_time_zone(self):
+        frappe.db.set_value("User", self.test_user, "time_zone", "Pacific/Kiritimati")
+        self.addCleanup(frappe.db.set_value, "User", self.test_user, "time_zone", None)
+
+        end = frappe.get_doc("HD Agent", self.test_user).get_end_of_today()
+
+        local_end = end.replace(tzinfo=ZoneInfo(get_system_timezone())).astimezone(
+            ZoneInfo("Pacific/Kiritimati")
+        )
+        self.assertEqual(
+            (local_end.hour, local_end.minute, local_end.second), (23, 59, 59)
+        )
+
+    # the timer resets to the default, so the default itself never has one
+    def test_default_status_never_keeps_a_timer(self):
+        set_agent_availability(self.test_user, "Active", self._in_an_hour())
+
+        self.assertIsNone(self._expires_on(self.test_user))
+
+    # the exact payload agentStatus.ts submits for a timer-only change
+    def test_client_set_value_sets_only_the_timer(self):
+        set_agent_availability(self.test_user, "Away")
+        frappe.set_user(self.test_user)
+
+        client_set_value(
+            doctype="HD Agent",
+            name=self.test_user,
+            fieldname={"availability_expires_on": self._in_an_hour()},
+        )
+
+        self.assertEqual(
+            frappe.db.get_value("HD Agent", self.test_user, "availability"), "Away"
+        )
+        # the session payload seeds the clock button without another request
+        self.assertIsNotNone(get_user()["availability_expires_on"])
+
+    # other tabs and devices have to see a timer-only change too
+    def test_timer_change_is_published(self):
+        agent = set_agent_availability(self.test_user, "Away")
+
+        with patch(
+            "helpdesk.helpdesk.doctype.hd_agent.hd_agent.publish_event"
+        ) as publish:
+            agent.availability_expires_on = self._in_an_hour()
+            agent.save(ignore_permissions=True)
+
+        publish.assert_called_once()
+        self.assertEqual(
+            publish.call_args[1]["data"]["availability_expires_on"],
+            agent.availability_expires_on,
+        )
+
+    def test_expired_status_resets_to_default(self):
+        expired = make_agent("expired_status@test.com", first_name="Expired")
+        running = make_agent("running_status@test.com", first_name="Running")
+        set_agent_availability(expired, "Away", self._in_an_hour())
+        set_agent_availability(running, "Away", self._in_an_hour())
+        self._expire_timer(expired)
+
+        reset_expired_availability()
+
+        self.assertEqual(
+            frappe.db.get_value("HD Agent", expired, "availability"), "Active"
+        )
+        self.assertIsNone(self._expires_on(expired))
+        # a timer that has not run out is left alone
+        self.assertEqual(
+            frappe.db.get_value("HD Agent", running, "availability"), "Away"
+        )
+        self.assertIsNotNone(self._expires_on(running))
+
+    def _expire_timer(self, agent: str):
+        # skip validation, a past timer can only come from time passing
+        frappe.db.set_value(
+            "HD Agent",
+            agent,
+            "availability_expires_on",
+            add_to_date(now_datetime(), minutes=-1),
+        )
+
+    # the scheduler queries first and loads later; a status picked in between
+    # has no timer and must survive
+    def test_expiry_skips_a_status_changed_since_the_query(self):
+        set_agent_availability(self.test_user, "Unavailable")
+
+        frappe.get_doc("HD Agent", self.test_user).expire_availability()
+
+        self.assertEqual(
+            frappe.db.get_value("HD Agent", self.test_user, "availability"),
+            "Unavailable",
+        )
+
+    # the agent set the timer, so the reset must not read as someone else's
+    def test_expiry_is_credited_to_the_agent(self):
+        set_agent_availability(self.test_user, "Away", self._in_an_hour())
+        self._expire_timer(self.test_user)
+
+        with patch(
+            "helpdesk.helpdesk.doctype.hd_agent.hd_agent.publish_event"
+        ) as publish:
+            reset_expired_availability()
+
+        self.assertEqual(
+            frappe.db.get_value("HD Agent", self.test_user, "availability_changed_by"),
+            self.test_user,
+        )
+        self.assertEqual(publish.call_args[1]["data"]["changed_by"], self.test_user)
+
+    def test_one_failing_expiry_does_not_block_the_rest(self):
+        failing = make_agent("failing_status@test.com", first_name="Failing")
+        set_agent_availability(failing, "Away", self._in_an_hour())
+        set_agent_availability(self.test_user, "Away", self._in_an_hour())
+        self._expire_timer(failing)
+        self._expire_timer(self.test_user)
+        original = HDAgent.reset_availability
+
+        def reset_or_fail(agent):
+            if agent.name == failing:
+                raise frappe.ValidationError
+            original(agent)
+
+        with (
+            patch.object(HDAgent, "reset_availability", reset_or_fail),
+            patch("helpdesk.helpdesk.doctype.hd_agent.hd_agent.frappe.log_error"),
+        ):
+            reset_expired_availability()
+
+        self.assertEqual(
+            frappe.db.get_value("HD Agent", self.test_user, "availability"), "Active"
+        )
+        self.assertEqual(
+            frappe.db.get_value("HD Agent", failing, "availability"), "Away"
+        )
+
+    # "Clear now" moves the agent to this, without another request
+    def test_get_user_includes_default_agent_status(self):
+        frappe.set_user(self.test_user)
+
+        self.assertEqual(
+            get_user()["default_agent_status"],
+            frappe.db.get_single_value("HD Settings", "default_agent_status"),
+        )
 
     def _make_assignment_rule(self, team_name: str, members: list[str], rule: str):
         team = make_team(team_name, members)
@@ -190,6 +431,15 @@ class TestHDAgent(FrappeTestCase):
             assignment_rule.reload()
         assignment_rule.last_user = None
         return assignment_rule
+
+    def test_round_robin_without_users_assigns_nobody(self):
+        agent = make_agent("rr_only@test.com", first_name="RR Only")
+        assignment_rule = self._make_assignment_rule(
+            "Test AR Empty", [agent], "Round Robin"
+        )
+        assignment_rule.users = []
+
+        self.assertIsNone(assignment_rule.get_user(make_ticket(subject="RR empty")))
 
     # Round Robin: away user is skipped, next user in list is picked
     def test_round_robin_skips_away_agent(self):
@@ -235,7 +485,7 @@ class TestHDAgent(FrappeTestCase):
                     "doctype": "HD Agent Status",
                     "agent_status": "Lunch",
                     "category": "Away",
-                    "enable": 1,
+                    "enabled": 1,
                     "status_order": 5,
                 }
             ).insert()

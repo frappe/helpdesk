@@ -1,9 +1,9 @@
-import { useTelemetry } from "frappe-ui/frappe";
+import { useTelemetry } from "@framework/ui";
 const APP = "helpdesk";
 
 interface CaptureOptions {
   data: {
-    [key: string]: string | number | boolean | object;
+    [key: string]: string | number | boolean | object | null;
   };
 }
 

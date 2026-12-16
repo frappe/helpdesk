@@ -8,6 +8,17 @@
     :placeholder="placeholder"
     @update:model-value="emit('update:modelValue', $event as string)"
   />
+  <Link
+    v-else-if="config.control === 'link'"
+    class="w-full"
+    variant="ghost"
+    :doctype="config.doctype!"
+    :filters="linkFilters(type)"
+    :model-value="(modelValue as string)"
+    :placeholder="placeholder"
+    :title="(modelValue as string)"
+    @update:model-value="emit('update:modelValue', ($event ?? '') as string)"
+  />
   <Combobox
     v-else-if="config.control === 'combobox'"
     class="w-full"
@@ -17,7 +28,6 @@
     :options="options"
     :placeholder="placeholder"
     @update:model-value="emit('update:modelValue', $event as string)"
-    @update:query="emit('search', $event)"
   >
     <template v-if="type === 'Assign Agent'" #item-prefix="{ item }">
       <Avatar size="xs" :image="item.image" :label="item.label" />
@@ -43,11 +53,11 @@
         v-if="selectedOptions.length"
         class="flex items-center gap-1.5 truncate"
       >
-        <TagChip
+        <Tag
           v-for="option in (selectedOptions as ActionOption[]).slice(0, 3)"
           :key="option.value"
-          :tag="option.label"
-          :color="colorToken(option.color)"
+          :label="option.label"
+          :color="option.color"
         />
         <span v-if="selectedOptions.length > 3" class="text-ink-gray-5">
           +{{ selectedOptions.length - 3 }}
@@ -84,14 +94,15 @@
 
 <script setup lang="ts">
 import { buildEditorExtensions } from "@/components/editor/config";
-import TagChip from "@/components/tag/TagChip.vue";
-import { colorToken } from "@/composables/useTags";
+import { useSavedReplyActionOptions } from "@/composables/useSavedReplyActionOptions";
 import { __ } from "@/translation";
 import { SavedReplyActionType } from "@/types";
+import { Link } from "@framework/ui";
+import { colorToken, Tag } from "@framework/ui/Tag";
 import { Avatar, Combobox, MultiSelect, Select } from "frappe-ui";
 import { Editor, EditorContent } from "frappe-ui/editor";
 import { computed } from "vue";
-import { ACTION_TYPES, type ActionOption } from "./actionTypes";
+import { ACTION_TYPES } from "./actionTypes";
 
 const props = defineProps<{
   type: SavedReplyActionType;
@@ -101,8 +112,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   "update:modelValue": [value: string | string[]];
-  search: [query: string];
 }>();
+
+const { linkFilters } = useSavedReplyActionOptions();
 
 const config = computed(() => ACTION_TYPES[props.type]);
 const placeholder = computed(() =>

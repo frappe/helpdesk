@@ -1,102 +1,111 @@
 <template>
-  <Sidebar
-    v-model:collapsed="collapsed"
-    :disable-collapse="mobile"
-    class="border-e border-outline-gray-1"
-    :class="{ '!bg-surface-base': mobile }"
-  >
-    <div class="flex h-full flex-col p-2">
-      <UserMenu :options="profileSettings" :is-collapsed="isCollapsed" />
+  <div class="relative flex h-full shrink-0">
+    <Sidebar
+      v-model:collapsed="collapsed"
+      :collapsible="!mobile"
+      class="peer/sidebar border-e border-outline-gray-1"
+      :class="{ '!bg-surface-base': mobile }"
+    >
+      <div class="flex h-full flex-col p-2">
+        <BrandMenu :options="profileSettings" :is-collapsed="isCollapsed" />
 
-      <ScrollArea class="mt-2 min-h-0 flex-1 -mx-2" viewport-class="px-2">
-        <template v-for="(section, index) in sections" :key="index">
-          <SidebarLabel
-            v-if="section.label"
-            divider
-            class="mt-4 my-1 select-none"
-            :class="section.collapsible && !isCollapsed && 'cursor-pointer'"
-            @click="section.collapsible && toggleSection(section.label)"
-          >
-            <span class="flex items-center gap-1.5 text-sm font-medium">
-              <span
-                class="lucide-chevron-right size-4 shrink-0 text-ink-gray-9 transition-transform duration-300 ease-in-out -ml-0.5"
-                :class="{ 'rotate-90': isSectionOpen(section.label) }"
-              />
-              <span class="truncate leading-snug">{{ section.label }}</span>
-            </span>
-          </SidebarLabel>
-          <nav
-            v-if="!section.label || isSectionOpen(section.label)"
-            class="flex flex-col gap-0.5"
-          >
-            <SidebarItem
-              v-for="item in section.items"
-              :key="item.key"
-              :id="item.id"
-              :label="__(item.label)"
-              :active="item.isActive"
-              :class="item.spacedTop && 'mt-4'"
-              @click="item.onClick && item.onClick()"
+        <ScrollArea class="mt-2 min-h-0 flex-1 -mx-2" viewport-class="px-2">
+          <template v-for="(section, index) in sections" :key="index">
+            <SidebarLabel
+              v-if="section.label"
+              divider
+              class="mt-4 my-1 select-none"
+              :class="section.collapsible && !isCollapsed && 'cursor-pointer'"
+              @click="section.collapsible && toggleSection(section.label)"
             >
-              <template #prefix>
+              <span class="flex items-center gap-1.5 text-sm font-medium">
                 <span
-                  class="relative grid size-4 shrink-0 place-items-center text-ink-gray-7"
-                >
-                  <component :is="item.icon" class="size-4" />
-                  <span
-                    v-if="item.key === 'notifications' && item.badge"
-                    class="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-surface-blue-5"
-                  />
-                </span>
-              </template>
-              <template #suffix>
-                <span
-                  v-if="item.shortcut"
-                  class="me-2 flex items-center gap-0.5 font-medium text-ink-gray-5"
-                >
-                  <component :is="device.modifierIcon" class="h-3 w-3" />
-                  <span class="text-sm">K</span>
-                </span>
-                <Badge
-                  v-else-if="item.badge"
-                  class="me-2"
-                  :label="item.badge > 9 ? '9+' : item.badge"
-                  theme="gray"
-                  variant="subtle"
+                  class="lucide-chevron-right size-4 shrink-0 text-ink-gray-9 transition-transform duration-300 ease-in-out -ml-0.5"
+                  :class="{ 'rotate-90': isSectionOpen(section.label) }"
                 />
-                <Dropdown
-                  v-else-if="item.view"
-                  side="right"
-                  align="start"
-                  :options="viewActions(item.view, viewDialogConfig)"
-                >
-                  <template #default="{ open }">
-                    <Button
-                      variant="ghost"
-                      icon="lucide-more-horizontal"
-                      class="me-1 !size-6 rounded !text-ink-gray-7"
-                      :class="
-                        open
-                          ? 'opacity-100'
-                          : 'opacity-0 group-hover/sidebar-item:opacity-100'
+                <span class="truncate leading-snug">{{ section.label }}</span>
+              </span>
+            </SidebarLabel>
+            <nav
+              v-if="!section.label || isSectionOpen(section.label)"
+              class="flex flex-col gap-0.5"
+            >
+              <SidebarItem
+                v-for="item in section.items"
+                :key="item.key"
+                :id="item.id"
+                :label="__(item.label)"
+                :active="item.isActive"
+                :class="item.spacedTop && 'mt-4'"
+                @click="item.onClick && item.onClick()"
+              >
+                <template #prefix>
+                  <span
+                    class="relative grid size-4 shrink-0 place-items-center text-ink-gray-7"
+                  >
+                    <component :is="item.icon" class="size-4" />
+                    <span
+                      v-if="
+                        isCollapsed &&
+                        item.key === 'notifications' &&
+                        item.badge
                       "
-                      @click.stop
+                      class="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-surface-gray-9"
                     />
-                  </template>
-                </Dropdown>
-              </template>
-            </SidebarItem>
-          </nav>
-        </template>
-      </ScrollArea>
+                  </span>
+                </template>
+                <template #suffix>
+                  <KeyboardShortcut
+                    v-if="item.shortcut"
+                    combo="Mod+K"
+                    class="me-2"
+                  />
+                  <Badge
+                    v-else-if="item.badge"
+                    class="me-2"
+                    :label="item.badge > 9 ? '9+' : item.badge"
+                    theme="gray"
+                    variant="subtle"
+                  />
+                  <Dropdown
+                    v-else-if="item.view"
+                    side="right"
+                    align="start"
+                    :options="viewActions(item.view, viewDialogConfig)"
+                  >
+                    <template #default="{ open }">
+                      <Button
+                        variant="ghost"
+                        icon="lucide-more-horizontal"
+                        class="me-1 !size-6 rounded-4 !text-ink-gray-7"
+                        :class="
+                          open
+                            ? 'opacity-100'
+                            : 'opacity-0 group-hover/sidebar-item:opacity-100'
+                        "
+                        @click.stop
+                      />
+                    </template>
+                  </Dropdown>
+                </template>
+              </SidebarItem>
+            </nav>
+          </template>
+        </ScrollArea>
 
-      <div class="mt-auto flex flex-col gap-2">
-        <slot name="footer" :is-collapsed="isCollapsed" />
-        <SidebarCollapseToggle v-if="!mobile" />
+        <div class="mt-auto flex flex-col gap-2">
+          <slot name="footer" :is-collapsed="isCollapsed" />
+          <UserMenu :options="userSettings" :is-collapsed="isCollapsed" />
+        </div>
       </div>
-    </div>
-  </Sidebar>
-  <CommandPalette v-if="!mobile && isPaletteAvailable" />
+    </Sidebar>
+    <SidebarEdge
+      v-if="!mobile"
+      :collapsed="isCollapsed"
+      @toggle="collapsed = !collapsed"
+    />
+  </div>
+  <HDCommandPalette v-if="!mobile" />
   <ViewModal
     v-if="viewDialogConfig.show"
     v-model="viewDialogConfig"
@@ -105,27 +114,23 @@
 </template>
 
 <script setup lang="ts">
-import CommandPalette from "@/components/command-palette/CommandPalette.vue";
-import {
-  isPaletteAvailable,
-  openPalette,
-} from "@/components/command-palette/useCommandPalette";
-import UserMenu from "@/components/UserMenu.vue";
+import HDCommandPalette from "@/components/command-palette/HDCommandPalette.vue";
+import { openPalette } from "@/components/command-palette/useCommandPalette";
+import BrandMenu from "@/components/BrandMenu.vue";
 import ViewModal from "@/components/ViewModal.vue";
-import { useDevice } from "@/composables";
 import { currentView, useView } from "@/composables/useView";
 import { useNotificationStore } from "@/stores/notification";
 import { useSidebarStore } from "@/stores/sidebar";
 import { useTelephonyStore } from "@/stores/telephony";
 import { __ } from "@/translation";
-import { getIcon, isCustomerPortal } from "@/utils";
+import { getIcon } from "@/utils";
 import {
   Badge,
   Button,
   Dropdown,
+  KeyboardShortcut,
   ScrollArea,
   Sidebar,
-  SidebarCollapseToggle,
   SidebarItem,
   SidebarLabel,
 } from "frappe-ui";
@@ -135,19 +140,18 @@ import type { RouteLocationRaw } from "vue-router";
 import { useRoute, useRouter } from "vue-router";
 import LucideBell from "~icons/lucide/bell";
 import LucideSearch from "~icons/lucide/search";
-import {
-  agentPortalSidebarOptions,
-  customerPortalSidebarOptions,
-} from "./layoutSettings";
+import { agentPortalSidebarOptions } from "./layoutSettings";
+import SidebarEdge from "./SidebarEdge.vue";
+import UserMenu from "./UserMenu.vue";
 
 const props = defineProps<{
   profileSettings: any[];
+  userSettings: any[];
   mobile?: boolean;
 }>();
 
 const route = useRoute();
 const router = useRouter();
-const device = useDevice();
 const notificationStore = useNotificationStore();
 const sidebarStore = useSidebarStore();
 const { isCallingEnabled } = storeToRefs(useTelephonyStore());
@@ -168,8 +172,7 @@ const collapsed = computed({
   set: (value) => sidebarStore.toggleExpanded(!value),
 });
 
-// The mobile drawer pins the sidebar open (disable-collapse), so it is never
-// visually collapsed even when the store says so.
+// The mobile drawer is never collapsed.
 const isCollapsed = computed(() => collapsed.value && !props.mobile);
 
 // Expanded/folded state of the collapsible view sections, keyed by label.
@@ -187,6 +190,7 @@ function toggleSection(label: string) {
 const activeItem = ref<string | null>(currentRouteKey());
 
 function currentRouteKey(): string | null {
+  if (route.name === "SuspendedEmails") return "TicketsAgent";
   return (route.query.view as string) || (route.name as string) || null;
 }
 
@@ -197,10 +201,7 @@ function selectItem(key: string, to: RouteLocationRaw, onSelect?: () => void) {
 }
 
 const navItems = computed(() => {
-  const options = isCustomerPortal.value
-    ? customerPortalSidebarOptions
-    : agentPortalSidebarOptions;
-  return options
+  return agentPortalSidebarOptions
     .filter((item) => isCallingEnabled.value || item.label !== __("Call Logs"))
     .map((option, index) => ({
       label: option.label,
@@ -208,7 +209,7 @@ const navItems = computed(() => {
       isActive: activeItem.value === option.to,
       onClick: () => selectItem(option.to, { name: option.to }),
       // Separate the nav group from the search/notification tools above it.
-      spacedTop: index === 0 && !isCustomerPortal.value,
+      spacedTop: index === 0,
       key: option.label,
     }));
 });
@@ -245,7 +246,6 @@ const notificationItem = computed(() =>
 );
 
 const mainItems = computed(() => {
-  if (isCustomerPortal.value) return navItems.value;
   const top = props.mobile
     ? [notificationItem.value]
     : [searchItem.value, notificationItem.value];
@@ -254,7 +254,7 @@ const mainItems = computed(() => {
 
 const sections = computed(() => {
   const result = [{ label: "", items: mainItems.value, collapsible: false }];
-  if (publicViews.value?.length && !isCustomerPortal.value) {
+  if (publicViews.value?.length) {
     result.push({
       label: __("Public Views"),
       items: parseViews(publicViews.value),

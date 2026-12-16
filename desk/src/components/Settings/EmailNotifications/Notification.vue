@@ -1,25 +1,9 @@
 <template>
-  <SettingsLayoutBase>
-    <template #title>
-      <div class="flex items-center">
-        <div
-          class="ps-5 pe-2 relative text-ink-gray-7 hover:opacity-70 min-h-8 flex items-center"
-        >
-          <button
-            type="button"
-            @click="internalOnBack"
-            class="absolute top-0 -start-[0.375rem] w-full h-full"
-          >
-            <span class="sr-only">{{ __("back to email event list") }}</span>
-            <LucideChevronLeft class="w-4.5 h-4.5 rtl:rotate-180" />
-          </button>
-          <h1 class="text-2xl-semibold">
-            {{ props.title }}
-          </h1>
-        </div>
-        <UnsavedBadge :show="unsavedChanges" />
-      </div>
-    </template>
+  <SettingsLayoutBase
+    :back-label="props.title"
+    :on-back="internalOnBack"
+    :dirty="unsavedChanges"
+  >
     <template #header-actions>
       <div
         :inert="notificationDataResource.loading"
@@ -62,7 +46,9 @@
               :required="true"
               :rows="10"
               v-model="content"
-              :oninput="() => setUnsavedChanges()"
+              @update:model-value="
+                (value) => setUnsavedChanges(undefined, value)
+              "
             />
             <div class="flex gap-x-1 items-start justify-between">
               <p class="text-sm text-ink-gray-7 leading-5">
@@ -133,7 +119,6 @@ import { createResource, Switch, LoadingIndicator, Button } from "frappe-ui";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import { disableSettingModalOutsideClick } from "../settingsModal";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
-import UnsavedBadge from "@/components/UnsavedBadge.vue";
 
 const props = defineProps<{
   title: string;
@@ -151,6 +136,7 @@ const content = defineModel<string>("content", { required: true });
 const enabled = defineModel<boolean>("enabled", { required: true });
 
 const unsavedChanges = ref(false);
+const slotFieldChanged = ref(false);
 const showUnsavedConfirm = ref(false);
 const showContentChangeConfirm = ref(false);
 
@@ -169,15 +155,25 @@ function setUnsavedChanges(
   newContent = content.value
 ) {
   unsavedChanges.value =
+    slotFieldChanged.value ||
     newEnabled !== notificationDataResource.data.enabled ||
     newContent !== notificationDataResource.data.content;
 }
+
+/** For fields a notification adds through `#formFields`, which this component
+ *  cannot diff itself. */
+function markUnsavedChanges() {
+  slotFieldChanged.value = true;
+  unsavedChanges.value = true;
+}
+
 function resetUnsavedChanges() {
   notificationDataResource.data = {
     ...notificationDataResource.data,
     enabled: enabled.value,
     content: content.value,
   };
+  slotFieldChanged.value = false;
   unsavedChanges.value = false;
 }
 function resetContent() {
@@ -209,6 +205,7 @@ watch(
 
 defineExpose({
   setUnsavedChanges,
+  markUnsavedChanges,
   resetUnsavedChanges,
 });
 </script>

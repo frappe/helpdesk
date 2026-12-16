@@ -5,7 +5,7 @@ import frappe
 from frappe import _
 from frappe.core.api.user_invitation import invite_by_email
 from frappe.model.document import Document
-from frappe.utils import validate_email_address
+from frappe.utils import get_user_by_email, validate_email_address
 
 from helpdesk.integrations.erpnext.utils import (
     cascade_rename,
@@ -17,9 +17,16 @@ from helpdesk.integrations.erpnext.utils import (
     sync_related_fields,
     validate_rename_conflict,
 )
-from helpdesk.utils import agent_only, get_customers, is_agent
+from helpdesk.utils import (
+    CUSTOMER_PORTAL_ROOT,
+    agent_manager_only,
+    agent_only,
+    get_customers,
+    is_agent,
+)
 
-CUSTOMER_ROLES = ("HD Customer", "HD Customer Manager")
+MANAGER_ROLE = "HD Customer Manager"
+CUSTOMER_ROLES = ("HD Customer", MANAGER_ROLE)
 
 
 class HDCustomer(Document):
@@ -109,6 +116,13 @@ class HDCustomer(Document):
             if contact.is_manager == was_manager.get(contact.contact_name):
                 continue
             self.sync_contact_role(contact)
+        # demote removed managers too
+        remaining = {contact.contact_name for contact in self.contacts}
+        for contact_name, is_manager in was_manager.items():
+            if is_manager and contact_name not in remaining:
+                self.sync_contact_role(
+                    frappe._dict(contact_name=contact_name, is_manager=0)
+                )
 
     def sync_contact_role(self, contact):
         """Grant the manager/member role to a single contact's user in one save."""
@@ -116,16 +130,19 @@ class HDCustomer(Document):
         if not user:
             return
         user_doc = frappe.get_doc("User", user)
+        roles_before = {r.role for r in user_doc.roles}
         if contact.is_manager:
-            user_doc.append_roles("HD Customer Manager", "HD Customer")
+            user_doc.append_roles(MANAGER_ROLE, "HD Customer")
         else:
             user_doc.append_roles("HD Customer")
             if not self.is_manager_in_other_customers(contact.contact_name):
                 user_doc.set(
                     "roles",
-                    [r for r in user_doc.roles if r.role != "HD Customer Manager"],
+                    [r for r in user_doc.roles if r.role != MANAGER_ROLE],
                 )
-        user_doc.save(ignore_permissions=True)
+        # skip the costly user save when roles are already in sync
+        if {r.role for r in user_doc.roles} != roles_before:
+            user_doc.save(ignore_permissions=True)
 
     def is_manager_in_other_customers(self, contact_name: str) -> bool:
         """Whether the contact manages a customer other than this one. If yes, dont demote the role, just remove the is_manager check."""
@@ -159,7 +176,7 @@ class HDCustomer(Document):
         # fallback to email if user is not set for the contact
         email = frappe.get_value("Contact", contact_name, "email_id")
         if email:
-            if user := frappe.db.exists("User", email):
+            if user := get_user_by_email(email):
                 frappe.db.set_value("Contact", contact_name, "user", user)
             return user
         elif throw_error:
@@ -171,6 +188,9 @@ class HDCustomer(Document):
     @frappe.read_only()
     @agent_only
     def get_contacts(self):
+        """The customer's contacts with their details; primary first, then managers.
+        Each has email, phone, image, last active, manager and primary flags, and open
+        or paused ticket count. Agents only."""
         contact_names = [contact.contact_name for contact in self.contacts]
         details = self.get_contact_details(contact_names)
         ticket_counts = self.get_pending_ticket_counts(contact_names)
@@ -203,7 +223,15 @@ class HDCustomer(Document):
         rows = frappe.get_all(
             "Contact",
             filters={"name": ["in", contact_names]},
-            fields=["name", "email_id", "mobile_no", "phone", "image", "user"],
+            fields=[
+                "name",
+                "full_name",
+                "email_id",
+                "mobile_no",
+                "phone",
+                "image",
+                "user",
+            ],
         )
         return {row.name: row for row in rows}
 
@@ -236,11 +264,14 @@ class HDCustomer(Document):
         return {row.name: row.last_active for row in rows}
 
     @frappe.whitelist()
-    def add_contacts(self, contacts: str | list, role: str = "HD Customer") -> dict:
+    def add_contacts(
+        self, contacts: str | list, role: str = "HD Customer", invite: bool = True
+    ) -> dict:
         """Add contacts that already have a linked user; invite the rest by email.
 
         Each entry can be a Contact name or an email address. Returns the
         contact names added directly and the result of the sent invitations.
+        With `invite` off, contacts without a user are added too, and nobody is emailed.
         """
         self.validate_contact_update_permission(role)
         entries = frappe.parse_json(contacts) if isinstance(contacts, str) else contacts
@@ -250,7 +281,11 @@ class HDCustomer(Document):
         added, to_invite = [], []
         for entry in entries:
             contact_name, email = self.resolve_contact_entry(entry)
-            if contact_name and self.get_user(contact_name, throw_error=False):
+            if not invite and not contact_name:
+                frappe.throw(_("No contact has the email {0}").format(email))
+            if contact_name and (
+                not invite or self.get_user(contact_name, throw_error=False)
+            ):
                 if self.add_contact(contact_name, role):
                     added.append(contact_name)
             else:
@@ -288,7 +323,7 @@ class HDCustomer(Document):
             "contacts",
             {
                 "contact_name": contact_name,
-                "is_manager": role == "HD Customer Manager",
+                "is_manager": role == MANAGER_ROLE,
             },
         )
         return True
@@ -301,7 +336,7 @@ class HDCustomer(Document):
 
     def set_primary(self, contact_name: str) -> None:
         """Make a contact the primary contact, ensuring it is a manager member."""
-        self.add_contact(contact_name, "HD Customer Manager")
+        self.add_contact(contact_name, MANAGER_ROLE)
         self.primary_contact = contact_name
 
     def clear_primary(self) -> None:
@@ -324,7 +359,7 @@ class HDCustomer(Document):
             response = invite_by_email(
                 item["email"],
                 roles=[role],
-                redirect_to_path="/helpdesk",
+                redirect_to_path=CUSTOMER_PORTAL_ROOT,
                 app_name="helpdesk",
                 **params,
             )
@@ -334,12 +369,13 @@ class HDCustomer(Document):
 
     @frappe.whitelist()
     @frappe.read_only()
+    @agent_manager_only
     def get_pending_invites(self):
-        if "Agent Manager" not in frappe.get_roles():
-            frappe.throw(
-                _("You do not have permission to access this resource"),
-                frappe.PermissionError,
-            )
+        """Pending helpdesk invitations to this customer: email, inviter, date, roles.
+        Agent managers only."""
+        return self.list_pending_invitations()
+
+    def list_pending_invitations(self) -> list[dict]:
         pending_invites = frappe.db.get_all(
             "User Invitation",
             filters={
@@ -354,23 +390,27 @@ class HDCustomer(Document):
                 "creation",
             ],
         )
-        res = []
-        for pending_invitation in pending_invites:
-            roles = frappe.db.get_all(
+        roles = {invitation.name: [] for invitation in pending_invites}
+        if roles:
+            for row in frappe.db.get_all(
                 "User Role",
-                fields=["role"],
-                filters={"parent": pending_invitation.name},
-            )
-            res.append(
-                {
-                    "name": pending_invitation.name,
-                    "email": pending_invitation.email,
-                    "invited_by": pending_invitation.invited_by,
-                    "invited_on": pending_invitation.creation,
-                    "roles": [r.role for r in roles],
-                }
-            )
-        return res
+                fields=["parent", "role"],
+                filters={
+                    "parenttype": "User Invitation",
+                    "parent": ["in", list(roles)],
+                },
+            ):
+                roles[row.parent].append(row.role)
+        return [
+            {
+                "name": invitation.name,
+                "email": invitation.email,
+                "invited_by": invitation.invited_by,
+                "invited_on": invitation.creation,
+                "roles": roles[invitation.name],
+            }
+            for invitation in pending_invites
+        ]
 
     def after_insert(self):
         if should_sync_with_erpnext() and not self.flags.get("ignore_erpnext_sync"):
@@ -397,7 +437,13 @@ class HDCustomer(Document):
         )
         erp_doc.flags.ignore_erpnext_sync = True
         erp_doc.insert(ignore_permissions=True)
-        frappe.db.set_value("HD Customer", self.name, "erpnext_customer", erp_doc.name)
+        frappe.db.set_value(
+            "HD Customer",
+            self.name,
+            "erpnext_customer",
+            erp_doc.name,
+            update_modified=False,
+        )
 
     def on_update(self):
         if not should_sync_with_erpnext() or self.flags.get("ignore_erpnext_sync"):
@@ -465,20 +511,12 @@ def permission_query(user: str) -> str:
 
 
 def has_permission(doc: Document, ptype: str, user: str) -> bool:
-    """Per-record access for HD Customer.
-
-    Members of a customer can read it; only managers can write or delete it.
-    Agents are unrestricted; non-members are denied.
-    """
+    """Members only read; managers write through `helpdesk.api.customer`."""
     if is_agent(user):
         return True
-
-    membership = get_customer_membership(doc.name, user)
-    if not membership:
-        return False
     if ptype in ("write", "delete"):
-        return bool(membership.get("is_manager"))
-    return True
+        return False
+    return bool(get_customer_membership(doc.name, user))
 
 
 def get_customer_membership(customer: str, user: str) -> dict | None:
@@ -487,3 +525,10 @@ def get_customer_membership(customer: str, user: str) -> dict | None:
         if member.get("name") == customer:
             return member
     return None
+
+
+def is_customer_manager(customer: str | None, user: str | None = None) -> bool:
+    if not customer:
+        return False
+    membership = get_customer_membership(customer, user or frappe.session.user)
+    return bool(membership and membership.get("is_manager"))

@@ -9,7 +9,7 @@
       <Tooltip :text="contact.data?.name || contact.data?.email_id">
         <div class="flex min-w-0 items-center gap-1.5 w-fit max-w-[65%]">
           <p
-            class="min-h-[1lh] cursor-pointer truncate text-lg font-medium text-ink-gray-7 hover:text-ink-gray-9"
+            class="min-h-[1lh] cursor-pointer truncate text-md font-medium text-ink-gray-7 hover:text-ink-gray-9"
             @click="openContact(contact.data?.name)"
           >
             {{ contact.data?.name || contact.data?.email_id }}
@@ -29,9 +29,7 @@
           #{{ ticket.doc.name }}
         </p>
         <div class="flex items-center">
-          <span>{{
-            ticket.doc.via_customer_portal ? __("via Portal") : __("via Email")
-          }}</span>
+          <span>{{ __("via {0}", [__(ticket.doc.source || "Email")]) }}</span>
         </div>
       </div>
     </div>
@@ -51,11 +49,12 @@
 </template>
 
 <script setup lang="ts">
-import { useShortcut } from "@/composables/shortcuts";
+import { useShortcut } from "@helpdesk/shared/shortcuts";
 import { useTelephonyStore } from "@/stores/telephony";
 import { useUserStore } from "@/stores/user";
 import { TicketContactSymbol, TicketSymbol } from "@/types";
-import { copyToClipboard, openContact } from "@/utils";
+import { openContact } from "@/utils";
+import { copyToClipboard } from "@helpdesk/shared/utils";
 import { Avatar, Button, Tooltip } from "frappe-ui";
 import { storeToRefs } from "pinia";
 import { computed, inject, ref } from "vue";
@@ -63,7 +62,7 @@ import PhoneIcon from "../icons/PhoneIcon.vue";
 import SetContactPhoneModal from "../ticket/SetContactPhoneModal.vue";
 
 const telephonyStore = useTelephonyStore();
-const { getUser } = useUserStore();
+const { getUserByEmail } = useUserStore();
 const { isCallingEnabled } = storeToRefs(telephonyStore);
 const showPhoneModal = ref(false);
 
@@ -73,9 +72,7 @@ const contact = inject(TicketContactSymbol)!;
 const contactImage = computed(() => {
   if (!contact.value?.data) return "";
   const email = contact.value?.data?.email_id ?? "";
-  return (
-    contact.value?.data?.image || (email && getUser(email)?.user_image) || ""
-  );
+  return contact.value?.data?.image || getUserByEmail(email)?.user_image || "";
 });
 
 const callContact = () => {

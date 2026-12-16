@@ -16,8 +16,12 @@ requires = ["flit_core >=3.4,<4"]
 build-backend = "flit_core.buildapi"
 
 [tool.bench.frappe-dependencies]
-frappe = ">=16.0.0-dev,<18.0.0"
+frappe = ">=17.0.0-dev,<18.0.0"
 telephony = ">=0.0.1,<1.0.0"
+
+# TODO: on the version-16 and version-15 branches, set whatsapp to ">=1.7.0,<2.0.0" (released 1.x tags).
+[tool.bench.optional-frappe-dependencies]
+whatsapp = ">=2.0.0-dev,<3.0.0"
 
 [tool.bench.assets]
 build_dir = "./desk"

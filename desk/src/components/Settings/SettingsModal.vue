@@ -1,6 +1,7 @@
 <template>
   <Dialog
-    v-model:open="show"
+    :open="show"
+    @update:open="(open) => (open || !isCloudOverlayOpen()) && (show = open)"
     size="5xl"
     bare
     :dismissible="!disableSettingModalOutsideClick"
@@ -11,21 +12,22 @@
         :style="{ height: 'calc(100vh - 8rem)' }"
       >
         <div
-          class="flex-col rounded-l-lg w-56 shrink-0 ps-1 py-1 bg-surface-sidebar overflow-y-auto hide-scrollbar"
+          :ref="revealActiveGroup"
+          class="flex-col rounded-l-6 w-56 shrink-0 ps-1 py-1 bg-surface-sidebar overflow-y-auto hide-scrollbar"
         >
           <h1
-            class="h-7.5 px-2 py-[7px] my-[3px] flex cursor-pointer gap-1.5 text-xs-medium text-ink-gray-5 transition-all duration-300 ease-in-out sticky top-0 z-10 bg-surface-sidebar ml-1"
+            class="h-7.5 px-2 py-[7px] my-[3px] flex cursor-pointer gap-1.5 text-xs-medium text-ink-gray-5 transition-all duration-300 ease-in-out sticky -top-1 z-10 bg-surface-sidebar ml-1"
           >
             {{ __("Account") }}
           </h1>
-          <div v-for="tab in tabs" class="last:mb-2">
+          <div v-for="tab in tabs" data-settings-group class="last:mb-2">
             <div v-if="!tab.noborder" class="mx-2 my-2.5"></div>
 
             <div
               v-if="!tab.hideLabel"
-              class="h-7.5 px-2 py-[7px] my-[3px] flex cursor-pointer gap-1.5 text-xs-medium text-ink-gray-5 transition-all duration-300 ease-in-out sticky top-0 z-10 bg-surface-sidebar ml-1"
+              class="h-7.5 px-2 py-[7px] my-[3px] flex cursor-pointer gap-1.5 text-xs-medium text-ink-gray-5 transition-all duration-300 ease-in-out sticky -top-1 z-10 bg-surface-sidebar ml-1"
             >
-              <Tooltip :text="__(tab.label)" placement="right">
+              <Tooltip :text="__(tab.label)" side="right">
                 <span class="truncate">{{ __(tab.label) }}</span>
               </Tooltip>
             </div>
@@ -34,7 +36,10 @@
               <button
                 v-for="item in tab.items"
                 :key="item.label"
-                class="flex h-7 w-full items-center gap-2 rounded px-2 py-[7px]"
+                :aria-current="
+                  activeTab?.label == item.label ? 'page' : undefined
+                "
+                class="flex h-7 w-full items-center gap-2 rounded-4 px-2 py-[7px]"
                 :class="[
                   activeTab?.label == item.label
                     ? 'bg-surface-elevation-3 shadow-sm'
@@ -46,7 +51,7 @@
                   :is="item.icon"
                   class="h-4 w-4 text-ink-gray-7 shrink-0"
                 />
-                <Tooltip :text="__(item.label)" placement="right">
+                <Tooltip :text="__(item.label)" side="right">
                   <span class="text-p-sm text-ink-gray-8 truncate">
                     {{ __(item.label) }}
                   </span>
@@ -102,10 +107,21 @@ import {
 } from "./settingsModal";
 
 const show: ModelRef<boolean> = defineModel();
+const isCloudOverlayOpen = () =>
+  !!document.querySelector("fc-cloud-settings[overlay-open]");
 
 const showConfirmDialog = ref(false);
 
+// runs once per open: opened on a low tab (e.g. Billing), show its whole group
+function revealActiveGroup(nav) {
+  nav
+    ?.querySelector("[aria-current=page]")
+    ?.closest("[data-settings-group]")
+    ?.scrollIntoView({ block: "nearest" });
+}
+
 function onTabChange(tab) {
+  if (tab.label === activeTab.value?.label) return;
   if (!disableSettingModalOutsideClick.value) {
     activeTab.value = tab;
     return;

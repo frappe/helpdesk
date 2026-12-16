@@ -2,7 +2,7 @@
   <!-- Full-bleed white section, so the block reads as one box with a gray top
        and a white bottom rather than a card floating inside another card -->
   <div class="border-t border-outline-gray-1 bg-surface-base">
-    <div class="flex h-8 items-center gap-1.5 ps-3.5 pe-1.5 text-sm">
+    <div class="flex h-8 items-center gap-1.5 ps-[18px] pe-1.5 text-sm">
       <LucideMessageSquare class="size-3 shrink-0 text-ink-gray-6" />
       <span class="shrink-0 text-ink-gray-6">{{ __("Comment") }}</span>
       <Button
@@ -22,13 +22,13 @@
     >
       <template #default>
         <EditorContent
-          class="prose prose-v3 [--prose-font-size:13px] max-w-none max-h-[140px] min-h-16 overflow-y-auto px-3.5 py-2"
+          class="prose prose-v3 [--prose-font-size:13px] max-w-none max-h-[140px] min-h-16 overflow-y-auto px-[18px] py-2"
         />
       </template>
     </Editor>
     <!-- Fixed height so the reset button appearing doesn't grow the footer -->
     <div
-      class="flex h-9 items-center gap-2 ps-3.5 pe-1.5 pb-2 text-xs text-ink-gray-5"
+      class="flex h-9 items-center gap-2 ps-[18px] pe-1.5 pb-2 text-xs text-ink-gray-5"
     >
       <span class="cursor-default">
         {{ __("Visible to your team only, never sent to the customer.") }}
@@ -75,10 +75,6 @@ const isEdited = computed(
 // Same editor the Comment tab uses: rich text with @-mentions
 const { dropdown: agentDropdown } = storeToRefs(useAgentStore());
 const extensions = buildEditorExtensions({
-  mentions: () =>
-    (agentDropdown.value ?? []).map((a: { label: string; value: string }) => ({
-      id: a.value,
-      label: a.label,
-    })),
+  mentions: () => agentDropdown.value ?? [],
 });
 </script>

@@ -35,6 +35,9 @@ export const useAuthStore = defineStore("auth", () => {
   );
 
   const userId: ComputedRef<string> = computed(() => user__.value.user_id);
+  const userEmail: ComputedRef<string> = computed(
+    () => user__.value.user_email
+  );
   const userImage: ComputedRef<string> = computed(
     () => user__.value.user_image
   );
@@ -49,14 +52,20 @@ export const useAuthStore = defineStore("auth", () => {
   const availabilityChangedOn: ComputedRef<string> = computed(
     () => user__.value.availability_changed_on || ""
   );
+  const availabilityChangedBy: ComputedRef<string> = computed(
+    () => user__.value.availability_changed_by || ""
+  );
+  const availabilityExpiresOn: ComputedRef<string> = computed(
+    () => user__.value.availability_expires_on || ""
+  );
+  const defaultAgentStatus: ComputedRef<string> = computed(
+    () => user__.value.default_agent_status || ""
+  );
   const timezone: ComputedRef<string> = computed(() => user__.value.time_zone);
   const userTeams: ComputedRef<string[]> = computed(
     () => user__.value.user_teams
   );
   const language: ComputedRef<string> = computed(() => user__.value.language);
-  const personaCaptured: ComputedRef<boolean> = computed(
-    () => !!user__.value.persona_captured
-  );
 
   function sessionUser() {
     const cookies = new URLSearchParams(document.cookie.split("; ").join("&"));
@@ -89,15 +98,18 @@ export const useAuthStore = defineStore("auth", () => {
     reloadUser,
     userFirstName,
     userId,
+    userEmail,
     userImage,
     userName,
     username,
     availability,
     availabilityChangedOn,
+    availabilityChangedBy,
+    availabilityExpiresOn,
+    defaultAgentStatus,
     timezone,
     userTeams,
     language,
-    personaCaptured,
     user,
     logout,
   };

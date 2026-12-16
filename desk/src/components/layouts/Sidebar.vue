@@ -1,15 +1,12 @@
 <template>
-  <AppSidebar :profile-settings="profileSettings">
+  <AppSidebar :profile-settings="profileSettings" :user-settings="userSettings">
     <template #footer="{ isCollapsed }">
-      <!-- The Sidebar container already has p-2; the extra px-2 only fits when
-      expanded. Collapsed, it would squeeze the banners' icon buttons to 0. -->
-      <div
-        class="flex flex-col gap-2"
-        :class="isCollapsed ? 'items-center' : 'px-2'"
-      >
+      <div class="flex flex-col gap-2" :class="isCollapsed && 'items-center'">
+        <TrialCard :is-sidebar-collapsed="isCollapsed" />
         <TrialBanner
-          v-if="isFCSite && !isCustomerPortal"
+          v-if="isFCSite && !isCloudSettingsAvailable()"
           :isSidebarCollapsed="isCollapsed"
+          :afterUpgrade="() => capture('upgrade_plan_from_trial_banner')"
         />
         <GettingStartedBanner
           v-if="showOnboardingBanner"
@@ -17,26 +14,34 @@
           appName="helpdesk"
         />
         <CustomerPortalPermissionBanner
-          v-if="showPermissionNoticeBanner"
+          v-if="isBannerVisible('customer_portal_permission')"
+          :isSidebarCollapsed="isCollapsed"
+        />
+        <TicketFieldPermissionBanner
+          v-if="isBannerVisible('ticket_field_permission')"
+          :isSidebarCollapsed="isCollapsed"
+        />
+        <TicketSourceBanner
+          v-if="isBannerVisible('ticket_source')"
           :isSidebarCollapsed="isCollapsed"
         />
       </div>
       <SidebarItem
-        v-if="isOnboardingStepsCompleted && !isCustomerPortal"
-        :label="__('Help')"
-        :icon="HelpIcon"
-        :on-click="
-          () => {
-            showHelpModal = minimize ? true : !showHelpModal;
-            minimize = !showHelpModal;
-          }
-        "
+        v-if="canSendTrialFeedback"
+        :label="__('Feedback')"
+        icon="lucide-message-square"
+        :on-click="() => (showTrialFeedbackModal = true)"
       />
     </template>
   </AppSidebar>
 
   <SettingsModal v-model="showSettingsModal" />
+  <AvailabilityDialog v-model:open="showAvailabilityDialog" start-custom />
   <ShortcutsModal v-model="showShortcutsModal" />
+  <TrialFeedbackModal
+    v-if="showTrialFeedbackModal"
+    v-model="showTrialFeedbackModal"
+  />
   <HelpModal
     v-if="showHelpModal"
     v-model="showHelpModal"
@@ -58,12 +63,25 @@
 
 <script setup lang="ts">
 import HDLogo from "@/assets/logos/HDLogo.vue";
-import { FrappeCloudIcon, InviteCustomer } from "@/components/icons";
-import CustomerPortalPermissionBanner from "@/components/layouts/CustomerPortalPermissionBanner.vue";
+import {
+  ArticleIcon,
+  FrappeCloudIcon,
+  InviteCustomer,
+} from "@/components/icons";
+import CustomerPortalPermissionBanner from "@/components/banners/CustomerPortalPermissionBanner.vue";
+import TicketFieldPermissionBanner from "@/components/banners/TicketFieldPermissionBanner.vue";
+import TicketSourceBanner from "@/components/banners/TicketSourceBanner.vue";
+import AvailabilityDialog from "@/components/AvailabilityDialog.vue";
 import ShortcutsModal from "@/components/modals/ShortcutsModal.vue";
+import TrialFeedbackModal from "@/components/modals/TrialFeedbackModal.vue";
 import SettingsModal from "@/components/Settings/SettingsModal.vue";
-import { confirmLoginToFrappeCloud } from "@/composables/fc";
+import {
+  confirmLoginToFrappeCloud,
+  isCloudSettingsAvailable,
+} from "@/composables/fc";
 import { useApps } from "@/composables/useApps";
+import { useAvailabilityMenu } from "@/composables/availabilityMenu";
+import { useBanners } from "@/composables/useBanners";
 import { useScreenSize } from "@/composables/screen";
 import { showNewContactModal } from "@/pages/contact/dialogState";
 import {
@@ -72,10 +90,9 @@ import {
   showEmailBox,
 } from "@/pages/ticket/modalStates";
 import { useAuthStore } from "@/stores/auth";
-import { useConfigStore } from "@/stores/config";
 import { capture } from "@/telemetry";
-import { isCustomerPortal } from "@/utils";
-import { call, SidebarItem, toast, useTheme } from "frappe-ui";
+import { CUSTOMER_PORTAL_ROOT } from "@/utils";
+import { call, SidebarItem, toast } from "frappe-ui";
 import {
   GettingStartedBanner,
   HelpModal,
@@ -84,21 +101,21 @@ import {
   showHelpModal,
   TrialBanner,
   useOnboarding,
-} from "frappe-ui/frappe";
+  useTelemetry,
+} from "@framework/ui";
 
 import { HelpIcon } from "frappe-ui/icons";
 import { computed, h, markRaw, onMounted, ref } from "vue";
+import { useThemeMenuItem } from "@helpdesk/shared/themeMenu";
 import { useRouter } from "vue-router";
 import AppSidebar from "./AppSidebar.vue";
+import TrialCard from "./TrialCard.vue";
 import { showShortcutsModal } from "./layoutSettings";
 
-import { useShortcut } from "@/composables/shortcuts";
+import { useShortcut } from "@helpdesk/shared/shortcuts";
 import { __ } from "@/translation";
-import FileText from "~icons/lucide/file-text";
 import Globe from "~icons/lucide/globe";
 import LucideKeyboard from "~icons/lucide/keyboard";
-import LucideMoon from "~icons/lucide/moon";
-import LucideSun from "~icons/lucide/sun";
 import LucideMail from "~icons/lucide/mail";
 import MailOpen from "~icons/lucide/mail-open";
 import MessageCircle from "~icons/lucide/message-circle";
@@ -108,6 +125,7 @@ import UserPen from "~icons/lucide/user-pen";
 import LucideUserPlus from "~icons/lucide/user-plus";
 
 import {
+  openBillingSettings,
   setActiveSettingsTab,
   showSettingsModal,
 } from "../Settings/settingsModal";
@@ -116,88 +134,101 @@ const { isMobileView } = useScreenSize();
 
 const router = useRouter();
 const authStore = useAuthStore();
-const configStore = useConfigStore();
+const { isVisible: isBannerVisible, banner } = useBanners();
+
+// during a running trial; feedback is sent through Pulse, so it needs telemetry on
+const telemetry = useTelemetry();
+const showTrialFeedbackModal = ref(false);
+const canSendTrialFeedback = computed(() => {
+  const trial = banner("trial")?.trial;
+  return Boolean(trial) && trial.state !== "Ended" && telemetry.isEnabled;
+});
 
 const { appsMenuOption } = useApps();
-const { currentTheme, toggleTheme } = useTheme();
-
-const themeMenuItem = computed(() => ({
-  label: __("Toggle theme"),
-  icon: currentTheme.value === "dark" ? LucideSun : LucideMoon,
-  onClick: () => toggleTheme(),
-}));
+const themeMenuItem = useThemeMenuItem();
+const showAvailabilityDialog = ref(false);
+const { availabilityMenuItem } = useAvailabilityMenu(
+  () => (showAvailabilityDialog.value = true)
+);
 
 const isFCSite = ref(window.is_fc_site);
 
-const customerPortalDropdown = computed(() => [
-  themeMenuItem.value,
+const helpMenuOption = computed(() => ({
+  label: __("Help"),
+  icon: HelpIcon,
+  submenu: [
+    {
+      label: __("Help center"),
+      icon: "lucide-graduation-cap",
+      condition: () => isOnboardingStepsCompleted.value,
+      onClick: () => {
+        showHelpModal.value = minimize.value ? true : !showHelpModal.value;
+        minimize.value = !showHelpModal.value;
+      },
+    },
+    {
+      label: __("Docs"),
+      icon: "lucide-book-open",
+      onClick: () => window.open("https://docs.frappe.io/helpdesk"),
+    },
+    {
+      label: __("Support"),
+      icon: "lucide-life-buoy",
+      onClick: () => window.open("https://t.me/frappedesk"),
+    },
+  ],
+}));
+
+const profileSettings = computed(() => [
   {
-    group: __("Danger"),
+    group: __("App"),
     hideLabel: true,
-    items: [
+    options: [
+      appsMenuOption.value,
       {
-        label: __("Log out"),
-        icon: "lucide-log-out",
-        onClick: () => authStore.logout(),
+        label: __("Customer portal"),
+        icon: "lucide-users",
+        onClick: () => window.open(CUSTOMER_PORTAL_ROOT),
+      },
+      isCloudSettingsAvailable()
+        ? {
+            label: __("Manage billing"),
+            icon: "lucide-credit-card",
+            onClick: openBillingSettings,
+          }
+        : {
+            label: __("Login to Frappe Cloud"),
+            icon: FrappeCloudIcon,
+            onClick: () => confirmLoginToFrappeCloud(),
+            condition: () => !isMobileView.value && window.is_fc_site,
+          },
+      {
+        label: __("Shortcuts"),
+        icon: h(LucideKeyboard),
+        onClick: () => (showShortcutsModal.value = true),
+      },
+      {
+        label: __("Settings"),
+        icon: "lucide-settings",
+        onClick: () => (showSettingsModal.value = true),
       },
     ],
   },
+  { group: __("Help"), hideLabel: true, options: [helpMenuOption.value] },
 ]);
 
-const agentPortalDropdown = computed(() => [
-  appsMenuOption.value,
+const userSettings = computed(() => [
   {
-    label: __("Customer portal"),
-    icon: "lucide-users",
+    label: __("My settings"),
+    icon: "lucide-circle-user",
     onClick: () => {
-      const path = router.resolve({ name: "TicketsCustomer" });
-      window.open(path.href);
+      setActiveSettingsTab("Profile");
+      showSettingsModal.value = true;
     },
   },
-  {
-    icon: "lucide-life-buoy",
-    label: __("Support"),
-    onClick: () => window.open("https://t.me/frappedesk"),
-  },
-  {
-    icon: "lucide-book-open",
-    label: __("Docs"),
-    onClick: () => window.open("https://docs.frappe.io/helpdesk"),
-  },
-  {
-    label: __("Login to Frappe Cloud"),
-    icon: FrappeCloudIcon,
-    onClick: () => confirmLoginToFrappeCloud(),
-    condition: () => !isMobileView.value && window.is_fc_site,
-  },
-  {
-    label: __("Shortcuts"),
-    icon: h(LucideKeyboard),
-    onClick: () => (showShortcutsModal.value = true),
-  },
-  {
-    label: __("Settings"),
-    icon: "lucide-settings",
-    onClick: () => (showSettingsModal.value = true),
-  },
-  {
-    group: __("Danger"),
-    hideLabel: true,
-    items: [
-      {
-        label: __("Log out"),
-        icon: "lucide-log-out",
-        onClick: () => authStore.logout(),
-      },
-    ],
-  },
+  ...(authStore.hasAgentRecord ? [availabilityMenuItem.value] : []),
+  themeMenuItem.value,
 ]);
-
-const profileSettings = computed(() => {
-  return isCustomerPortal.value
-    ? customerPortalDropdown.value
-    : agentPortalDropdown.value;
-});
 
 const logo = h(
   HDLogo,
@@ -207,20 +238,8 @@ const logo = h(
   null
 );
 
-const showPermissionNoticeBanner = computed(() => {
-  return (
-    !isCustomerPortal.value &&
-    (authStore.isManager || authStore.isAdmin) &&
-    configStore.showCustomerPortalPermissionNotice
-  );
-});
-
 const showOnboardingBanner = computed(() => {
-  return (
-    !isCustomerPortal.value &&
-    !isOnboardingStepsCompleted.value &&
-    authStore.isManager
-  );
+  return !isOnboardingStepsCompleted?.value && authStore.isManager;
 });
 
 const steps = [
@@ -309,7 +328,7 @@ const steps = [
     name: "first_article",
     title: __("Create an article"),
     completed: false,
-    icon: markRaw(FileText),
+    icon: markRaw(ArticleIcon),
     onClick: async () => {
       const generalCategory = await getGeneralCategory();
       router.push({
@@ -348,8 +367,8 @@ const steps = [
     completed: false,
     icon: markRaw(Globe),
     onClick: () => {
-      window.open("/helpdesk/my-tickets", "_blank");
-      updateOnboardingStep("explore_customer_portal");
+      window.open(CUSTOMER_PORTAL_ROOT, "_blank");
+      updateOnboardingStep?.("explore_customer_portal");
       minimize.value = true;
     },
   },
@@ -436,14 +455,14 @@ const showIntermediateModal = ref(false);
 const currentStep = ref({});
 
 const { isOnboardingStepsCompleted, setUp, updateOnboardingStep } =
-  useOnboarding("helpdesk");
+  useOnboarding("helpdesk") ?? {};
 
 async function handleFirstTicketNavigation() {
   const ticket = await getFirstTicket();
 
   if (!ticket) {
     router.push({ name: "TicketAgentNew" });
-    updateOnboardingStep("create_first_ticket", false); // reset the step as first ticket is not created
+    updateOnboardingStep?.("create_first_ticket", false); // reset the step as first ticket is not created
     toast.error(
       __("Please create a new ticket to proceed with the next step.")
     );
@@ -483,7 +502,7 @@ async function getGeneralCategory() {
 
 function setUpOnboarding() {
   if (!authStore.isManager) return;
-  setUp(steps);
+  setUp?.(steps);
   useShortcut({ key: "h", meta: true }, () => {
     showHelpModal.value = !showHelpModal.value;
   });
@@ -491,9 +510,13 @@ function setUpOnboarding() {
 
 onMounted(() => {
   setUpOnboarding();
-  if (isCustomerPortal.value) return;
   useShortcut({ key: ",", meta: true }, () => {
     showSettingsModal.value = !showSettingsModal.value;
   });
+  // back from provider sign-in: the Email Accounts panel reads ?email_oauth itself
+  if (router.currentRoute.value.query.email_oauth) {
+    setActiveSettingsTab("Email Accounts");
+    showSettingsModal.value = true;
+  }
 });
 </script>

@@ -11,7 +11,9 @@
   "user_image",
   "is_active",
   "availability",
-  "availability_changed_on"
+  "availability_changed_on",
+  "availability_changed_by",
+  "availability_expires_on"
  ],
  "fields": [
   {
@@ -42,21 +44,37 @@
    "label": "Image"
   },
   {
+   "depends_on": "eval:!doc.__islocal",
    "fieldname": "availability",
    "fieldtype": "Link",
    "label": "Availability",
    "options": "HD Agent Status"
   },
   {
+   "depends_on": "eval:!doc.__islocal",
    "fieldname": "availability_changed_on",
    "fieldtype": "Datetime",
    "label": "Availability Changed On",
    "read_only": 1
+  },
+  {
+   "depends_on": "eval:!doc.__islocal",
+   "fieldname": "availability_changed_by",
+   "fieldtype": "Link",
+   "label": "Availability Changed By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "depends_on": "availability_expires_on",
+   "fieldname": "availability_expires_on",
+   "fieldtype": "Datetime",
+   "label": "Availability Expires On"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-07-27 16:57:56.129699",
+ "modified": "2026-12-03 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
  "name": "HD Agent",
@@ -75,7 +93,6 @@
    "write": 1
   },
   {
-   "create": 1,
    "delete": 1,
    "email": 1,
    "export": 1,
@@ -89,6 +106,7 @@
  ],
  "row_format": "Dynamic",
  "search_fields": "agent_name",
+ "show_title_field_in_link": 1,
  "sort_field": "modified",
  "sort_order": "DESC",
  "states": [],

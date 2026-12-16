@@ -64,12 +64,7 @@
               <!-- 9px = the Link triggers' 8px padding + 1px border, so chips
                  and the add button start on the same column as the values -->
               <div class="min-w-0 flex-1 py-0.5 ps-[9px]">
-                <Tags
-                  doctype="HD Ticket"
-                  :name="ticket.doc?.name"
-                  :tags="ticket.doc?._user_tags"
-                  @change="onTagsChange"
-                />
+                <TicketTags />
               </div>
             </div>
           </div>
@@ -101,20 +96,23 @@
         <!-- Recent / Similar Tickets -->
         <template v-if="showRecentSimilarTickets">
           <div v-for="section in sections" :key="section.label">
+            <!-- rows carry py-3 for their hover background, so the header and
+                 list give that space back to match the other sections -->
             <Section
               :label="section.label"
               :tooltip="section.tooltipMessage"
               :hideLabel="section.hideLabel"
+              header-class="pb-2.5"
               v-model:opened="openedSections[section.key]"
             >
-              <ul class="divide-y divide-outline-gray-1 pb-4 pt-0">
+              <ul class="divide-y divide-outline-gray-1">
                 <li
                   v-for="t in section.tickets"
                   :key="t.name"
                   @click="openTicket(t.name)"
                 >
                   <div
-                    class="-mx-2 cursor-pointer rounded px-2 py-3 transition-colors hover:bg-surface-gray-2"
+                    class="-mx-2 cursor-pointer rounded-4 px-2 py-3 transition-colors hover:bg-surface-gray-2"
                   >
                     <p
                       class="font-base mb-2 truncate text-sm text-ink-gray-9 max-w-[70%]"
@@ -127,7 +125,7 @@
                         <span class="">{{ "#" + t.name }}</span>
                       </p>
                       <span
-                        class="font-base shrink-0 rounded-sm px-2 py-0.5 text-xs"
+                        class="font-base shrink-0 rounded-1 px-2 py-0.5 text-xs"
                         :class="getStatusColor(t.status as string)"
                       >
                         {{ t.status }}
@@ -148,14 +146,13 @@
 </template>
 
 <script setup lang="ts">
-import { parseField } from "@/composables/formCustomisation";
+import { parseField } from "@/composables/fieldDependsOn";
 import { useNotifyTicketUpdate } from "@/composables/realtime";
-import { useShortcut } from "@/composables/shortcuts";
+import { useShortcut } from "@helpdesk/shared/shortcuts";
 import { getMeta } from "@/stores/meta";
 import { useTicketStatusStore } from "@/stores/ticketStatus";
 import { __ } from "@/translation.ts";
 import {
-  ActivitiesSymbol,
   AssigneeSymbol,
   CustomizationSymbol,
   FieldValue,
@@ -167,17 +164,16 @@ import { dayjs } from "frappe-ui";
 import { computed, inject, ref } from "vue";
 import FieldLabel from "../FieldLabel.vue";
 import Section from "../Section.vue";
-import Tags from "../tag/Tags.vue";
 import TicketField from "../TicketField.vue";
 import AssignTo from "./AssignTo.vue";
 import TicketContact from "./TicketContact.vue";
 import TicketFeedback from "./TicketFeedback.vue";
 import TicketSLA from "./TicketSLA.vue";
+import TicketTags from "./TicketTags.vue";
 
 const ticket = inject(TicketSymbol)!;
 const assignees = inject(AssigneeSymbol)!;
 const customizations = inject(CustomizationSymbol)!;
-const activities = inject(ActivitiesSymbol)!;
 const recentSimilarTickets = inject(RecentSimilarTicketsSymbol)!;
 const { getFields, getField } = getMeta("HD Ticket");
 const { notifyTicketUpdate } = useNotifyTicketUpdate(ticket.value?.name);
@@ -192,16 +188,21 @@ const coreFields = computed(() => {
   if (!fieldsMeta || fieldsMeta.length === 0) {
     return [];
   }
-  return CORE_FIELDS.map((fieldname) => {
-    let field = getField(fieldname);
-    if (!field) return null;
-    field = parseField(field, ticket.value.doc);
-    // cant handle required depends on as we directly set the value in DB on change
-    field["required"] = field.reqd;
-    const formatted = getFieldInFormat(field, field);
-    formatted["visible"] = true;
-    return formatted;
-  }).filter(Boolean);
+  const shown = new Set(
+    (customizations.value.data?.fields || []).map((f) => f.fieldname)
+  );
+  return CORE_FIELDS.filter((f) => shown.has(f))
+    .map((fieldname) => {
+      let field = getField(fieldname);
+      if (!field) return null;
+      field = parseField(field, ticket.value.doc);
+      // cant handle required depends on as we directly set the value in DB on change
+      field["required"] = field.reqd;
+      const formatted = getFieldInFormat(field, field);
+      formatted["visible"] = true;
+      return formatted;
+    })
+    .filter(Boolean);
 });
 
 const customFields = computed(() => {
@@ -211,7 +212,7 @@ const customFields = computed(() => {
   }
 
   if (!customizations.value.data || customizations.value.loading) return [];
-  let customFields = customizations.value.data?.custom_fields || [];
+  let customFields = customizations.value.data?.fields || [];
   const excludedFields = [...CORE_FIELDS, "subject", "status"];
   customFields = customFields.filter(
     (f) => !excludedFields.includes(f.fieldname)
@@ -322,7 +323,7 @@ function getFieldInFormat(fieldTemplate, fieldMeta) {
     options: fieldMeta?.options || "",
     placeholder:
       fieldTemplate.placeholder ||
-      `Set ${fieldMeta?.label || fieldTemplate.fieldname}...`,
+      __("Set {0}...", [__(fieldMeta?.label || fieldTemplate.fieldname)]),
     readonly: Boolean(fieldMeta.read_only),
     disabled: Boolean(fieldMeta.read_only),
     url_method: fieldTemplate.url_method || "",
@@ -352,20 +353,12 @@ function handleFieldUpdate(
     { [fieldname]: value },
     {
       onSuccess: () => {
-        // TODO: emit the event for notification to listeners
         if (fieldname === "agent_group") {
           assignees.value.reload();
         }
-        activities.value.reload();
       },
     }
-
-    //show error toast
   );
-}
-
-function onTagsChange() {
-  activities.value.reload();
 }
 
 const fieldRefs = ref<Record<string, any>>({});

@@ -3,26 +3,23 @@
     <template #default>
       <div class="flex flex-col gap-4">
         <p class="text-p-base text-ink-gray-8">
-          {{
-            __(
-              "All comments and emails from both tickets will be merged into the selected ticket"
-            )
-          }}
-          <span class="whitespace-nowrap font-semibold">
-            #{{ ticket.name
-            }}<Popover
-              trigger="hover"
-              :hoverDelay="0.25"
-              :placement="isRtl ? 'left' : 'right'"
-              class="!inline-flex align-middle ms-1 -mt-1"
-            >
-              <template #target>
-                <FeatherIcon name="info" class="size-4 cursor-pointer" />
+          <template v-for="(part, index) in summaryParts" :key="index">
+            <span v-if="part.isTicket" class="font-semibold">{{
+              part.text
+            }}</span>
+            <template v-else>{{ part.text }}</template>
+          </template>
+          <span class="whitespace-nowrap">
+            <HoverCard :hoverDelay="250" :side="isRtl ? 'left' : 'right'">
+              <template #trigger>
+                <LucideInfo
+                  class="size-4 cursor-pointer !inline-flex align-middle ms-1 -mt-1"
+                />
               </template>
 
-              <template #body-main>
+              <template #default>
                 <div
-                  class="text-sm text-ink-gray-6 p-2.5 bg-surface-base rounded-md max-w-[30rem] whitespace-pre-wrap leading-5"
+                  class="text-sm text-ink-gray-6 p-2.5 bg-surface-base rounded-5 max-w-[30rem] whitespace-pre-wrap leading-5"
                 >
                   <span class="text-p-base">
                     {{
@@ -37,7 +34,7 @@
                       {{ __(condition.text) }}
                       <code
                         v-if="condition.code"
-                        class="bg-surface-gray-2 rounded-md px-1 py-0.5"
+                        class="bg-surface-gray-2 rounded-5 px-1 py-0.5"
                       >
                         {{ __(condition.code) }}
                       </code>
@@ -45,7 +42,7 @@
                   </ul>
                 </div>
               </template>
-            </Popover>
+            </HoverCard>
           </span>
         </p>
 
@@ -54,7 +51,7 @@
           doctype="HD Ticket"
           :placeholder="__('Select Ticket')"
           :filters="getDefaultFilters()"
-          :label="__('Ticket')"
+          :label="__('Move into ticket')"
           :page-length="10"
           :value="targetTicket"
           :show-description="true"
@@ -69,14 +66,19 @@
         />
         <!-- banner -->
         <div
-          class="flex items-center gap-2 rounded-md p-2 ring-1 ring-outline-elevation-2"
+          class="flex items-center gap-2 rounded-5 p-2 ring-1 ring-outline-elevation-2"
         >
           <TriangleAlert
             class="h-6 w-5 w-min-5 w-max-5 min-h-5 max-w-5 text-ink-yellow-5"
           />
 
           <div class="text-wrap text-sm text-ink-gray-7">
-            {{ __("This action is irreversible.") }}
+            <template v-for="(part, index) in warningParts" :key="index">
+              <span v-if="part.isTicket" class="font-semibold">{{
+                part.text
+              }}</span>
+              <template v-else>{{ part.text }}</template>
+            </template>
           </div>
         </div>
       </div>
@@ -86,7 +88,9 @@
         class="w-full"
         variant="solid"
         :label="
-          targetTicket ? `Merge with ticket #${targetTicket} ` : 'Select Ticket'
+          targetTicket
+            ? __('Merge into #{0}', [targetTicket])
+            : __('Pick a ticket')
         "
         :loading="mergeTicket.loading"
         :icon-left="targetTicket && LucideMerge"
@@ -97,17 +101,19 @@
 </template>
 
 <script setup lang="ts">
+import LucideInfo from "~icons/lucide/info";
 import { Link } from "@/components";
 import { __ } from "@/translation";
 import { HDTicket } from "@/types/doctypes";
+import { getErrorMessage } from "@/utils";
 import {
-  Dialog,
   createListResource,
   createResource,
-  Popover,
+  Dialog,
+  HoverCard,
   toast,
 } from "frappe-ui";
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import LucideMerge from "~icons/lucide/merge";
 import TriangleAlert from "~icons/lucide/triangle-alert";
 // interface P
@@ -136,6 +142,10 @@ const mergeConditions = [
     code: "is_merged === 0",
   },
   {
+    text: "Ticket must not be a WhatsApp ticket.",
+    code: "source !== 'WhatsApp'",
+  },
+  {
     text: "Source and target tickets which are to be merged cannot be the same.",
   },
   {
@@ -151,6 +161,7 @@ const mergeConditions = [
 interface Filter {
   status_category: [string, string[] | string];
   is_merged: number;
+  source: string[];
   name: string[];
   customer?: any;
   raised_by?: [string, string[] | string];
@@ -160,6 +171,7 @@ function getDefaultFilters() {
   const filters: Filter = {
     status_category: ["in", ["Open", "Paused"]],
     is_merged: 0,
+    source: ["!=", "WhatsApp"],
     name: ["!=", props.ticket.name],
   };
   // if part of an organization show all tickets of the organization
@@ -173,8 +185,36 @@ function getDefaultFilters() {
   return filters;
 }
 
+function boldTicketNumbers(message: string) {
+  return message
+    .split(/(#\d+)/)
+    .map((text, index) => ({ text, isTicket: index % 2 === 1 }));
+}
+
 const targetTicket = ref(null);
 const subject = ref(null);
+
+const summaryParts = computed(() =>
+  boldTicketNumbers(
+    targetTicket.value
+      ? __(
+          "Everything in #{0} (messages, comments and files) will move into #{1}.",
+          [props.ticket.name, targetTicket.value]
+        )
+      : __("Pick a ticket below. Everything in #{0} will move into it.", [
+          props.ticket.name,
+        ])
+  )
+);
+
+const warningParts = computed(() =>
+  boldTicketNumbers(
+    __(
+      "#{0} will be closed, and the customer will get an email saying so. You can't undo this.",
+      [props.ticket.name]
+    )
+  )
+);
 
 const mergeTicket = createResource({
   url: "helpdesk.helpdesk.doctype.hd_ticket.api.merge_ticket",
@@ -200,6 +240,15 @@ const mergeTicket = createResource({
     );
     targetTicket.value = null;
   },
+  onError: (error: any) => {
+    // A lost response (e.g. a proxy timeout) has no exc_type, yet the merge may have landed.
+    toast.error(
+      error.exc_type
+        ? getErrorMessage(error)
+        : __("Could not confirm the merge. Reloading the ticket.")
+    );
+    emit("update");
+  },
 });
 
 const getTicketSubject = createListResource({
@@ -215,6 +264,13 @@ const getTicketSubject = createListResource({
   },
 });
 
+function handleTicketMerge() {
+  mergeTicket.submit({
+    source: props.ticket.name,
+    target: targetTicket.value,
+  });
+}
+
 watch(
   () => targetTicket.value,
   (newValue) => {
@@ -229,12 +285,12 @@ watch(
   }
 );
 
-function handleTicketMerge() {
-  mergeTicket.submit({
-    source: props.ticket.name,
-    target: targetTicket.value,
-  });
-}
+watch(
+  () => props.ticket.is_merged,
+  (isMerged) => {
+    if (isMerged) showDialog.value = false;
+  }
+);
 </script>
 
 <style scoped></style>
