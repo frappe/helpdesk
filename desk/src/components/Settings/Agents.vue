@@ -1,7 +1,11 @@
 <template>
   <SettingsLayoutBase
     :title="__('Agents')"
-    :description="__('Add, manage agents and assign roles to them.')"
+    :description="
+      __(
+        'Add agents, set their working hours and roles. Point at the tags to see the hours.'
+      )
+    "
   >
     <template #header-actions>
       <Button
@@ -67,13 +71,6 @@
           </template>
         </Dropdown>
       </div>
-      <p class="mt-2 text-p-sm text-ink-gray-6">
-        {{
-          __(
-            'An agent works when any of their working hours work. An agent with no working hours ("Any time") gets tickets at any hour.'
-          )
-        }}
-      </p>
     </template>
     <template #content>
       <div class="grow">
@@ -101,27 +98,30 @@
               : 'Add one to get started.'
           "
         />
-        <!-- Agent List -->
+        <!-- Agent List: rows bleed 0.5rem past the text so the hover sits outside it -->
         <div
-          class="w-full"
+          class="-mx-2"
           v-if="!agents.loading && Boolean(agents.data?.length)"
         >
           <div
-            class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 text-sm text-ink-gray-5"
+            class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-2 text-sm text-ink-gray-5"
             :class="COLUMNS"
           >
-            <div class="text-p-sm">{{ __("Agent name") }}</div>
+            <div class="text-p-sm">{{ __("Agent") }}</div>
             <div class="hidden text-p-sm md:block">
               {{ __("Working hours") }}
             </div>
+            <div v-if="isManager" class="hidden text-p-sm md:block">
+              {{ __("Role") }}
+            </div>
           </div>
-          <hr class="mt-2" />
+          <hr class="mx-2 mt-2" />
           <div v-for="(agent, index) in agents.data" :key="agent.agent_name">
             <div
-              class="group grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-4 py-2.5"
+              class="group grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-4 px-2 py-2.5 hover:bg-surface-sidebar"
               :class="COLUMNS"
             >
-              <div class="flex min-w-0 items-center gap-x-3">
+              <div class="flex min-w-0 items-center gap-x-2.5">
                 <Avatar
                   :image="agent.user_image"
                   :label="agent.agent_name"
@@ -129,7 +129,9 @@
                 />
                 <div class="min-w-0">
                   <div class="flex items-center gap-2">
-                    <p class="min-w-0 break-words text-base md:truncate">
+                    <p
+                      class="min-w-0 break-words text-base-medium text-ink-gray-8 md:truncate"
+                    >
                       {{ agent.agent_name }}
                     </p>
                     <Badge
@@ -139,53 +141,65 @@
                       variant="subtle"
                     />
                   </div>
-                  <div class="mt-1 truncate text-base text-ink-gray-6">
+                  <div class="mt-0.5 truncate text-sm text-ink-gray-5">
                     {{ agent.email }}
                   </div>
                 </div>
               </div>
               <!-- narrow: name and menu on top, hours and role on a row under them; md: grid cells again -->
               <div
-                class="col-span-2 flex flex-wrap items-center justify-between gap-2 md:contents"
+                class="col-span-2 flex items-center justify-between gap-2 md:contents"
               >
-                <WorkingHoursSelect
-                  class="w-fit max-w-full md:col-start-2 md:row-start-1"
+                <AgentWorkingHours
+                  class="md:col-start-2 md:row-start-1"
                   :model-value="recordsOf(agent)"
                   :records="workingHoursList.data || []"
-                  :empty-label="__('Any time')"
-                  :aria-label="__('Working hours of {0}', [agent.agent_name])"
+                  :label="__('Working hours of {0}', [agent.agent_name])"
                   @update:model-value="setWorkingHours(agent, $event)"
                 />
                 <div
                   v-if="isManager"
-                  class="ms-auto flex justify-end md:col-start-3 md:row-start-1"
+                  class="flex shrink-0 md:col-start-3 md:row-start-1"
                 >
-                  <Dropdown
-                    :options="getRoles(agent.name)"
-                    :label="getUserRole(agent.name)"
-                    :button="{
-                      label: getUserRole(agent.name),
-                      iconRight: 'lucide-chevron-down',
-                      iconLeft:
-                        getUserRole(agent.name) === 'Agent'
-                          ? 'lucide-user'
-                          : getUserRole(agent.name) === 'Manager'
-                          ? 'lucide-briefcase'
-                          : null,
-                    }"
-                    align="end"
-                  />
+                  <Dropdown :options="getRoles(agent.name)" align="end">
+                    <template #default="{ open }">
+                      <!-- -ms-1.5 puts the text under the Role header; only the hover fill bleeds -->
+                      <button
+                        type="button"
+                        class="-ms-1.5 flex h-7 items-center gap-1 rounded-4 px-1.5 text-base text-ink-gray-7 hover:bg-surface-gray-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 md:group-hover:bg-surface-gray-3"
+                        :class="{ 'bg-surface-gray-3': open }"
+                        :aria-label="
+                          __('Role of {0}: {1}', [
+                            agent.agent_name,
+                            getUserRole(agent.name) || __('none'),
+                          ])
+                        "
+                      >
+                        {{ getUserRole(agent.name) }}
+                        <span
+                          class="lucide-chevron-down size-3.5 text-ink-gray-5"
+                          aria-hidden="true"
+                        />
+                      </button>
+                    </template>
+                  </Dropdown>
                 </div>
               </div>
               <div
                 class="col-start-2 row-start-1 flex justify-end md:col-start-4"
               >
                 <Dropdown :options="getOptions(agent)" :key="agent" align="end">
-                  <Button icon="lucide-more-horizontal" variant="ghost" />
+                  <!-- md: shown on row hover or focus, and while its menu is open -->
+                  <Button
+                    icon="lucide-more-horizontal"
+                    variant="ghost"
+                    :aria-label="__('More for {0}', [agent.agent_name])"
+                    class="md:opacity-0 md:focus-visible:opacity-100 md:group-focus-within:opacity-100 md:group-hover:opacity-100 data-[state=open]:opacity-100"
+                  />
                 </Dropdown>
               </div>
             </div>
-            <hr v-if="index !== agents.data.length - 1" />
+            <hr v-if="index !== agents.data.length - 1" class="mx-2" />
           </div>
           <!-- Load More Button -->
           <div class="flex justify-center">
@@ -214,17 +228,17 @@ import { useAuthStore } from "@/stores/auth";
 import { useUserStore } from "@/stores/user";
 import { __ } from "@/translation";
 import { Avatar, Button, call, Dropdown, toast } from "frappe-ui";
-import { h, onUnmounted } from "vue";
+import { h, onUnmounted, watch } from "vue";
 import AgentIcon from "../icons/AgentIcon.vue";
 import { activeFilter, useAgents } from "./agents";
 import { setActiveSettingsTab } from "./settingsModal";
-import WorkingHoursSelect from "./WorkingHours/WorkingHoursSelect.vue";
+import AgentWorkingHours from "./WorkingHours/AgentWorkingHours.vue";
 import { recordsOf, useWorkingHoursList } from "./WorkingHours/workingHours";
 
-// Fixed role and menu tracks, so the header and every row share the same columns.
-const COLUMNS = "md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7.5rem_1.75rem]";
+// Fixed tracks, so the header and every row share the same columns (mock A).
+const COLUMNS = "md:grid-cols-[minmax(0,1fr)_15rem_7rem_1.75rem]";
 
-const { getUserRole, updateUserRoleCache } = useUserStore();
+const { users, getUserRole, updateUserRoleCache } = useUserStore();
 const { isManager } = useAuthStore();
 
 const agentStore = useAgents();
@@ -341,6 +355,20 @@ const dropdownOptions = [
     },
   },
 ];
+
+// The users store loads once per page, so an agent added since then has no role in it.
+let usersReloaded = false;
+watch(
+  () => agents.data,
+  (list) => {
+    if (usersReloaded || !list?.some((agent) => !getUserRole(agent.name))) {
+      return;
+    }
+    usersReloaded = true;
+    users.reload();
+  },
+  { immediate: true }
+);
 
 onUnmounted(() => {
   agents.filters = {};

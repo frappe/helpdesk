@@ -68,33 +68,66 @@ for (const [label, viewport] of [
     await expect(dialog.getByTitle(ravi.agent_name, { exact: true })).toContainText("· 1 agent");
   });
 
-  test(`an agent gets two working hours from Settings › Agents (${label})`, async ({ page, api }) => {
+  test(`Settings › Agents shows the first name and "+2", lists all hours on hover (${label})`, async ({ page, api }) => {
+    if (viewport) await page.setViewportSize(viewport);
+    const names = [
+      await createRecord(api, "Morning", "08:00:00", "17:00:00"),
+      await createRecord(api, "Evening", "16:00:00", "00:00:00"),
+      await createRecord(api, "Weekend", "10:00:00", "18:00:00"),
+    ];
+    const kenji = await createAgent(api, "Kenji");
+    await api.update("HD Agent", kenji.name, { working_hours: names.map((working_hours) => ({ working_hours })) });
+
+    await page.goto("/helpdesk/tickets");
+    const dialog = await openSettings(page, "Agents");
+    await dialog.getByPlaceholder("Search", { exact: true }).fill(kenji.agent_name);
+    const cell = dialog.getByRole("group", { name: `Working hours of ${kenji.agent_name}` });
+    await expect(cell).toContainText(names[0]);
+    await expect(cell).toContainText("+2");
+    await expect(cell).not.toContainText(names[1]);
+
+    await cell.getByRole("button").hover();
+    // reka hides its role="tooltip" copy from the a11y tree, so read the visible popper
+    const tooltip = page.locator("[data-reka-popper-content-wrapper]");
+    for (const name of names) await expect(tooltip).toContainText(name);
+    await expect(tooltip).toContainText("Mon 08:00–17:00");
+  });
+
+  test(`Settings › Agents adds and removes working hours from the checkbox list (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const morning = await createRecord(api, "Morning", "08:00:00", "17:00:00");
     const evening = await createRecord(api, "Evening", "16:00:00", "00:00:00");
     const nina = await createAgent(api, "Nina");
 
     await page.goto("/helpdesk/tickets");
-    const dialog = await openSettings(page, "Agents");
+    let dialog = await openSettings(page, "Agents");
     await dialog.getByPlaceholder("Search", { exact: true }).fill(nina.agent_name);
-    const hours = dialog.getByRole("group", { name: `Working hours of ${nina.agent_name}` });
-    await expect(hours).toContainText("Any time");
+    let cell = dialog.getByRole("group", { name: `Working hours of ${nina.agent_name}` });
+    await expect(cell).toContainText("Any time");
 
-    for (const record of [morning, evening]) {
-      await hours.getByRole("button", { name: "+ Add" }).click();
-      await page.getByRole("menuitem", { name: record }).click();
-    }
-    await expect(hours).not.toContainText("Any time");
+    await cell.getByRole("button").click();
+    await page.getByRole("checkbox", { name: morning }).check();
+    await page.getByRole("checkbox", { name: evening }).check();
     await expect.poll(() => linkedHours(api, nina.name)).toEqual([morning, evening].sort());
-
-    await hours.getByRole("button", { name: `Remove ${morning}` }).click();
+    await page.getByRole("checkbox", { name: morning }).uncheck();
     await expect.poll(() => linkedHours(api, nina.name)).toEqual([evening]);
+    await expect(page.getByRole("button", { name: "New working hours" })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await page.reload();
+    dialog = await openSettings(page, "Agents");
+    await dialog.getByPlaceholder("Search", { exact: true }).fill(nina.agent_name);
+    cell = dialog.getByRole("group", { name: `Working hours of ${nina.agent_name}` });
+    await expect(cell).toContainText(evening);
+    await expect(cell).not.toContainText("Any time");
+    await expect(cell).not.toContainText(morning);
 
     // linked elsewhere while this list is stale: removing Evening here keeps Morning
     await api.update("HD Agent", nina.name, {
       working_hours: [{ working_hours: evening }, { working_hours: morning }],
     });
-    await hours.getByRole("button", { name: `Remove ${evening}` }).click();
+    await cell.getByRole("button").click();
+    await page.getByRole("checkbox", { name: evening }).uncheck();
     await expect.poll(() => linkedHours(api, nina.name)).toEqual([morning]);
   });
 }
