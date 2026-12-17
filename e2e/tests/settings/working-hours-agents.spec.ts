@@ -37,8 +37,9 @@ for (const [label, viewport] of [
     await page.goto("/helpdesk/tickets");
     const dialog = await openSettings(page, "Working Hours");
     await dialog.getByRole("button", { name: new RegExp(morning) }).click();
-    const heading = dialog.getByRole("heading", { name: /^Agents/ });
-    await expect(heading).toContainText("· 0");
+    const removeButtons = dialog.getByRole("region", { name: "Agents" }).getByRole("button", { name: /^Remove / });
+    await expect(removeButtons).toHaveCount(0);
+    await expect(dialog.getByLabel("Search agents")).toHaveCount(0);
 
     await dialog.getByRole("button", { name: "Add agents" }).click();
     const add = page.getByRole("dialog", { name: "Add agents" });
@@ -49,7 +50,8 @@ for (const [label, viewport] of [
     await expect(add.getByText(/is also on/)).toHaveCount(0);
     await add.getByRole("button", { name: "Add 2 agents" }).click();
     await expect(add).toBeHidden();
-    await expect(heading).toContainText("· 2");
+    await expect(removeButtons).toHaveCount(2);
+    await expect(dialog.getByLabel("Search agents")).toBeVisible();
     await expect(dialog.getByRole("button", { name: `Remove ${asha.agent_name}` })).toBeVisible();
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
 

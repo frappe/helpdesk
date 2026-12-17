@@ -1,37 +1,30 @@
 <template>
   <section class="flex flex-col gap-3" :aria-label="__('Agents')">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="flex flex-col gap-1">
-        <h2 class="text-md-semibold text-ink-gray-8">
-          {{ __("Agents") }}
-          <span class="font-normal text-ink-gray-5"
-            >· {{ members.length }}</span
-          >
-        </h2>
-        <p class="text-p-sm text-ink-gray-6">
-          {{ __("Agents who work these hours.") }}
-        </p>
-      </div>
-      <div class="flex w-full items-center justify-end gap-2 md:w-auto">
-        <TextInput
-          v-if="members.length"
-          v-model="search"
-          type="text"
-          class="min-w-0 flex-1 md:w-52"
-          :placeholder="__('Search agents')"
-          :aria-label="__('Search agents')"
-        >
-          <template #prefix>
-            <span class="lucide-search size-4" aria-hidden="true" />
-          </template>
-        </TextInput>
-        <Button
-          class="shrink-0"
-          :label="__('Add agents')"
-          icon-left="lucide-plus"
-          @click="showAdd = true"
-        />
-      </div>
+    <div class="flex flex-col gap-1">
+      <h2 class="text-md-semibold text-ink-gray-8">{{ __("Agents") }}</h2>
+      <p class="text-p-sm text-ink-gray-6">
+        {{ __("Agents who work these hours.") }}
+      </p>
+    </div>
+    <div class="flex items-center justify-end gap-2">
+      <TextInput
+        v-if="members.length"
+        v-model="search"
+        type="text"
+        class="min-w-0 flex-1"
+        :placeholder="__('Search agents')"
+        :aria-label="__('Search agents')"
+      >
+        <template #prefix>
+          <span class="lucide-search size-4" aria-hidden="true" />
+        </template>
+      </TextInput>
+      <Button
+        class="shrink-0"
+        :label="__('Add agents')"
+        icon-left="lucide-plus"
+        @click="showAdd = true"
+      />
     </div>
     <div v-if="visible.length" class="-mx-2">
       <template
