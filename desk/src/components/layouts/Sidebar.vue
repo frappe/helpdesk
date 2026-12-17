@@ -101,7 +101,6 @@ import {
   showHelpModal,
   TrialBanner,
   useOnboarding,
-  useTelemetry,
 } from "@framework/ui";
 
 import { HelpIcon } from "frappe-ui/icons";
@@ -136,12 +135,11 @@ const router = useRouter();
 const authStore = useAuthStore();
 const { isVisible: isBannerVisible, banner } = useBanners();
 
-// during a running trial; feedback is sent through Pulse, so it needs telemetry on
-const telemetry = useTelemetry();
+// during a running trial; the framework takes feedback only from System Managers
 const showTrialFeedbackModal = ref(false);
 const canSendTrialFeedback = computed(() => {
   const trial = banner("trial")?.trial;
-  return Boolean(trial) && trial.state !== "Ended" && telemetry.isEnabled;
+  return Boolean(trial) && trial.state !== "Ended" && authStore.isAdmin;
 });
 
 const { appsMenuOption } = useApps();
