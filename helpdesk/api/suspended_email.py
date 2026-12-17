@@ -334,11 +334,11 @@ def get_stripped_content(email) -> str:
             tag.attrs.pop(attribute, None)
         if "style" in tag.attrs:
             tag["style"] = get_safe_style(tag["style"])
-        fit_to_panel(tag)
+        panel_cleanup(tag)
     return str(soup)
 
 
-def fit_to_panel(tag) -> None:
+def panel_cleanup(tag) -> None:
     """Drop wide fixed widths, and the lines the page draws between rows of a layout table."""
     if WIDE_WIDTH.fullmatch(f"width:{tag.get('width')}px"):
         del tag["width"]
