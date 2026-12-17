@@ -108,11 +108,10 @@
           <ErrorMessage :message="errors.break" class="mt-2" />
         </div>
 
-        <!-- invisible, not v-if: a layout shift on blur would swallow the Save click -->
         <Checkbox
-          :class="{ invisible: !hasBreak }"
-          v-model="applyBreakToAll"
-          :label="__('Apply break to all workdays')"
+          v-if="workDaysList.length > (dialog.isEditing ? 1 : 0)"
+          v-model="applyToAll"
+          :label="__('Apply to all workdays')"
         />
       </div>
     </template>
@@ -148,10 +147,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, watch } from "vue";
+import { ref, reactive, watch } from "vue";
 import { Dialog, FormControl, Button, Checkbox, toast } from "frappe-ui";
 import { __ } from "@/translation";
-import { getBreakError, toEndMinutes, toMinutes } from "@/stores/sla";
+import {
+  applyToAllWorkdays,
+  getBreakError,
+  toEndMinutes,
+  toMinutes,
+} from "@/stores/sla";
 import type { HDServiceDay } from "@/types/doctypes";
 
 type WorkDayRow = Partial<
@@ -207,11 +211,7 @@ const errors = reactive({
   break: "",
 });
 
-const applyBreakToAll = ref(false);
-const hasBreak = computed(() =>
-  Boolean(workDayData.break_start && workDayData.break_end)
-);
-const applyToAll = computed(() => applyBreakToAll.value && hasBreak.value);
+const applyToAll = ref(false);
 
 function onSave() {
   if (!validateForm()) {
@@ -221,7 +221,7 @@ function onSave() {
   try {
     const saved = dialog.value.isEditing ? updateRow() : addRow();
     if (!saved) return;
-    if (applyToAll.value) applyBreakToOtherDays(getRow());
+    if (applyToAll.value) applyToAllWorkdays(props.workDaysList, getRow());
     dialog.value.show = false;
   } catch (error) {
     toast.error(__("Failed to save workday: {0}", [String(error)]));
@@ -273,7 +273,6 @@ function setDefaultBreakEnd(breakStart: string) {
 function removeBreak() {
   workDayData.break_start = "";
   workDayData.break_end = "";
-  applyBreakToAll.value = false;
   errors.break = "";
 }
 
@@ -315,33 +314,6 @@ function getRow(loaded: WorkDayRow = {}): WorkDayRow {
   return row;
 }
 
-/** Copy the break to every other workday whose hours contain it, then toast. */
-function applyBreakToOtherDays(row: WorkDayRow) {
-  const skipped: string[] = [];
-  let applied = 1;
-  for (const day of props.workDaysList) {
-    if (day.workday === row.workday) continue;
-    const withBreak = { ...day, break_start: row.break_start, break_end: row.break_end };
-    if (getBreakError(withBreak)) {
-      skipped.push(day.workday);
-      continue;
-    }
-    Object.assign(day, withBreak);
-    applied++;
-  }
-  toastAppliedBreak(applied, skipped);
-}
-
-function toastAppliedBreak(applied: number, skipped: string[]) {
-  const message =
-    applied === 1
-      ? __("Break applied to 1 workday.")
-      : __("Break applied to {0} workdays.", [String(applied)]);
-  if (!skipped.length) return toast.success(message);
-  const skippedMessage = __("Skipped {0}: outside working hours.", [skipped.join(", ")]);
-  toast.warning(`${message} ${skippedMessage}`);
-}
-
 function deleteWorkDay(event: Event) {
   event.preventDefault();
   if (!isConfirmingDelete.value) {
@@ -365,7 +337,7 @@ function loadForm(data: WorkDayRow) {
 function resetForm() {
   loadForm({});
   Object.assign(errors, { workday: "", start_time: "", end_time: "", break: "" });
-  applyBreakToAll.value = false;
+  applyToAll.value = false;
   isConfirmingDelete.value = false;
 }
 

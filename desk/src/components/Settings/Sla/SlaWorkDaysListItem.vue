@@ -76,6 +76,7 @@ import {
   getTimeFormat,
 } from "@/utils";
 import { __ } from "@/translation";
+import { applyToAllWorkdays } from "@/stores/sla";
 
 interface Column {
   key: string;
@@ -123,17 +124,26 @@ const hasBreakColumn = computed(() =>
   props.columns.some((column) => column.key === "break")
 );
 
-const dropdownOptions = [
+const dropdownOptions = computed(() => [
   {
-    label: "Edit",
+    label: __("Edit"),
     onClick: () => editWorkDay(),
     icon: "lucide-edit",
   },
+  ...(props.rows.length > 1
+    ? [
+        {
+          label: __("Apply to all workdays"),
+          onClick: () => applyToAllWorkdays(props.rows, props.row),
+          icon: "lucide-copy",
+        },
+      ]
+    : []),
   ...ConfirmDelete({
     onConfirmDelete: () => deleteWorkDay(),
     isConfirmingDelete,
   }),
-];
+]);
 
 const deleteWorkDay = () => {
   if (!isConfirmingDelete.value) {

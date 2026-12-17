@@ -123,7 +123,7 @@ for (const [label, viewport] of [
   ["desktop", null],
   ["phone", { width: 640, height: 900 }],
 ] as const) {
-  test(`a workday's lunch break is validated, copied to the other workdays and cleared (${label})`, async ({ page, api }) => {
+  test(`a workday's lunch break is validated, the day is copied to all workdays from the form and the row menu, and the break is cleared (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const saved = await api.insert(WORKING_HOURS, {
       working_hours_name: `Lunch ${uid()}`,
@@ -159,19 +159,21 @@ for (const [label, viewport] of [
     await workday.getByLabel("Break end").fill("14:00");
     await workday.getByLabel("Break end").press("Tab");
     await expect(workday.getByText("Break end must be after break start.")).toBeHidden();
-    await workday.getByRole("checkbox", { name: "Apply break to all workdays" }).check();
+    // Copies the hours and the break, so Wednesday (09:00–12:00) now ends at 17:00.
+    await workday.getByRole("checkbox", { name: "Apply to all workdays" }).check();
     await workday.getByRole("button", { name: "Save" }).click();
     await expect(workday).toBeHidden();
-    await expect(page.getByText("Break applied to 2 workdays. Skipped Wednesday: outside working hours.")).toBeVisible();
-    await expect(tableRow(dialog, "Tuesday")).toContainText(/13:00(:00)?\s*–\s*14:00(:00)?/);
-    await expect(tableRow(dialog, "Wednesday")).not.toContainText(/\d\s*–\s*\d/);
+    await expect(page.getByText("Hours applied to 3 workdays.")).toBeVisible();
+    await expect(tableRow(dialog, "Wednesday")).toContainText(/13:00(:00)?\s*–\s*14:00(:00)?/);
     await saveRecord.click();
 
     await expect.poll(async () => breaksOf(await api.get(WORKING_HOURS, name))).toEqual([
       ["Monday", "13:00:00", "14:00:00"],
       ["Tuesday", "13:00:00", "14:00:00"],
-      ["Wednesday", null, null],
+      ["Wednesday", "13:00:00", "14:00:00"],
     ]);
+    const hours = await api.get(WORKING_HOURS, name);
+    expect(hours.hours.map((row: { end_time: string }) => row.end_time)).toEqual(["17:00:00", "17:00:00", "17:00:00"]);
 
     await rowMenu(page, tableRow(dialog, "Tuesday"), "Edit");
     await expect(workday.getByLabel("Break start")).toHaveValue("13:00");
@@ -192,6 +194,15 @@ for (const [label, viewport] of [
 
     await expect.poll(async () => breaksOf(await api.get(WORKING_HOURS, name))).toEqual([
       ["Monday", "13:00:00", "14:00:00"],
+      ["Tuesday", null, null],
+    ]);
+
+    // The row menu copies Tuesday, with no break, to Monday.
+    await rowMenu(page, tableRow(dialog, "Tuesday"), "Apply to all workdays");
+    await expect(page.getByText("Hours applied to 2 workdays.")).toBeVisible();
+    await saveRecord.click();
+    await expect.poll(async () => breaksOf(await api.get(WORKING_HOURS, name))).toEqual([
+      ["Monday", null, null],
       ["Tuesday", null, null],
     ]);
   });

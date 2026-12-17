@@ -2,6 +2,7 @@ import { SlaValidationErrors } from "@/components/Settings/Sla/types";
 import { __ } from "@/translation";
 import type { HDServiceDay, HDSLAWorkingHours } from "@/types/doctypes";
 import { validateConditions } from "@/utils";
+import { toast } from "frappe-ui";
 import { ref } from "vue";
 
 export const slaData = ref({
@@ -222,6 +223,19 @@ export function validateSlaData(
   }
 
   return slaDataErrors.value;
+}
+
+/** Copies a workday's hours and break to every other workday in the list, then toasts. */
+export function applyToAllWorkdays(
+  days: Partial<HDServiceDay>[],
+  source: Partial<HDServiceDay>
+) {
+  const { start_time, end_time, break_start, break_end } = source;
+  for (const day of days) {
+    if (day.workday === source.workday) continue;
+    Object.assign(day, { start_time, end_time, break_start, break_end });
+  }
+  toast.success(__("Hours applied to {0} workdays.", [String(days.length)]));
 }
 
 /** Why a workday's break is invalid, or "" when it is valid or there is none. */
