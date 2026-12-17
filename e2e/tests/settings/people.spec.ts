@@ -87,8 +87,7 @@ test("a disabled agent disappears from the assignee list", async ({ page, api })
   const dialog = await openSettings(page, "Agents");
   // the search is on the agent's name
   await dialog.getByRole("textbox", { name: "Search" }).fill(agent.agent_name);
-  const row = dialog.locator("div.group").filter({ hasText: email });
-  await row.getByRole("button").last().click();
+  await dialog.getByRole("button", { name: `More for ${agent.agent_name}` }).click();
   await page.getByRole("menuitem", { name: "Disable Agent" }).click();
   await expect.poll(async () => (await api.get("HD Agent", agent.name)).is_active).toBe(0);
 
