@@ -188,14 +188,15 @@ test.describe("working hours pills", () => {
       const row = await openTeamMember(page, team, agent!.agent_name);
       await expect(row).toBeVisible();
       await expect(row.getByTitle(evening, { exact: true })).toHaveCount(0);
+      await expect(page.getByText("Working hours", { exact: true })).toHaveCount(0);
       expect(hoursRequests).toEqual([]);
 
       await api.update("HD Settings", "HD Settings", { enable_agent_shifts: 1 });
       await openTeamMember(page, team, agent!.agent_name);
       await expect(row).toBeVisible();
-      const pill = row.getByTitle(evening, { exact: true });
-      // the settings panel is too narrow for pills below 1024px
-      await expect(pill).toBeVisible({ visible: !viewport });
+      await expect(row.getByTitle(evening, { exact: true })).toBeVisible();
+      // the column header shows from md; below it the pills sit under the name
+      await expect(page.getByText("Working hours", { exact: true })).toBeVisible({ visible: !viewport });
     });
   }
 });
@@ -204,7 +205,7 @@ async function openTeamMember(page: Page, team: string, agentName: string) {
   await page.goto("/helpdesk/tickets");
   const dialog = await openSettings(page, "Teams");
   await dialog.getByText(team, { exact: true }).click();
-  return dialog.locator(".group").filter({ hasText: agentName });
+  return dialog.getByRole("listitem", { name: agentName, exact: true });
 }
 
 async function workingHours(api: Api, prefix: string, color: string) {
