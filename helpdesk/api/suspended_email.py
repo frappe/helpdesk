@@ -11,7 +11,7 @@ from frappe.utils.html_utils import sanitize_html
 from helpdesk.api.ticket import assign_ticket_to_agent
 from helpdesk.helpdesk.utils.email import get_helpdesk_inboxes
 from helpdesk.overrides.email_account import is_blocked
-from helpdesk.utils import agent_manager_only, agent_only
+from helpdesk.utils import agent_manager_only, agent_only, get_safe_style
 
 SUSPENDED_EMAIL_LIST_FIELDS = (
     "name",
@@ -30,11 +30,8 @@ AUTOMATED_MAIL = "Automated mail"
 SPAM_MARK = "Marked As Spam"
 SENDER_FIELDS = ("sender", "sender_full_name")
 SORT_FIELDS = ("sender", "subject", "creation")
-# a semicolon inside brackets, as in url(a;b), ends no declaration
-STYLE_DECLARATION = re.compile(r"(?:[^;(]|\([^)]*\)?)+")
 # 300px and up, which the panel or a phone would cut off
 WIDE_WIDTH = re.compile(r"(?<!max-)width\s*:\s*(?:[3-9]\d\d|\d{4,})(?:\.\d+)?px")
-COLOR_FUNCTION = re.compile(r"\b(?:rgb|hsl)a?\([^()]*\)", re.IGNORECASE)
 
 
 @frappe.whitelist()
@@ -346,12 +343,3 @@ def panel_cleanup(tag) -> None:
         tag["style"] = WIDE_WIDTH.sub("width:auto", tag["style"])
     if tag.name == "tr" and tag.find_parent("table", cellpadding=True):
         tag["style"] = f"border-width:0;{tag.get('style', '')}"
-
-
-def get_safe_style(style: str) -> str:
-    """The style without url(), image-set() and the like, which load files; colors stay."""
-    return ";".join(
-        declaration
-        for declaration in STYLE_DECLARATION.findall(style)
-        if "(" not in COLOR_FUNCTION.sub("", declaration)
-    )
