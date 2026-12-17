@@ -130,7 +130,7 @@
           <hr class="mt-2" />
           <div v-for="(agent, index) in agents.data" :key="agent.agent_name">
             <div
-              class="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-2.5"
+              class="group grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-2.5"
               :class="columns"
             >
               <div class="flex min-w-0 items-center gap-x-2.5">

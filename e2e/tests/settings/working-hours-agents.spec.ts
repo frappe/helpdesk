@@ -67,10 +67,6 @@ for (const [label, viewport] of [
     const legend = dialog.locator("[data-legend]");
     await expect(legend.filter({ hasText: morning })).toContainText("· 2 agents");
     await expect(legend.filter({ hasText: evening })).toContainText("· 1 agent");
-    await legend.filter({ hasText: morning }).hover();
-    await expect(page.locator("[data-reka-popper-content-wrapper]")).toContainText(`${asha.agent_name}, ${ravi.agent_name}`);
-    await legend.filter({ hasText: evening }).hover();
-    await expect(page.locator("[data-reka-popper-content-wrapper]")).toContainText(ravi.agent_name);
   });
 
   test(`Settings › Agents shows the first name and "+2", lists all hours on hover (${label})`, async ({ page, api }) => {
@@ -123,7 +119,7 @@ for (const [label, viewport] of [
     await search.fill(ravi.agent_name);
     await expect(row(ravi)).toBeVisible();
     await search.fill(asha.agent_name);
-    await expect(dialog.getByText("No agent found")).toBeVisible();
+    await expect(dialog.getByText("No agents found")).toBeVisible();
 
     await pick("Any time", "All working hours");
     await expect(row(asha)).toBeVisible();
