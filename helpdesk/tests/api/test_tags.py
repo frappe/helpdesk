@@ -1,6 +1,7 @@
 import frappe
 from frappe.desk.doctype.tag.tag import add_tag
 from frappe.tests.utils import FrappeTestCase
+from frappe.utils import get_user_by_email
 
 from helpdesk.api.tags import FIRST_TICKET_TAG, apply_tag, update_tags
 from helpdesk.test_utils import create_agent, make_ticket
@@ -23,7 +24,7 @@ class TestTicketTags(FrappeTestCase):
         frappe.set_user("Administrator")
 
     def test_doc_add_and_remove_tag(self):
-        frappe.set_user(AGENT_EMAIL)
+        frappe.set_user(get_user_by_email(AGENT_EMAIL))
         # the ticket overrides core's add_tag, which leaves app/color unset
         self.ticket.add_tag("vip-customer", "Red")
 
@@ -78,7 +79,7 @@ class TestTicketTags(FrappeTestCase):
     def test_claim_desk_tags(self):
         # Desk's tag sidebar mints Tag masters with no app/color; the picker
         # sends them as adds on session close, which claims them for helpdesk
-        frappe.set_user(AGENT_EMAIL)
+        frappe.set_user(get_user_by_email(AGENT_EMAIL))
         add_tag("desk-minted", "HD Ticket", self.ticket.name)
         self.assertNotEqual(
             frappe.db.get_value("Tag", "desk-minted", "app"), "helpdesk"
@@ -113,7 +114,7 @@ class TestTicketTags(FrappeTestCase):
         )
 
     def test_update_tags_applies_batch(self):
-        frappe.set_user(AGENT_EMAIL)
+        frappe.set_user(get_user_by_email(AGENT_EMAIL))
         apply_tag("HD Ticket", self.ticket.name, "batch-old")
 
         # the response carries the new _user_tags, so the picker needs no reload
@@ -163,7 +164,7 @@ class TestTicketTags(FrappeTestCase):
     def test_tags_apply_to_any_doctype(self):
         # the endpoint takes doctype/name, so tags are not a ticket feature;
         # only the activity log is, and it stays quiet for other doctypes
-        frappe.set_user(AGENT_EMAIL)
+        frappe.set_user(get_user_by_email(AGENT_EMAIL))
         article = frappe.get_doc(
             {"doctype": "HD Article", "title": "Tagging an article"}
         ).insert()

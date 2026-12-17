@@ -67,7 +67,7 @@ export async function setHelpdeskSetting(api: Api, field: string, value: unknown
 export async function createTeam(api: Api, name: string, users: string[]) {
   return api.insert("HD Team", {
     team_name: name,
-    users: users.map((user) => ({ user })),
+    users: await Promise.all(users.map(async (email) => ({ user: await api.userId(email) }))),
   });
 }
 
