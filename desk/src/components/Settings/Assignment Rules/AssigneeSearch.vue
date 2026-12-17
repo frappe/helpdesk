@@ -65,7 +65,7 @@
                       {{ user.agent_name }}
                     </div>
                     <div class="text-ink-gray-6 truncate">
-                      {{ user.user }}
+                      {{ user.email }}
                     </div>
                   </div>
                 </div>
@@ -141,7 +141,7 @@ const users = computed(() => {
     const isEmail = val.includes("@") || val.includes(".");
     filteredAgents = filteredAgents.filter((user) => {
       if (isEmail) {
-        return user.user?.toLowerCase().includes(val);
+        return user.email?.toLowerCase().includes(val);
       } else {
         return user.agent_name?.toLowerCase().includes(val);
       }

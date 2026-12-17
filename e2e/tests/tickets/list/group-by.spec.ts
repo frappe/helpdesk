@@ -157,7 +157,7 @@ function groupRow(page: Page, value: string) {
 async function savedView(api: Api, field: string) {
   const [view] = await api.list("HD View", {
     fields: [field],
-    filters: { user: personas.manager.email, dt: "HD Ticket", is_default: 1 },
+    filters: { user: (await api.userId(personas.manager.email)), dt: "HD Ticket", is_default: 1 },
   });
   return view?.[field];
 }

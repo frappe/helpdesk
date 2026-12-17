@@ -109,7 +109,8 @@ const rows = useChatRows(activities, {
   isCustomer: (activity) => activity.data.direction === "Incoming",
   isViewer: (activity) =>
     activity.data.direction === "Incoming" &&
-    props.raisedBy === session.config.value?.session_user,
+    Boolean(props.raisedBy) &&
+    props.raisedBy === session.userEmail,
 });
 
 // Outgoing messages come from the business, not a named agent.

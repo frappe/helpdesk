@@ -1,8 +1,9 @@
 import frappe
 from frappe.tests.utils import FrappeTestCase
+from frappe.utils import get_user_by_email
 
 from helpdesk.api.permission import has_app_permission
-from helpdesk.test_utils import create_agent
+from helpdesk.test_utils import create_agent, get_or_make_user
 
 
 class TestPermission(FrappeTestCase):
@@ -20,9 +21,7 @@ class TestPermission(FrappeTestCase):
         frappe.set_user(self.original_user or "Administrator")
 
     def test_agent_can_access_helpdesk_app(self):
-        create_agent("helpdesk-agent@example.com")
-
-        frappe.set_user("helpdesk-agent@example.com")
+        frappe.set_user(create_agent("helpdesk-agent@example.com").name)
 
         self.assertTrue(has_app_permission())
 
@@ -30,35 +29,25 @@ class TestPermission(FrappeTestCase):
         user = self._get_or_create_user(self.manager_user)
         user.add_roles("Agent Manager")
 
-        frappe.set_user(self.manager_user)
+        frappe.set_user(get_user_by_email(self.manager_user))
 
         self.assertTrue(has_app_permission())
 
     def test_regular_website_user_cannot_access_helpdesk_app(self):
         self._get_or_create_user(self.website_user)
 
-        frappe.set_user(self.website_user)
+        frappe.set_user(get_user_by_email(self.website_user))
 
         self.assertFalse(has_app_permission())
 
     def _get_or_create_user(self, email):
-        if frappe.db.exists("User", email):
-            return frappe.get_doc("User", email)
-
-        return frappe.get_doc(
-            {
-                "doctype": "User",
-                "email": email,
-                "first_name": email.split("@")[0],
-                "send_welcome_email": 0,
-            }
-        ).insert(ignore_permissions=True)
+        return get_or_make_user(email)
 
     def test_customer_sees_the_helpdesk_app(self):
         # its route, /helpdesk, redirects a customer to the portal
         user = self._get_or_create_user(self.customer_user)
         user.add_roles("HD Customer", "HD Customer Manager")
 
-        frappe.set_user(self.customer_user)
+        frappe.set_user(get_user_by_email(self.customer_user))
 
         self.assertTrue(has_app_permission())

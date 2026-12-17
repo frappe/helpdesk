@@ -103,7 +103,7 @@ export class TicketList {
 /** Drop the auto saved default view and any view a spec left behind. */
 export async function resetDefaultTicketView(api: Api, user: string) {
   const views = await api.list("HD View", {
-    filters: { user, dt: "HD Ticket", is_default: 1 },
+    filters: { user: await api.userId(user), dt: "HD Ticket", is_default: 1 },
   });
   views.push(...(await api.list("HD View", { filters: { label: ["like", "E2E view %"] } })));
   // the list may still be auto saving the default view, which locks it for a moment

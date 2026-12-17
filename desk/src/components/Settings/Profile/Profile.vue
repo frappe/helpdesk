@@ -86,6 +86,7 @@
     v-if="showChangePasswordModal"
     v-model="showChangePasswordModal"
     :user="userId"
+    :email="userEmail"
   />
 </template>
 
@@ -107,7 +108,7 @@ import ChangePasswordModal from "@helpdesk/shared/ChangePasswordModal.vue";
 const agentStatusStore = useAgentStatusStore();
 const showChangePasswordModal = ref(false);
 
-const { userId, hasAgentRecord } = useAuthStore();
+const { userId, userEmail, hasAgentRecord } = useAuthStore();
 const user = createDocumentResource({ doctype: "User", name: userId });
 
 function updateFullName(fullName: string) {
