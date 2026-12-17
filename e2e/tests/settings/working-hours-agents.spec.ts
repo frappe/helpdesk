@@ -93,6 +93,36 @@ for (const [label, viewport] of [
     await expect(tooltip).toContainText("Mon 08:00–17:00");
   });
 
+  test(`Settings › Agents filters by working hours, and "Any time" lists agents with none (${label})`, async ({ page, api }) => {
+    if (viewport) await page.setViewportSize(viewport);
+    const morning = await createRecord(api, "Morning", "08:00:00", "17:00:00");
+    const asha = await createAgent(api, "Asha");
+    const ravi = await createAgent(api, "Ravi");
+    await api.update("HD Agent", asha.name, { working_hours: [{ working_hours: morning }] });
+
+    await page.goto("/helpdesk/tickets");
+    const dialog = await openSettings(page, "Agents");
+    const row = (agent: { agent_name: string }) => dialog.getByRole("group", { name: `Working hours of ${agent.agent_name}` });
+    const pick = async (from: string, to: string) => {
+      await dialog.getByRole("button", { name: from, exact: true }).click();
+      await page.getByRole("menuitem", { name: to, exact: true }).click();
+    };
+
+    await pick("All working hours", morning);
+    await expect(row(asha)).toBeVisible();
+    await expect(dialog.getByRole("group", { name: /^Working hours of / })).toHaveCount(1);
+
+    await pick(morning, "Any time");
+    const search = dialog.getByPlaceholder("Search", { exact: true });
+    await search.fill(ravi.agent_name);
+    await expect(row(ravi)).toBeVisible();
+    await search.fill(asha.agent_name);
+    await expect(dialog.getByText("No agent found")).toBeVisible();
+
+    await pick("Any time", "All working hours");
+    await expect(row(asha)).toBeVisible();
+  });
+
   test(`Settings › Agents adds and removes working hours from the checkbox list (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const morning = await createRecord(api, "Morning", "08:00:00", "17:00:00");

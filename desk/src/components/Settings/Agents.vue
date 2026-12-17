@@ -42,9 +42,14 @@
             class="absolute end-1 top-1/2 -translate-y-1/2"
           />
         </div>
-        <Dropdown :options="dropdownOptions" align="end">
+        <Dropdown
+          v-for="filter in [hoursOptions, dropdownOptions]"
+          :key="filter[0].label"
+          :options="filter"
+          align="end"
+        >
           <template #default="{ open }">
-            <Button :label="activeFilter">
+            <Button :label="filter.find((option) => option.checked)?.label">
               <template #suffix>
                 <component
                   :is="open ? LucideChevronUp : LucideChevronDown"
@@ -63,7 +68,7 @@
                   {{ item.label }}
                 </span>
                 <LucideCheck
-                  v-if="activeFilter === item.label"
+                  v-if="item.checked"
                   class="size-4 text-ink-gray-7"
                 />
               </div>
@@ -225,7 +230,7 @@ import {
   LoadingIndicator,
   toast,
 } from "frappe-ui";
-import { h, onUnmounted, watch } from "vue";
+import { computed, h, onUnmounted, ref, watch } from "vue";
 import AgentIcon from "../icons/AgentIcon.vue";
 import { activeFilter, useAgents } from "./agents";
 import { setActiveSettingsTab } from "./settingsModal";
@@ -329,29 +334,49 @@ function getOptions(agent) {
   ];
 }
 
-const dropdownOptions = [
-  {
-    label: "All",
+const dropdownOptions = computed(() =>
+  [
+    { label: "All", value: ["in", [0, 1]] },
+    { label: "Active", value: ["=", 1] },
+    { label: "Inactive", value: ["=", 0] },
+  ].map(({ label, value }) => ({
+    label,
+    checked: activeFilter.value === label,
     onClick: () => {
-      agentStore.filters["is_active"] = ["in", [0, 1]];
-      activeFilter.value = "All";
+      agentStore.filters["is_active"] = value;
+      activeFilter.value = label;
     },
-  },
-  {
-    label: "Active",
-    onClick: () => {
-      agentStore.filters["is_active"] = ["=", 1];
-      activeFilter.value = "Active";
-    },
-  },
-  {
-    label: "Inactive",
-    onClick: () => {
-      agentStore.filters["is_active"] = ["=", 0];
-      activeFilter.value = "Inactive";
-    },
-  },
-];
+  }))
+);
+
+// Filters on the child table rows; "is not set" keeps the agents with no rows ("Any time").
+const HOURS_FILTER = "working_hours.working_hours";
+const hoursFilter = ref<string | null>(null);
+const hoursOptions = computed(() =>
+  [
+    { label: __("All working hours"), value: null },
+    { label: __("Any time"), value: "" },
+    ...(workingHoursList.data ?? []).map((record) => ({
+      label: record.name,
+      value: record.name,
+    })),
+  ].map(({ label, value }) => ({
+    label,
+    checked: hoursFilter.value === value,
+    onClick: () => filterByHours(value),
+  }))
+);
+
+function filterByHours(value: string | null) {
+  hoursFilter.value = value;
+  if (value == null) {
+    // the store merges its filters into the list's, so drop the key from both
+    delete agents.filters[HOURS_FILTER];
+    delete agentStore.filters[HOURS_FILTER];
+    return;
+  }
+  agentStore.filters[HOURS_FILTER] = value || ["is", "not set"];
+}
 
 // The users store loads once per page, so an agent added since then has no role in it.
 let usersReloaded = false;
