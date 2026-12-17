@@ -1,3 +1,5 @@
+import re
+
 import frappe
 from bs4 import BeautifulSoup
 from frappe import _
@@ -28,6 +30,9 @@ AUTOMATED_MAIL = "Automated mail"
 SPAM_MARK = "Marked As Spam"
 SENDER_FIELDS = ("sender", "sender_full_name")
 SORT_FIELDS = ("sender", "subject", "creation")
+# a semicolon inside brackets, as in url(a;b), ends no declaration
+STYLE_DECLARATION = re.compile(r"(?:[^;(]|\([^)]*\)?)+")
+COLOR_FUNCTION = re.compile(r"\b(?:rgb|hsl)a?\([^()]*\)", re.IGNORECASE)
 
 
 @frappe.whitelist()
@@ -325,7 +330,15 @@ def get_stripped_content(email) -> str:
     for tag in soup.find_all(True):
         for attribute in ("src", "background", "poster"):
             tag.attrs.pop(attribute, None)
-        # url(), image-set() and the like load too
-        if "(" in tag.get("style", ""):
-            del tag["style"]
+        if "style" in tag.attrs:
+            tag["style"] = get_safe_style(tag["style"])
     return str(soup)
+
+
+def get_safe_style(style: str) -> str:
+    """The style without url(), image-set() and the like, which load files; colors stay."""
+    return ";".join(
+        declaration
+        for declaration in STYLE_DECLARATION.findall(style)
+        if "(" not in COLOR_FUNCTION.sub("", declaration)
+    )

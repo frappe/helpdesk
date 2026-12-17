@@ -1,5 +1,6 @@
 import re
-from email import message_from_string
+from email import message_from_bytes, message_from_string
+from email.message import Message
 from functools import cached_property
 
 import frappe
@@ -9,7 +10,7 @@ from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.email.doctype.email_queue.email_queue import EmailQueue
 from frappe.email.receive import InboundMail
 from frappe.model.document import Document
-from frappe.utils import parse_addr
+from frappe.utils import escape_html, parse_addr
 
 from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
 
@@ -63,6 +64,20 @@ def get_failed_recipient(msg) -> str | None:
             if ";" in recipient:
                 return recipient.split(";", 1)[1].strip()
     return None
+
+
+def decode_attached_mail(part: Message) -> None:
+    """Parse again a mail attached in an encoding, which Python reads as if it had none."""
+    encoding = (part.get("Content-Transfer-Encoding") or "").strip().lower()
+    (attached,) = part.get_payload()
+    if encoding not in ("quoted-printable", "base64") or attached.is_multipart():
+        return
+    # not as_string(): it adds a blank line where the encoding broke a header
+    headers = "".join(f"{key}: {value}\n" for key, value in attached.items())
+    encoded = Message()
+    encoded["Content-Transfer-Encoding"] = encoding
+    encoded.set_payload(headers + attached.get_payload())
+    part.set_payload([message_from_bytes(encoded.get_payload(decode=True))])
 
 
 def is_blocked(address: str | None) -> bool:
@@ -121,6 +136,14 @@ class CustomInboundMail(InboundMail):
 
         self._parent_communication = ""
         return self._parent_communication
+
+    def show_attached_email_headers_in_content(self, part: Message) -> None:
+        """Keep a plain-text body: the attached mail adds HTML, which frappe shows instead of text."""
+        if self.text_content.strip() and not self.html_content:
+            text = escape_html(self.text_content.strip())
+            self.html_content = "<div>{}</div>".format(text.replace("\n", "<br>"))
+        decode_attached_mail(part)
+        super().show_attached_email_headers_in_content(part)
 
     @property
     def opens_tickets(self) -> bool:

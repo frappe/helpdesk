@@ -1,4 +1,6 @@
+import base64
 import json
+import quopri
 from unittest.mock import patch
 
 import frappe
@@ -298,6 +300,72 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertIn("&lt;b&gt;550&lt;/b&gt; rejected", email["content"])
         # newlines kept, for the page to show as plain text
         self.assertIn("\n&gt; On Monday we wrote", email["content"])
+
+    def test_a_bounce_shows_its_text_and_the_mail_it_returns(self):
+        returned = (
+            "DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=example.com;\n"
+            "\th=Date:To:From:Subject; bh=dGhpcyBpcyBhIGxvbmcgZW5vdWdoIGJvZHkgaGFzaA==\n"
+            "From: support@example.com\nTo: jane@example.com\nSubject: March invoice\n"
+            'Content-Type: multipart/alternative; boundary="=="\n\n'
+            "--==\nContent-Type: text/html; charset=utf-8\n\n"
+            "<p><b>Please send the invoice</b></p>\n--==--\n"
+        ).encode()
+        encodings = {
+            "7bit": returned,
+            "quoted-printable": quopri.encodestring(returned),
+            "base64": base64.encodebytes(returned),
+        }
+        for encoding, attached in encodings.items():
+            with self.subTest(encoding):
+                raw = (
+                    "From: mailer-daemon@example.com\nReturn-Path: <>\nSubject: Delayed\n"
+                    'Content-Type: multipart/report; report-type=delivery-status; boundary="b"\n\n'
+                    "--b\nContent-Type: text/plain; charset=utf-8\n\n"
+                    "Could not deliver to <jane@example.com>\nWill keep trying\n"
+                    "--b\nContent-Type: message/rfc822\n"
+                    f"Content-Transfer-Encoding: {encoding}\n\n"
+                    f"{attached.decode()}\n--b--\n"
+                )
+
+                content = get_suspended_email(make_suspended_email(raw=raw))["content"]
+
+                self.assertIn(
+                    "Could not deliver to &lt;jane@example.com&gt;<br/>Will keep trying",
+                    content,
+                )
+                self.assertIn("<p>Subject: March invoice</p>", content)
+                self.assertIn("<b>Please send the invoice</b>", content)
+                self.assertNotIn("DKIM-Signature", content)
+                self.assertNotIn("=3D", content)
+
+    def test_a_mail_attached_in_broken_base64_is_still_held(self):
+        raw = (
+            "From: mailer-daemon@example.com\nReturn-Path: <>\nSubject: Delayed\n"
+            'Content-Type: multipart/mixed; boundary="b"\n\n'
+            "--b\nContent-Type: text/plain\n\nCould not deliver\n"
+            "--b\nContent-Type: message/rfc822\nContent-Transfer-Encoding: base64\n\n"
+            "abcde\n--b--\n"
+        )
+
+        content = get_suspended_email(make_suspended_email(raw=raw))["content"]
+
+        self.assertIn("Could not deliver", content)
+
+    def test_styles_stay_when_one_of_them_loads_a_file(self):
+        raw = (
+            "From: alerts@example.com\nSubject: Styled\n"
+            "Auto-Submitted: auto-generated\n"
+            "Content-Type: text/html; charset=utf-8\n\n"
+            '<p style="padding:8px;color:rgb(1, 2, 3);'
+            "background:url('https://track.example.net/a;b.gif');text-align:center\">x</p>\n"
+        )
+
+        content = get_suspended_email(make_suspended_email(raw=raw))["content"]
+
+        for kept in ("padding:8px", "rgb(1, 2, 3)", "text-align:center"):
+            self.assertIn(kept, content)
+        self.assertNotIn("url(", content)
+        self.assertNotIn("track.example.net", content)
 
     def test_latin1_mail_is_held_without_losing_its_text(self):
         # 8-bit Latin-1 is no longer valid UTF-8 once decoded and re-encoded
