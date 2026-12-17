@@ -2,7 +2,7 @@
   <Dialog
     :open="show"
     @update:open="(open) => (open || !isCloudOverlayOpen()) && (show = open)"
-    size="5xl"
+    size="6xl"
     bare
     :dismissible="!disableSettingModalOutsideClick"
   >
@@ -61,7 +61,7 @@
           </div>
         </div>
         <div
-          class="flex flex-1 flex-col bg-surface-elevation-2 max-w-[816px] overflow-hidden relative"
+          class="flex flex-1 flex-col bg-surface-elevation-2 overflow-hidden relative"
         >
           <component
             :is="activeTab.component"
