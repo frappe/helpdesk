@@ -4,6 +4,7 @@ import quopri
 from unittest.mock import patch
 
 import frappe
+from bs4 import BeautifulSoup
 from frappe.tests import IntegrationTestCase
 
 from helpdesk.api.contact import get_contact_info
@@ -337,6 +338,32 @@ class TestSuspendedEmail(IntegrationTestCase):
                 self.assertIn("<b>Please send the invoice</b>", content)
                 self.assertNotIn("DKIM-Signature", content)
                 self.assertNotIn("=3D", content)
+
+    def test_wide_mail_shrinks_to_the_panel(self):
+        raw = (
+            "From: alerts@example.com\nSubject: Wide\n"
+            "Auto-Submitted: auto-generated\n"
+            "Content-Type: text/html; charset=utf-8\n\n"
+            '<table width="600" cellpadding="0"><tr><td style="width:600px">a</td></tr></table>'
+            '<div style="width:640px;min-width:640px;max-width:50%">b</div>'
+            '<table width="32"><tr><td width="100%">c</td></tr></table>\n'
+        )
+
+        content = get_suspended_email(make_suspended_email(raw=raw))["content"]
+        soup = BeautifulSoup(content, "html.parser")
+        layout, data = soup.find_all("table")
+
+        self.assertEqual(layout["style"], "width:min(100%, 600px);")
+        self.assertFalse(layout.has_attr("width"))
+        self.assertEqual(layout.td["style"], "width:auto")
+        self.assertEqual(layout.tr["style"], "border-width:0;")
+        self.assertEqual(
+            soup.div["style"], "width:min(100%, 640px);min-width:0;max-width:50%"
+        )
+        # small and relative widths, and the lines of a data table, stay
+        self.assertEqual(data["style"], "width:32px;")
+        self.assertEqual(data.td["width"], "100%")
+        self.assertFalse(data.tr.has_attr("style"))
 
     def test_a_mail_attached_in_broken_base64_is_still_held(self):
         raw = (
