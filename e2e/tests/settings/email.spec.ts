@@ -24,7 +24,7 @@ test("a new custom account goes back to the tiles from its form, submits with En
   await custom.click();
   await dialog.getByRole("textbox", { name: "Account name" }).fill(name);
   await dialog.getByRole("textbox", { name: "Email address" }).fill(`e2e-add-${uid()}@example.com`);
-  await dialog.getByLabel("Password").fill("secret");
+  await dialog.getByRole("textbox", { name: "Password" }).fill("secret");
   await dialog.getByRole("textbox", { name: "Account name" }).press("Enter");
   await expect(dialog.getByRole("alert")).toHaveText("Pick an email domain or enter the server settings");
   await expect(dialog.getByRole("combobox", { name: "Email domain" })).toBeFocused();
