@@ -104,9 +104,6 @@
           <div class="flex flex-col gap-1">
             <h2 class="text-md-semibold text-ink-gray-8">
               {{ __("SLA policies") }}
-              <span class="font-normal text-ink-gray-5"
-                >· {{ slaPolicies.length }}</span
-              >
             </h2>
             <p v-if="slaPolicies.length" class="text-p-sm text-ink-gray-6">
               {{

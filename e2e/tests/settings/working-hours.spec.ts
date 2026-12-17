@@ -227,7 +227,6 @@ for (const [label, viewport] of [
     const dialog = await openSettings(page, "Working Hours");
     await dialog.getByRole("button", { name: new RegExp(name) }).click();
     const section = dialog.getByRole("region", { name: "SLA policies" });
-    await expect(section.getByRole("heading", { name: "SLA policies" })).toContainText("· 4");
     // Every policy shows as a row; there is no "+N more" overflow.
     for (const policy of policies) await expect(section.getByRole("button", { name: policy, exact: true })).toBeVisible();
 

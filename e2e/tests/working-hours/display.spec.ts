@@ -132,7 +132,8 @@ for (const [label, viewport] of [
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("new");
     await expect(dialog.getByRole("button", { name: "Options" })).toBeVisible();
     const sla = dialog.getByRole("region", { name: "SLA policies" });
-    await expect(sla.getByRole("heading", { name: "SLA policies" })).toContainText("· 0");
+    await expect(sla.getByRole("heading", { name: "SLA policies" })).toHaveText("SLA policies");
+    await expect(sla.getByText("No SLA policy uses these hours.")).toBeVisible();
     await sla.getByRole("button", { name: "SLA Policies" }).click();
     await expect(dialog.getByText("Service Level Agreements (SLAs)")).toBeVisible();
   });
