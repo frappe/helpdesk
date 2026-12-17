@@ -280,20 +280,20 @@ def get_hold_note(blocked: bool, marked_as_spam: bool) -> dict:
         return {
             "hold_title": _("Held from a blocked sender"),
             "hold_description": _(
-                "The sender is blocked, so no ticket was created and no reply was sent. Attachments are blocked."
+                "The sender is blocked, so no ticket was created and no reply was sent. Links and attachments are blocked."
             ),
         }
     if marked_as_spam:
         return {
             "hold_title": _("Marked as spam"),
             "hold_description": _(
-                "An agent marked this as spam, so its ticket was deleted. Attachments are blocked."
+                "An agent marked this as spam, so its ticket was deleted. Links and attachments are blocked."
             ),
         }
     return {
         "hold_title": _("Held as automated mail"),
         "hold_description": _(
-            "A machine sent this, such as an alert or a delivery failure, so no ticket was created and no reply was sent. Attachments are blocked."
+            "A machine sent this, such as an alert or a delivery failure, so no ticket was created and no reply was sent. Links and attachments are blocked."
         ),
     }
 
@@ -337,6 +337,9 @@ def get_stripped_content(email) -> str:
         # the mail's own picture is an attachment, which opens once recovered
         if tag.get("src", "").startswith("/private/"):
             del tag["src"]
+        # held mail is often phishing; its links work once recovered
+        for attribute in ("href", "xlink:href"):
+            tag.attrs.pop(attribute, None)
         panel_cleanup(tag)
     return str(soup)
 

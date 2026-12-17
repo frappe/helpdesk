@@ -264,21 +264,31 @@ class TestSuspendedEmail(IntegrationTestCase):
 
         self.assertEqual((email["to"], email["cc"]), ([], []))
 
-    def test_pictures_and_styles_stay_and_scripts_go(self):
+    def test_pictures_and_styles_stay_and_links_and_scripts_go(self):
         raw = (
             "From: Promo <promo@example.com>\nSubject: Deals\n"
             "Auto-Submitted: auto-generated\n"
             "Content-Type: text/html; charset=utf-8\n\n"
             '<p style="padding:8px;color:rgb(1, 2, 3)" onclick="steal()">x</p>'
             '<img src="https://example.com/logo.png" onerror="steal()">'
+            '<a href="https://phish.example.net">Sign in</a>'
+            '<svg><a xlink:href="https://phish.example.net">Sign in</a></svg>'
             "<script>steal()</script>\n"
         )
+        name = make_suspended_email(raw=raw)
 
-        content = get_suspended_email(make_suspended_email(raw=raw))["content"]
+        content = get_suspended_email(name)["content"]
 
         for kept in ("padding:8px", "rgb(1, 2, 3)", "https://example.com/logo.png"):
             self.assertIn(kept, content)
-        self.assertNotIn("steal()", content)
+        self.assertIn("Sign in", content)
+        for unsafe in ("steal()", "phish.example.net"):
+            self.assertNotIn(unsafe, content)
+        # recovering brings the links back
+        ticket = recover_as_ticket(name)
+        self.assertIn(
+            "phish.example.net", get_latest_ticket_communication(ticket).content
+        )
 
     def test_a_plain_text_bounce_shows_all_its_text_unrendered(self):
         name = make_suspended_email(
