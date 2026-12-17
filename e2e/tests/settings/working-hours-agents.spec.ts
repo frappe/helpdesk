@@ -110,7 +110,8 @@ for (const [label, viewport] of [
     const row = (agent: { agent_name: string }) => dialog.getByRole("group", { name: `Working hours of ${agent.agent_name}` });
     const pick = async (from: string, to: string) => {
       await dialog.getByRole("button", { name: from, exact: true }).click();
-      await page.getByRole("menuitem", { name: to, exact: true }).click();
+      await page.getByRole("combobox").last().fill(to);
+      await page.getByRole("option", { name: to, exact: true }).click();
     };
 
     await pick("All working hours", morning);

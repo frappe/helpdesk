@@ -44,16 +44,20 @@
             class="absolute end-1 top-1/2 -translate-y-1/2"
           />
         </div>
-        <Dropdown
-          v-for="filter in workingHoursList
-            ? [hoursOptions, dropdownOptions]
-            : [dropdownOptions]"
-          :key="filter[0].label"
-          :options="filter"
+        <Combobox
+          v-if="workingHoursList"
+          v-model="hoursValue"
+          trigger="button"
+          variant="outline"
           align="end"
-        >
+          :options="hoursOptions"
+          :placeholder="__('All working hours')"
+        />
+        <Dropdown :options="dropdownOptions" align="end">
           <template #default="{ open }">
-            <Button :label="filter.find((option) => option.checked)?.label">
+            <Button
+              :label="dropdownOptions.find((option) => option.checked)?.label"
+            >
               <template #suffix>
                 <component
                   :is="open ? LucideChevronUp : LucideChevronDown"
@@ -235,6 +239,7 @@ import {
   Avatar,
   Button,
   call,
+  Combobox,
   Dropdown,
   LoadingIndicator,
   toast,
@@ -341,20 +346,34 @@ const dropdownOptions = computed(() =>
 // Filters on the child table rows; "is not set" keeps the agents with no rows ("Any time").
 const HOURS_FILTER = "working_hours.working_hours";
 const hoursFilter = ref<string | null>(null);
-const hoursOptions = computed(() =>
-  [
-    { label: __("All working hours"), value: null },
-    { label: __("Any time"), value: "" },
-    ...(workingHoursList.value?.data ?? []).map((record) => ({
-      label: record.name,
-      value: record.name,
-    })),
-  ].map(({ label, value }) => ({
-    label,
-    checked: hoursFilter.value === value,
-    onClick: () => filterByHours(value),
-  }))
-);
+// Combobox values are strings; the prefix keeps a record named "all" or "any" apart from the fixed options.
+const ALL = "all";
+const ANY_TIME = "any";
+const RECORD = "record:";
+const hoursOptions = computed(() => [
+  { label: __("All working hours"), value: ALL },
+  { label: __("Any time"), value: ANY_TIME },
+  ...(workingHoursList.value?.data ?? []).map((record) => ({
+    label: record.name,
+    value: RECORD + record.name,
+  })),
+]);
+const hoursValue = computed({
+  get: () =>
+    hoursFilter.value == null
+      ? ALL
+      : hoursFilter.value
+      ? RECORD + hoursFilter.value
+      : ANY_TIME,
+  set: (value: string | null) =>
+    filterByHours(
+      !value || value === ALL
+        ? null
+        : value === ANY_TIME
+        ? ""
+        : value.slice(RECORD.length)
+    ),
+});
 
 function filterByHours(value: string | null) {
   hoursFilter.value = value;
