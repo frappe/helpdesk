@@ -116,8 +116,10 @@ const agentCount = (record: string) => {
 };
 const agentNames = (record: string) =>
   props.agents?.[record]?.map((agent) => agent.agent_name).join(", ");
-// Every bar is 24px tall, with 2px between lanes.
-const LANE_HEIGHT = 26;
+// 28px bars on a 36px lane pitch: frappe-ui's control height, an easier hover target.
+const LANE_HEIGHT = 36;
+const BAR_HEIGHT = 28;
+const BAR_INSET = (LANE_HEIGHT - BAR_HEIGHT) / 2;
 const DAY_LABEL_WIDTH = 48;
 
 const chart = ref<HTMLElement>();
@@ -141,7 +143,7 @@ const days = computed(() =>
   WEEKDAYS.map((name, index) => {
     const shifts = shiftsOn(name);
     const lanes = Math.max(1, ...shifts.map((shift) => shift.lane + 1));
-    const height = lanes * LANE_HEIGHT + 2;
+    const height = lanes * LANE_HEIGHT;
     return {
       name,
       index,
@@ -184,8 +186,7 @@ function shiftsOn(day: string) {
 function toBar(shift: ReturnType<typeof shiftsOn>[number]) {
   const left = shift.start / MINUTES_IN_DAY;
   const width = (shift.end - shift.start) / MINUTES_IN_DAY;
-  const top = 2 + shift.lane * LANE_HEIGHT;
-  const height = LANE_HEIGHT - 2;
+  const top = BAR_INSET + shift.lane * LANE_HEIGHT;
   return {
     name: shift.name,
     color: shift.color,
@@ -194,7 +195,7 @@ function toBar(shift: ReturnType<typeof shiftsOn>[number]) {
       left: `${left * 100}%`,
       width: `calc(${width * 100}% - 2px)`,
       top: `${top}px`,
-      height: `${height}px`,
+      height: `${BAR_HEIGHT}px`,
     },
   };
 }
