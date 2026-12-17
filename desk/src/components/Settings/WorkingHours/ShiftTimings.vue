@@ -85,7 +85,7 @@
             </button>
             <div
               v-if="day.index === now.dayIndex"
-              class="pointer-events-none absolute -bottom-1 -top-1 w-0.5 rounded-full bg-surface-gray-9"
+              class="pointer-events-none absolute -bottom-1 -top-1 w-px rounded-full bg-surface-red-6"
               :style="{ left: `${(now.minutes / MINUTES_IN_DAY) * 100}%` }"
               :aria-label="__('Now')"
             />
