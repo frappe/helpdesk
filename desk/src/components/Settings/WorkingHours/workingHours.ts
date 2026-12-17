@@ -128,16 +128,18 @@ function usageText(
   const agents = linkCount("HD Agent");
   const policies = linkCount("HD Service Level Agreement");
   if (!agents && !policies) return null;
-  const text = [
-    agents &&
-      (agents === 1 ? __("1 agent") : __("{0} agents", [String(agents)])),
-    policies &&
-      (policies === 1
-        ? __("1 SLA policy")
-        : __("{0} SLA policies", [String(policies)])),
-  ]
-    .filter(Boolean)
-    .join(__(" and "));
+  const agentText =
+    agents === 1 ? __("1 agent") : __("{0} agents", [String(agents)]);
+  const policyText =
+    policies === 1
+      ? __("1 SLA policy")
+      : __("{0} SLA policies", [String(policies)]);
+  const text =
+    agents && policies
+      ? __("{0} and {1}", [agentText, policyText])
+      : agents
+        ? agentText
+        : policyText;
   return { text, single: agents + policies === 1 };
 }
 
