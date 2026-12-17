@@ -1,10 +1,11 @@
 import type { Api } from "../../helpers/api";
 import { expect, test, uid, usePersona } from "../../helpers/fixtures";
-import { createThrowawayAgent, openSettings } from "../../helpers/settings";
+import { createThrowawayAgent, openSettings, useAgentShifts } from "../../helpers/settings";
 
 const WORKING_HOURS = "HD Working Hours";
 
 usePersona("manager");
+useAgentShifts();
 
 const records: string[] = [];
 // One agent per first name for the whole file: the site throttles new users to 60 an hour.

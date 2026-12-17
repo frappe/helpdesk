@@ -1,5 +1,6 @@
 import { call, createListResource, dialog, toast } from "frappe-ui";
-import { ref } from "vue";
+import { ref, shallowRef, watch } from "vue";
+import { useConfigStore } from "@/stores/config";
 import { toEndMinutes, toMinutes } from "@/stores/sla";
 import { __ } from "@/translation";
 
@@ -166,6 +167,19 @@ export function useAgentHours() {
     pageLength: 999,
     auto: true,
   });
+}
+
+/** make() while agent shifts are on, else null. Not `auto: false`: the cached resource
+ * would then stay unloaded for every later caller. */
+export function whileAgentShifts<T>(make: () => T) {
+  const config = useConfigStore();
+  const resource = shallowRef<T | null>(null);
+  watch(
+    () => config.agentShifts,
+    (on) => (resource.value = on ? make() : null),
+    { immediate: true }
+  );
+  return resource;
 }
 
 export const recordsOf = (agent: AgentHours) =>

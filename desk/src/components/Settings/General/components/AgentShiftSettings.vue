@@ -33,10 +33,12 @@
 import { call, Switch, toast } from "frappe-ui";
 import { computed, ref } from "vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import { useConfigStore } from "@/stores/config";
 import { __ } from "@/translation";
 
 // HD Settings › enable_agent_shifts, as General loaded it; null until then.
 const enabled = defineModel<number | null>({ required: true });
+const { configResource } = useConfigStore();
 const confirmingOff = ref(false);
 // Turning off stops assignment by shift, so it waits for the confirmation.
 const shiftsOn = computed({
@@ -57,6 +59,11 @@ async function saveShifts(on: boolean) {
       value: on ? 1 : 0,
     });
     enabled.value = on ? 1 : 0;
+    // The socket reload comes later; this tab shows the change now.
+    configResource.setData({
+      ...configResource.data,
+      enable_agent_shifts: on ? 1 : 0,
+    });
   } catch (error) {
     toast.error(error?.messages?.[0] || __("Could not save the setting."));
   }

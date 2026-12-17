@@ -2,9 +2,11 @@
   <SettingsLayoutBase
     :title="__('Agents')"
     :description="
-      __(
-        'Add agents, set their working hours and roles. Point at the tags to see the hours.'
-      )
+      workingHoursList
+        ? __(
+            'Add agents, set their working hours and roles. Point at the tags to see the hours.'
+          )
+        : __('Add agents and set their roles.')
     "
   >
     <template #header-actions>
@@ -43,7 +45,9 @@
           />
         </div>
         <Dropdown
-          v-for="filter in [hoursOptions, dropdownOptions]"
+          v-for="filter in workingHoursList
+            ? [hoursOptions, dropdownOptions]
+            : [dropdownOptions]"
           :key="filter[0].label"
           :options="filter"
           align="end"
@@ -102,10 +106,10 @@
         <div v-if="agents.data?.length">
           <div
             class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 text-sm text-ink-gray-5"
-            :class="COLUMNS"
+            :class="columns"
           >
             <div class="text-p-sm">{{ __("Agent") }}</div>
-            <div class="hidden text-p-sm md:block">
+            <div v-if="workingHoursList" class="hidden text-p-sm md:block">
               {{ __("Working hours") }}
             </div>
             <div v-if="isManager" class="hidden text-p-sm md:block">
@@ -116,7 +120,7 @@
           <div v-for="(agent, index) in agents.data" :key="agent.agent_name">
             <div
               class="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-2.5"
-              :class="COLUMNS"
+              :class="columns"
             >
               <div class="flex min-w-0 items-center gap-x-2.5">
                 <Avatar
@@ -148,6 +152,7 @@
                 class="col-span-2 flex items-center justify-between gap-2 md:contents"
               >
                 <AgentWorkingHours
+                  v-if="workingHoursList"
                   class="md:col-start-2 md:row-start-1"
                   :model-value="recordsOf(agent)"
                   :records="workingHoursList.data || []"
@@ -156,7 +161,10 @@
                 />
                 <div
                   v-if="isManager"
-                  class="flex shrink-0 md:col-start-3 md:row-start-1"
+                  class="flex shrink-0 md:row-start-1"
+                  :class="
+                    workingHoursList ? 'md:col-start-3' : 'md:col-start-2'
+                  "
                 >
                   <Dropdown :options="getRoles(agent.name)" align="end">
                     <template #default="{ open }">
@@ -183,7 +191,8 @@
                 </div>
               </div>
               <div
-                class="col-start-2 row-start-1 flex justify-end md:col-start-4"
+                class="col-start-2 row-start-1 flex justify-end"
+                :class="workingHoursList ? 'md:col-start-4' : 'md:col-start-3'"
               >
                 <Dropdown :options="getOptions(agent)" :key="agent" align="end">
                   <Button
@@ -235,10 +244,11 @@ import AgentIcon from "../icons/AgentIcon.vue";
 import { activeFilter, useAgents } from "./agents";
 import { setActiveSettingsTab } from "./settingsModal";
 import AgentWorkingHours from "./WorkingHours/AgentWorkingHours.vue";
-import { recordsOf, useWorkingHoursList } from "./WorkingHours/workingHours";
-
-// Fixed tracks, so the header and every row share the same columns (mock A).
-const COLUMNS = "md:grid-cols-[minmax(0,1fr)_15rem_7rem_1.75rem]";
+import {
+  recordsOf,
+  useWorkingHoursList,
+  whileAgentShifts,
+} from "./WorkingHours/workingHours";
 
 const { users, getUserRole, updateUserRoleCache } = useUserStore();
 const { isManager } = useAuthStore();
@@ -246,7 +256,15 @@ const { isManager } = useAuthStore();
 const agentStore = useAgents();
 const search = agentStore.search;
 const agents = agentStore.agents;
-const workingHoursList = useWorkingHoursList();
+// Only agent shifts use the working hours column and filter.
+const workingHoursList = whileAgentShifts(useWorkingHoursList);
+
+// Fixed tracks, so the header and every row share the same columns (mock A).
+const columns = computed(() =>
+  workingHoursList.value
+    ? "md:grid-cols-[minmax(0,1fr)_15rem_7rem_1.75rem]"
+    : "md:grid-cols-[minmax(0,1fr)_7rem_1.75rem]"
+);
 
 /** Sends only the added or removed record, so the agent's other hours stay even when this list is stale. */
 async function setWorkingHours(agent, names: string[]) {
@@ -356,7 +374,7 @@ const hoursOptions = computed(() =>
   [
     { label: __("All working hours"), value: null },
     { label: __("Any time"), value: "" },
-    ...(workingHoursList.data ?? []).map((record) => ({
+    ...(workingHoursList.value?.data ?? []).map((record) => ({
       label: record.name,
       value: record.name,
     })),
@@ -377,6 +395,11 @@ function filterByHours(value: string | null) {
   }
   agentStore.filters[HOURS_FILTER] = value || ["is", "not set"];
 }
+
+// A hidden filter must not keep narrowing the list.
+watch(workingHoursList, (list) => {
+  if (!list && hoursFilter.value != null) filterByHours(null);
+});
 
 // The users store loads once per page, so an agent added since then has no role in it.
 let usersReloaded = false;

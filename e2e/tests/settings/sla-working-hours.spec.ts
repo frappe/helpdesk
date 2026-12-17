@@ -2,7 +2,7 @@ import type { Locator } from "@playwright/test";
 import type { Api } from "../../helpers/api";
 import { raiseTicket } from "../../helpers/factories";
 import { expect, test, uid, usePersona } from "../../helpers/fixtures";
-import { createThrowawayAgent, openSettings } from "../../helpers/settings";
+import { createThrowawayAgent, openSettings, useAgentShifts } from "../../helpers/settings";
 
 const SLA = "HD Service Level Agreement";
 const WORKING_HOURS = "HD Working Hours";
@@ -12,6 +12,7 @@ const PRIORITIES = ["Low", "Medium", "High", "Urgent"];
 const WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 usePersona("admin");
+useAgentShifts();
 
 const created: { doctype: string; name: string }[] = [];
 

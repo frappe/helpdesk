@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import type { Api } from "../../helpers/api";
 import { expect, test, uid, usePersona } from "../../helpers/fixtures";
-import { createThrowawayAgent, openSettings } from "../../helpers/settings";
+import { createThrowawayAgent, openSettings, useAgentShifts } from "../../helpers/settings";
 
 const WORKING_HOURS = "HD Working Hours";
 const SLA = "HD Service Level Agreement";
@@ -9,6 +9,7 @@ const HOLIDAYS = "HD Service Holiday List";
 const PRIORITIES = ["Low", "Medium", "High", "Urgent"];
 
 usePersona("admin");
+useAgentShifts();
 
 // SLAs first: they link the working hours and the holiday lists.
 const created: { doctype: string; name: string }[] = [];

@@ -1,11 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 import type { Api } from "../../helpers/api";
 import { expect, test, uid, usePersona } from "../../helpers/fixtures";
-import { openSettings } from "../../helpers/settings";
+import { openSettings, useAgentShifts } from "../../helpers/settings";
 
 const WORKING_HOURS = "HD Working Hours";
 
 usePersona("manager");
+useAgentShifts();
 
 const created: string[] = [];
 // SLA policies and holiday lists, deleted first since they link the working hours.

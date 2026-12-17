@@ -2,9 +2,11 @@
   <SettingsLayoutBase
     :title="__('Working Hours')"
     :description="
-      __(
-        'Set the hours when agents work. SLA policies and auto-assignment use them.'
-      )
+      agents
+        ? __(
+            'Set the hours when agents work. SLA policies and auto-assignment use them.'
+          )
+        : __('Set the hours when your team works. SLA policies use them.')
     "
   >
     <template #header-actions>
@@ -17,7 +19,8 @@
         @click="activeWorkingHours = ''"
       />
     </template>
-    <template #header-bottom>
+    <!-- Coverage shows agents on shift, so it goes with the agents -->
+    <template v-if="agents" #header-bottom>
       <TabButtons v-model="tab" :options="tabs" class="w-fit" />
     </template>
     <template #content>
@@ -33,14 +36,14 @@
       >
         {{ __("No working hours yet. Click New to add the first one.") }}
       </p>
-      <div v-else-if="tab === 'list'" class="-mx-2">
+      <div v-else-if="tab === 'list' || !agents" class="-mx-2">
         <div
           class="hidden gap-4 px-2 text-sm text-ink-gray-5 md:grid"
-          :class="COLUMNS"
+          :class="columns"
         >
           <span>{{ __("Name") }}</span>
           <span>{{ __("Hours") }}</span>
-          <span>{{ __("Agents") }}</span>
+          <span v-if="agents">{{ __("Agents") }}</span>
           <span />
         </div>
         <hr class="mx-2 mt-2 hidden md:block" />
@@ -49,7 +52,7 @@
             <!-- the name button's overlay opens the record; the avatars and "..." sit above it (z-10) -->
             <div
               class="relative grid min-h-14 w-full items-center gap-1 rounded-4 py-3 pe-10 ps-2 hover:bg-surface-sidebar md:gap-4 md:pe-2"
-              :class="COLUMNS"
+              :class="columns"
             >
               <span
                 class="flex min-w-0 items-center gap-2 text-base-medium text-ink-gray-8"
@@ -78,28 +81,30 @@
                 </span>
               </span>
               <!-- z-10 lifts the avatars over the name's overlay, so their tooltips show -->
-              <span
-                v-if="byRecord[record.name]?.length"
-                class="relative z-10 flex w-fit min-w-0"
-              >
-                <MultipleAvatar
-                  :avatars="avatarsOf(record.name)"
-                  :max="2"
-                  hide-name
-                />
-                <!-- the "+n" names live in a hover tooltip; screen readers get them here -->
-                <span class="sr-only">
-                  {{
-                    avatarsOf(record.name)
-                      .slice(2)
-                      .map((agent) => agent.label)
-                      .join(", ")
-                  }}
+              <template v-if="agents">
+                <span
+                  v-if="byRecord[record.name]?.length"
+                  class="relative z-10 flex w-fit min-w-0"
+                >
+                  <MultipleAvatar
+                    :avatars="avatarsOf(record.name)"
+                    :max="2"
+                    hide-name
+                  />
+                  <!-- the "+n" names live in a hover tooltip; screen readers get them here -->
+                  <span class="sr-only">
+                    {{
+                      avatarsOf(record.name)
+                        .slice(2)
+                        .map((agent) => agent.label)
+                        .join(", ")
+                    }}
+                  </span>
                 </span>
-              </span>
-              <span v-else class="text-sm text-ink-gray-5">
-                {{ __("No agents") }}
-              </span>
+                <span v-else class="text-sm text-ink-gray-5">
+                  {{ __("No agents") }}
+                </span>
+              </template>
               <!-- below md the columns stack, so the menu pins to the row's top end -->
               <Dropdown align="end" :options="rowActions(record)">
                 <Button
@@ -182,6 +187,7 @@ import {
   summarizeHours,
   useAgentHours,
   type WorkingHoursRecord,
+  whileAgentShifts,
 } from "./workingHours";
 
 const props = defineProps<{ records: any }>();
@@ -192,9 +198,14 @@ const tabs = [
   { label: __("Coverage"), value: "coverage" },
 ];
 
+const agents = whileAgentShifts(useAgentHours);
+
 // The last column is the row's "..." menu button.
-const COLUMNS =
-  "md:grid-cols-[minmax(9rem,3fr)_minmax(0,3fr)_minmax(10rem,4fr)_1.75rem]";
+const columns = computed(() =>
+  agents.value
+    ? "md:grid-cols-[minmax(9rem,3fr)_minmax(0,3fr)_minmax(10rem,4fr)_1.75rem]"
+    : "md:grid-cols-[minmax(9rem,3fr)_minmax(0,7fr)_1.75rem]"
+);
 
 function rowActions(record: WorkingHoursRecord) {
   return [
@@ -227,10 +238,11 @@ async function duplicate(record: WorkingHoursRecord) {
 
 const gaps = computed(() => hoursWithoutShift(props.records.data ?? []));
 
-const agents = useAgentHours();
-const byRecord = computed(() => agentsByRecord(agents.data ?? []));
+const byRecord = computed(() => agentsByRecord(agents.value?.data ?? []));
 const anyTimeCount = computed(
-  () => (agents.data ?? []).filter((agent) => !recordsOf(agent).length).length
+  () =>
+    (agents.value?.data ?? []).filter((agent) => !recordsOf(agent).length)
+      .length
 );
 
 function avatarsOf(record: string) {

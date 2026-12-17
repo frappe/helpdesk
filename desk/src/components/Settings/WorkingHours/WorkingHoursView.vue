@@ -86,6 +86,7 @@
           </div>
         </div>
         <WorkingHoursAgents
+          v-if="agentHours"
           v-model="members"
           :agents="agentHours.data || []"
           :record="savedName"
@@ -172,6 +173,7 @@ import {
   useAgentHours,
   useWorkingHoursList,
   WEEKDAYS,
+  whileAgentShifts,
 } from "./workingHours";
 
 const DOCTYPE = "HD Working Hours";
@@ -194,10 +196,10 @@ const doc = ref({
   ),
 });
 const initial = ref(JSON.stringify(doc.value));
-const agentHours = useAgentHours();
+const agentHours = whileAgentShifts(useAgentHours);
 const workingHoursList = useWorkingHoursList();
 const savedMembers = computed<string[]>(() =>
-  (agentHours.data ?? [])
+  (agentHours.value?.data ?? [])
     .filter((agent) => recordsOf(agent).includes(savedName.value))
     .map((agent) => agent.name)
 );
@@ -271,7 +273,8 @@ async function save() {
 
 /** Links and unlinks agents on the HD Agent field; their other hours stay. */
 async function saveMembers(name: string) {
-  if (!membersChanged.value) return;
+  // Shifts turned off meanwhile: the saved links are unknown, so writing could re-add agents.
+  if (!agentHours.value || !membersChanged.value) return;
   await call(
     "helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours.update_agents",
     {
@@ -282,7 +285,7 @@ async function saveMembers(name: string) {
       ),
     }
   );
-  await agentHours.reload();
+  await agentHours.value.reload();
   editedMembers.value = null;
 }
 
