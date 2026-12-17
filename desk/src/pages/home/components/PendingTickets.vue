@@ -125,7 +125,6 @@
             :title="emptyState.title"
             :description="emptyState.description"
             variant="overlay"
-            text="md"
           />
         </tbody>
       </table>
@@ -162,7 +161,7 @@
 <script setup lang="ts">
 import LucideArrowRight from "~icons/lucide/arrow-right";
 import LucideInfo from "~icons/lucide/info";
-import EmptyState from "@/components/EmptyState.vue";
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import TicketPriority from "@/components/TicketPriority.vue";
 import { useView } from "@/composables/useView";
 import { __ } from "@/translation";

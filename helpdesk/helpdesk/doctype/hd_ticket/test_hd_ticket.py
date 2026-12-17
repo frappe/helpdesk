@@ -130,8 +130,13 @@ CUSTOMERS = ["Test Org 1", "Test Org 2"]
 
 
 class TestHDTicket(IntegrationTestCase):
-    def setUp(self):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # once per class: MariaDB 10.6 crashes on deleting them again after a rollback
         frappe.db.delete("HD Ticket")
+
+    def setUp(self):
         # a user's ID is not their email, so find them by email and link by ID
         for first_name, email, agent_name in (
             ("Non Agent", non_agent, None),

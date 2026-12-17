@@ -210,7 +210,7 @@ test("general settings update the brand name and ticket toggles", async ({ page,
     await expect.poll(() => setting(api, "enable_comment_reactions")).toBe(before.enable_comment_reactions ? 0 : 1);
 
     await page.reload();
-    await expect(page.getByRole("button", { name: new RegExp(`^${brand} `) })).toBeVisible();
+    await expect(page.getByRole("button", { name: brand, exact: true })).toBeVisible();
   } finally {
     await restore();
   }

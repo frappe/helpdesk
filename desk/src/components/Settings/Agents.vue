@@ -99,11 +99,18 @@
           v-if="agents.data && !agents.data.length"
           variant="badge"
           :icon="AgentIcon"
-          title="No agent found"
-          :description="
-            activeFilter.length
-              ? 'Try a different search or filter.'
-              : 'Add one to get started.'
+          :title="__('No agents found')"
+          :description="__('Invite one to get started.')"
+          :actions="[
+            {
+              label: __('Invite agents'),
+              iconLeft: 'lucide-plus',
+              onClick: () => setActiveSettingsTab('Invite Agents'),
+            },
+          ]"
+          documentation-link="https://docs.frappe.io/helpdesk/inviting-agents"
+          :on-clear-filters="
+            search || activeFilter === 'Inactive' ? clearFilters : undefined
           "
         />
         <!-- Agent List: no row hover (user ask); only the role button has one -->
@@ -230,7 +237,7 @@
 import LucideChevronUp from "~icons/lucide/chevron-up";
 import LucideChevronDown from "~icons/lucide/chevron-down";
 import LucideCheck from "~icons/lucide/check";
-import EmptyState from "@/components/EmptyState.vue";
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
 import { useAuthStore } from "@/stores/auth";
 import { useUserStore } from "@/stores/user";
@@ -261,6 +268,11 @@ const { isManager } = useAuthStore();
 
 const agentStore = useAgents();
 const search = agentStore.search;
+
+function clearFilters() {
+  search.value = "";
+  activeFilter.value = "All";
+}
 const agents = agentStore.agents;
 // Only agent shifts use the working hours column and filter.
 const workingHoursList = whileAgentShifts(useWorkingHoursList);

@@ -6,24 +6,17 @@
     <LoadingIndicator class="w-4" />
   </div>
   <div v-else class="grow">
-    <div
+    <EmptyState
       v-if="!slaPolicyList.list.loading && !slaPolicyList.list.data?.length"
-      class="flex items-center justify-center absolute inset-x-0 top-5.5 bottom-0"
-    >
-      <div
-        class="p-4 size-14.5 rounded-full bg-surface-gray-1 flex justify-center items-center"
-      >
-        <ShieldCheck class="size-6 text-ink-gray-6" />
-      </div>
-      <div class="flex flex-col items-center gap-1">
-        <div class="text-base-medium text-ink-gray-6">
-          {{ __("No SLA found") }}
-        </div>
-        <div class="text-p-sm text-ink-gray-5 max-w-60 text-center">
-          {{ __("Add one to get started.") }}
-        </div>
-      </div>
-    </div>
+      variant="badge"
+      :icon="ShieldCheck"
+      :title="__('No SLA policies found')"
+      :on-create="() => emit('create')"
+      documentation-link="https://docs.frappe.io/helpdesk/service-level-agreement"
+      :on-clear-filters="
+        slaSearchQuery ? () => (slaSearchQuery = '') : undefined
+      "
+    />
     <div v-else class="-mx-2">
       <div
         class="grid grid-cols-[minmax(0,1fr)_5.5rem] items-center gap-x-4 px-2 text-sm text-ink-gray-5"
@@ -41,13 +34,17 @@
 </template>
 
 <script setup lang="ts">
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import { dayjs, LoadingIndicator } from "frappe-ui";
 import SlaPolicyListItem from "./SlaPolicyListItem.vue";
-import { computed, inject } from "vue";
+import { computed, inject, type Ref } from "vue";
 import ShieldCheck from "~icons/lucide/shield-check";
 import { SlaPolicy, SlaPolicyListResourceSymbol } from "@/types";
 
+const emit = defineEmits<{ create: [] }>();
+
 const slaPolicyList = inject(SlaPolicyListResourceSymbol);
+const slaSearchQuery = inject<Ref<string>>("slaSearchQuery");
 
 // rank 0 means unranked, which is applied last
 const rankOrder = (sla: SlaPolicy) => sla.rank || Infinity;

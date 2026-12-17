@@ -1,6 +1,8 @@
 import { computed, h, markRaw, ref } from "vue";
 import Agents from "./Agents.vue";
 import EmailConfig from "./EmailConfig.vue";
+import BlockedSenders from "./BlockedSenders.vue";
+import LucideBan from "~icons/lucide/ban";
 import TeamsConfig from "./Teams/TeamsConfig.vue";
 import Sla from "./Sla/Sla.vue";
 import HolidayList from "./Holiday/Holiday.vue";
@@ -49,6 +51,14 @@ import LucideCreditCard from "~icons/lucide/credit-card";
 import LucideStore from "~icons/lucide/store";
 import LucideGlobe from "~icons/lucide/globe";
 import LucideBolt from "~icons/lucide/bolt";
+import FlowSettings from "./FlowSettings.vue";
+import { isFlowEnabled } from "@framework/ui";
+import type { FlowSettingsPanelName } from "@framework/ui/FlowSettings";
+import LucideBox from "~icons/lucide/box";
+import LucideBot from "~icons/lucide/bot";
+import LucideDatabase from "~icons/lucide/database";
+import LucideSlidersVertical from "~icons/lucide/sliders-vertical";
+import LucidePlug from "~icons/lucide/plug";
 
 export const showSettingsModal = ref(false);
 
@@ -58,6 +68,16 @@ const CloudBilling = cloudPanel("billing");
 const CloudMarketplace = cloudPanel("marketplace");
 const CloudDomains = cloudPanel("domains");
 const CloudAdvanced = cloudPanel("advanced");
+
+const flowPanel = (panel: FlowSettingsPanelName, title?: string) =>
+  markRaw(() => h(FlowSettings, { panel, title: title && __(title) }));
+const FlowModels = flowPanel("models");
+const FlowAgents = flowPanel("agents", "AI agents");
+const FlowKnowledge = flowPanel("knowledge");
+const FlowAdvanced = flowPanel("advanced");
+const FlowSetup = flowPanel("setup");
+// until Flow is set up, only Set up shows: the other pages need a model to work with
+const flowOn = () => isFlowEnabled().value === true;
 
 const auth = useAuthStore();
 
@@ -97,6 +117,49 @@ export const tabs = computed(() => {
           label: __("Email Notifications"),
           icon: markRaw(LucideMailOpen),
           component: markRaw(EmailNotifications),
+        },
+        {
+          label: __("Blocked Senders"),
+          icon: markRaw(LucideBan),
+          component: markRaw(BlockedSenders),
+        },
+      ],
+    },
+    {
+      label: __("Flow AI"),
+      // Flow's records are site-wide, so only System Managers see them
+      condition: () => auth.isAdmin,
+      items: [
+        {
+          label: __("Set up"),
+          icon: markRaw(LucidePlug),
+          component: FlowSetup,
+          condition: () => !flowOn(),
+        },
+        {
+          label: __("Models"),
+          icon: markRaw(LucideBox),
+          component: FlowModels,
+          condition: flowOn,
+        },
+        {
+          // not "Agents": setActiveSettingsTab finds items by label
+          label: __("AI agents"),
+          icon: markRaw(LucideBot),
+          component: FlowAgents,
+          condition: flowOn,
+        },
+        {
+          label: __("Knowledge"),
+          icon: markRaw(LucideDatabase),
+          component: FlowKnowledge,
+          condition: flowOn,
+        },
+        {
+          label: __("Advanced"),
+          icon: markRaw(LucideSlidersVertical),
+          component: FlowAdvanced,
+          condition: flowOn,
         },
       ],
     },
@@ -269,7 +332,8 @@ type TabName =
   | "ERPNext"
   | "WhatsApp"
   | "Saved Replies"
-  | "Billing";
+  | "Billing"
+  | "Models";
 
 /** `then` runs after the switch, e.g. to open a record; both wait for the confirm on unsaved changes. */
 export const setActiveSettingsTab = (tabName: TabName, then?: () => void) => {

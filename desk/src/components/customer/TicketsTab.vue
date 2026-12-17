@@ -1,5 +1,5 @@
 <template>
-  <div class="flex flex-col focus-visible:border-none" tabindex="0">
+  <div class="flex grow flex-col focus-visible:border-none" tabindex="0">
     <!-- Filter bar: sticks below the tablist while the page scrolls -->
     <div
       class="sticky top-[45px] z-[5] -mt-5 flex items-center justify-between gap-3 bg-surface-base pt-5 pb-3"
@@ -42,15 +42,13 @@
       <!-- Empty -->
       <div
         v-else-if="!Boolean(ticketsListResource.data?.length)"
-        class="flex flex-col items-center justify-center gap-3 py-16 text-center h-full flex-1"
+        class="relative min-h-48 flex-1"
       >
-        <LucideTicket class="h-10 w-10 text-ink-gray-4" />
-        <div>
-          <!-- make font larger -->
-          <p class="text-md-medium text-ink-gray-7">
-            {{ __("No tickets found") }}
-          </p>
-        </div>
+        <EmptyState
+          :icon="LucideTicket"
+          :title="__('No tickets found')"
+          :on-clear-filters="isFiltered ? clearFilters : undefined"
+        />
       </div>
       <!-- Main Content -->
       <template v-else>
@@ -158,6 +156,7 @@
 </template>
 
 <script setup lang="ts">
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import Link from "@/components/frappe-ui/Link.vue";
 import TicketPriority from "@/components/TicketPriority.vue";
 import { IndicatorIcon } from "@/components/icons";
@@ -171,6 +170,7 @@ import { dayjsLocal, FormControl, LoadingIndicator } from "frappe-ui";
 import { computed, onBeforeUnmount, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import LucideSearch from "~icons/lucide/search";
+import LucideTicket from "~icons/lucide/ticket";
 import MultipleAvatar from "../MultipleAvatar.vue";
 
 type TicketFilterField = {
@@ -201,6 +201,15 @@ const filters = reactive<Record<string, string>>({
   status: "",
   priority: "",
 });
+
+const isFiltered = computed(
+  () => Boolean(search.value) || Object.values(filters).some(Boolean)
+);
+
+function clearFilters() {
+  search.value = "";
+  Object.keys(filters).forEach((key) => (filters[key] = ""));
+}
 
 const gridTemplateStyle = computed(() =>
   isMobileView.value
