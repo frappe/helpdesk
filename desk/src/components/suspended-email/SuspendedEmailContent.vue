@@ -58,23 +58,21 @@
           </div>
           <Popover v-if="recipients.length" side="bottom" align="start">
             <template #trigger="{ open }">
-              <button
-                class="flex max-w-full items-center gap-1 rounded text-p-sm text-ink-gray-6 hover:text-ink-gray-8"
-              >
-                <span class="truncate">{{
-                  __("to {0}", [shownRecipients])
-                }}</span>
-                <span v-if="otherCount > 0" class="shrink-0">{{
-                  otherCount === 1
-                    ? __("and 1 other")
-                    : __("and {0} others", [otherCount])
-                }}</span>
-                <LucideChevronDown
-                  class="size-3.5 shrink-0 transition-transform duration-200 motion-reduce:transition-none"
-                  :class="{ 'rotate-180': open }"
-                  aria-hidden="true"
-                />
-              </button>
+              <Button class="-ms-2 max-w-full" variant="ghost">
+                {{ __("to {0}", [shownRecipients]) }}
+                <template #suffix>
+                  <span v-if="otherCount > 0" class="shrink-0">{{
+                    otherCount === 1
+                      ? __("and 1 other")
+                      : __("and {0} others", [otherCount])
+                  }}</span>
+                  <LucideChevronDown
+                    class="size-3.5 shrink-0 transition-transform duration-200 motion-reduce:transition-none"
+                    :class="{ 'rotate-180': open }"
+                    aria-hidden="true"
+                  />
+                </template>
+              </Button>
             </template>
             <dl
               class="grid w-[26rem] max-w-[calc(100vw-2rem)] grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2.5 p-4 text-p-sm"
