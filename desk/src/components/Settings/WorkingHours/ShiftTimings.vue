@@ -65,23 +65,11 @@
               class="absolute flex min-w-0 items-center whitespace-nowrap rounded-3 border px-2 text-xs font-medium hover:brightness-95"
               :class="colorClass(bar.color)"
               :style="bar.style"
-              :title="bar.fullText"
-              :aria-label="bar.fullText"
+              :title="bar.text"
+              :aria-label="bar.text"
               @click="emit('open', bar.name)"
             >
-              <span
-                v-if="bar.outside"
-                class="absolute truncate text-ink-gray-8"
-                :style="{ maxWidth: bar.maxWidth }"
-                :class="
-                  bar.outside === 'after'
-                    ? 'start-full ms-1.5'
-                    : 'end-full me-1.5'
-                "
-              >
-                {{ bar.text }}
-              </span>
-              <span v-else class="truncate">{{ bar.text }}</span>
+              <span class="truncate">{{ bar.text }}</span>
             </button>
             <div
               v-if="day.index === now.dayIndex"
@@ -131,10 +119,6 @@ const agentNames = (record: string) =>
 // Every bar is 24px tall, with 2px between lanes.
 const LANE_HEIGHT = 26;
 const DAY_LABEL_WIDTH = 48;
-// Bar labels are text-xs medium; 4% covers its letter spacing, 16px the bar padding.
-const canvas = document.createElement("canvas").getContext("2d")!;
-canvas.font = `500 12px ${getComputedStyle(document.body).fontFamily}`;
-const textWidth = (text: string) => canvas.measureText(text).width * 1.04 + 16;
 
 const chart = ref<HTMLElement>();
 const scroller = ref<HTMLElement>();
@@ -167,62 +151,34 @@ const days = computed(() =>
   })
 );
 
-/** The day's shifts with their label place; each takes the first line that its bar and outside label fit. */
+/** The day's shifts; each takes the first lane free at its start. The label stays in the bar and is cut off when it does not fit. */
 function shiftsOn(day: string) {
   const shifts = props.records
     .map((record) => {
       const row = record.hours.find((item) => item.workday === day);
-      return row ? withLabel(record.name, record.color, ...rowSpan(row)) : null;
+      if (!row) return null;
+      const [start, end] = rowSpan(row);
+      const text = `${record.name} · ${formatMinutes(start)}–${formatMinutes(
+        end
+      )}`;
+      return {
+        name: record.name,
+        color: record.color,
+        start,
+        end,
+        text,
+        lane: 0,
+      };
     })
     .filter((shift) => shift !== null)
-    .sort((first, second) => first.from - second.from);
+    .sort((first, second) => first.start - second.start);
   const laneEnds: number[] = [];
   for (const shift of shifts) {
-    const free = laneEnds.findIndex((end) => end <= shift.from);
+    const free = laneEnds.findIndex((end) => end <= shift.start);
     shift.lane = free === -1 ? laneEnds.length : free;
-    laneEnds[shift.lane] = shift.to;
+    laneEnds[shift.lane] = shift.end;
   }
   return shifts;
-}
-
-/** In the bar, else after or before it where it fits, else cut off in the widest room. */
-function withLabel(name: string, color: string, start: number, end: number) {
-  const fullText = `${name} · ${formatMinutes(start)}–${formatMinutes(end)}`;
-  const toMinutes = (pixels: number) =>
-    (pixels / trackWidth.value) * MINUTES_IN_DAY;
-  const barMinutes = end - start - toMinutes(2);
-  const label = toMinutes(textWidth(fullText));
-  const shift = {
-    name,
-    color,
-    start,
-    end,
-    fullText,
-    lane: 0,
-    from: start,
-    to: end,
-    maxWidth: undefined as string | undefined,
-  };
-  if (label <= barMinutes) return { ...shift, text: fullText, outside: "" };
-  if (end + label <= MINUTES_IN_DAY) {
-    return { ...shift, text: fullText, outside: "after", to: end + label };
-  }
-  if (start - label >= 0) {
-    return { ...shift, text: fullText, outside: "before", from: start - label };
-  }
-  // Nothing fits whole: cut the text where the room is widest; the title keeps it all.
-  const room = Math.max(MINUTES_IN_DAY - end, start);
-  if (barMinutes >= room) return { ...shift, text: fullText, outside: "" };
-  const maxWidth = `${(room / MINUTES_IN_DAY) * trackWidth.value - 8}px`;
-  return MINUTES_IN_DAY - end >= start
-    ? {
-        ...shift,
-        text: fullText,
-        outside: "after",
-        to: MINUTES_IN_DAY,
-        maxWidth,
-      }
-    : { ...shift, text: fullText, outside: "before", from: 0, maxWidth };
 }
 
 function toBar(shift: ReturnType<typeof shiftsOn>[number]) {
@@ -233,10 +189,7 @@ function toBar(shift: ReturnType<typeof shiftsOn>[number]) {
   return {
     name: shift.name,
     color: shift.color,
-    fullText: shift.fullText,
     text: shift.text,
-    outside: shift.outside,
-    maxWidth: shift.maxWidth,
     style: {
       left: `${left * 100}%`,
       width: `calc(${width * 100}% - 2px)`,

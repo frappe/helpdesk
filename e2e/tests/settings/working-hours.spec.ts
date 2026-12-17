@@ -286,7 +286,7 @@ for (const [label, viewport] of [
     await expect(save).toBeDisabled();
   });
 
-  test(`a long name on a short bar keeps a readable label (${label})`, async ({ page, api }) => {
+  test(`a long name on a short bar stays inside the bar, cut off, with the full text on hover (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const name = `Weekend cover for APAC and EMEA ${uid()}`;
     created.push(name);
@@ -298,9 +298,11 @@ for (const [label, viewport] of [
     const dialog = await openSettings(page, "Working Hours");
     await dialog.getByRole("radio", { name: "Coverage" }).click();
     const bar = dialog.locator('[data-day="Saturday"]').getByRole("button", { name: new RegExp(name) });
+    await expect(bar).toHaveAttribute("title", `${name} · 06:00–07:00`);
     const text = bar.locator("span").first();
-    await expect(text).toBeVisible();
-    expect((await text.boundingBox())!.width).toBeGreaterThan(80);
+    const [barBox, textBox] = [(await bar.boundingBox())!, (await text.boundingBox())!];
+    expect(textBox.x).toBeGreaterThanOrEqual(barBox.x);
+    expect(textBox.x + textBox.width).toBeLessThanOrEqual(barBox.x + barBox.width);
   });
 }
 
