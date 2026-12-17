@@ -111,7 +111,7 @@
           aria-controls="hold-details"
           @click="isHoldOpen = !isHoldOpen"
         >
-          <template #suffix>
+          <template #icon>
             <LucideChevronDown
               class="size-3.5 transition-transform duration-200 motion-reduce:transition-none"
               :class="{ 'rotate-180': isHoldOpen }"
