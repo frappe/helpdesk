@@ -12,8 +12,9 @@
           {{ __("Agents who work these hours.") }}
         </p>
       </div>
-      <div class="flex w-full items-center gap-2 md:w-auto">
+      <div class="flex w-full items-center justify-end gap-2 md:w-auto">
         <TextInput
+          v-if="members.length"
           v-model="search"
           type="text"
           class="min-w-0 flex-1 md:w-52"
