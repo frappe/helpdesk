@@ -65,7 +65,7 @@ const spam = createResource({
 function markAsSpam(blockSender: boolean) {
   const { ticket } = props;
   const params = { ticket, block_sender: blockSender };
-  const submit = () => spam.submit(params);
+  const submitAsSpam = () => spam.submit(params);
 
   toast.success(
     blockSender
@@ -73,8 +73,8 @@ function markAsSpam(blockSender: boolean) {
       : __("Marked as spam"),
     {
       duration: 5000,
-      onAutoClose: submit,
-      onDismiss: submit,
+      onAutoClose: submitAsSpam,
+      onDismiss: submitAsSpam,
       classes: { cancelButton: "ms-auto shrink-0", actionButton: "!ms-0" },
       // the toast's second button
       cancel: {
