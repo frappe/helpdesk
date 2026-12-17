@@ -178,11 +178,8 @@ async function send() {
       contact_requested: contact.value,
     });
     await showThanks();
-  } catch (error) {
-    toast.error(
-      error?.messages?.[0] ||
-        __("Could not send your feedback. Please try again.")
-    );
+  } catch {
+    toast.error(__("Could not send your feedback. Please try again."));
   } finally {
     sending.value = false;
   }
