@@ -215,16 +215,20 @@ for (const [label, viewport] of [
     await page.goto("/helpdesk/tickets");
     const dialog = await openSettings(page, "Working Hours");
     await dialog.getByRole("button", { name: new RegExp(name) }).click();
-    await expect(dialog.getByRole("heading", { name: "SLA policies on these hours" })).toContainText("· 4");
-    const chips = dialog.getByRole("button", { name: new RegExp(`^(${policies.join("|")})$`) });
-    await expect(chips).toHaveCount(3);
-    await expect(dialog.getByText("+1 more")).toBeVisible();
+    const section = dialog.getByRole("region", { name: "SLA policies" });
+    await expect(section.getByRole("heading", { name: "SLA policies" })).toContainText("· 4");
+    // Every policy shows as a row; there is no "+N more" overflow.
+    for (const policy of policies) await expect(section.getByRole("button", { name: policy, exact: true })).toBeVisible();
 
     await recordMenu(page, dialog, "Delete");
     const blocked = page.getByRole("dialog", { name: "Cannot delete" });
     await expect(blocked).toContainText(`4 SLA policies use "${name}".`);
     await blocked.getByRole("button", { name: "OK" }).click();
     expect(await api.exists(WORKING_HOURS, { name })).toBeTruthy();
+
+    // A row opens its SLA policy.
+    await section.getByRole("button", { name: policies[0], exact: true }).click();
+    await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(policies[0]);
   });
 }
 

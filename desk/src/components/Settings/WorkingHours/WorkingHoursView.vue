@@ -92,48 +92,64 @@
           :record="savedName"
           :records="workingHoursList.data || []"
         />
-        <div v-if="!isNew" class="flex flex-col gap-3">
-          <h2 class="text-md-semibold text-ink-gray-8">
-            {{ __("SLA policies on these hours") }}
-            <span class="font-normal text-ink-gray-5"
-              >· {{ slaPolicies.length }}</span
-            >
-          </h2>
-          <div
-            v-if="slaPolicies.length"
-            class="flex flex-wrap items-center gap-1.5"
-          >
-            <Button
-              v-for="policy in slaPolicies.slice(0, 3)"
-              :key="policy"
-              :label="policy"
-              size="sm"
-              @click="openSlaPolicy(policy)"
-            />
-            <Tooltip
-              v-if="slaPolicies.length > 3"
-              :text="slaPolicies.slice(3).join(', ')"
-            >
-              <!-- a button, so the rest is reachable by keyboard too -->
-              <Button
-                size="sm"
-                variant="ghost"
-                :label="__('+{0} more', [String(slaPolicies.length - 3)])"
-              />
-            </Tooltip>
+        <section
+          v-if="!isNew"
+          class="flex flex-col gap-3"
+          :aria-label="__('SLA policies')"
+        >
+          <div class="flex flex-col gap-1">
+            <h2 class="text-md-semibold text-ink-gray-8">
+              {{ __("SLA policies") }}
+              <span class="font-normal text-ink-gray-5"
+                >· {{ slaPolicies.length }}</span
+              >
+            </h2>
+            <p v-if="slaPolicies.length" class="text-p-sm text-ink-gray-6">
+              {{
+                __(
+                  "These policies set due dates from these hours. Changes apply to new tickets."
+                )
+              }}
+            </p>
+            <p v-else-if="usage.data" class="text-p-sm text-ink-gray-6">
+              {{
+                __(
+                  "No SLA policy uses these hours. Pick them in an SLA policy under"
+                )
+              }}
+              <button
+                type="button"
+                class="rounded-2 text-ink-gray-8 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+                @click="openSlaPolicy()"
+              >
+                {{ __("SLA Policies") }}</button
+              >.
+            </p>
           </div>
-          <p class="text-p-sm text-ink-gray-6">
-            {{
-              slaPolicies.length
-                ? __(
-                    "A change to these hours changes the due dates of new tickets on these policies."
-                  )
-                : __(
-                    "No SLA policy uses these hours. Link them on an SLA policy."
-                  )
-            }}
-          </p>
-        </div>
+          <div v-if="slaPolicies.length" class="-mx-2">
+            <template v-for="(policy, index) in slaPolicies" :key="policy">
+              <button
+                type="button"
+                class="flex h-11 w-full items-center gap-3 rounded-4 px-2 text-start hover:bg-surface-gray-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+                @click="openSlaPolicy(policy)"
+              >
+                <span
+                  class="lucide-shield size-4 shrink-0 text-ink-gray-5"
+                  aria-hidden="true"
+                />
+                <span
+                  class="min-w-0 flex-1 truncate text-base font-medium text-ink-gray-8"
+                  >{{ policy }}</span
+                >
+                <span
+                  class="lucide-chevron-right size-4 shrink-0 text-ink-gray-5"
+                  aria-hidden="true"
+                />
+              </button>
+              <hr v-if="index < slaPolicies.length - 1" class="mx-2" />
+            </template>
+          </div>
+        </section>
       </div>
     </template>
   </SettingsLayoutBase>
@@ -150,7 +166,6 @@ import {
   FormLabel,
   LoadingIndicator,
   toast,
-  Tooltip,
 } from "frappe-ui";
 import { computed, onUnmounted, ref, watch } from "vue";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
@@ -392,15 +407,14 @@ function leave() {
   activeWorkingHours.value = null;
 }
 
-function openSlaPolicy(name: string) {
+// No name opens the SLA Policies list, not the policy it showed last.
+function openSlaPolicy(name?: string) {
   setActiveSettingsTab(
     "SLA Policies",
     () =>
-      (slaActiveScreen.value = {
-        screen: "view",
-        data: { name },
-        fetchData: true,
-      })
+      (slaActiveScreen.value = name
+        ? { screen: "view", data: { name }, fetchData: true }
+        : { screen: "list", data: null, fetchData: true })
   );
 }
 
