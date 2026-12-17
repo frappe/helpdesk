@@ -22,8 +22,8 @@
       </Button>
     </template>
     <template #header-bottom>
-      <div class="flex items-center gap-2 justify-between">
-        <div class="relative grow">
+      <div class="flex flex-wrap items-center gap-2 justify-between">
+        <div class="relative grow basis-48">
           <TextInput
             :model-value="search"
             @update:model-value="search = $event"
