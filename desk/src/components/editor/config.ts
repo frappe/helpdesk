@@ -34,6 +34,15 @@ import {
 } from "frappe-ui/editor";
 import type { MaybeRefOrGetter } from "vue";
 
+/** Helpdesk's additions on top of the kit, shared by every editor and composer. */
+export const helpdeskExtensions = [
+  ComponentUtils,
+  HandleExcelPaste,
+  CleanStyles,
+  DismissSuggestionsOnOutsideClick,
+  PreserveWhitespace,
+];
+
 /**
  * Build the extension list for a Helpdesk rich-text editor.
  *
@@ -52,15 +61,7 @@ export function buildEditorExtensions(
     toc: {},
     ...(options.mentions ? { mention: { items: options.mentions } } : {}),
   });
-  return [
-    kit,
-    ComponentUtils,
-    HandleExcelPaste,
-    CleanStyles,
-    DismissSuggestionsOnOutsideClick,
-    PreserveWhitespace,
-    ...(options.extra ?? []),
-  ];
+  return [kit, ...helpdeskExtensions, ...(options.extra ?? [])];
 }
 
 /** Clear-formatting toolbar button (ports the v0 `ClearFormattingUtility`). */
