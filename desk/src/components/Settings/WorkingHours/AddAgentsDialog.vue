@@ -16,7 +16,7 @@
           <label
             v-for="agent in candidates.slice(0, shown)"
             :key="agent.name"
-            class="flex min-h-12 cursor-pointer items-center gap-3 rounded-4 px-2 py-1.5 hover:bg-surface-gray-2"
+            class="flex min-h-14 cursor-pointer items-center gap-x-2.5 rounded-4 px-2 py-2 hover:bg-surface-gray-2"
           >
             <Checkbox
               :model-value="picked.includes(agent.name)"
@@ -25,32 +25,21 @@
             <Avatar
               :image="agent.user_image"
               :label="agent.agent_name"
-              size="md"
+              size="xl"
             />
             <span class="flex min-w-0 flex-1 flex-col">
-              <span class="truncate text-base text-ink-gray-8">
+              <span class="truncate text-base-medium text-ink-gray-8">
                 {{ agent.agent_name }}
               </span>
-              <span class="truncate text-sm text-ink-gray-5">
+              <span class="mt-0.5 truncate text-sm text-ink-gray-5">
                 {{ agent.email }}
               </span>
             </span>
-            <span class="flex max-w-[45%] flex-wrap justify-end gap-1">
-              <span
-                v-for="record in recordsOf(agent)"
-                :key="record"
-                class="truncate rounded-3 border px-1.5 text-xs leading-5"
-                :class="colorClass(colorOf(record))"
-              >
-                {{ record }}
-              </span>
-              <span
-                v-if="!recordsOf(agent).length"
-                class="rounded-3 border border-outline-gray-2 px-1.5 text-xs leading-5 text-ink-gray-6"
-              >
-                {{ __("Any time") }}
-              </span>
-            </span>
+            <WorkingHoursTags
+              class="max-w-[45%] shrink-0 justify-end"
+              :names="recordsOf(agent)"
+              :records="records"
+            />
           </label>
         </div>
         <p v-else class="py-4 text-center text-p-sm text-ink-gray-5">
@@ -88,10 +77,10 @@ import { computed, ref, watch } from "vue";
 import { __ } from "@/translation";
 import {
   type AgentHours,
-  colorClass,
   recordsOf,
   type WorkingHoursRecord,
 } from "./workingHours";
+import WorkingHoursTags from "./WorkingHoursTags.vue";
 
 const PAGE_LENGTH = 10;
 
@@ -140,9 +129,6 @@ const addLabel = computed(() =>
     ? __("Add 1 agent")
     : __("Add {0} agents", [String(picked.value.length || "")])
 );
-
-const colorOf = (record: string) =>
-  props.records.find((item) => item.name === record)?.color ?? "Gray";
 
 function toggle(name: string, checked: boolean) {
   picked.value = checked

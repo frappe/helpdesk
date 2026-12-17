@@ -66,16 +66,25 @@
             <div class="w-full p-2 ps-0 col-span-8">
               <AgentCard :agent="member" class="!py-0">
                 <template #right>
-                  <Dropdown
-                    v-if="teamMembers.length > 1"
-                    :options="memberDropdownOptions(member)"
-                    align="end"
-                    @update:open="
-                      (open) => open && (isConfirmingDelete = false)
-                    "
-                  >
-                    <Button icon="lucide-more-horizontal" variant="ghost" />
-                  </Dropdown>
+                  <div class="flex min-w-0 items-center gap-2">
+                    <!-- the settings panel is too narrow for pills below lg -->
+                    <WorkingHoursTags
+                      v-if="hoursOf[member.name]"
+                      class="hidden shrink-0 lg:flex"
+                      :names="hoursOf[member.name]"
+                      :records="workingHoursList?.data || []"
+                    />
+                    <Dropdown
+                      v-if="teamMembers.length > 1"
+                      :options="memberDropdownOptions(member)"
+                      align="end"
+                      @update:open="
+                        (open) => open && (isConfirmingDelete = false)
+                      "
+                    >
+                      <Button icon="lucide-more-horizontal" variant="ghost" />
+                    </Dropdown>
+                  </div>
                 </template>
               </AgentCard>
             </div>
@@ -138,6 +147,13 @@ import LucideUnlock from "~icons/lucide/unlock";
 import UserIcon from "~icons/lucide/user";
 import AgentCard from "../AgentCard.vue";
 import { setActiveSettingsTab } from "../settingsModal";
+import {
+  recordsOf,
+  useAgentHours,
+  useWorkingHoursList,
+  whileAgentShifts,
+} from "../WorkingHours/workingHours";
+import WorkingHoursTags from "../WorkingHours/WorkingHoursTags.vue";
 import AgentSelector from "./components/AgentSelector.vue";
 
 const props = defineProps<{
@@ -217,6 +233,19 @@ const teamMembers = computed(() => {
     };
   });
 });
+
+const agentHours = whileAgentShifts(useAgentHours);
+const workingHoursList = whileAgentShifts(useWorkingHoursList);
+
+/** Working hours per active agent; a member missing here shows no pills. */
+const hoursOf = computed(() =>
+  Object.fromEntries(
+    (agentHours.value?.data || []).map((agent) => [
+      agent.name,
+      recordsOf(agent),
+    ])
+  )
+);
 
 function removeMemberFromTeam(member: string) {
   const users = team.doc?.users?.filter((u) => u.user !== member);
