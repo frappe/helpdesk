@@ -77,6 +77,12 @@
     @update="ticket.reload()"
   />
   <TicketSubjectModal v-model="showSubjectDialog" />
+  <MarkAsSpamDialog
+    v-if="ticket.doc.raised_by"
+    v-model="showSpamDialog"
+    :ticket="ticket.doc.name"
+    :sender="ticket.doc.raised_by"
+  />
 </template>
 
 <script setup lang="ts">
@@ -85,6 +91,7 @@ import LucideChevronDown from "~icons/lucide/chevron-down";
 import Icon from "@helpdesk/shared/Icon.vue";
 import { MultipleAvatar } from "@/components";
 import LayoutHeader from "@/components/LayoutHeader.vue";
+import MarkAsSpamDialog from "@/components/ticket/MarkAsSpamDialog.vue";
 import TicketMergeModal from "@/components/ticket/TicketMergeModal.vue";
 import { showMergeModal } from "@/pages/ticket/modalStates";
 import { setupCustomizations } from "@helpdesk/shared/formScripts";
@@ -119,11 +126,13 @@ import {
   watchEffect,
 } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import LucideMailWarning from "~icons/lucide/mail-warning";
 import LucideMerge from "~icons/lucide/merge";
 import { IndicatorIcon } from "../icons";
 import TicketSubjectModal from "./TicketSubjectModal.vue";
-const { isAdmin } = useAuthStore();
+const { isAdmin, isManager } = useAuthStore();
 const { $dialog } = globalStore();
+const showSpamDialog = ref(false);
 
 defineProps({
   viewers: {
@@ -235,6 +244,7 @@ const ticketCount = createResource({
 const showMergeOption = computed(() => {
   return (
     !ticket?.value?.doc?.is_merged &&
+    ticket?.value?.doc?.source !== "WhatsApp" &&
     ["Open", "Paused"].includes(ticket?.value?.doc?.status_category) &&
     ticketCount.data > 1
   );
@@ -248,6 +258,19 @@ const defaultActions = computed(() => {
       icon: LucideMerge,
       condition: () => !ticket.value.doc.is_merged,
       onClick: () => (showMergeModal.value = true),
+    });
+  }
+
+  // managers only, as in Suspended emails; the server refuses a ticket that received no email
+  if (
+    (isAdmin || isManager) &&
+    ticket.value.doc.raised_by?.includes("@") &&
+    ticket.value.doc.source !== "WhatsApp"
+  ) {
+    items.push({
+      label: __("Mark as spam"),
+      icon: LucideMailWarning,
+      onClick: () => (showSpamDialog.value = true),
     });
   }
 

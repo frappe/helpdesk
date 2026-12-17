@@ -29,26 +29,19 @@
     @load-more="controller.loadMore"
   >
     <template #header><NotificationFilters /></template>
-    <template #empty>
-      <div class="flex flex-1 flex-col items-center gap-2 py-12">
-        <LucideBell class="h-20 w-20 text-ink-gray-2" />
-        <div class="text-md-medium text-ink-gray-4">
-          {{ __("No new notifications") }}
-        </div>
-      </div>
-    </template>
+    <template #empty><NotificationsEmptyState /></template>
   </NotificationPanel>
 </template>
 <script setup lang="ts">
 import LayoutHeader from "@/components/LayoutHeader.vue";
 import NotificationFilters from "@/components/notifications/NotificationFilters.vue";
+import NotificationsEmptyState from "@/components/notifications/NotificationsEmptyState.vue";
 import { useNotificationStore } from "@/stores/notification";
 import { __ } from "@/translation";
 import { NotificationLog, NotificationPanel } from "@framework/ui";
 import { Breadcrumbs, Tooltip } from "frappe-ui";
 import { onUnmounted } from "vue";
 import { useRouter } from "vue-router";
-import LucideBell from "~icons/lucide/bell";
 
 const notificationStore = useNotificationStore();
 const controller = notificationStore.controller;

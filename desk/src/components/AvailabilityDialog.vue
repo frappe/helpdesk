@@ -11,7 +11,7 @@
             <Button variant="ghost" icon="lucide-x" :aria-label="__('Close')" />
           </Dialog.Close>
         </div>
-        <AvailabilityPanel @close="close" />
+        <AvailabilityPanel :start-custom="startCustom" @close="close" />
       </div>
     </template>
   </Dialog>
@@ -22,5 +22,6 @@ import { __ } from "@/translation";
 import { Button, Dialog } from "frappe-ui";
 import AvailabilityPanel from "./AvailabilityPanel.vue";
 
+defineProps<{ startCustom?: boolean }>();
 const open = defineModel<boolean>("open", { default: false });
 </script>

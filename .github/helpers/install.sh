@@ -28,13 +28,14 @@ cd "$HOME/pilot/benches/frappe-bench" || exit 1
 uv pip install --python env/bin/python -e "apps/frappe[test]"
 pilot get-app https://github.com/frappe/erpnext --branch "${FRAPPE_BRANCH:-develop}" --skip-assets
 pilot get-app https://github.com/frappe/telephony --skip-assets
+pilot get-app https://github.com/frappe/whatsapp --branch develop --skip-assets
 pilot get-app "$GITHUB_WORKSPACE" --branch "$GITHUB_SHA" --skip-assets
 
 pilot -b frappe-bench start > "$RUNNER_TEMP/pilot.log" 2>&1 &
 curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 \
   http://127.0.0.1:7000/api/v1/health
 
-pilot new-site test_site --admin-password admin --apps frappe erpnext telephony helpdesk --skip-assets
+pilot new-site test_site --admin-password admin --apps frappe erpnext telephony whatsapp helpdesk --skip-assets
 yarn --cwd apps/helpdesk install && yarn --cwd apps/helpdesk build
 test -f sites/assets/assets.json || { mkdir -p sites/assets && echo '{}' > sites/assets/assets.json; }
 

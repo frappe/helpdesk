@@ -50,8 +50,9 @@
           "
           variant="badge"
           :icon="FieldDependencyIcon"
-          title="No field dependency found"
-          description="Add one to get started."
+          :title="__('No field dependencies found')"
+          :on-create="() => $emit('update:step', 'fd')"
+          documentation-link="https://docs.frappe.io/helpdesk/field-dependency"
         />
 
         <div
@@ -84,9 +85,13 @@
                   <span>{{ getFieldDependencyLabel(row.name) }}</span>
                 </div>
                 <div class="col-span-2 flex items-center gap-1">
-                  <Avatar size="sm" :image="row.owner" :label="row.owner" />
+                  <Avatar
+                    size="sm"
+                    :image="getUser(row.owner).user_image"
+                    :label="getUser(row.owner).full_name"
+                  />
                   <span class="text-base text-ink-gray-7 truncate">{{
-                    row.owner
+                    getUser(row.owner).full_name
                   }}</span>
                 </div>
                 <div
@@ -144,13 +149,16 @@ import {
   Switch,
   toast,
 } from "frappe-ui";
-import EmptyState from "@/components/EmptyState.vue";
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import { getFieldDependencyLabel, ConfirmDelete } from "@/utils";
 import { onMounted, ref } from "vue";
 import { fieldDependenciesList } from "./fieldDependency";
 import FieldDependencyIcon from "@/components/icons/FieldDependencyIcon.vue";
 import { __ } from "@/translation";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
+import { useUserStore } from "@/stores/user";
+
+const { getUser } = useUserStore();
 
 onMounted(() => {
   fieldDependenciesList.reload();

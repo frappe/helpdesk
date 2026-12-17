@@ -5,7 +5,12 @@
     variant="subtle"
     @click="open = true"
   />
-  <ChangePasswordModal v-if="open" v-model="open" :user="user" />
+  <ChangePasswordModal
+    v-if="open"
+    v-model="open"
+    :user="user"
+    :email="session.userEmail"
+  />
 </template>
 
 <script setup lang="ts">

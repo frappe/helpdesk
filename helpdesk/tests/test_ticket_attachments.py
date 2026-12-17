@@ -1,10 +1,10 @@
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from helpdesk.test_utils import make_contact, make_ticket, upload_test_file
 
 
-class TestTicketAttachments(FrappeTestCase):
+class TestTicketAttachments(IntegrationTestCase):
     def setUp(self):
         self.owner = make_contact("attachment-customer")["user"]
         self.other = make_contact("attachment-customer")["user"]

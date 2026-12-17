@@ -2,7 +2,7 @@
   <div class="flex flex-col h-full w-full">
     <div class="px-[4.4rem] pt-10 pb-6 relative z-10">
       <div
-        class="flex flex-wrap lg:flex-nowrap items-start justify-between gap-x-4 gap-y-2"
+        class="flex min-h-7 flex-wrap lg:flex-nowrap items-start justify-between gap-x-4 gap-y-2"
       >
         <div class="flex min-w-0 flex-col gap-1 text-start">
           <slot name="title">

@@ -1,4 +1,4 @@
-import { useDevice } from "@/composables";
+import { isMac } from "@helpdesk/shared/utils";
 import { useScreenSize } from "@/composables/screen";
 import { useAuthStore } from "@/stores/auth";
 import { useUserStore } from "@/stores/user";
@@ -41,7 +41,6 @@ export function useComposerSend(options: {
   onCommentFailed: () => void;
 }) {
   const { doctype, ticketId, drafts, uploads, outgoingEmails } = options;
-  const { isMac } = useDevice();
   const { isMobileView } = useScreenSize();
   const { updateOnboardingStep } = useOnboarding("helpdesk") ?? {};
   const authStore = useAuthStore();
@@ -149,8 +148,10 @@ export function useComposerSend(options: {
 
     const emails = (list: Recipient[]) => list.map((r) => r.email);
     pendingEmail?.drop();
-    pendingEmail = addPendingRow("email", payload.from || authStore.userId, {
-      sender: payload.from || authStore.userId,
+    const sender =
+      payload.from || (getUser(authStore.userId)?.email ?? authStore.userId);
+    pendingEmail = addPendingRow("email", sender, {
+      sender,
       to: emails(to).join(", "),
       cc: emails(cc).join(", "),
       bcc: emails(bcc).join(", "),

@@ -37,6 +37,7 @@ async function availabilityChildren(): Promise<Command[]> {
     checked: status === store.myStatus,
     ...(store.statusCanExpire(status)
       ? {
+          hideEllipsis: true,
           children: () => {
             store.setMyStatus(status);
             return expiryChildren();
@@ -52,7 +53,7 @@ function statusExpiryCommand(): Command {
   return {
     id: "availability-expiry",
     title: __("Clear status after"),
-    ...(expiresAt && { titleSuffix: expiresAt }),
+    ...(expiresAt && { subtitle: expiresAt }),
     group: GROUP.account,
     icon: LucideClock,
     keywords: "status timer expire reset until snooze away",

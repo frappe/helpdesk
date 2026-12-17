@@ -6,24 +6,16 @@
     <LoadingIndicator class="w-4" />
   </div>
   <div v-else class="-ms-2 grow">
-    <div
+    <EmptyState
       v-if="!holidayList.list.loading && !holidayList.list.data?.length"
-      class="flex flex-col items-center justify-center gap-4 h-full"
-    >
-      <div
-        class="p-4 size-14.5 rounded-full bg-surface-gray-1 flex justify-center items-center"
-      >
-        <Briefcase class="size-6 text-ink-gray-6" />
-      </div>
-      <div class="flex flex-col items-center gap-1">
-        <div class="text-base-medium text-ink-gray-6">
-          {{ __("No Holiday list found") }}
-        </div>
-        <div class="text-p-sm text-ink-gray-5 max-w-60 text-center">
-          {{ __("Add one to get started.") }}
-        </div>
-      </div>
-    </div>
+      variant="badge"
+      :icon="Briefcase"
+      :title="__('No holiday lists found')"
+      :on-create="goToNew"
+      :on-clear-filters="
+        holidaySearchRef ? () => (holidaySearchRef = '') : undefined
+      "
+    />
     <div v-else>
       <div class="flex text-sm text-ink-gray-5">
         <div class="ms-2">{{ __("Schedule name") }}</div>
@@ -43,11 +35,12 @@
 </template>
 
 <script setup lang="ts">
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import HolidayListItem from "./HolidayListItem.vue";
-import { Button, LoadingIndicator } from "frappe-ui";
+import { LoadingIndicator } from "frappe-ui";
 import Briefcase from "~icons/lucide/briefcase";
 
-import { inject } from "vue";
+import { inject, type Ref } from "vue";
 import {
   holidayListActiveScreen,
   resetHolidayData,
@@ -55,6 +48,7 @@ import {
 import { HolidayListResourceSymbol } from "@/types";
 
 const holidayList = inject(HolidayListResourceSymbol);
+const holidaySearchRef = inject<Ref<string>>("holidaySearchRef");
 
 const goToNew = () => {
   resetHolidayData();

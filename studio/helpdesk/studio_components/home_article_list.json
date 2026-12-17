@@ -125,10 +125,10 @@
     "componentId": "home-article-list-repeater",
     "componentName": "Repeater",
     "componentProps": {
-     "data": "{{ inputs.articles || [] }}",
+     "data": "{{ props.articles || [] }}",
      "dataKey": "name"
     },
-    "visibilityCondition": "{{ inputs.articles && inputs.articles.length }}",
+    "visibilityCondition": "{{ props.articles && props.articles.length }}",
     "rawStyles": {
      "overflow": "hidden"
     },
@@ -150,16 +150,11 @@
  "docstatus": 0,
  "doctype": "Studio Component",
  "idx": 0,
- "inputs": [
-  {
-   "input_name": "articles",
-   "required": 0,
-   "type": "Data"
-  }
- ],
  "is_disabled": 0,
- "modified": "2026-10-30 14:00:00.000000",
+ "is_standard": 1,
+ "modified": "2026-12-02 12:00:00.000000",
  "modified_by": "Administrator",
- "name": "home_article_list",
- "owner": "Administrator"
+ "name": "helpdesk/home_article_list",
+ "owner": "Administrator",
+ "studio_app": "helpdesk"
 }

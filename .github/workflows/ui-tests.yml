@@ -110,6 +110,7 @@ jobs:
         run: |
           uv pip install --python env/bin/python -e "apps/frappe[test]"
           pilot get-app https://github.com/frappe/telephony --skip-assets
+          pilot get-app https://github.com/frappe/whatsapp --branch develop --skip-assets
           pilot get-app "$GITHUB_WORKSPACE" --branch "$GITHUB_SHA" --skip-assets
         env:
           CI: "Yes"
@@ -123,7 +124,7 @@ jobs:
       - name: Create and Build Site
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
-          pilot new-site "$SITE" --admin-password admin --apps frappe telephony helpdesk --skip-assets
+          pilot new-site "$SITE" --admin-password admin --apps frappe telephony whatsapp helpdesk --skip-assets
           pilot build --apps frappe
           # Never prebuilt: e2e must exercise this checkout's frontend, not a download.
           pilot build --apps helpdesk --force

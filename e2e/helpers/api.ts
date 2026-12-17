@@ -49,6 +49,14 @@ export class Api {
     await this.send("delete", this.path(doctype, name));
   }
 
+  /** A user's ID from their email. Since Frappe 17 the two differ for new users. */
+  async userId(email: string): Promise<string> {
+    if (email === "Administrator") return email;
+    const id = await this.exists("User", { email });
+    if (!id) throw new Error(`No user with the email ${email}`);
+    return id;
+  }
+
   async exists(doctype: string, filters: Doc): Promise<string | undefined> {
     const rows = await this.list(doctype, { filters, limit: 1 });
     return rows[0]?.name;
@@ -98,5 +106,5 @@ export async function expectDenied(pending: Promise<APIResponse>) {
   const response = await pending;
   const body = await response.text();
   expect(response.ok(), body).toBeFalsy();
-  expect(body).toMatch(/PermissionError|not permitted|Insufficient Permission/i);
+  expect(body).toMatch(/PermissionError|not permitted|Insufficient Permission|WebsiteUserNotAllowedError/i);
 }

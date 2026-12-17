@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { Api } from "../../../helpers/api";
-import { FormScripts, ensureTemplate } from "../../../helpers/form-script";
+import { FormScripts, ensureTemplate, expectReadOnly } from "../../../helpers/form-script";
 import { expect, test, uid, usePersona } from "../../../helpers/fixtures";
 
 usePersona("customer");
@@ -178,7 +178,7 @@ test.describe("template", () => {
       await page.keyboard.press("Escape");
 
       await pick(page, "E2E trigger", "Hide");
-      await expect(field(page, "E2E choice")).toBeDisabled();
+      await expectReadOnly(page, "E2E choice");
     } finally {
       await scripts.removeAll();
       await restore();

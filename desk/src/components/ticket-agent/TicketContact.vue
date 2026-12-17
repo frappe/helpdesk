@@ -62,7 +62,7 @@ import PhoneIcon from "../icons/PhoneIcon.vue";
 import SetContactPhoneModal from "../ticket/SetContactPhoneModal.vue";
 
 const telephonyStore = useTelephonyStore();
-const { getUser } = useUserStore();
+const { getUserByEmail } = useUserStore();
 const { isCallingEnabled } = storeToRefs(telephonyStore);
 const showPhoneModal = ref(false);
 
@@ -72,9 +72,7 @@ const contact = inject(TicketContactSymbol)!;
 const contactImage = computed(() => {
   if (!contact.value?.data) return "";
   const email = contact.value?.data?.email_id ?? "";
-  return (
-    contact.value?.data?.image || (email && getUser(email)?.user_image) || ""
-  );
+  return contact.value?.data?.image || getUserByEmail(email)?.user_image || "";
 });
 
 const callContact = () => {
