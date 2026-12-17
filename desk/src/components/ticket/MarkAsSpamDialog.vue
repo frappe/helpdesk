@@ -75,7 +75,10 @@ function markAsSpam(blockSender: boolean) {
       duration: 5000,
       onAutoClose: submitAsSpam,
       onDismiss: submitAsSpam,
-      classes: { cancelButton: "ms-auto shrink-0", actionButton: "!ms-0" },
+      classes: {
+        cancelButton: "ms-auto h-7 shrink-0 items-center rounded-4",
+        actionButton: "!ms-0",
+      },
       // the toast's second button
       cancel: {
         label: __("View"),
