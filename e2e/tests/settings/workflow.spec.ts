@@ -238,16 +238,12 @@ test.describe("preferences", () => {
     const dialog = await openSettings(page, "Preferences");
     await dialog.getByRole("button", { name: "Select language" }).click();
     await page.getByRole("option", { name: "Svenska" }).click();
-<<<<<<< HEAD
-    await dialog.getByRole("button", { name: /\w+\/\w+|Select timezone/ }).click();
-=======
     // by its row: a fresh site has no default timezone, so the button may only show a placeholder
     await dialog
       .getByText("Timezone", { exact: true })
       .locator("xpath=ancestor::div[.//button][1]")
       .getByRole("button")
       .click();
->>>>>>> 72ad496 (test(e2e): find the timezone button by its row, not a tz-shaped label)
     await page.getByRole("combobox").or(page.getByPlaceholder(/Search/)).last().fill("Europe/Berlin");
     await page.getByRole("option", { name: "Europe/Berlin" }).click();
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
