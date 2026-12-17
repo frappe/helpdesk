@@ -2,12 +2,14 @@
 # See license.txt
 
 from datetime import datetime
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.tests.classes.context_managers import freeze_time
 
 from helpdesk.helpdesk.doctype.hd_agent.hd_agent import get_agent_working_hours
+from helpdesk.overrides.assignment_rule import assign_waiting_tickets
 from helpdesk.test_utils import (
     make_agent,
     make_team,
@@ -26,14 +28,15 @@ WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
 WEEK = (*WEEKDAYS, "Saturday", "Sunday")
 
 
-def make_shift(start: str, end: str, days: tuple[str, ...] = ("Monday",)) -> str:
+def make_shift(start: str, end: str, days: tuple[str, ...] = ("Monday",), **row) -> str:
+    """`row` adds fields to every day, such as break_start and break_end."""
     return (
         frappe.get_doc(
             {
                 "doctype": "HD Working Hours",
                 "working_hours_name": unique_name("Shift"),
                 "hours": [
-                    {"workday": day, "start_time": start, "end_time": end}
+                    {"workday": day, "start_time": start, "end_time": end, **row}
                     for day in days
                 ],
             }
@@ -76,12 +79,13 @@ class TestShiftAssignment(IntegrationTestCase):
         # Ravi first, so the rule's plain order alone would pick him
         rule = self.make_rule([ravi, asha])
 
+        # None: nobody can take it now, so the ticket waits in its team
         rows = [
             (at(10), "Active", "Active", asha),
             (at(10), "Away", "Active", asha),
-            (at(10), "Unavailable", "Active", ravi),
+            (at(10), "Unavailable", "Active", None),
             (at(20), "Active", "Away", ravi),
-            (at(3), "Active", "Unavailable", asha),
+            (at(3), "Active", "Active", None),
         ]
         for moment, asha_status, ravi_status, expected in rows:
             with self.subTest(at=moment, asha=asha_status, ravi=ravi_status):
@@ -102,9 +106,10 @@ class TestShiftAssignment(IntegrationTestCase):
         link_shifts(omar, night)
         night_agents, any_time = [nina, omar], [priya, sam]
 
+        # on shift and Any time are one step
         rows = [
             (at(10), "Active", any_time),
-            (at(20), "Active", night_agents),
+            (at(20), "Active", night_agents + any_time),
             (at(20), "Unavailable", any_time),
             (at(23, 30), "Active", any_time),
         ]
@@ -157,16 +162,29 @@ class TestShiftAssignment(IntegrationTestCase):
 
     def test_deactivated_agent_gets_no_ticket(self):
         on_shift = make_agent("shift_inactive_on@test.com", first_name="On")
-        off_shift = make_agent("shift_inactive_off@test.com", first_name="Off")
+        any_time = make_agent("shift_inactive_any@test.com", first_name="Any")
         link_shifts(on_shift, make_shift("08:00", "17:00"))
-        link_shifts(off_shift, make_shift("18:00", "20:00"))
-        rule = self.make_rule([on_shift, off_shift])
+        link_shifts(any_time)
+        rule = self.make_rule([on_shift, any_time])
         frappe.db.set_value("HD Agent", on_shift, "is_active", 0)
 
         with freeze_time(at(10)):
-            self.assertEqual(rule.get_user(make_ticket(subject="Inactive")), off_shift)
-            frappe.db.set_value("HD Agent", off_shift, "is_active", 0)
+            self.assertEqual(rule.get_user(make_ticket(subject="Inactive")), any_time)
+            frappe.db.set_value("HD Agent", any_time, "is_active", 0)
             self.assertIsNone(rule.get_user(make_ticket(subject="Inactive")))
+
+    def test_a_break_does_not_stop_assignment(self):
+        lunch = make_agent("shift_lunch@test.com", first_name="Lunch")
+        other = make_agent("shift_lunch_other@test.com", first_name="Other")
+        link_shifts(
+            lunch,
+            make_shift("08:00", "17:00", break_start="13:00", break_end="14:00"),
+        )
+        link_shifts(other, make_shift("17:00", "23:00"))
+        rule = self.make_rule([other, lunch])
+
+        with freeze_time(at(13, 30)):
+            self.assertEqual(rule.get_user(make_ticket(subject="Lunch")), lunch)
 
     def test_load_balancing_ranks_the_pool_too(self):
         on_shift = make_agent("shift_lb_on@test.com", first_name="LB On")
@@ -184,12 +202,13 @@ class TestShiftAssignment(IntegrationTestCase):
         frappe.db.delete("HD Agent Working Hours")
         rule = self.make_rule([away, active])
 
+        # with agent shifts on, an Unavailable agent never gets a ticket
         rows = [
             ("Active", "Active", away),
             ("Away", "Active", active),
             ("Away", "Away", away),
             ("Unavailable", "Away", active),
-            ("Unavailable", "Unavailable", away),
+            ("Unavailable", "Unavailable", None),
         ]
         for away_status, active_status, expected in rows:
             with self.subTest(away=away_status, active=active_status):
@@ -240,27 +259,18 @@ class TestShiftAssignment(IntegrationTestCase):
         for agent in team_a_morning + team_b:
             link_shifts(agent, morning)
         link_shifts(team_a_evening, evening)
-        team_a_agents = team_a_morning + [team_a_evening]
-        for agent in team_a_agents + team_b:
+        for agent in team_a_morning + [team_a_evening] + team_b:
             set_agent_availability(agent, "Active")
         # Evening last: plain round robin would give it the 11:30 ticket and a Morning agent the 17:30 one
         team_a = team_of(self.make_rule(team_a_morning + [team_a_evening]))
         team_b_team = team_of(self.make_rule(team_b))
 
-        # Nobody works before 08:00. The default SLA makes these due 18:00, when only Evening
-        # works, so Evening is preferred over Morning.
-        early = [
-            self.assigned_agent(team_a, at(5, 30)),
-            self.assigned_agent(team_a, at(6, 10)),
-            self.assigned_agent(team_a, at(6, 30)),
-        ]
-        self.assertEqual(early, [team_a_evening] * 3)
-
+        # nobody works before 08:00, so these wait in the team
+        self.assertIsNone(self.assigned_agent(team_a, at(5, 30)))
         self.assertIn(self.assigned_agent(team_a, at(11, 30)), team_a_morning)
         self.assertEqual(self.assigned_agent(team_a, at(17, 30)), team_a_evening)
         self.assertEqual(self.assigned_agent(team_a, at(18, 30)), team_a_evening)
-        # Team B has nobody on shift at 18:30, so it assigns normally
-        self.assertIn(self.assigned_agent(team_b_team, at(18, 30)), team_b)
+        self.assertIsNone(self.assigned_agent(team_b_team, at(18, 30)))
 
     def test_weighted_distribution_uses_weights_inside_the_first_step(self):
         light = make_agent("shift_wd_light@test.com", first_name="WD Light")
@@ -286,15 +296,11 @@ class TestShiftAssignment(IntegrationTestCase):
         self.assertEqual(picks.count(light), 2)
         self.assertEqual(picks.count(heavy), 6)
 
-    def assigned_agent(self, team: str, moment: datetime) -> str:
+    def assigned_agent(self, team: str, moment: datetime) -> str | None:
         """Raise a ticket for `team` at `moment` and return who the team rule gave it to."""
         with freeze_time(moment):
             ticket = make_ticket(subject="Two teams", agent_group=team).name
-        return frappe.get_all(
-            "ToDo",
-            filters={"reference_name": ticket, "status": "Open"},
-            pluck="allocated_to",
-        )[0]
+        return assignee(ticket)
 
     def make_rule(self, members: list[str], rule: str = "Round Robin"):
         team = make_team(unique_name("Shift Team"), members)
@@ -309,143 +315,93 @@ class TestShiftAssignment(IntegrationTestCase):
         return assignment_rule
 
 
-class TestOverlapHour(IntegrationTestCase):
-    """16:00-17:00: Morning and Evening are both on shift, so the ticket's SLA date picks."""
+class TestAssignWaitingTickets(IntegrationTestCase):
+    """
+    The 5-minute job: Umair works 08-16 and Sanjay 16-24 on weekdays.
+    Tickets raised while nobody works wait in the team, and go out first due first.
+    """
 
     def setUp(self):
         set_agent_shifts(self, 1)
-        self.morning = make_agent("overlap_morning@test.com", first_name="Morning")
-        self.evening = make_agent("overlap_evening@test.com", first_name="Evening")
-        link_shifts(self.morning, make_shift("08:00", "17:00"))
-        link_shifts(self.evening, make_shift("16:00", "00:00"))
-        for agent in [self.morning, self.evening]:
+        self.umair = make_agent("waiting_umair@test.com", first_name="Umair")
+        self.priyanshi = make_agent(
+            "waiting_priyanshi@test.com", first_name="Priyanshi"
+        )
+        self.sanjay = make_agent("waiting_sanjay@test.com", first_name="Sanjay")
+        morning = make_shift("08:00", "16:00", WEEKDAYS)
+        link_shifts(self.umair, morning)
+        link_shifts(self.priyanshi, morning)
+        link_shifts(self.sanjay, make_shift("16:00", "00:00", WEEKDAYS))
+        for agent in [self.umair, self.priyanshi, self.sanjay]:
             set_agent_availability(agent, "Active")
-
-    def test_agent_on_shift_until_due_comes_first(self):
-        # Morning first, so plain round robin picks Morning
-        rows = [
-            ({"response_by": at(18)}, self.evening),
-            ({"response_by": at(16, 45)}, self.morning),
-            # once responded, the resolution date counts
-            (
-                {
-                    "first_responded_on": at(16),
-                    "response_by": at(16, 45),
-                    "resolution_by": at(18),
-                },
-                self.evening,
-            ),
-            (
-                {
-                    "first_responded_on": at(16),
-                    "response_by": at(18),
-                    "resolution_by": at(16, 45),
-                },
-                self.morning,
-            ),
-        ]
-        for dates, expected in rows:
-            with self.subTest(**dates):
-                rule = self.make_rule()
-                self.assertEqual(self.pick(rule, dates), expected)
-
-    def test_switch_off_assigns_as_today(self):
-        rule = self.make_rule()
-        set_agent_shifts(self, 0)
-        self.assertEqual(self.pick(rule, {"response_by": at(18)}), self.morning)
-
-    def test_a_break_at_the_due_time_still_counts_as_work(self):
-        link_shifts(
-            self.evening,
-            frappe.get_doc(
-                {
-                    "doctype": "HD Working Hours",
-                    "working_hours_name": unique_name("Shift"),
-                    "hours": [
-                        {
-                            "workday": "Monday",
-                            "start_time": "16:00",
-                            "end_time": "00:00",
-                            "break_start": "18:00",
-                            "break_end": "19:00",
-                        }
-                    ],
-                }
+        self.team = team_of(
+            TestShiftAssignment.make_rule(
+                self, [self.sanjay, self.umair, self.priyanshi]
             )
-            .insert()
-            .name,
         )
-        rule = self.make_rule()
-        self.assertEqual(self.pick(rule, {"response_by": at(18, 30)}), self.evening)
 
-    def make_rule(self):
-        return TestShiftAssignment.make_rule(self, [self.morning, self.evening])
+    def test_waiting_tickets_go_out_ten_minutes_before_the_shift(self):
+        with freeze_time(TUESDAY_2):
+            ticket = make_ticket(subject="Night", agent_group=self.team).name
+        self.assertIsNone(assignee(ticket))
 
-    def pick(self, rule, dates: dict) -> str:
-        with freeze_time(at(16, 30)):
-            ticket = make_ticket(subject="Overlap")
-            ticket.update(dates)
-            return rule.get_user(ticket)
+        self.run_job(datetime(2025, 1, 7, 7, 45))
+        self.assertIsNone(assignee(ticket))
 
+        self.run_job(datetime(2025, 1, 7, 7, 50))
+        self.assertIn(assignee(ticket), [self.umair, self.priyanshi])
 
-class TestWorksWhenDueRule(IntegrationTestCase):
-    """
-    Morning 08-17 and Eve 16-24 on weekdays, Eve first in round robin.
-    The pick goes to an agent who works when the ticket is due.
-    """
+    def test_first_due_goes_first_in_the_rule_order(self):
+        with freeze_time(TUESDAY_2):
+            tickets = [
+                make_ticket(subject=f"Due {hour}", agent_group=self.team)
+                for hour in (11, 9, 10)
+            ]
+        for ticket, hour in zip(tickets, (11, 9, 10)):
+            ticket.db_set("response_by", datetime(2025, 1, 7, hour))
 
-    def setUp(self):
-        set_agent_shifts(self, 1)
-        self.morning = make_agent("keeps_morning@test.com", first_name="Morning")
-        self.eve = make_agent("keeps_eve@test.com", first_name="Eve")
-        link_shifts(self.morning, make_shift("08:00", "17:00", WEEKDAYS))
-        link_shifts(self.eve, make_shift("16:00", "00:00", WEEKDAYS))
-        for agent in [self.morning, self.eve]:
-            set_agent_availability(agent, "Active")
-        self.rule = TestShiftAssignment.make_rule(self, [self.eve, self.morning])
+        self.run_job(datetime(2025, 1, 7, 8))
 
-    def test_nobody_on_shift_goes_to_the_agent_back_before_due(self):
-        # Tuesday 03:00: both off shift. Morning is back at 08:00, Eve at 16:00.
-        self.assertEqual(self.pick(TUESDAY_3, datetime(2025, 1, 7, 9)), self.morning)
-
-    def test_on_shift_goes_to_the_agent_back_before_due(self):
-        # Monday 16:30: both on shift, both end before 08:30, only Morning is back by then.
+        # round robin after Sanjay: Umair, Priyanshi, Umair
+        due_9, due_10, due_11 = tickets[1].name, tickets[2].name, tickets[0].name
         self.assertEqual(
-            self.pick(at(16, 30), datetime(2025, 1, 7, 8, 30)), self.morning
+            [assignee(due_9), assignee(due_10), assignee(due_11)],
+            [self.umair, self.priyanshi, self.umair],
         )
 
-    def test_nobody_works_when_due_leaves_the_step_as_it_is(self):
-        self.assertEqual(self.pick(TUESDAY_3, datetime(2025, 1, 7, 7)), self.eve)
+    def test_agent_back_from_unavailable_gets_the_waiting_ticket(self):
+        set_agent_availability(self.sanjay, "Unavailable")
+        with freeze_time(at(20)):
+            ticket = make_ticket(subject="Evening", agent_group=self.team).name
+        self.assertIsNone(assignee(ticket))
 
-    def test_agent_off_shift_again_before_due_is_left_out(self):
-        # Morning first in round robin, but Morning is off shift at 20:00, when it is due
-        for now, resolution_by in [
-            (at(16, 30), datetime(2025, 1, 7, 20)),
-            (TUESDAY_3, datetime(2025, 1, 8, 20)),
-        ]:
-            with self.subTest(now=now):
-                rule = TestShiftAssignment.make_rule(self, [self.morning, self.eve])
-                self.assertEqual(
-                    self.pick(now, resolution_by, rule, responded=True), self.eve
-                )
+        set_agent_availability(self.sanjay, "Active")
+        self.run_job(at(20, 5))
+        self.assertEqual(assignee(ticket), self.sanjay)
 
-    def test_switch_off_assigns_as_today(self):
+    def test_switch_off_leaves_nothing_to_wait(self):
         set_agent_shifts(self, 0)
-        self.assertEqual(self.pick(TUESDAY_3, datetime(2025, 1, 7, 9)), self.eve)
+        with freeze_time(TUESDAY_2):
+            ticket = make_ticket(subject="Shifts off", agent_group=self.team).name
+        self.assertIsNotNone(assignee(ticket))
 
-    def test_overdue_ticket_leaves_the_step_as_it_is(self):
-        # Morning worked at 10:00, but an overdue ticket has no due time ahead to prefer.
-        self.assertEqual(self.pick(at(16, 30), at(10, 0)), self.eve)
-
-    def pick(self, now: datetime, due: datetime, rule=None, responded=False) -> str:
-        with freeze_time(now):
-            ticket = make_ticket(subject="Works when due")
-            if responded:
-                ticket.first_responded_on = now
-                ticket.resolution_by = due
-            else:
-                ticket.response_by = due
-            return (rule or self.rule).get_user(ticket)
+    def run_job(self, moment: datetime):
+        # the job commits after each ticket; the test keeps its rollback
+        with freeze_time(moment), patch("frappe.db.commit"):
+            assign_waiting_tickets()
 
 
-TUESDAY_3 = datetime(2025, 1, 7, 3)
+def assignee(ticket: str) -> str | None:
+    return next(
+        iter(
+            frappe.get_all(
+                "ToDo",
+                filters={"reference_name": ticket, "status": "Open"},
+                pluck="allocated_to",
+            )
+        ),
+        None,
+    )
+
+
+TUESDAY_2 = datetime(2025, 1, 7, 2)

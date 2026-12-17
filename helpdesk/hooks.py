@@ -60,6 +60,7 @@ scheduler_events = {
     "cron": {
         "*/5 * * * *": [
             "helpdesk.helpdesk.doctype.hd_agent.hd_agent.reset_expired_availability",
+            "helpdesk.overrides.assignment_rule.assign_waiting_tickets",
         ]
     },
 }

@@ -1,31 +1,32 @@
+import time
+from datetime import timedelta
+
 import frappe
-from frappe.automation.doctype.assignment_rule.assignment_rule import AssignmentRule
-from frappe.utils import get_datetime, now_datetime
+from frappe.automation.doctype.assignment_rule.assignment_rule import (
+    AssignmentRule,
+    apply,
+)
+from frappe.utils import now_datetime
 
 from helpdesk.helpdesk.doctype.hd_agent.hd_agent import (
     get_agent_working_hours,
     get_shift_states,
 )
-from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
-    is_working,
-    without_breaks,
-)
 
-# (on shift now: True, off shift: False, no Working Hours: None; status category) -> step
+# (on shift now: True, no Working Hours: None; status category) -> step.
+# Off shift and Unavailable have no step: with agent shifts on, they get no new ticket.
 STEPS = {
     (True, "Active"): 1,
+    (None, "Active"): 1,
     (True, "Away"): 2,
-    (None, "Active"): 3,
-    (None, "Away"): 4,
-    (False, "Active"): 5,
-    (False, "Away"): 6,
+    (None, "Away"): 2,
 }
-# Steps of agents with Working Hours: inside them, agents who work when the ticket is due come first
-SHIFT_STEPS = (1, 2, 5, 6)
-# Unavailable: the whole pool is this step only when every agent is Unavailable
-LAST_STEP = 7
-# Deactivated agents (HD Agent is_active = 0) never get a ticket
-INACTIVE_STEP = 8
+# Agent shifts off: Unavailable agents are the last step, so a ticket always gets an agent, as before.
+UNAVAILABLE_STEP = 3
+# The waiting-tickets job also counts agents whose shift starts this soon, so their tickets are ready.
+SHIFT_LOOKAHEAD = timedelta(minutes=10)
+# Cron jobs run on the default queue (5 minute timeout): stop before it, the next run goes on.
+JOB_SECONDS = 4 * 60
 
 # "Based on Field" assigns through the document field, so it has no pool to rank.
 POOL_FIELDS = {
@@ -37,8 +38,9 @@ POOL_FIELDS = {
 
 class HelpdeskAssignmentRule(AssignmentRule):
     def get_user(self, doc):
-        """Pick from the first step in STEPS that has agents of the rule, in the rule's normal order.
-        Only deactivated agents are left out, so a ticket is assigned unless all are deactivated.
+        """
+        Pick from the first step in STEPS that has agents of the rule, in the rule's normal order.
+        None when no agent can take a ticket now: the ticket waits in its team.
         """
         # Frappe's round robin indexes the user list, so a rule left without
         # users would fail every save of a matching ticket.
@@ -50,17 +52,13 @@ class HelpdeskAssignmentRule(AssignmentRule):
         if not original_pool:
             return super().get_user(doc)
 
-        users = [row.user for row in original_pool]
-        hours = get_agent_working_hours(users) if shifts_enabled() else {}
-        steps = get_steps(users, hours)
-        first_step = min(steps.values())
-        if first_step == INACTIVE_STEP:
+        steps = get_steps([row.user for row in original_pool])
+        if not steps:
             return None
-        preferred_pool = [row for row in original_pool if steps[row.user] == first_step]
-        if first_step in SHIFT_STEPS:
-            preferred_pool = (
-                works_when_due(preferred_pool, doc, hours) or preferred_pool
-            )
+        first_step = min(steps.values())
+        preferred_pool = [
+            row for row in original_pool if steps.get(row.user) == first_step
+        ]
         if len(preferred_pool) == len(original_pool):
             return super().get_user(doc)
 
@@ -71,59 +69,98 @@ class HelpdeskAssignmentRule(AssignmentRule):
             setattr(self, fieldname, original_pool)
 
 
-def get_steps(
-    users: list[str], hours: dict[str, list[str]] | None = None
-) -> dict[str, int]:
+def get_steps(users: list[str]) -> dict[str, int]:
     """
-    The ranked-list step of each user now. A user with no HD Agent counts as Active, any time.
-    `hours` is `get_agent_working_hours` of the users when the caller read it already.
+    The STEPS step of each user who can take a ticket now; the others are left out.
+    A user with no HD Agent counts as Active, any time. Deactivated agents never get a ticket.
     """
     categories = dict(
         frappe.get_all("HD Agent Status", fields=["name", "category"], as_list=True)
     )
-    agents = frappe.get_all(
-        "HD Agent",
-        filters={"user": ["in", users]},
-        fields=["name", "user", "availability", "is_active"],
-    )
-    # Off: every agent counts as "Any time", so the order is Active → Away → all.
-    if hours is None:
-        hours = get_agent_working_hours(users) if shifts_enabled() else {}
-    shifts = get_shift_states(hours, now_datetime())
+    agents = {
+        agent.user: agent
+        for agent in frappe.get_all(
+            "HD Agent",
+            filters={"user": ["in", users]},
+            fields=["name", "user", "availability", "is_active"],
+        )
+    }
+    shifts_on = shifts_enabled()
+    shifts = get_on_shift(get_agent_working_hours(users)) if shifts_on else {}
     steps = {}
-    for agent in agents:
+    for user in users:
+        agent = agents.get(user)
+        if not agent:
+            steps[user] = STEPS[(None, "Active")]
+            continue
         if not agent.is_active:
-            steps[agent.user] = INACTIVE_STEP
             continue
         category = categories.get(agent.availability) or "Active"
-        steps[agent.user] = STEPS.get((shifts.get(agent.name), category), LAST_STEP)
-    return {user: steps.get(user, STEPS[(None, "Active")]) for user in users}
+        step = STEPS.get((shifts.get(agent.name), category))
+        if step is None and not shifts_on:
+            step = UNAVAILABLE_STEP
+        if step is not None:
+            steps[user] = step
+    return steps
 
 
-def works_when_due(pool: list, doc, hours: dict[str, list[str]]) -> list:
+def get_on_shift(hours: dict[str, list[str]]) -> dict[str, bool]:
+    """Who of `hours` is on shift now; in the waiting-tickets job, also who starts within SHIFT_LOOKAHEAD."""
+    now = now_datetime()
+    states = get_shift_states(hours, now)
+    if frappe.flags.assigning_waiting_tickets:
+        soon = get_shift_states(hours, now + SHIFT_LOOKAHEAD)
+        states = {agent: on or soon[agent] for agent, on in states.items()}
+    return states
+
+
+def assign_waiting_tickets():
     """
-    Rows whose agent works at the ticket's next SLA date, breaks counted as work.
-    Rows of SHIFT_STEPS always have Working Hours.
+    Scheduler job: run the assignment rules again on open team tickets with no agent,
+    first due first, so they go out when an agent's shift starts or an agent becomes available.
     """
-    due = sla_due(doc)
-    # An overdue ticket has no due time ahead to prefer, so every row stays.
-    if not due or get_datetime(due) <= now_datetime():
-        return pool
-    due = get_datetime(due)
-    return [
-        row
-        for row in pool
-        if is_working([without_breaks(name) for name in hours[row.user]], due)
-    ]
+    if not shifts_enabled():
+        return
+    stop_at = time.monotonic() + JOB_SECONDS
+    frappe.flags.assigning_waiting_tickets = True
+    try:
+        for ticket in get_waiting_tickets():
+            if time.monotonic() > stop_at:
+                break
+            assign_waiting_ticket(ticket)
+    finally:
+        frappe.flags.assigning_waiting_tickets = False
 
 
-def sla_due(ticket):
-    """The ticket's next SLA date: response_by, or resolution_by once responded."""
-    return (
-        ticket.get("resolution_by")
-        if ticket.get("first_responded_on")
-        else ticket.get("response_by")
+def get_waiting_tickets() -> list[str]:
+    """Open tickets of a team with no agent, first due first; tickets with no due date last."""
+    tickets = frappe.get_all(
+        "HD Ticket",
+        filters={"status_category": "Open", "agent_group": ["is", "set"]},
+        or_filters=[["_assign", "is", "not set"], ["_assign", "=", "[]"]],
+        fields=["name", "response_by", "creation"],
     )
+    tickets.sort(
+        key=lambda t: (t.response_by is None, t.response_by or t.creation, t.creation)
+    )
+    return [ticket.name for ticket in tickets]
+
+
+def assign_waiting_ticket(ticket: str):
+    """
+    Commit after each ticket: round robin locks the rule until the commit, so a long run
+    would block every new ticket, and a timeout keeps the tickets already done.
+    """
+    try:
+        apply(doctype="HD Ticket", name=ticket)
+        frappe.db.commit()  # nosemgrep
+    except Exception:
+        frappe.db.rollback()
+        frappe.log_error(
+            title="Could not assign a waiting ticket",
+            reference_doctype="HD Ticket",
+            reference_name=ticket,
+        )
 
 
 def shifts_enabled() -> bool:

@@ -43,26 +43,20 @@ frappectl -s <p> doc update "HD Agent" <user> --input agent.json   # {"working_h
 ```
 
 - The list replaces the agent's links. Send every record the agent keeps. An empty list means "Any time": the agent has no shift.
-- The agent works when any linked record works. During a break the agent ranks as off shift for new tickets.
+- The agent works when any linked record works. A break counts as work for assignment: it stops only the SLA clock.
 - Agent shifts ignore the SLA's holiday list. On a holiday the SLA clock stops, but assignment still follows the shifts.
 
 When the team's rule picks an agent (Round Robin, Load Balancing or Weighted Distribution), it ranks the team's agents in these steps. The first step that has an agent wins. Inside that step, the rule shares tickets out as usual.
 
 | Step | Agents |
 |---|---|
-| 1 | Shift works now, Active |
-| 2 | Shift works now, Away |
-| 3 | No working hours ("Any time"), Active |
-| 4 | No working hours, Away |
-| 5 | Off shift, Active |
-| 6 | Off shift, Away |
-| 7 | All agents, Unavailable too |
+| 1 | On shift now or no working hours ("Any time"), Active |
+| 2 | On shift now or "Any time", Away |
+| None | Off shift, Unavailable or `is_active` 0: no new ticket |
 
-Inside steps 1, 2, 5 and 6, the rule first takes only the agents who work at the ticket's next SLA date (`response_by`, or `resolution_by` once answered). Shifts join all the agent's records, and a break counts as work. When no agent of the step passes, the step stays as it is. Examples, with Morning (08-17) and Evening (16-24) on weekdays: at 16:30 a ticket due at 18:00 goes to Evening, and a ticket due at 16:45 goes to either, by the rule. At 16:30 a ticket due at 08:30 tomorrow goes to Morning, and a ticket due at 20:00 tomorrow goes to Evening. At 03:00 nobody works, and a ticket due at 09:00 goes to Morning.
+When no agent can take it, the ticket stays in its team with no agent. Every 5 minutes the job `helpdesk.overrides.assignment_rule.assign_waiting_tickets` runs the rules again on open team tickets with no agent, first due first (`response_by`). The job also counts agents whose shift starts in the next 10 minutes. Example, with Morning (08-16) on weekdays: a ticket raised at 02:00 waits, and the 07:50 run gives it to a Morning agent. An assigned ticket stays with its agent when their shift ends. "Based on Field" rules do not use shifts. To cover a weekend, make a Working Hours record for it and link it to the agents who work then.
 
-So when nobody of the team works now, the ticket is still assigned, as it was before shifts. An assigned ticket stays with its agent when their shift ends. An agent with `is_active` 0 never gets a ticket. "Based on Field" rules do not use shifts.
-
-HD Settings `enable_agent_shifts` (the "Enable agent shifts" switch in Settings › General › Agent shift settings, for admins) is off by default. Turn it on to use agent shifts. Off, assignment ignores working hours (Active, then Away, then all). The SLA clock does not read it. Ask the human before you change it.
+HD Settings `enable_agent_shifts` (the "Enable agent shifts" switch in Settings › General › Agent shift settings, for admins) is off by default. Turn it on to use agent shifts. Off, assignment ignores working hours (Active, then Away, then Unavailable), so no ticket waits, and the job does nothing. The SLA clock does not read it. Ask the human before you change it.
 
 ## SLAs
 

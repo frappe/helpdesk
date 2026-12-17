@@ -54,10 +54,12 @@ The Access shared by every Article in a Category and its Subcategories; Mixed wh
 **Working Hours** (record): a named set of weekly hours, at most one row per weekday, each with an optional break (HD Working Hours). SLA policies and agents link to records, never copy them. An SLA policy links at least one record; its clock runs when any linked record works, each minus its own break, and stops on the policy's holidays. The policy has no day table any more (removed in ADR 0003): a script sets `working_hours` instead.
 _Avoid_: shift (for the record), schedule, calendar
 
-**On shift**: an agent whose linked Working Hours work at this moment. Holidays do not apply: they stop only the SLA clock. Among agents with Working Hours, assignment prefers those who also work at the ticket's next SLA date (`response_by`, or `resolution_by` once answered), breaks counted as work; if none do, all stay in.
+**On shift**: an agent whose linked Working Hours work at this moment. Holidays do not apply: they stop only the SLA clock. A break counts as work: it stops only the SLA clock, not assignment. With agent shifts on, only on-shift and "Any time" agents who are Active (then Away) get new tickets.
 _Avoid_: online, available (those are Agent Status)
 
-**"Any time"**: an agent with no Working Hours linked. For assignment they count as on shift at every hour, ranked after agents whose hours work now.
+**"Any time"**: an agent with no Working Hours linked. For assignment they count as on shift at every hour, in the same step as on-shift agents.
+
+**Waiting ticket**: an open team ticket with no agent, because no agent of the team could take it when it came in (off shift or Unavailable). A job every 5 minutes assigns waiting tickets, first due first, also to agents whose shift starts within 10 minutes.
 
 ## WhatsApp
 
