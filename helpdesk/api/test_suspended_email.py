@@ -244,7 +244,7 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertIn("مرحبا", email["content"])
         for unsafe in ("<script", "onerror", "onclick", "steal()", "alert(1)"):
             self.assertNotIn(unsafe, email["content"])
-        # no image loads, not even the mail's own: it is listed with the other files
+        # the mail's own picture is an attachment, listed with the other files
         self.assertNotIn("src=", email["content"])
         self.assertEqual(
             sorted(file["file_name"] for file in email["attachments"]),
@@ -264,25 +264,21 @@ class TestSuspendedEmail(IntegrationTestCase):
 
         self.assertEqual((email["to"], email["cc"]), ([], []))
 
-    def test_opening_a_mail_loads_nothing_from_the_sender(self):
+    def test_pictures_and_styles_stay_and_scripts_go(self):
         raw = (
             "From: Promo <promo@example.com>\nSubject: Deals\n"
             "Auto-Submitted: auto-generated\n"
             "Content-Type: text/html; charset=utf-8\n\n"
-            '<p>Hi</p><img src="https://track.example.net/o.gif?id=1" alt="logo">'
-            '<img src="//track.example.net/p.gif">'
-            '<img srcset="http://track.example.net/s.gif 2x">'
-            '<table><td background="https://track.example.net/b.gif">x</td></table>'
-            '<video poster="https://track.example.net/v.gif"></video>'
-            '<p style="background-image:url(https://track.example.net/u.gif)">y</p>'
-            "<p style=\"background-image:image-set('https://track.example.net/i.gif' 1x)\">z</p>\n"
+            '<p style="padding:8px;color:rgb(1, 2, 3)" onclick="steal()">x</p>'
+            '<img src="https://example.com/logo.png" onerror="steal()">'
+            "<script>steal()</script>\n"
         )
-        name = make_suspended_email(raw=raw)
 
-        content = get_suspended_email(name)["content"]
+        content = get_suspended_email(make_suspended_email(raw=raw))["content"]
 
-        self.assertIn("<p>Hi</p>", content)
-        self.assertNotIn("track.example.net", content)
+        for kept in ("padding:8px", "rgb(1, 2, 3)", "https://example.com/logo.png"):
+            self.assertIn(kept, content)
+        self.assertNotIn("steal()", content)
 
     def test_a_plain_text_bounce_shows_all_its_text_unrendered(self):
         name = make_suspended_email(
@@ -322,22 +318,6 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertEqual(data["width"], "32")
         self.assertEqual(data.td["width"], "100%")
         self.assertFalse(data.tr.has_attr("style"))
-
-    def test_styles_stay_when_one_of_them_loads_a_file(self):
-        raw = (
-            "From: alerts@example.com\nSubject: Styled\n"
-            "Auto-Submitted: auto-generated\n"
-            "Content-Type: text/html; charset=utf-8\n\n"
-            '<p style="padding:8px;color:rgb(1, 2, 3);'
-            "background:url('https://track.example.net/a;b.gif');text-align:center\">x</p>\n"
-        )
-
-        content = get_suspended_email(make_suspended_email(raw=raw))["content"]
-
-        for kept in ("padding:8px", "rgb(1, 2, 3)", "text-align:center"):
-            self.assertIn(kept, content)
-        self.assertNotIn("url(", content)
-        self.assertNotIn("track.example.net", content)
 
     def test_latin1_mail_is_held_without_losing_its_text(self):
         # 8-bit Latin-1 is no longer valid UTF-8 once decoded and re-encoded

@@ -19,10 +19,6 @@ from pypika.functions import Replace
 
 CUSTOMER_PORTAL_ROOT = "/help"
 
-# a semicolon inside brackets, as in url(a;b), ends no declaration
-STYLE_DECLARATION = re.compile(r"(?:[^;(]|\([^)]*\)?)+")
-COLOR_FUNCTION = re.compile(r"\b(?:rgb|hsl)a?\([^()]*\)", re.IGNORECASE)
-
 
 def check_permissions(doctype, parent, doc=None):
     kwargs = {"user": frappe.session.user, "doc": doc, "parent_doctype": parent}
@@ -225,15 +221,6 @@ def is_safe_link(url: str) -> bool:
     if parsed.scheme in ("http", "https"):
         return bool(parsed.netloc)
     return validate_url(url, valid_schemes=("mailto", ""))
-
-
-def get_safe_style(style: str) -> str:
-    """The style without url(), image-set() and the like, which load files; colors stay."""
-    return ";".join(
-        declaration
-        for declaration in STYLE_DECLARATION.findall(style)
-        if "(" not in COLOR_FUNCTION.sub("", declaration)
-    )
 
 
 def is_agent_manager(user: str | None = None) -> bool:

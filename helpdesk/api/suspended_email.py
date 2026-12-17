@@ -11,7 +11,7 @@ from frappe.utils.html_utils import sanitize_html
 from helpdesk.api.ticket import assign_ticket_to_agent
 from helpdesk.helpdesk.utils.email import get_helpdesk_inboxes
 from helpdesk.overrides.email_account import is_blocked
-from helpdesk.utils import agent_manager_only, agent_only, get_safe_style, publish_event
+from helpdesk.utils import agent_manager_only, agent_only, publish_event
 
 SUSPENDED_EMAIL_LIST_FIELDS = (
     "name",
@@ -280,20 +280,20 @@ def get_hold_note(blocked: bool, marked_as_spam: bool) -> dict:
         return {
             "hold_title": _("Held from a blocked sender"),
             "hold_description": _(
-                "The sender is blocked, so no ticket was created and no reply was sent. Images and attachments are blocked."
+                "The sender is blocked, so no ticket was created and no reply was sent. Attachments are blocked."
             ),
         }
     if marked_as_spam:
         return {
             "hold_title": _("Marked as spam"),
             "hold_description": _(
-                "An agent marked this as spam, so its ticket was deleted. Images and attachments are blocked."
+                "An agent marked this as spam, so its ticket was deleted. Attachments are blocked."
             ),
         }
     return {
         "hold_title": _("Held as automated mail"),
         "hold_description": _(
-            "A machine sent this, such as an alert or a delivery failure, so no ticket was created and no reply was sent. Images and attachments are blocked."
+            "A machine sent this, such as an alert or a delivery failure, so no ticket was created and no reply was sent. Attachments are blocked."
         ),
     }
 
@@ -329,16 +329,14 @@ def get_files(email) -> list:
 
 
 def get_stripped_content(email) -> str:
-    """stripped content for suspended emails recieved from communication into plaintext"""
+    """The mail's content, safe to show and fitted to the panel."""
     soup = BeautifulSoup(
         sanitize_html(email.content or "", always_sanitize=True), "html.parser"
     )
-    # an image keeps its alt text, so the agent still sees what it was
     for tag in soup.find_all(True):
-        for attribute in ("src", "background", "poster"):
-            tag.attrs.pop(attribute, None)
-        if "style" in tag.attrs:
-            tag["style"] = get_safe_style(tag["style"])
+        # the mail's own picture is an attachment, which opens once recovered
+        if tag.get("src", "").startswith("/private/"):
+            del tag["src"]
         panel_cleanup(tag)
     return str(soup)
 
