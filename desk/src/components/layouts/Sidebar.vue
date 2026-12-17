@@ -32,7 +32,12 @@
         />
       </div>
       <SidebarItem
-<<<<<<< HEAD
+        v-if="canSendTrialFeedback"
+        :label="__('Feedback')"
+        icon="lucide-message-square"
+        :on-click="() => (showTrialFeedbackModal = true)"
+      />
+      <SidebarItem
         v-if="isOnboardingStepsCompleted"
         :label="__('Help')"
         :icon="HelpIcon"
@@ -42,12 +47,6 @@
             minimize = !showHelpModal;
           }
         "
-=======
-        v-if="canSendTrialFeedback"
-        :label="__('Feedback')"
-        icon="lucide-message-square"
-        :on-click="() => (showTrialFeedbackModal = true)"
->>>>>>> 3e5f46e (feat(sidebar): trial feedback dialog for v2 sites)
       />
     </template>
   </AppSidebar>
