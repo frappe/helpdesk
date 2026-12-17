@@ -1,11 +1,7 @@
 <template>
   <Tooltip :disabled="disabled">
     <!-- $attrs go on the trigger: the Tooltip drops them -->
-    <component
-      :is="as || 'span'"
-      class="flex min-w-0 max-w-full items-center gap-1.5"
-      v-bind="$attrs"
-    >
+    <span class="flex min-w-0 max-w-full items-center gap-1.5" v-bind="$attrs">
       <Tag v-if="!selected.length" :label="__('Any time')" color="Gray" />
       <Tag
         v-for="record in chips"
@@ -22,7 +18,7 @@
         class="shrink-0 text-ink-gray-7"
         :label="`+${selected.length - 1}`"
       />
-    </component>
+    </span>
     <template #content>
       <p v-if="!selected.length" class="max-w-56 py-0.5">
         {{ __("No working hours. Gets tickets at any hour.") }}
@@ -59,8 +55,6 @@ defineOptions({ inheritAttrs: false });
 const props = defineProps<{
   names: string[];
   records: WorkingHoursRecord[];
-  /** The trigger element; "button" when the chips open an editor. */
-  as?: string;
   disabled?: boolean;
 }>();
 

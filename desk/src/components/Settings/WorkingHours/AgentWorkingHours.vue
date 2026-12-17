@@ -8,18 +8,20 @@
       :reference="root"
     >
       <template #trigger>
-        <WorkingHoursTags
-          as="button"
+        <button
           type="button"
-          class="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
-          :names="model"
-          :records="records"
-          :disabled="open"
+          class="flex max-w-full rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
           :aria-label="buttonLabel"
           :aria-expanded="open"
           aria-haspopup="dialog"
           @click="open = !open"
-        />
+        >
+          <WorkingHoursTags
+            :names="model"
+            :records="records"
+            :disabled="open"
+          />
+        </button>
       </template>
       <template #default>
         <div class="max-h-80 min-w-52 max-w-80 overflow-y-auto p-1">
