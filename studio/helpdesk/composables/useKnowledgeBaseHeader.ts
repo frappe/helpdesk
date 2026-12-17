@@ -5,12 +5,8 @@ import { nestFooterRows } from '@helpdesk/shared/knowledgeBaseFooter'
 import { isValidLink, runFormScripts } from '@helpdesk/shared/utils'
 import { navigateTo } from '@app/stores/router'
 import { useSession } from '@app/stores/session'
-<<<<<<< HEAD
 import { articleCountLabel } from '@app/stores/knowledgeBase'
-import { accountMenuOptions, themeIcon, toggleTheme, useSettingsModal } from '@app/stores/settings'
-=======
-import { getAccountMenuOptions } from '@app/stores/settings'
->>>>>>> 5b25214 (fix(kb): list phone header links just above Toggle theme in the logo menu)
+import { getAccountMenuOptions, themeIcon, toggleTheme, useSettingsModal } from '@app/stores/settings'
 
 const SERVICE_ICONS = {
   'github.com': 'github',
