@@ -44,15 +44,6 @@ jobs:
             with:
               python-version: '3.14'
 
-          - name: Check for valid Python & Merge Conflicts
-            if: github.event.pull_request.base.ref == 'develop'
-            run: |
-              python3 -m compileall -f "${GITHUB_WORKSPACE}"
-              if grep -lr --exclude-dir=node_modules "^<<<<<<< " "${GITHUB_WORKSPACE}"
-                then echo "Found merge conflicts"
-                exit 1
-              fi
-
           - name: Setup Node
             uses: actions/setup-node@v4
             with:
@@ -78,6 +69,15 @@ jobs:
               path: ${{ runner.temp }}/test-timings.json
               key: helpdesk-test-timings-${{ github.run_id }}
               restore-keys: helpdesk-test-timings-
+
+      - name: Check for valid Python & Merge Conflicts
+        if: github.event.pull_request.base.ref == 'develop'
+        run: |
+          python3 -m compileall -f "${GITHUB_WORKSPACE}"
+          if grep -lr --exclude-dir=node_modules "^<<<<<<< " "${GITHUB_WORKSPACE}"
+            then echo "Found merge conflicts"
+            exit 1
+          fi
 
       - name: Install
         run: bash ${GITHUB_WORKSPACE}/.github/helpers/install.sh
