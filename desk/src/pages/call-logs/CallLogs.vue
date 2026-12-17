@@ -59,8 +59,9 @@ const options = computed(() => {
     selectable: true,
     showSelectBanner: true,
     emptyState: {
-      title: "No Call Logs Found",
+      title: "No call logs found",
       icon: PhoneIcon,
+      onCreate: newCallLog,
     },
     columnConfig: {
       caller: {

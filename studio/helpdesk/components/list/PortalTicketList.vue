@@ -57,13 +57,9 @@
       />
     </PortalSkeleton>
 
-    <PortalEmptyState
-      v-else-if="!loading"
-      class="pointer-events-none flex-1"
-      icon="ticket"
-      :title="emptyState.title"
-      :description="emptyState.description"
-    />
+    <div v-else class="relative min-h-60 flex-1">
+      <EmptyState v-bind="emptyState" :icon="LucideTicket" />
+    </div>
 
     <div v-if="rows.length" class="border-t px-3 py-2 sm:px-5">
       <ListFooter
@@ -84,6 +80,8 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { Button } from "frappe-ui";
+import LucideTicket from "~icons/lucide/ticket";
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import ExportModal from "@helpdesk/shared/ExportModal.vue";
 import ListViewSkeleton from "@helpdesk/shared/ListViewSkeleton.vue";
 import { __ } from "@helpdesk/shared/translation";
@@ -97,7 +95,6 @@ import {
   ListSelectBanner,
   ListView,
 } from "frappe-ui/experimental";
-import PortalEmptyState from "@app/components/ui/PortalEmptyState.vue";
 import PortalSkeleton from "@app/components/ui/PortalSkeleton.vue";
 import { loadTicketMeta } from "@app/stores/ticketMeta";
 
@@ -112,7 +109,7 @@ const props = withDefaults(
     rowCount?: number;
     totalCount?: number;
     pageLengthOptions?: number[];
-    emptyState?: { title: string; description?: string };
+    emptyState?: InstanceType<typeof EmptyState>["$props"];
     onRowClick?: (row: any) => void;
   }>(),
   {

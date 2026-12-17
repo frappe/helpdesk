@@ -2,8 +2,10 @@ import json
 from unittest.mock import patch
 
 import frappe
+from bs4 import BeautifulSoup
 from frappe.tests import IntegrationTestCase
 
+from helpdesk.api.contact import get_contact_info
 from helpdesk.api.suspended_email import (
     block,
     delete_suspended_emails,
@@ -242,7 +244,7 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertIn("مرحبا", email["content"])
         for unsafe in ("<script", "onerror", "onclick", "steal()", "alert(1)"):
             self.assertNotIn(unsafe, email["content"])
-        # no image loads, not even the mail's own: it is listed with the other files
+        # the mail's own picture is an attachment, listed with the other files
         self.assertNotIn("src=", email["content"])
         self.assertEqual(
             sorted(file["file_name"] for file in email["attachments"]),
@@ -262,25 +264,31 @@ class TestSuspendedEmail(IntegrationTestCase):
 
         self.assertEqual((email["to"], email["cc"]), ([], []))
 
-    def test_opening_a_mail_loads_nothing_from_the_sender(self):
+    def test_pictures_and_styles_stay_and_links_and_scripts_go(self):
         raw = (
             "From: Promo <promo@example.com>\nSubject: Deals\n"
             "Auto-Submitted: auto-generated\n"
             "Content-Type: text/html; charset=utf-8\n\n"
-            '<p>Hi</p><img src="https://track.example.net/o.gif?id=1" alt="logo">'
-            '<img src="//track.example.net/p.gif">'
-            '<img srcset="http://track.example.net/s.gif 2x">'
-            '<table><td background="https://track.example.net/b.gif">x</td></table>'
-            '<video poster="https://track.example.net/v.gif"></video>'
-            '<p style="background-image:url(https://track.example.net/u.gif)">y</p>'
-            "<p style=\"background-image:image-set('https://track.example.net/i.gif' 1x)\">z</p>\n"
+            '<p style="padding:8px;color:rgb(1, 2, 3)" onclick="steal()">x</p>'
+            '<img src="https://example.com/logo.png" onerror="steal()">'
+            '<a href="https://phish.example.net">Sign in</a>'
+            '<svg><a xlink:href="https://phish.example.net">Sign in</a></svg>'
+            "<script>steal()</script>\n"
         )
         name = make_suspended_email(raw=raw)
 
         content = get_suspended_email(name)["content"]
 
-        self.assertIn("<p>Hi</p>", content)
-        self.assertNotIn("track.example.net", content)
+        for kept in ("padding:8px", "rgb(1, 2, 3)", "https://example.com/logo.png"):
+            self.assertIn(kept, content)
+        self.assertIn("Sign in", content)
+        for unsafe in ("steal()", "phish.example.net"):
+            self.assertNotIn(unsafe, content)
+        # recovering brings the links back
+        ticket = recover_as_ticket(name)
+        self.assertIn(
+            "phish.example.net", get_latest_ticket_communication(ticket).content
+        )
 
     def test_a_plain_text_bounce_shows_all_its_text_unrendered(self):
         name = make_suspended_email(
@@ -297,6 +305,29 @@ class TestSuspendedEmail(IntegrationTestCase):
         self.assertIn("&lt;b&gt;550&lt;/b&gt; rejected", email["content"])
         # newlines kept, for the page to show as plain text
         self.assertIn("\n&gt; On Monday we wrote", email["content"])
+
+    def test_wide_mail_shrinks_to_the_panel(self):
+        raw = (
+            "From: alerts@example.com\nSubject: Wide\n"
+            "Auto-Submitted: auto-generated\n"
+            "Content-Type: text/html; charset=utf-8\n\n"
+            '<table width="600" cellpadding="0"><tr><td style="width:600px">a</td></tr></table>'
+            '<div style="width:640px;min-width:640px;max-width:50%">b</div>'
+            '<table width="32"><tr><td width="100%">c</td></tr></table>\n'
+        )
+
+        content = get_suspended_email(make_suspended_email(raw=raw))["content"]
+        soup = BeautifulSoup(content, "html.parser")
+        layout, data = soup.find_all("table")
+
+        self.assertFalse(layout.has_attr("width"))
+        self.assertEqual(layout.td["style"], "width:auto")
+        self.assertEqual(layout.tr["style"], "border-width:0;")
+        self.assertEqual(soup.div["style"], "width:auto;min-width:auto;max-width:50%")
+        # small and relative widths, and the lines of a data table, stay
+        self.assertEqual(data["width"], "32")
+        self.assertEqual(data.td["width"], "100%")
+        self.assertFalse(data.tr.has_attr("style"))
 
     def test_latin1_mail_is_held_without_losing_its_text(self):
         # 8-bit Latin-1 is no longer valid UTF-8 once decoded and re-encoded
@@ -465,7 +496,7 @@ class TestSuspendedEmail(IntegrationTestCase):
         ticket = email.reference_name
 
         with self.set_user(manager):
-            mark_ticket_as_spam(ticket)
+            self.assertEqual(mark_ticket_as_spam(ticket), [email.name])
 
         self.assertFalse(frappe.db.exists("HD Ticket", ticket))
         self.assertEqual(get_suspended_email_names(), [email.name])
@@ -588,3 +619,15 @@ class TestSuspendedEmail(IntegrationTestCase):
             ):
                 with self.assertRaises(frappe.PermissionError):
                     call()
+
+    def test_contact_info_says_whether_the_contact_is_blocked(self):
+        address = unique_email("contact")
+        contact = frappe.get_doc({"doctype": "Contact", "first_name": "Blocked"})
+        contact.append("email_ids", {"email_id": address, "is_primary": 1})
+        contact.insert()
+
+        self.assertFalse(get_contact_info(contact.name)["blocked"])
+        block(address)
+        self.assertTrue(get_contact_info(contact.name)["blocked"])
+        unblock(address)
+        self.assertFalse(get_contact_info(contact.name)["blocked"])
