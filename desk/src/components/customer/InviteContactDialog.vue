@@ -54,7 +54,8 @@
                     {{ invite.email }}
                   </p>
                   <p class="text-sm text-ink-gray-5 truncate">
-                    {{ __("Invited by") }} {{ invite.invited_by }} ·
+                    {{ __("Invited by") }}
+                    {{ getUser(invite.invited_by).full_name }} ·
                     {{ dayjsLocal(invite.invited_on).fromNow() }}
                   </p>
                 </div>
@@ -87,6 +88,7 @@
 <script setup lang="ts">
 import RevokeInviteButton from "@/components/customer/RevokeInviteButton.vue";
 import EmailMultiSelect from "@/components/EmailMultiSelect.vue";
+import { useUserStore } from "@/stores/user";
 import { capture } from "@/telemetry";
 import { __ } from "@/translation";
 import { CustomerResourceSymbol } from "@/types";
@@ -106,6 +108,7 @@ const props = defineProps<{
 const show = defineModel<boolean>({ default: false });
 
 const customer = inject(CustomerResourceSymbol)!;
+const { getUser } = useUserStore();
 
 const emailMultiSelect = ref<{ setFocus: () => void } | null>(null);
 const selectedContacts = ref<string[]>([]);

@@ -48,7 +48,7 @@ export async function loginContext(baseURL: string, user: string, password: stri
 export async function openTicketInList(page: Page, api: Api, user: string, ticket: string) {
   const view = await api.insert("HD View", {
     label: `E2E ${uid()}`,
-    user,
+    user: await api.userId(user),
     dt: "HD Ticket",
     type: "list",
     route_name: "TicketsAgent",

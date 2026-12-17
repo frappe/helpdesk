@@ -146,16 +146,23 @@ const cases: FilterCase[] = [
     hidden: ["a"],
   },
   {
-    field: "Via Customer Portal",
-    setup: each({ a: 1, b: 0, c: 1 }, "via_customer_portal"),
+    field: "Ticket Merged",
+    setup: each({ a: 1, b: 0, c: 1 }, "is_merged"),
     enter: pick("Yes"),
     shown: ["a", "c"],
     hidden: ["b"],
   },
   {
-    field: "Via Customer Portal",
-    setup: each({ a: 1, b: 0, c: 1 }, "via_customer_portal"),
+    field: "Ticket Merged",
+    setup: each({ a: 1, b: 0, c: 1 }, "is_merged"),
     enter: pick("No"),
+    shown: ["b"],
+    hidden: ["a", "c"],
+  },
+  {
+    field: "Source",
+    setup: emailTicketAsB,
+    enter: pick("Email"),
     shown: ["b"],
     hidden: ["a", "c"],
   },
@@ -237,7 +244,7 @@ for (const filterCase of cases) {
 async function setTeamOnA({ api, id, names }: Context) {
   const team = await api.insert("HD Team", {
     team_name: `E2E Team ${id}`,
-    users: [{ user: personas.manager.email }],
+    users: [{ user: (await api.userId(personas.manager.email)) }],
   });
   await api.update("HD Ticket", names.a, { agent_group: team.name });
 }
@@ -246,7 +253,7 @@ async function assignManagerToA({ api, names }: Context) {
   await api.call("frappe.desk.form.assign_to.add", {
     doctype: "HD Ticket",
     name: names.a,
-    assign_to: JSON.stringify([personas.manager.email]),
+    assign_to: JSON.stringify([(await api.userId(personas.manager.email))]),
   });
 }
 
@@ -256,4 +263,14 @@ async function tagB({ api, id, names }: Context) {
     dt: "HD Ticket",
     dn: names.b,
   });
+}
+
+// The source is fixed once a ticket exists, so b is swapped for one that came in by email.
+async function emailTicketAsB({ api, id, names }: Context) {
+  await api.update("HD Ticket", names.b, { subject: `${id} retired` });
+  const emailed = await api.insert("HD Ticket", {
+    subject: `${id} ${SUBJECTS.b}`,
+    raised_by: personas.customer.email,
+  });
+  names.b = String(emailed.name);
 }

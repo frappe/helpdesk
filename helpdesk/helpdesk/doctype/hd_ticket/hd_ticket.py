@@ -16,8 +16,12 @@ from frappe.permissions import add_permission, update_permission_property
 from frappe.utils import (
     add_to_date,
     cint,
+    get_email_address,
+    get_email_addresses,
     get_string_between,
     get_url,
+    get_user_by_email,
+    get_user_display_id,
     getdate,
     now_datetime,
 )
@@ -36,6 +40,8 @@ from helpdesk.helpdesk.utils.email import (
     default_outgoing_email_account,
     default_ticket_outgoing_email_account,
 )
+from helpdesk.integrations.whatsapp.outgoing import get_first_agent_reply_on
+from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
 from helpdesk.notifications import clear as clear_notifications
 from helpdesk.notifications import notify_ticket_reopened
 from helpdesk.utils import (
@@ -55,7 +61,7 @@ from ..hd_service_level_agreement.utils import get_sla
 from .customer_edit_controller import CustomerEditController
 from .ticket_origin import resolve_ticket_origin
 
-customer_not_allowed_fields = ["customer"]
+customer_not_allowed_fields = ["customer", "source"]
 
 
 class HDTicket(Document, CustomerEditController):
@@ -129,6 +135,7 @@ class HDTicket(Document, CustomerEditController):
         self.set_ticket_origin()
 
     def validate(self):
+        self.validate_source()
         self.validate_feedback()
 
     def before_save(self):
@@ -158,7 +165,7 @@ class HDTicket(Document, CustomerEditController):
     def handle_email_feedback(self):
         if (
             self.is_new()
-            or self.via_customer_portal
+            or self.source != "Email"
             or self.feedback_rating
             or not self.has_value_changed("status")
             or not self.key
@@ -212,18 +219,15 @@ class HDTicket(Document, CustomerEditController):
         publish_event("helpdesk:new-ticket")
         self.tag_first_ticket()
 
-        if self.get("description"):
+        # a WhatsApp ticket's first message lives in its WhatsApp thread
+        if self.get("description") and self.source != "WhatsApp":
             self.create_communication_via_contact(self.description, new_ticket=True)
             self.handle_inline_media_new_ticket()
 
         send_ack_email = frappe.db.get_single_value(
             "HD Settings", "send_acknowledgement_email"
         )
-        if (
-            not self.via_customer_portal
-            and not frappe.flags.initial_sync
-            and send_ack_email
-        ):
+        if self.source == "Email" and not frappe.flags.initial_sync and send_ack_email:
             self.send_acknowledgement_email()
 
     def capture_ticket_created_telemetry_events(self):
@@ -231,9 +235,11 @@ class HDTicket(Document, CustomerEditController):
             return
 
         capture_event("ticket_created")
-        if not self.via_customer_portal:
+        if self.source == "Email":
             capture_event("ticket_created_via_email")
-        if self.via_customer_portal and not is_agent():
+        if self.source == "WhatsApp":
+            capture_event("ticket_created_via_whatsapp")
+        if self.source == "Portal" and not is_agent():
             capture_event(
                 "ticket_created_via_customer", {"entry_point": self.entry_point}
             )
@@ -308,9 +314,13 @@ class HDTicket(Document, CustomerEditController):
         )
 
     def set_raised_by(self):
-        if self.raised_by:
+        # a WhatsApp customer may have no email; never fall back to the session user
+        if self.raised_by or self.source == "WhatsApp":
             return
-        self.raised_by = frappe.session.user
+        if frappe.session.user == "Guest":
+            self.raised_by = frappe.session.user
+            return
+        self.raised_by = get_email_address()
 
     def set_ticket_origin(self):
         # after the permlevel reset, which would wipe these for a customer
@@ -395,7 +405,7 @@ class HDTicket(Document, CustomerEditController):
             elif (
                 len(contact_customers) > 1
                 and not is_agent()
-                and self.via_customer_portal
+                and self.source == "Portal"
             ):
                 frappe.throw(
                     _(
@@ -436,15 +446,24 @@ class HDTicket(Document, CustomerEditController):
         self.feedback_rating = feedback_option.rating
 
     @property
-    def has_agent_replied(self):
-        return frappe.db.exists(
-            "Communication",
-            {
-                "reference_doctype": "HD Ticket",
-                "reference_name": self.name,
-                "sent_or_received": "Sent",
-            },
+    def has_agent_replied(self) -> bool:
+        if self.source == WHATSAPP_SOURCE:
+            return bool(get_first_agent_reply_on(self.name))
+        return bool(
+            frappe.db.exists(
+                "Communication",
+                {
+                    "reference_doctype": "HD Ticket",
+                    "reference_name": self.name,
+                    "sent_or_received": "Sent",
+                },
+            )
         )
+
+    def validate_source(self) -> None:
+        """The channel a ticket came in through is fixed once it exists."""
+        if not self.is_new() and self.has_value_changed("source"):
+            frappe.throw(_("The ticket source cannot be changed."))
 
     def validate_feedback(self):
         is_feedback_mandatory = frappe.get_cached_value(
@@ -736,13 +755,15 @@ class HDTicket(Document, CustomerEditController):
             frappe.throw(
                 _("You are not permitted to reply as an agent"), frappe.PermissionError
             )
+        if self.source == "WhatsApp":
+            frappe.throw(_("Reply to this ticket on WhatsApp."))
         skip_email_workflow = self.skip_email_workflow()
         medium = "" if skip_email_workflow else "Email"
         in_reply_to = self._last_threadable_communication()
         subject = self.get_reply_subject(in_reply_to)
         from_email_id = from_email.get("email_id") if from_email else None
         email_account_name = from_email.get("email_account") if from_email else None
-        sender = from_email_id or frappe.session.user
+        sender = from_email_id or get_email_address()
         # the UI always sends `to`; a caller that names nobody means the customer
         if to is None and not cc and not bcc:
             to = self.raised_by
@@ -813,7 +834,7 @@ class HDTicket(Document, CustomerEditController):
 
         reply_to_email = sender_email.email_id
         rendered_template: str | None = None
-        if self.via_customer_portal:
+        if self.source == "Portal":
             email_content = frappe.db.get_single_value(
                 "HD Settings", "reply_via_agent_email_content"
             )
@@ -877,6 +898,8 @@ class HDTicket(Document, CustomerEditController):
         Unless `new_ticket`, reopens the ticket and, if HD Settings says so, emails
         the assigned agents. `attachments` are File records (`name`) the caller
         uploaded; they move onto the reply."""
+        if not new_ticket and self.source == "WhatsApp":
+            frappe.throw(_("Reply to this ticket on WhatsApp."), frappe.PermissionError)
         if not new_ticket and frappe.db.get_single_value(
             "HD Settings", "enable_reply_email_to_agent"
         ):
@@ -896,7 +919,7 @@ class HDTicket(Document, CustomerEditController):
         c.sent_or_received = "Received"
         c.email_status = "Open"
         c.subject = f"Re: {self.subject}"
-        c.sender = frappe.session.user
+        c.sender = get_user_display_id()
         c.content = message
         c.status = "Linked"
         c.reference_doctype = "HD Ticket"
@@ -967,7 +990,7 @@ class HDTicket(Document, CustomerEditController):
         if not assigned_agents:
             return
 
-        recipients = [a.get("name") for a in self.get_assigned_agents()]
+        recipients = list(get_email_addresses(a.name for a in assigned_agents))
 
         email_content = frappe.db.get_single_value(
             "HD Settings", "reply_email_to_agent_content"
@@ -1152,6 +1175,15 @@ class HDTicket(Document, CustomerEditController):
             current_ticket_name = ticket.merged_with
         return None
 
+    def record_agent_response(self):
+        """Stamp an agent's reply, by email or WhatsApp, for SLA and status."""
+        self.first_responded_on = self.first_responded_on or frappe.utils.now_datetime()
+        self.last_agent_response = frappe.utils.now_datetime()
+
+        # TODO: remove this feature once we add automation feature
+        if frappe.db.get_single_value("HD Settings", "auto_update_status"):
+            self.status = frappe.db.get_single_value("HD Settings", "update_status_to")
+
     def redirect_communication_to_merge_target(self, communication):
         merge_target_name = self.get_merge_target()
         if not merge_target_name:
@@ -1181,7 +1213,7 @@ class HDTicket(Document, CustomerEditController):
 
             if self.has_agent_replied:
                 self.status = self.ticket_reopen_status
-                self.flags.reopened_by = c.sender
+                self.flags.reopened_by = get_user_by_email(c.sender) or c.sender
             else:
                 self.status = self.default_open_status
             # if received that means customer has replied
@@ -1193,17 +1225,7 @@ class HDTicket(Document, CustomerEditController):
                 # no save follows to notify open pages
                 self.publish_update()
                 return
-            # Set first response date if not set already
-            self.first_responded_on = (
-                self.first_responded_on or frappe.utils.now_datetime()
-            )
-            self.last_agent_response = frappe.utils.now_datetime()
-
-            # TODO: remove this feature once we add automation feature
-            if frappe.db.get_single_value("HD Settings", "auto_update_status"):
-                self.status = frappe.db.get_single_value(
-                    "HD Settings", "update_status_to"
-                )
+            self.record_agent_response()
 
         # email tickets are inserted blank; set_only_once refuses the save that
         # would fill it, so write it already sanitized the way that save would
@@ -1430,10 +1452,7 @@ class HDTicket(Document, CustomerEditController):
 
     @staticmethod
     def filter_standard_fields(fields):
-        for f in fields:
-            if f["name"] in customer_not_allowed_fields:
-                fields.remove(f)
-        return fields
+        return [f for f in fields if f["name"] not in customer_not_allowed_fields]
 
     def notify_customers(self):
         ping_customers(self)
@@ -1455,18 +1474,21 @@ def get_customers_to_notify(ticket) -> set[str]:
 
     The readers `has_permission` lets in; not called per user, it repeats these lookups.
     """
-    candidates = {ticket.raised_by, ticket.owner, ticket.contact}
-    if ticket.customer and (
-        managers := frappe.get_all(
+    candidates = {ticket.owner}
+    if ticket.raised_by:
+        candidates.update({get_user_by_email(ticket.raised_by), ticket.raised_by})
+    contacts = [ticket.contact] if ticket.contact else []
+    if ticket.customer:
+        contacts += frappe.get_all(
             "HD Customer Member",
             filters={"parent": ticket.customer, "is_manager": 1},
             pluck="contact_name",
         )
-    ):
+    if contacts:
         candidates.update(
             frappe.get_all(
                 "Contact",
-                filters={"name": ["in", managers], "user": ["is", "set"]},
+                filters={"name": ["in", contacts], "user": ["is", "set"]},
                 pluck="user",
             )
         )
@@ -1524,7 +1546,12 @@ def has_permission(doc, user=None):
     user = user or frappe.session.user
     if is_admin(user):
         return True
-    if user in (doc.contact, doc.raised_by, doc.owner):
+    if user == doc.owner:
+        return True
+    # a user from before Frappe 17 has the address they raised it from as their ID
+    if doc.raised_by and doc.raised_by in (get_email_address(user), user):
+        return True
+    if doc.contact and frappe.db.get_value("Contact", doc.contact, "user") == user:
         return True
     if is_customer_manager(doc.customer, user):
         return True
@@ -1581,10 +1608,10 @@ def _customer_query(user: str) -> str:
 
 
 def _agent_query(user: str) -> str | None:
-    query = _get_base_visibility(user)
-
     if not frappe.db.get_single_value("HD Settings", "restrict_tickets_by_agent_group"):
         return  # Restrictions disabled, return all tickets
+
+    query = _get_base_visibility(user)
 
     show_tickets_without_team = frappe.db.get_single_value(
         "HD Settings", "do_not_restrict_tickets_without_an_agent_group"
@@ -1615,9 +1642,13 @@ def _agent_query(user: str) -> str | None:
 def _get_base_visibility(user: str) -> str:
     """WHERE fragment for tickets a user is directly tied to: owner, contact, or raiser."""
 
-    return "(`tabHD Ticket`.owner = {u} OR `tabHD Ticket`.contact = {u} OR `tabHD Ticket`.raised_by = {u})".format(
-        u=frappe.db.escape(user)
-    )
+    # raised_by also matches the ID: before Frappe 17 that was the user's address
+    query = (
+        "(`tabHD Ticket`.owner = {u} OR `tabHD Ticket`.raised_by in ({u}, {email})"
+    ).format(u=frappe.db.escape(user), email=frappe.db.escape(get_email_address(user)))
+    if contacts := frappe.get_all("Contact", filters={"user": user}, pluck="name"):
+        query += " OR " + _build_in_clause("contact", contacts)
+    return query + ")"
 
 
 def _get_managed_customers(user: str) -> list[str]:

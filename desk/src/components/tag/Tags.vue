@@ -70,7 +70,7 @@
           </div>
         </template>
         <template #search-suffix>
-          <ShortcutKey v-if="!queryText" keys="G" />
+          <ShortcutKey v-if="!queryText" combo="G" size="sm" />
         </template>
         <template #item-prefix="{ item }">
           <span
@@ -94,11 +94,11 @@
 </template>
 
 <script setup lang="ts">
+import ShortcutKey from "@helpdesk/shared/ShortcutKey.vue";
 // Editing runs as a session: it opens with the picker and ends once both the
 // picker and TagColorPicker are closed. `localTags` is the source of truth
 // while it runs, `appliedAtOpen` is the snapshot to diff against, and the close
 // sends one add/remove batch.
-import ShortcutKey from "@helpdesk/shared/ShortcutKey.vue";
 import { useShortcut } from "@helpdesk/shared/shortcuts";
 import { colorToken, useTags, type Tag } from "@/composables/useTags";
 import { __ } from "@/translation";

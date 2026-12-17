@@ -30,17 +30,21 @@
         <span class="mb-1.5 block text-p-sm text-ink-gray-5">
           {{ __("Description") }}
         </span>
-        <TextEditor
-          class="w-full"
-          :content="description"
-          editable
-          :fixed-menu="menuButtons"
+        <Editor
+          v-model="description"
           :placeholder="__('Describe your issue…')"
-          editor-class="prose-sm max-w-none min-h-48 max-h-80 overflow-y-auto rounded-b-6 border border-t-0 border-outline-elevation-2 p-2"
           :upload-function="uploadInline"
           :extensions="editorExtensions"
-          @change="description = $event"
-        />
+        >
+          <EditorFixedMenu
+            :items="menuItems"
+            class="overflow-x-auto rounded-t-6 border border-outline-elevation-2 p-1"
+          />
+          <EditorTableMenu />
+          <EditorContent
+            class="prose-sm max-w-none min-h-48 max-h-80 overflow-y-auto rounded-b-6 border border-t-0 border-outline-elevation-2 p-2"
+          />
+        </Editor>
       </div>
       <div v-if="fields.length" class="field-grid w-full">
         <FormLayout :doc="model" :layout="layout" />
@@ -59,7 +63,8 @@
         variant="solid"
         :label="__('Create ticket')"
         icon-left="lucide-plus"
-        :loading="isCreating || uploading > 0"
+        :loading="isCreating"
+        :disabled="uploading > 0"
         @click="createTicket"
       />
       <p
@@ -84,7 +89,35 @@ import {
   createResource,
   useFileUpload,
 } from "frappe-ui";
-import { TextEditor } from "frappe-ui/experimental";
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Blockquote,
+  Bold,
+  BulletList,
+  Editor,
+  EditorContent,
+  EditorFixedMenu,
+  EditorTableMenu,
+  FontColor,
+  HeadingGroup,
+  HorizontalRule,
+  InlineCode,
+  InsertImage,
+  InsertLink,
+  InsertTable,
+  InsertVideo,
+  Italic,
+  OrderedList,
+  Paragraph,
+  Redo,
+  RichTextKit,
+  Separator,
+  Strike,
+  Undo,
+  type MenuItem,
+} from "frappe-ui/editor";
 import { FormLayout, evaluateDependsOn } from "@framework/ui/FormLayout";
 import DOMPurify from "dompurify";
 import { applyFieldFilters } from "@helpdesk/shared/formScripts";
@@ -110,59 +143,38 @@ const UPLOAD_FOLDER = "Home/Helpdesk";
 const SUGGESTION_LIMIT = 3;
 // Longer Select lists get a search box if there are more than 10 results
 const SEARCHABLE_FROM = 10;
-const editorExtensions = [HandleExcelPaste];
-// frappe-ui's default toolbar without Embed: the server strips iframes on save.
-const menuButtons = [
-  "Paragraph",
-  [
-    "Heading 1",
-    "Heading 2",
-    "Heading 3",
-    "Heading 4",
-    "Heading 5",
-    "Heading 6",
-  ],
-  "Separator",
-  "Bold",
-  "Italic",
-  "Strikethrough",
-  "Link",
-  "FontColor",
-  "Separator",
-  "Bullet List",
-  "Numbered List",
-  "Task List",
-  "Separator",
-  "Align Left",
-  "Align Center",
-  "Align Right",
-  "Separator",
-  "Image",
-  "Video",
-  "Blockquote",
-  "Code",
-  "Separator",
-  "Horizontal Rule",
-  [
-    "InsertTable",
-    "AddColumnBefore",
-    "AddColumnAfter",
-    "DeleteColumn",
-    "AddRowBefore",
-    "AddRowAfter",
-    "DeleteRow",
-    "MergeCells",
-    "SplitCell",
-    "ToggleHeaderColumn",
-    "ToggleHeaderRow",
-    "ToggleHeaderCell",
-    "DeleteTable",
-  ],
-  "Separator",
-  "TableOfContents",
-  "Separator",
-  "Undo",
-  "Redo",
+const editorExtensions = [
+  // The server strips iframes on save, so embeds would be lost.
+  RichTextKit.configure({ toc: {}, iframe: false }),
+  HandleExcelPaste,
+];
+const menuItems: MenuItem[] = [
+  Paragraph,
+  HeadingGroup,
+  Separator,
+  Bold,
+  Italic,
+  Strike,
+  InsertLink,
+  FontColor,
+  Separator,
+  BulletList,
+  OrderedList,
+  Separator,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  Separator,
+  InsertImage,
+  InsertVideo,
+  Blockquote,
+  InlineCode,
+  Separator,
+  HorizontalRule,
+  InsertTable,
+  Separator,
+  Undo,
+  Redo,
 ];
 
 const props = withDefaults(
@@ -417,10 +429,11 @@ function uploadPrivately(file, _args, { signal, onProgress }) {
 }
 
 // Counted so a ticket is never created around a half-uploaded image.
-function uploadInline(file: File) {
+// `options` carries the editor's `{ signal, onProgress }` for its progress ring and cancel button.
+function uploadInline(file: File, options = {}) {
   uploading.value += 1;
   return useFileUpload()
-    .upload(file, { private: true })
+    .upload(file, { private: true, ...options })
     .finally(() => (uploading.value -= 1));
 }
 

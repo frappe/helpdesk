@@ -49,6 +49,14 @@ export class Api {
     await this.send("delete", this.path(doctype, name));
   }
 
+  /** A user's ID from their email. Since Frappe 17 the two differ for new users. */
+  async userId(email: string): Promise<string> {
+    if (email === "Administrator") return email;
+    const id = await this.exists("User", { email });
+    if (!id) throw new Error(`No user with the email ${email}`);
+    return id;
+  }
+
   async exists(doctype: string, filters: Doc): Promise<string | undefined> {
     const rows = await this.list(doctype, { filters, limit: 1 });
     return rows[0]?.name;

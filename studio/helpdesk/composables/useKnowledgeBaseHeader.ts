@@ -6,7 +6,7 @@ import { isValidLink, runFormScripts } from '@helpdesk/shared/utils'
 import { navigateTo } from '@app/stores/router'
 import { useSession } from '@app/stores/session'
 import { articleCountLabel } from '@app/stores/knowledgeBase'
-import { accountMenuOptions, themeIcon, toggleTheme, useSettingsModal } from '@app/stores/settings'
+import { getAccountMenuOptions, themeIcon, toggleTheme, useSettingsModal } from '@app/stores/settings'
 
 const SERVICE_ICONS = {
   'github.com': 'github',
@@ -46,15 +46,20 @@ const footer = computed(() => {
 })
 
 // Phone: text links move into the logo menu.
-const menuOptions = computed(() => [
-  ...(session.isPhone.value ? headerLinks.value.filter((link) => !link.icon) : []).map((link) => ({
-    icon: 'lucide-external-link',
-    label: link.label,
-    onClick: () =>
-      link.open_in_new_tab ? window.open(link.url, '_blank', 'noopener') : (window.location.href = link.url),
-  })),
-  ...accountMenuOptions.value,
-])
+const menuOptions = computed(() =>
+  getAccountMenuOptions(
+    session.isPhone.value
+      ? headerLinks.value
+          .filter((link) => !link.icon)
+          .map((link) => ({
+            icon: 'lucide-external-link',
+            label: link.label,
+            onClick: () =>
+              link.open_in_new_tab ? window.open(link.url, '_blank', 'noopener') : (window.location.href = link.url),
+          }))
+      : [],
+  ),
+)
 
 function serviceIcon(url: string) {
   const host = url.match(/^https?:\/\/(?:[^@/?#]*@)?([^/?#:]+)/i)?.[1].toLowerCase()
