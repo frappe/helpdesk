@@ -28,10 +28,8 @@
     />
   </div>
 
-  <div v-else ref="scroller" class="min-h-0 flex-1 overflow-y-auto">
-    <div
-      class="border-b bg-surface-base px-7 pb-4 pt-6 lg:sticky lg:top-0 lg:z-10"
-    >
+  <div v-else class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div class="shrink-0 border-b px-7 pb-4 pt-6">
       <h2 dir="auto" class="break-words text-xl-medium text-ink-gray-9">
         {{ email.data.subject || __("(No subject)") }}
       </h2>
@@ -146,7 +144,7 @@
       </section>
     </div>
 
-    <div class="px-7 pb-10 pt-2">
+    <div ref="scroller" class="min-h-40 flex-1 overflow-y-auto px-7 pb-10 pt-2">
       <EmailContent
         v-if="email.data.content"
         class="!max-h-none [&>iframe]:!max-h-none"
