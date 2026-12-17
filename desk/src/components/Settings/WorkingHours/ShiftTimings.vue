@@ -128,8 +128,8 @@ const agentCount = (record: string) => {
 };
 const agentNames = (record: string) =>
   props.agents?.[record]?.map((agent) => agent.agent_name).join(", ");
-const LANE_HEIGHT = 22;
-const SINGLE_LANE_HEIGHT = 44;
+// Every bar is 24px tall, with 2px between lanes.
+const LANE_HEIGHT = 26;
 const DAY_LABEL_WIDTH = 48;
 // Bar labels are text-xs medium; 4% covers its letter spacing, 16px the bar padding.
 const canvas = document.createElement("canvas").getContext("2d")!;
@@ -157,12 +157,12 @@ const days = computed(() =>
   WEEKDAYS.map((name, index) => {
     const shifts = shiftsOn(name);
     const lanes = Math.max(1, ...shifts.map((shift) => shift.lane + 1));
-    const height = lanes === 1 ? SINGLE_LANE_HEIGHT : lanes * LANE_HEIGHT + 2;
+    const height = lanes * LANE_HEIGHT + 2;
     return {
       name,
       index,
       height,
-      bars: shifts.map((shift) => toBar(shift, lanes)),
+      bars: shifts.map(toBar),
     };
   })
 );
@@ -243,11 +243,11 @@ function withLabel(name: string, color: string, start: number, end: number) {
     : { ...shift, text: fullText, outside: "before", from: 0, maxWidth };
 }
 
-function toBar(shift: ReturnType<typeof shiftsOn>[number], lanes: number) {
+function toBar(shift: ReturnType<typeof shiftsOn>[number]) {
   const left = shift.start / MINUTES_IN_DAY;
   const width = (shift.end - shift.start) / MINUTES_IN_DAY;
-  const top = lanes === 1 ? 2 : 2 + shift.lane * LANE_HEIGHT;
-  const height = lanes === 1 ? SINGLE_LANE_HEIGHT - 4 : LANE_HEIGHT - 2;
+  const top = 2 + shift.lane * LANE_HEIGHT;
+  const height = LANE_HEIGHT - 2;
   return {
     name: shift.name,
     color: shift.color,
