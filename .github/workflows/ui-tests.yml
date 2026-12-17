@@ -126,6 +126,7 @@ jobs:
         run: |
           pilot new-site "$SITE" --admin-password admin --apps frappe telephony whatsapp helpdesk --skip-assets
           pilot build --apps frappe
+          pilot frappe compile-po-to-mo --app frappe
           # Never prebuilt: e2e must exercise this checkout's frontend, not a download.
           pilot build --apps helpdesk --force
         env:
