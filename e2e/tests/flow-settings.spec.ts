@@ -300,7 +300,7 @@ test.describe("Flow records in Helpdesk", () => {
       [HELPDESK_AGENT, "helpdesk"],
       [SITE_AGENT, ""],
       [FRAPPE_AGENT, "frappe"],
-      [OTHER_AGENT, "crm"],
+      [OTHER_AGENT, "whatsapp"],
     ]) {
       // named by title, so the title is the record's name too
       await api.insert("Flow Agent", {
