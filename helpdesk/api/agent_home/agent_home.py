@@ -18,6 +18,7 @@ from helpdesk.utils import agent_only, format_time_difference
 
 
 @frappe.whitelist()
+@frappe.read_only()
 @agent_only
 def get_dashboard(reset_layout: bool = False):
     """The current agent's home dashboard layout, each chart filled with its data.
@@ -81,6 +82,7 @@ def _resolve_window(period: str):
 
 
 @frappe.whitelist()
+@frappe.read_only()
 @agent_only
 def get_agent_tickets(period: str = "last month"):
     """Daily counts of tickets assigned to the current agent, with total and % change.
@@ -146,6 +148,7 @@ def get_agent_tickets(period: str = "last month"):
 
 
 @frappe.whitelist()
+@frappe.read_only()
 @agent_only
 def get_avg_first_response_time(period: str = "last month"):
     """The current agent's average first response time per day, overall and % change.
@@ -156,6 +159,7 @@ def get_avg_first_response_time(period: str = "last month"):
 
 
 @frappe.whitelist()
+@frappe.read_only()
 @agent_only
 def get_avg_resolution_time(period: str = "last month"):
     """The current agent's average resolution time per day, overall and % change.
@@ -166,6 +170,7 @@ def get_avg_resolution_time(period: str = "last month"):
 
 
 @frappe.whitelist()
+@frappe.read_only()
 @agent_only
 def get_recent_feedback(
     period: str = "all_time",
@@ -294,6 +299,7 @@ def get_recent_feedback(
 
 
 @frappe.whitelist()
+@frappe.read_only()
 @agent_only
 def get_avg_time_metrics(
     period: str = "6m", from_date: str = None, to_date: str = None
@@ -594,6 +600,7 @@ def _get_pending_response_tickets(limit=10):
 
 
 @frappe.whitelist()
+@frappe.read_only()
 @agent_only
 def get_pending_tickets(ticket_type: str = "upcoming_sla"):
     """Up to 6 open tickets the current agent should act on, with reasons, and the total.
@@ -651,6 +658,7 @@ ACTIVITY_SOURCES = [
 
 
 @frappe.whitelist()
+@frappe.read_only()
 @agent_only
 def get_recent_activity() -> list[dict]:
     """The current agent's latest action on each ticket, newest first.

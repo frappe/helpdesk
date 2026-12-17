@@ -618,6 +618,7 @@ class HDTicket(Document, CustomerEditController):
         return bool(int(check))
 
     @frappe.whitelist()
+    @frappe.read_only()
     def get_last_communication(self):
         """The ticket's newest Communication (email or reply) as a document, or None."""
         filters = {

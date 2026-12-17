@@ -531,6 +531,7 @@ def duplicate_ticket(ticket_doc, subject):
 
 
 @frappe.whitelist()
+@frappe.read_only()
 @agent_only
 def get_ticket_customizations():
     """Every field the agent details tab may show, as this user may see it."""
@@ -541,6 +542,7 @@ def get_ticket_customizations():
 
 
 @frappe.whitelist()
+@frappe.read_only()
 # TODO: make it bette, on mount fetch only once and cache it
 def get_navigation_tickets(ticket: str, current_view: str | None = None):
     """
@@ -628,6 +630,7 @@ def get_navigation_order_by(view):
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def get_ticket_contact(ticket: str):
     """A ticket's contact: name, email, phone, mobile and image.
     A stand-in built from `raised_by` when it has none. Needs read on the ticket."""
@@ -650,6 +653,7 @@ def get_ticket_contact(ticket: str):
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def get_recent_similar_tickets(ticket: str):
     """Up to 4 recent tickets from the same customer or raiser, as `recent_tickets`.
     At most 2 by customer, newest first, never the ticket itself. `similar_tickets`
@@ -708,6 +712,7 @@ def get_recent_tickets(ticket: str):
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def get_ticket_assignees(ticket: str) -> list[dict]:
     """A ticket's assignees; agent callers also get each one's image and availability.
     Anyone else gets names only. Needs read on the ticket."""

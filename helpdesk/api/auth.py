@@ -7,6 +7,7 @@ from helpdesk.utils import is_agent as _is_agent
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def get_user():
     """The session user's profile and role flags, loaded when the app boots.
     Name, image, language, time zone, teams, agent availability, and whether they are an
@@ -146,6 +147,7 @@ def _sync_contact(user) -> None:
 
 
 @frappe.whitelist()
+@frappe.read_only()
 @agent_only
 def get_current_user_email_info():
     """The current agent's email signature, email and outgoing email accounts.

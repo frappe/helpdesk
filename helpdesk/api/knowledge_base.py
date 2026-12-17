@@ -658,6 +658,7 @@ def get_kb_sidebar() -> list[dict]:
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep
+@frappe.read_only()
 def get_article(name: str) -> dict:
     """Get a readable article: content, author, category, reading time, caller's vote.
     `name` may be the URL path `<name>-<title slug>`. `feedback` is 0 none, 1 helpful,
@@ -746,6 +747,7 @@ def _get_viewable_article(name: str, fields: list[str] | None = None) -> frappe.
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep
+@frappe.read_only()
 def get_categories() -> list[dict]:
     """List categories that have a published article the caller can read, directly or
     in a Subcategory. Each has name, category_name, description, icon, pinned,
@@ -1085,6 +1087,7 @@ def get_category_group_options(options: list[dict]) -> list[dict]:
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def get_general_category():
     """Name of the reserved "General" article category, or None."""
     return frappe.db.get_value(

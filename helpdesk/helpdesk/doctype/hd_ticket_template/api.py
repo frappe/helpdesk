@@ -10,6 +10,7 @@ DOCTYPE_TEMPLATE = "HD Ticket Template"
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def get_one(name: str):
     """A ticket template's about text, description template, fields and form script.
     For the new-ticket form. Portal customers get the customer field scoped to

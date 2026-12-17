@@ -119,6 +119,7 @@ class HDTeam(Document):
 
 
 @frappe.whitelist()
+@frappe.read_only()
 @agent_only
 def get_team_members(team: str):
     """User IDs of a team's members. Agents only."""
