@@ -40,7 +40,7 @@
             class="absolute top-0"
             :style="{ left: `${(hour / 24) * 100}%` }"
           >
-            {{ String(hour).padStart(2, "0") }}
+            {{ String(hour).padStart(2, "0") }}:00
           </span>
         </div>
         <div
