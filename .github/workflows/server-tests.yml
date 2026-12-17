@@ -32,44 +32,52 @@ jobs:
             MARIADB_ROOT_PASSWORD: 'root'
           ports:
             - 3306:3306
-          options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+          options: --tmpfs /var/lib/mysql:rw,size=2g --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
 
     steps:
       - name: Clone
         uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.14'
+      - parallel:
+          - name: Setup Python
+            uses: actions/setup-python@v5
+            with:
+              python-version: '3.14'
 
-      - name: Check for valid Python & Merge Conflicts
-        if: github.event.pull_request.base.ref == 'develop'
-        run: |
-          python3 -m compileall -f "${GITHUB_WORKSPACE}"
-          if grep -lr --exclude-dir=node_modules "^<<<<<<< " "${GITHUB_WORKSPACE}"
-            then echo "Found merge conflicts"
-            exit 1
-          fi
+          - name: Check for valid Python & Merge Conflicts
+            if: github.event.pull_request.base.ref == 'develop'
+            run: |
+              python3 -m compileall -f "${GITHUB_WORKSPACE}"
+              if grep -lr --exclude-dir=node_modules "^<<<<<<< " "${GITHUB_WORKSPACE}"
+                then echo "Found merge conflicts"
+                exit 1
+              fi
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          check-latest: true
+          - name: Setup Node
+            uses: actions/setup-node@v4
+            with:
+              node-version: 24
+              check-latest: true
 
-      - name: Add to Hosts
-        run: echo "127.0.0.1 test_site" | sudo tee -a /etc/hosts
+          - name: Add to Hosts
+            run: echo "127.0.0.1 test_site" | sudo tee -a /etc/hosts
 
-      - name: Cache pip and uv
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/pip
-            ~/.cache/uv
-          key: ${{ runner.os }}-uv-${{ hashFiles('**/*requirements.txt', '**/pyproject.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-uv-
+          - name: Cache pip and uv
+            uses: actions/cache@v4
+            with:
+              path: |
+                ~/.cache/pip
+                ~/.cache/uv
+              key: ${{ runner.os }}-uv-${{ hashFiles('**/*requirements.txt', '**/pyproject.toml') }}
+              restore-keys: |
+                ${{ runner.os }}-uv-
+
+          - name: Restore test timings
+            uses: actions/cache/restore@v4
+            with:
+              path: ${{ runner.temp }}/test-timings.json
+              key: helpdesk-test-timings-${{ github.run_id }}
+              restore-keys: helpdesk-test-timings-
 
       - name: Install
         run: bash ${GITHUB_WORKSPACE}/.github/helpers/install.sh
@@ -80,10 +88,24 @@ jobs:
 
       - name: Run Tests
         working-directory: /home/runner/pilot/benches/frappe-bench
-        run: pilot frappe --site test_site run-tests --app helpdesk --coverage
+        run: |
+          pilot frappe --site test_site run-tests \
+            --app helpdesk \
+            --workers 3 \
+            --retries 1 \
+            --timings-path "$RUNNER_TEMP/test-timings.json" \
+            --write-timings "$RUNNER_TEMP/test-timings.json" \
+            --coverage
         env:
           TYPE: server
           CI_BUILD_ID: ${{ github.run_id }}
+
+      - name: Save test timings
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/test-timings.json
+          key: helpdesk-test-timings-${{ github.run_id }}
 
       - name: Upload coverage data
         uses: actions/upload-artifact@v4
