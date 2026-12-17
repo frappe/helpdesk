@@ -111,7 +111,6 @@ CONTACTS = [
 CUSTOMERS = ["Test Org 1", "Test Org 2"]
 
 
-<<<<<<< HEAD
 class TestHDTicket(FrappeTestCase):
     def setUp(self):
         frappe.db.delete("HD Ticket")
@@ -133,33 +132,6 @@ class TestHDTicket(FrappeTestCase):
         frappe.get_doc(
             {"doctype": "HD Agent", "user": agent2, "agent_name": "agent2"}
         ).insert(ignore_if_duplicate=True)
-=======
-class TestHDTicket(IntegrationTestCase):
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
-        # once per class: MariaDB 10.6 crashes on deleting them again after a rollback
-        frappe.db.delete("HD Ticket")
-
-    def setUp(self):
-        # a user's ID is not their email, so find them by email and link by ID
-        for first_name, email, agent_name in (
-            ("Non Agent", non_agent, None),
-            ("Agent", agent, "agent"),
-            ("Agent2", agent2, "agent2"),
-        ):
-            user = get_user_by_email(email) or (
-                frappe.get_doc(
-                    {"doctype": "User", "first_name": first_name, "email": email}
-                )
-                .insert()
-                .name
-            )
-            if agent_name and not frappe.db.exists("HD Agent", {"user": user}):
-                frappe.get_doc(
-                    {"doctype": "HD Agent", "user": user, "agent_name": agent_name}
-                ).insert()
->>>>>>> ea07574 (test: work with Frappe's rollback after each test)
         frappe.set_value("HD Settings", "HD Settings", "enable_outside_hours_banner", 1)
 
     def test_ticket_creation(self):

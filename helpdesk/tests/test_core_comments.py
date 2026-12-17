@@ -420,12 +420,7 @@ class TestCommentTrustBoundary(CoreCommentsTestCase):
 
 
 class TestActivityRider(CoreCommentsTestCase):
-<<<<<<< HEAD
     def test_tag_batch_writes_one_info_comment(self):
-=======
-    def test_tag_batch_writes_tag_comments(self):
-        make_ticket()  # takes the "First Ticket" tag
->>>>>>> ea07574 (test: work with Frappe's rollback after each test)
         ticket = make_ticket()
         frappe.set_user(AGENT_ONE)
         update_tags(
