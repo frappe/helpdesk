@@ -252,7 +252,7 @@ test.describe("Flow settings for a user who reads German", () => {
       const page = await context.newPage();
       await skipGettingStarted(page, userName);
       await page.goto("/helpdesk/tickets");
-      await page.getByRole("button", { name: /^Helpdesk / }).click();
+      await page.getByRole("button", { name: "Helpdesk", exact: true }).click();
       await page.getByRole("menuitem", { name: "Einstellungen" }).click();
       const dialog = page.getByRole("dialog");
 
@@ -300,7 +300,7 @@ test.describe("Flow records in Helpdesk", () => {
       [HELPDESK_AGENT, "helpdesk"],
       [SITE_AGENT, ""],
       [FRAPPE_AGENT, "frappe"],
-      [OTHER_AGENT, "crm"],
+      [OTHER_AGENT, "whatsapp"],
     ]) {
       // named by title, so the title is the record's name too
       await api.insert("Flow Agent", {
@@ -758,7 +758,7 @@ test.describe("Flow settings look in Helpdesk", () => {
           },
         );
         await page.goto("/helpdesk/tickets");
-        await page.getByRole("button", { name: /^Helpdesk / }).click();
+        await page.getByRole("button", { name: "Helpdesk", exact: true }).click();
         await page.getByRole("menuitem", { name: "Settings" }).click();
         const dialog = page.getByRole("dialog");
         for (const label of ["Models", "AI agents", "Knowledge"])

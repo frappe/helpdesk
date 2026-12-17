@@ -41,6 +41,7 @@
         </div>
         <NotificationFilters />
       </template>
+      <template #empty><NotificationsEmptyState /></template>
     </NotificationPanel>
   </span>
 </template>
@@ -57,6 +58,7 @@ import { useRouter } from "vue-router";
 import LucideCheckCheck from "~icons/lucide/check-check";
 import LucideX from "~icons/lucide/x";
 import NotificationFilters from "./NotificationFilters.vue";
+import NotificationsEmptyState from "./NotificationsEmptyState.vue";
 
 const notificationStore = useNotificationStore();
 const controller = notificationStore.controller;
