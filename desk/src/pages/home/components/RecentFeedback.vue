@@ -274,7 +274,6 @@
             variant="overlay"
             :title="__('No feedback')"
             :description="__('You haven\'t received any feedback yet')"
-            text="md"
           />
         </div>
       </div>
@@ -306,7 +305,7 @@ import { timeAgo } from "@/utils";
 import type { EChartsOption } from "echarts";
 import { useView } from "@/composables/useView";
 import { View } from "@/types";
-import EmptyState from "@/components/EmptyState.vue";
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 
 const router = useRouter();
 const chartTabs = [

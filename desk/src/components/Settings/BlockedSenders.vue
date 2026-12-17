@@ -36,6 +36,7 @@
         :icon="LucideBan"
         :title="__('No blocked emails')"
         :description="__('Add one to get started.')"
+        documentation-link="https://docs.frappe.io/helpdesk/working-with-tickets/suspended-emails"
       />
       <div v-else>
         <div
@@ -67,7 +68,7 @@
 </template>
 
 <script setup lang="ts">
-import EmptyState from "@/components/EmptyState.vue";
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
 import { __ } from "@/translation";
 import {

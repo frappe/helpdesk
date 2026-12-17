@@ -19,7 +19,7 @@
         </Button>
       </template>
     </LayoutHeader>
-    <ListViewBuilder ref="listViewRef" :options="options" />
+    <ListViewBuilder :options="options" />
     <NewContactDialog v-model="showNewContactModal" />
   </div>
 </template>
@@ -29,14 +29,10 @@ import NewContactDialog from "@/components/contact/NewContactDialog.vue";
 import { PhoneIcon } from "@/components/icons";
 import { __ } from "@/translation";
 import { Avatar, usePageMeta } from "frappe-ui";
-import { computed, h, ref } from "vue";
+import { computed, h } from "vue";
 import LucideContact2 from "~icons/lucide/contact-2";
 import { showNewContactModal } from "./dialogState";
 
-const hasActiveFilters = computed(
-  () => Object.keys(listViewRef.value?.list?.params?.filters || {}).length > 0
-);
-const listViewRef = ref(null);
 const options = computed(() => {
   return {
     doctype: "Contact",
@@ -58,15 +54,10 @@ const options = computed(() => {
       },
     },
     emptyState: {
-      title: "No contacts found",
-      icon: h(LucideContact2, {
-        class: "h-10 w-10",
-      }),
-      description: hasActiveFilters.value
-        ? __(
-            "No contacts found for the applied filters. Try adjusting or clearing your filters."
-          )
-        : undefined,
+      title: __("No contacts found"),
+      icon: LucideContact2,
+      onCreate: () => (showNewContactModal.value = true),
+      documentationLink: "https://docs.frappe.io/helpdesk/contact",
     },
     rowRoute: {
       name: "Contact",

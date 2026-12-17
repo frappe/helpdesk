@@ -4,6 +4,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from helpdesk.api.contact import get_contact_info
 from helpdesk.api.suspended_email import (
     block,
     delete_suspended_emails,
@@ -588,3 +589,15 @@ class TestSuspendedEmail(IntegrationTestCase):
             ):
                 with self.assertRaises(frappe.PermissionError):
                     call()
+
+    def test_contact_info_says_whether_the_contact_is_blocked(self):
+        address = unique_email("contact")
+        contact = frappe.get_doc({"doctype": "Contact", "first_name": "Blocked"})
+        contact.append("email_ids", {"email_id": address, "is_primary": 1})
+        contact.insert()
+
+        self.assertFalse(get_contact_info(contact.name)["blocked"])
+        block(address)
+        self.assertTrue(get_contact_info(contact.name)["blocked"])
+        unblock(address)
+        self.assertFalse(get_contact_info(contact.name)["blocked"])
