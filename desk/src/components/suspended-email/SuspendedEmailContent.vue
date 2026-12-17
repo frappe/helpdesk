@@ -56,35 +56,43 @@
           >
             {{ email.data.sender }}
           </div>
-          <Popover v-if="recipients.length" side="bottom" align="start">
-            <template #trigger="{ open }">
-              <Button class="-ms-2 max-w-full" variant="ghost">
-                {{ __("to {0}", [shownRecipients]) }}
-                <template #suffix>
-                  <span v-if="otherCount > 0" class="shrink-0">{{
-                    otherCount === 1
-                      ? __("and 1 other")
-                      : __("and {0} others", [otherCount])
-                  }}</span>
-                  <LucideChevronDown
-                    class="size-3.5 shrink-0 transition-transform duration-200 motion-reduce:transition-none"
-                    :class="{ 'rotate-180': open }"
-                    aria-hidden="true"
-                  />
-                </template>
-              </Button>
-            </template>
-            <dl
-              class="grid w-[26rem] max-w-[calc(100vw-2rem)] grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2.5 p-4 text-p-sm"
-            >
-              <template v-for="row in details" :key="row.label">
-                <dt class="text-ink-gray-5">{{ row.label }}</dt>
-                <dd dir="auto" class="text-ink-gray-8 [overflow-wrap:anywhere]">
-                  {{ row.value }}
-                </dd>
+          <div
+            v-if="recipients.length"
+            class="flex items-center gap-1 text-p-sm text-ink-gray-6"
+          >
+            <span class="truncate">{{ __("to {0}", [shownRecipients]) }}</span>
+            <span v-if="otherCount > 0" class="shrink-0">{{
+              otherCount === 1
+                ? __("and 1 other")
+                : __("and {0} others", [otherCount])
+            }}</span>
+            <Popover side="bottom" align="start">
+              <template #trigger="{ open }">
+                <Button size="xs" variant="ghost" :label="__('Show details')">
+                  <template #icon>
+                    <LucideChevronDown
+                      class="size-3.5 transition-transform duration-200 motion-reduce:transition-none"
+                      :class="{ 'rotate-180': open }"
+                      aria-hidden="true"
+                    />
+                  </template>
+                </Button>
               </template>
-            </dl>
-          </Popover>
+              <dl
+                class="grid w-[26rem] max-w-[calc(100vw-2rem)] grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2.5 p-4 text-p-sm"
+              >
+                <template v-for="row in details" :key="row.label">
+                  <dt class="text-ink-gray-5">{{ row.label }}</dt>
+                  <dd
+                    dir="auto"
+                    class="text-ink-gray-8 [overflow-wrap:anywhere]"
+                  >
+                    {{ row.value }}
+                  </dd>
+                </template>
+              </dl>
+            </Popover>
+          </div>
         </div>
       </div>
 
