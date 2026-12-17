@@ -48,8 +48,6 @@ import { __ } from "@/translation";
 import { Button, createResource, Dialog, toast } from "frappe-ui";
 import { useRouter } from "vue-router";
 
-const UNDO_WINDOW = 5000;
-
 const props = defineProps<{ ticket: string; sender: string }>();
 const open = defineModel<boolean>({ default: false });
 const router = useRouter();
@@ -63,37 +61,30 @@ const spam = createResource({
   },
 });
 
-/** Marking deletes the ticket, so it waits: Undo has only to cancel it. */
+/** Marking deletes the ticket, so it waits for the toast to close: Undo has only to skip it. */
 function markAsSpam(blockSender: boolean) {
   const { ticket } = props;
   const params = { ticket, block_sender: blockSender };
-  const timer = setTimeout(() => {
-    toast.dismiss(toastId);
-    spam.submit(params);
-  }, UNDO_WINDOW);
+  const submit = () => spam.submit(params);
 
-  const toastId = toast.success(
+  toast.success(
     blockSender
       ? __("Marked as spam and sender blocked")
       : __("Marked as spam"),
     {
-      // the timer closes it
-      duration: Infinity,
+      duration: 5000,
+      onAutoClose: submit,
+      onDismiss: submit,
       classes: { cancelButton: "ms-auto shrink-0", actionButton: "!ms-0" },
       // the toast's second button
       cancel: {
         label: __("View"),
-        onClick() {
-          clearTimeout(timer);
-          spam.submit(params, { onSuccess: openSuspendedEmail });
-        },
+        onClick: () => spam.submit(params, { onSuccess: openSuspendedEmail }),
       },
       action: {
         label: __("Undo"),
-        onClick() {
-          clearTimeout(timer);
-          router.push({ name: "TicketAgent", params: { ticketId: ticket } });
-        },
+        onClick: () =>
+          router.push({ name: "TicketAgent", params: { ticketId: ticket } }),
       },
     }
   );
