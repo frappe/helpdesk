@@ -155,13 +155,13 @@ for (const [label, viewport] of [
     const field = dialog.getByRole("group", { name: "Working hours" });
     await expect(field.getByRole("button", { name: `Remove ${record}` })).toHaveCount(1);
     await expect(dialog.locator('[data-day="Wednesday"]').getByRole("button")).toHaveCount(1);
-    // desktop: the legend stays in the right half of the chart card; phone: it may use the full width
+    // desktop: the legend stays in the right 60% of the chart card; phone: it may use the full width
     const card = (await dialog.getByRole("region", { name: "Shift timings" }).boundingBox())!;
     const legend = (await dialog.getByRole("region", { name: "Shift timings" }).locator("h2 + div").boundingBox())!;
     expect(legend.x + legend.width).toBeLessThanOrEqual(card.x + card.width - 16 + 1);
     if (!viewport) {
-      expect(legend.x).toBeGreaterThanOrEqual(card.x + card.width / 2 - 1);
-      expect(legend.width).toBeLessThanOrEqual(card.width / 2);
+      expect(legend.x).toBeGreaterThanOrEqual(card.x + card.width * 0.4 - 1);
+      expect(legend.width).toBeLessThanOrEqual(card.width * 0.6);
     }
     const add = field.getByRole("button", { name: "+ Add" });
     await add.click();

@@ -13,22 +13,21 @@
         orientation="horizontal"
         class="ms-auto flex min-w-0 gap-x-3.5 overflow-x-auto whitespace-nowrap text-sm text-ink-gray-7 [scrollbar-width:none] md:max-w-[60%]"
       >
-        <Tooltip
+        <span
           v-for="record in records"
           :key="record.name"
-          :text="agentNames(record.name)"
+          class="inline-flex shrink-0 items-center gap-1.5"
+          data-legend
         >
-          <span class="inline-flex shrink-0 items-center gap-1.5" data-legend>
-            <span
-              class="size-2.5 shrink-0 rounded-1"
-              :class="dotClass(record.color)"
-            />
-            <span>{{ record.name }}</span>
-            <span v-if="agents" class="text-ink-gray-5">
-              · {{ agentCount(record.name) }}
-            </span>
+          <span
+            class="size-2.5 shrink-0 rounded-1"
+            :class="dotClass(record.color)"
+          />
+          <span>{{ record.name }}</span>
+          <span v-if="agents" class="text-ink-gray-5">
+            · {{ agentCount(record.name) }}
           </span>
-        </Tooltip>
+        </span>
       </FadedScrollableDiv>
     </div>
     <!-- below 36rem the bars scroll sideways; the day names stay in place -->
@@ -114,8 +113,6 @@ const agentCount = (record: string) => {
   const count = props.agents?.[record]?.length ?? 0;
   return count === 1 ? __("1 agent") : __("{0} agents", [String(count)]);
 };
-const agentNames = (record: string) =>
-  props.agents?.[record]?.map((agent) => agent.agent_name).join(", ");
 // 28px bars on a 36px lane pitch: frappe-ui's control height, an easier hover target.
 const LANE_HEIGHT = 36;
 const BAR_HEIGHT = 28;
