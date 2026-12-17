@@ -105,14 +105,14 @@ for (const [label, viewport] of [
       [morning, "1 agent"],
       [evening, "2 agents"],
     ]) {
-      const item = chart.locator("span[title]").filter({ hasText: record });
+      const item = chart.locator("[data-legend]").filter({ hasText: record });
       // the count first: the legend renders again when the agents load
       await expect(item).toContainText(`· ${count}`);
       const name = item.getByText(record, { exact: true });
       expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     }
     // one line that scrolls sideways: every item starts at the same height
-    const tops = await chart.locator("span[title]").evaluateAll((items) => items.map((item) => item.offsetTop));
+    const tops = await chart.locator("[data-legend]").evaluateAll((items) => items.map((item) => item.offsetTop));
     expect(new Set(tops).size).toBe(1);
   });
 

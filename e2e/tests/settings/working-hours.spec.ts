@@ -308,7 +308,9 @@ for (const [label, viewport] of [
     const dialog = await openSettings(page, "Working Hours");
     await dialog.getByRole("radio", { name: "Coverage" }).click();
     const bar = dialog.locator('[data-day="Saturday"]').getByRole("button", { name: new RegExp(name) });
-    await expect(bar).toHaveAttribute("title", `${name} · 06:00–07:00`);
+    await expect(bar).not.toHaveAttribute("title");
+    await bar.hover();
+    await expect(page.locator("[data-reka-popper-content-wrapper]")).toContainText(`${name} · 06:00–07:00`);
     const text = bar.locator("span").first();
     const [barBox, textBox] = [(await bar.boundingBox())!, (await text.boundingBox())!];
     expect(textBox.x).toBeGreaterThanOrEqual(barBox.x);

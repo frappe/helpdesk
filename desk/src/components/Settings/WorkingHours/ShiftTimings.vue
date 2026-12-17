@@ -13,21 +13,22 @@
         orientation="horizontal"
         class="ms-auto flex min-w-0 gap-x-3.5 overflow-x-auto whitespace-nowrap text-sm text-ink-gray-7 [scrollbar-width:none] md:max-w-[50%]"
       >
-        <span
+        <Tooltip
           v-for="record in records"
           :key="record.name"
-          class="inline-flex shrink-0 items-center gap-1.5"
-          :title="agentNames(record.name)"
+          :text="agentNames(record.name)"
         >
-          <span
-            class="size-2.5 shrink-0 rounded-1"
-            :class="dotClass(record.color)"
-          />
-          <span>{{ record.name }}</span>
-          <span v-if="agents" class="text-ink-gray-5">
-            · {{ agentCount(record.name) }}
+          <span class="inline-flex shrink-0 items-center gap-1.5" data-legend>
+            <span
+              class="size-2.5 shrink-0 rounded-1"
+              :class="dotClass(record.color)"
+            />
+            <span>{{ record.name }}</span>
+            <span v-if="agents" class="text-ink-gray-5">
+              · {{ agentCount(record.name) }}
+            </span>
           </span>
-        </span>
+        </Tooltip>
       </FadedScrollableDiv>
     </div>
     <!-- below 36rem the bars scroll sideways; the day names stay in place -->
@@ -58,19 +59,18 @@
             class="relative flex-1 rounded-4 bg-surface-gray-1"
             :style="{ height: `${day.height}px` }"
           >
-            <button
-              v-for="bar in day.bars"
-              :key="bar.name"
-              type="button"
-              class="absolute flex min-w-0 items-center whitespace-nowrap rounded-3 border px-2 text-xs font-medium hover:brightness-95"
-              :class="colorClass(bar.color)"
-              :style="bar.style"
-              :title="bar.text"
-              :aria-label="bar.text"
-              @click="emit('open', bar.name)"
-            >
-              <span class="truncate">{{ bar.text }}</span>
-            </button>
+            <Tooltip v-for="bar in day.bars" :key="bar.name" :text="bar.text">
+              <button
+                type="button"
+                class="absolute flex min-w-0 items-center whitespace-nowrap rounded-3 border px-2 text-xs font-medium hover:brightness-95"
+                :class="colorClass(bar.color)"
+                :style="bar.style"
+                :aria-label="bar.text"
+                @click="emit('open', bar.name)"
+              >
+                <span class="truncate">{{ bar.text }}</span>
+              </button>
+            </Tooltip>
             <div
               v-if="day.index === now.dayIndex"
               class="pointer-events-none absolute -bottom-1 -top-1 w-px rounded-full bg-surface-red-6"
@@ -87,7 +87,7 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect } from "vue";
 import { useElementSize, useNow } from "@vueuse/core";
-import { dayjs } from "frappe-ui";
+import { dayjs, Tooltip } from "frappe-ui";
 import { FadedScrollableDiv } from "@/components";
 import { __ } from "@/translation";
 import {

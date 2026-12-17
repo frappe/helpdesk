@@ -64,8 +64,13 @@ for (const [label, viewport] of [
     await expect(row.locator(".user-avatar")).toHaveCount(2);
 
     await dialog.getByRole("radio", { name: "Coverage" }).click();
-    await expect(dialog.getByTitle(`${asha.agent_name}, ${ravi.agent_name}`)).toContainText("· 2 agents");
-    await expect(dialog.getByTitle(ravi.agent_name, { exact: true })).toContainText("· 1 agent");
+    const legend = dialog.locator("[data-legend]");
+    await expect(legend.filter({ hasText: morning })).toContainText("· 2 agents");
+    await expect(legend.filter({ hasText: evening })).toContainText("· 1 agent");
+    await legend.filter({ hasText: morning }).hover();
+    await expect(page.locator("[data-reka-popper-content-wrapper]")).toContainText(`${asha.agent_name}, ${ravi.agent_name}`);
+    await legend.filter({ hasText: evening }).hover();
+    await expect(page.locator("[data-reka-popper-content-wrapper]")).toContainText(ravi.agent_name);
   });
 
   test(`Settings › Agents shows the first name and "+2", lists all hours on hover (${label})`, async ({ page, api }) => {
