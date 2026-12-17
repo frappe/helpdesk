@@ -26,7 +26,7 @@
       >
         <LoadingIndicator class="w-4" />
       </div>
-      <div v-else class="flex flex-col gap-8">
+      <div v-else>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_14rem]">
           <FormControl
             v-model="doc.working_hours_name"
@@ -66,13 +66,14 @@
             </Dropdown>
           </div>
         </div>
-        <div class="flex flex-col gap-3">
+        <hr class="my-8" />
+        <section class="flex flex-col gap-3" :aria-label="__('Hours')">
           <div class="flex flex-col gap-1">
             <h2 class="text-md-semibold text-ink-gray-8">{{ __("Hours") }}</h2>
             <p class="text-p-sm text-ink-gray-6">
               {{
                 __(
-                  "00:00 as an end time means midnight. A row cannot go past midnight: split 22:00–06:00 into two days."
+                  "Set the days and times your team works. 00:00 as an end time means midnight. A row cannot go past midnight: split 22:00–06:00 into two days."
                 )
               }}
             </p>
@@ -84,14 +85,17 @@
               add-in-dialog
             />
           </div>
-        </div>
-        <WorkingHoursAgents
-          v-if="agentHours"
-          v-model="members"
-          :agents="agentHours.data || []"
-          :record="savedName"
-          :records="workingHoursList.data || []"
-        />
+        </section>
+        <template v-if="agentHours">
+          <hr class="my-8" />
+          <WorkingHoursAgents
+            v-model="members"
+            :agents="agentHours.data || []"
+            :record="savedName"
+            :records="workingHoursList.data || []"
+          />
+        </template>
+        <hr v-if="!isNew" class="my-8" />
         <section
           v-if="!isNew"
           class="flex flex-col gap-3"

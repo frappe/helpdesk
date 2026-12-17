@@ -1,10 +1,17 @@
 <template>
   <section class="flex flex-col gap-3" :aria-label="__('Agents')">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h2 class="text-md-semibold text-ink-gray-8">
-        {{ __("Agents") }}
-        <span class="font-normal text-ink-gray-5">· {{ members.length }}</span>
-      </h2>
+      <div class="flex flex-col gap-1">
+        <h2 class="text-md-semibold text-ink-gray-8">
+          {{ __("Agents") }}
+          <span class="font-normal text-ink-gray-5"
+            >· {{ members.length }}</span
+          >
+        </h2>
+        <p class="text-p-sm text-ink-gray-6">
+          {{ __("Agents who work these hours.") }}
+        </p>
+      </div>
       <div class="flex w-full items-center gap-2 md:w-auto">
         <TextInput
           v-model="search"

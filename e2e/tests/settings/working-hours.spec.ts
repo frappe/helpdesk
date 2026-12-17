@@ -230,6 +230,34 @@ for (const [label, viewport] of [
     await section.getByRole("button", { name: policies[0], exact: true }).click();
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(policies[0]);
   });
+
+  test(`the form splits name, hours, agents and SLA policies with a line, and drops Agents with shifts off (${label})`, async ({ page, api }) => {
+    if (viewport) await page.setViewportSize(viewport);
+    const saved = await api.insert(WORKING_HOURS, {
+      working_hours_name: `Sections ${uid()}`,
+      hours: [{ workday: "Monday", start_time: "08:00:00", end_time: "17:00:00" }],
+    });
+    const name = saved.name as string;
+    created.push(name);
+    const lines = (dialog: Locator) => dialog.locator("hr.my-8");
+
+    await page.goto("/helpdesk/tickets");
+    let dialog = await openSettings(page, "Working Hours");
+    await dialog.getByRole("button", { name: new RegExp(name) }).click();
+    for (const region of ["Hours", "Agents", "SLA policies"]) {
+      await expect(dialog.getByRole("region", { name: region, exact: true })).toBeVisible();
+    }
+    await expect(lines(dialog)).toHaveCount(3);
+
+    // useAgentShifts puts the setting back after the test.
+    await api.update("HD Settings", "HD Settings", { enable_agent_shifts: 0 });
+    await page.goto("/helpdesk/tickets");
+    dialog = await openSettings(page, "Working Hours");
+    await dialog.getByRole("button", { name: new RegExp(name) }).click();
+    await expect(dialog.getByRole("region", { name: "SLA policies" })).toBeVisible();
+    await expect(dialog.getByRole("region", { name: "Agents", exact: true })).toHaveCount(0);
+    await expect(lines(dialog)).toHaveCount(2);
+  });
 }
 
 for (const [label, viewport] of [
