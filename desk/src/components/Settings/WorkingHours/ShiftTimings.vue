@@ -7,11 +7,11 @@
       <h2 class="shrink-0 text-base-medium text-ink-gray-8">
         {{ __("Shift timings") }}
       </h2>
-      <!-- one line, at most the right half on md+ (user ask); it scrolls sideways and fades at the cut edge -->
+      <!-- one line, at most 60% of the row on md+ (user ask); it scrolls sideways and fades at the cut edge -->
       <FadedScrollableDiv
         :key="records.length"
         orientation="horizontal"
-        class="ms-auto flex min-w-0 gap-x-3.5 overflow-x-auto whitespace-nowrap text-sm text-ink-gray-7 [scrollbar-width:none] md:max-w-[50%]"
+        class="ms-auto flex min-w-0 gap-x-3.5 overflow-x-auto whitespace-nowrap text-sm text-ink-gray-7 [scrollbar-width:none] md:max-w-[60%]"
       >
         <Tooltip
           v-for="record in records"

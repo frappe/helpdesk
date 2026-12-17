@@ -293,18 +293,6 @@ export function summarizeHours(hours: HoursRow[]): string[] {
   }).map((group) => `${group.days} ${group.text}`);
 }
 
-/** Per group of days, the hours when no record works (breaks count as not working). */
-export function hoursWithoutShift(records: WorkingHoursRecord[]) {
-  return groupDays((day) => {
-    const working = records.flatMap((record) => workingSpans(record, day));
-    const free = subtract([[0, MINUTES_IN_DAY]], working);
-    if (free.length === 1 && free[0][1] - free[0][0] === MINUTES_IN_DAY) {
-      return __("All day");
-    }
-    return free.map(spanText).join(", ");
-  });
-}
-
 /** Consecutive days with the same text share a group, e.g. "Mon–Fri". */
 function groupDays(textOf: (day: string) => string) {
   const groups: { days: string; text: string }[] = [];
@@ -323,30 +311,6 @@ function groupDays(textOf: (day: string) => string) {
     first = last + 1;
   }
   return groups;
-}
-
-function workingSpans(record: WorkingHoursRecord, day: string) {
-  const row = record.hours.find((item) => item.workday === day);
-  if (!row) return [];
-  const breaks: [number, number][] =
-    row.break_start && row.break_end
-      ? [[toMinutes(row.break_start), toMinutes(row.break_end)]]
-      : [];
-  return subtract([rowSpan(row)], breaks);
-}
-
-function subtract(spans: [number, number][], cuts: [number, number][]) {
-  return cuts.reduce(
-    (rest, [cutStart, cutEnd]) =>
-      rest.flatMap(
-        ([start, end]) =>
-          [
-            [start, Math.min(end, cutStart)],
-            [Math.max(start, cutEnd), end],
-          ].filter(([from, to]) => to > from) as [number, number][]
-      ),
-    spans
-  );
 }
 
 function spanText([start, end]: [number, number]) {

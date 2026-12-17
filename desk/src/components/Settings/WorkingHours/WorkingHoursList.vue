@@ -125,39 +125,6 @@
           :agents="byRecord"
           @open="activeWorkingHours = $event"
         />
-        <section
-          class="flex flex-col gap-2 rounded-6 border border-outline-gray-2 p-4"
-          :aria-label="__('Non-working hours')"
-        >
-          <h2 class="text-base-medium text-ink-gray-8">
-            {{ __("Non-working hours") }}
-          </h2>
-          <div
-            v-for="group in gaps"
-            :key="group.days"
-            class="flex gap-3 text-sm"
-          >
-            <span class="w-19 shrink-0 font-medium text-ink-gray-8">
-              {{ group.days }}
-            </span>
-            <span class="text-ink-gray-7">{{ group.text }}</span>
-          </div>
-          <p v-if="!gaps.length" class="text-p-sm text-ink-gray-5">
-            {{ __("A shift works in every hour of the week.") }}
-          </p>
-          <p v-if="anyTimeCount" class="text-p-sm text-ink-gray-6">
-            {{
-              anyTimeCount === 1
-                ? __(
-                    "1 agent has no working hours. They can get tickets at any time."
-                  )
-                : __(
-                    "{0} agents have no working hours. They can get tickets at any time.",
-                    [String(anyTimeCount)]
-                  )
-            }}
-          </p>
-        </section>
       </div>
     </template>
   </SettingsLayoutBase>
@@ -182,8 +149,6 @@ import {
   deleteWorkingHours,
   dotClass,
   duplicateWorkingHours,
-  hoursWithoutShift,
-  recordsOf,
   summarizeHours,
   useAgentHours,
   type WorkingHoursRecord,
@@ -236,14 +201,7 @@ async function duplicate(record: WorkingHoursRecord) {
   }
 }
 
-const gaps = computed(() => hoursWithoutShift(props.records.data ?? []));
-
 const byRecord = computed(() => agentsByRecord(agents.value?.data ?? []));
-const anyTimeCount = computed(
-  () =>
-    (agents.value?.data ?? []).filter((agent) => !recordsOf(agent).length)
-      .length
-);
 
 function avatarsOf(record: string) {
   return (byRecord.value[record] ?? []).map((agent) => ({
