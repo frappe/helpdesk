@@ -119,7 +119,7 @@ for (const [label, viewport] of [
     await search.fill(ravi.agent_name);
     await expect(row(ravi)).toBeVisible();
     await search.fill(asha.agent_name);
-    await expect(dialog.getByText("No agents found")).toBeVisible();
+    await expect(dialog.getByText("No matching records")).toBeVisible();
 
     await pick("Any time", "All working hours");
     await expect(row(asha)).toBeVisible();
