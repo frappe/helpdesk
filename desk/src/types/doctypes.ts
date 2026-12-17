@@ -90,7 +90,7 @@ export interface HDTicket extends DocType {
   /** Email Account: Link (Email Account) */
   email_account?: string;
   /** Source: Select */
-  source?: "Email" | "Portal";
+  source?: "Email" | "Portal" | "WhatsApp";
   /** Feedback (Extra): Long Text */
   feedback_extra?: any;
   /** Feedback (Option): Link (HD Ticket Feedback Option) */
