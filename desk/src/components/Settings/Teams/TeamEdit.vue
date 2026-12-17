@@ -95,10 +95,14 @@
                 v-if="workingHoursList"
                 class="col-span-2 min-w-0 md:col-span-1 md:col-start-2 md:row-start-1"
               >
-                <WorkingHoursTags
-                  v-if="hoursOf[member.name]"
-                  :names="hoursOf[member.name]"
+                <AgentWorkingHours
+                  v-if="agentOf[member.name]"
+                  :model-value="recordsOf(agentOf[member.name])"
                   :records="workingHoursList.data || []"
+                  :label="__('Working hours of {0}', [member.agent_name])"
+                  @update:model-value="
+                    setAgentWorkingHours(agentOf[member.name], $event)
+                  "
                 />
               </div>
               <div
@@ -180,11 +184,12 @@ import UserIcon from "~icons/lucide/user";
 import { setActiveSettingsTab } from "../settingsModal";
 import {
   recordsOf,
+  setAgentWorkingHours,
   useAgentHours,
   useWorkingHoursList,
   whileAgentShifts,
 } from "../WorkingHours/workingHours";
-import WorkingHoursTags from "../WorkingHours/WorkingHoursTags.vue";
+import AgentWorkingHours from "../WorkingHours/AgentWorkingHours.vue";
 import AgentSelector from "./components/AgentSelector.vue";
 
 const props = defineProps<{
@@ -273,13 +278,10 @@ const columns = computed(() =>
   workingHoursList.value ? "md:grid-cols-[minmax(0,1fr)_15rem_1.75rem]" : ""
 );
 
-/** Working hours per active agent; a member missing here shows no pills. */
-const hoursOf = computed(() =>
+/** Active agents by name; a member missing here shows no pills. */
+const agentOf = computed(() =>
   Object.fromEntries(
-    (agentHours.value?.data || []).map((agent) => [
-      agent.name,
-      recordsOf(agent),
-    ])
+    (agentHours.value?.data || []).map((agent) => [agent.name, agent])
   )
 );
 

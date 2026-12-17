@@ -185,6 +185,39 @@ export function whileAgentShifts<T>(make: () => T) {
 export const recordsOf = (agent: AgentHours) =>
   (agent.working_hours ?? []).map((row) => row.working_hours);
 
+/** Sends only the added or removed record, so the agent's other hours stay even when this list is stale. */
+export async function setAgentWorkingHours(
+  agent: AgentHours,
+  names: string[]
+) {
+  const current = recordsOf(agent);
+  const added = names.find((name) => !current.includes(name));
+  const removed = current.find((name) => !names.includes(name));
+  const record = added || removed;
+  if (!record) return;
+  const setLinked = (linked: boolean) => {
+    agent.working_hours = linked
+      ? [...(agent.working_hours ?? []), { working_hours: record }]
+      : recordsOf(agent)
+          .filter((name) => name !== record)
+          .map((name) => ({ working_hours: name }));
+  };
+  setLinked(Boolean(added));
+  try {
+    await call(
+      "helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours.update_agents",
+      added
+        ? { working_hours: record, add: [agent.name] }
+        : { working_hours: record, remove: [agent.name] }
+    );
+  } catch (error) {
+    setLinked(!added);
+    toast.error(
+      (error as { messages?: string[] })?.messages?.[0] || __("Could not save the working hours.")
+    );
+  }
+}
+
 /** Agents per record name; an agent with several records is in each. */
 export function agentsByRecord(agents: AgentHours[]) {
   const byRecord: Record<string, AgentHours[]> = {};

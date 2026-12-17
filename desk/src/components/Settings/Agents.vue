@@ -157,7 +157,7 @@
                   :model-value="recordsOf(agent)"
                   :records="workingHoursList.data || []"
                   :label="__('Working hours of {0}', [agent.agent_name])"
-                  @update:model-value="setWorkingHours(agent, $event)"
+                  @update:model-value="setAgentWorkingHours(agent, $event)"
                 />
                 <div
                   v-if="isManager"
@@ -246,6 +246,7 @@ import { setActiveSettingsTab } from "./settingsModal";
 import AgentWorkingHours from "./WorkingHours/AgentWorkingHours.vue";
 import {
   recordsOf,
+  setAgentWorkingHours,
   useWorkingHoursList,
   whileAgentShifts,
 } from "./WorkingHours/workingHours";
@@ -265,36 +266,6 @@ const columns = computed(() =>
     ? "md:grid-cols-[minmax(0,1fr)_15rem_7rem_1.75rem]"
     : "md:grid-cols-[minmax(0,1fr)_7rem_1.75rem]"
 );
-
-/** Sends only the added or removed record, so the agent's other hours stay even when this list is stale. */
-async function setWorkingHours(agent, names: string[]) {
-  const current = recordsOf(agent);
-  const added = names.find((name) => !current.includes(name));
-  const removed = current.find((name) => !names.includes(name));
-  const record = added || removed;
-  if (!record) return;
-  const setLinked = (linked: boolean) => {
-    agent.working_hours = linked
-      ? [...(agent.working_hours ?? []), { working_hours: record }]
-      : recordsOf(agent)
-          .filter((name) => name !== record)
-          .map((name) => ({ working_hours: name }));
-  };
-  setLinked(Boolean(added));
-  try {
-    await call(
-      "helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours.update_agents",
-      added
-        ? { working_hours: record, add: [agent.name] }
-        : { working_hours: record, remove: [agent.name] }
-    );
-  } catch (error) {
-    setLinked(!added);
-    toast.error(
-      error?.messages?.[0] || __("Could not save the working hours.")
-    );
-  }
-}
 
 function getRoles(agent: string) {
   const agentRole = getUserRole(agent);

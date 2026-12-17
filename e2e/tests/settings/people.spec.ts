@@ -175,7 +175,7 @@ test.describe("working hours pills", () => {
       await expect(tooltip).toContainText("Mon 09:00–17:00");
     });
 
-    test(`a team member row shows its working hours only while shifts are on (${label})`, async ({ page, api }) => {
+    test(`a team member row shows and edits its working hours only while shifts are on (${label})`, async ({ page, api }) => {
       test.slow(); // two full page loads
       if (viewport) await page.setViewportSize(viewport);
       // off first, on a fresh page, so no earlier page can send the hours request
@@ -197,6 +197,15 @@ test.describe("working hours pills", () => {
       await expect(row.getByTitle(evening, { exact: true })).toBeVisible();
       // the column header shows from md; below it the pills sit under the name
       await expect(page.getByText("Working hours", { exact: true })).toBeVisible({ visible: !viewport });
+
+      // the pills edit the member's hours, as in Settings › Agents
+      await row.getByRole("group", { name: `Working hours of ${agent!.agent_name}` }).getByRole("button").click();
+      await page.getByRole("checkbox", { name: morning }).check();
+      await expect
+        .poll(async () => ((await api.get("HD Agent", agent!.name)).working_hours as { working_hours: string }[]).map((row) => row.working_hours).sort())
+        .toEqual([morning, evening].sort());
+      await page.keyboard.press("Escape");
+      await expect(row.getByTitle(morning, { exact: true })).toBeVisible();
     });
   }
 });
