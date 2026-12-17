@@ -185,12 +185,9 @@ function shiftsOn(day: string) {
   return shifts;
 }
 
-/** Full, then short text: in the bar, else after or before it where it fits, else cut off in the widest room. */
+/** In the bar, else after or before it where it fits, else cut off in the widest room. */
 function withLabel(name: string, color: string, start: number, end: number) {
-  const time = (minutes: number, length: number) =>
-    formatMinutes(minutes).slice(0, length);
-  const fullText = `${name} · ${time(start, 5)}–${time(end, 5)}`;
-  const shortText = `${name} · ${time(start, 2)}–${time(end, 2)}`;
+  const fullText = `${name} · ${formatMinutes(start)}–${formatMinutes(end)}`;
   const toMinutes = (pixels: number) =>
     (pixels / trackWidth.value) * MINUTES_IN_DAY;
   const barMinutes = end - start - toMinutes(2);
@@ -207,30 +204,15 @@ function withLabel(name: string, color: string, start: number, end: number) {
     maxWidth: undefined as string | undefined,
   };
   if (label <= barMinutes) return { ...shift, text: fullText, outside: "" };
-  if (toMinutes(textWidth(shortText)) <= barMinutes) {
-    return { ...shift, text: shortText, outside: "" };
-  }
   if (end + label <= MINUTES_IN_DAY) {
     return { ...shift, text: fullText, outside: "after", to: end + label };
   }
   if (start - label >= 0) {
     return { ...shift, text: fullText, outside: "before", from: start - label };
   }
-  const short = toMinutes(textWidth(shortText));
-  if (end + short <= MINUTES_IN_DAY) {
-    return { ...shift, text: shortText, outside: "after", to: end + short };
-  }
-  if (start - short >= 0) {
-    return {
-      ...shift,
-      text: shortText,
-      outside: "before",
-      from: start - short,
-    };
-  }
   // Nothing fits whole: cut the text where the room is widest; the title keeps it all.
   const room = Math.max(MINUTES_IN_DAY - end, start);
-  if (barMinutes >= room) return { ...shift, text: shortText, outside: "" };
+  if (barMinutes >= room) return { ...shift, text: fullText, outside: "" };
   const maxWidth = `${(room / MINUTES_IN_DAY) * trackWidth.value - 8}px`;
   return MINUTES_IN_DAY - end >= start
     ? {
