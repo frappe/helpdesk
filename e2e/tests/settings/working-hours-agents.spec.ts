@@ -46,10 +46,7 @@ for (const [label, viewport] of [
       await add.getByLabel("Search agents").fill(agent.agent_name);
       await add.getByRole("checkbox", { name: new RegExp(agent.agent_name) }).check();
     }
-    const note = add.getByRole("status");
-    await expect(note).toContainText(`${ravi.agent_name} is also on ${evening}.`);
-    await expect(note).toContainText("They keep those hours.");
-    await expect(note).not.toContainText(asha.agent_name);
+    await expect(add.getByText(/is also on/)).toHaveCount(0);
     await add.getByRole("button", { name: "Add 2 agents" }).click();
     await expect(add).toBeHidden();
     await expect(heading).toContainText("· 2");

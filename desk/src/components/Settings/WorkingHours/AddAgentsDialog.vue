@@ -51,28 +51,21 @@
       </div>
     </template>
     <template #actions>
-      <div class="flex flex-col gap-3">
-        <Alert
-          v-if="note"
-          :title="note"
-          :description="__('They keep those hours.')"
+      <div class="flex justify-end gap-2">
+        <Button :label="__('Cancel')" @click="open = false" />
+        <Button
+          variant="solid"
+          :label="addLabel"
+          :disabled="!picked.length"
+          @click="add"
         />
-        <div class="flex justify-end gap-2">
-          <Button :label="__('Cancel')" @click="open = false" />
-          <Button
-            variant="solid"
-            :label="addLabel"
-            :disabled="!picked.length"
-            @click="add"
-          />
-        </div>
       </div>
     </template>
   </Dialog>
 </template>
 
 <script setup lang="ts">
-import { Alert, Avatar, Button, Checkbox, Dialog, TextInput } from "frappe-ui";
+import { Avatar, Button, Checkbox, Dialog, TextInput } from "frappe-ui";
 import { computed, ref, watch } from "vue";
 import { __ } from "@/translation";
 import {
@@ -106,22 +99,6 @@ const candidates = computed(() => {
         agent.agent_name.toLowerCase().includes(query) ||
         agent.email?.toLowerCase().includes(query))
   );
-});
-
-/** e.g. "Ravi is also on Evening."; the alert adds "They keep those hours." */
-const note = computed(() => {
-  const lines = picked.value.flatMap((name) => {
-    const agent = props.agents.find((item) => item.name === name);
-    const others = agent
-      ? recordsOf(agent).filter((record) => record !== props.record)
-      : [];
-    if (!others.length) return [];
-    return __("{0} is also on {1}.", [
-      agent!.agent_name,
-      others.join(__(" and ")),
-    ]);
-  });
-  return lines.join(" ");
 });
 
 const addLabel = computed(() =>
