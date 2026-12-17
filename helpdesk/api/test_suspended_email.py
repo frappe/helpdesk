@@ -16,6 +16,7 @@ from helpdesk.api.suspended_email import (
     recover_as_ticket,
     recover_suspended_emails,
     unblock,
+    undo_mark_as_spam,
 )
 from helpdesk.helpdesk.utils.email import get_helpdesk_inboxes
 from helpdesk.overrides.email_account import is_blocked
@@ -220,6 +221,7 @@ class TestSuspendedEmail(IntegrationTestCase):
             lambda: block("spam@example.com"),
             lambda: unblock("spam@example.com"),
             lambda: mark_ticket_as_spam("0001"),
+            lambda: undo_mark_as_spam([name]),
             get_blocked_senders,
         )
 
@@ -540,6 +542,45 @@ class TestSuspendedEmail(IntegrationTestCase):
 
         self.assertTrue(is_blocked(sender))
         self.assertEqual(get_suspended_email_names(), [email.name])
+
+    def test_undo_puts_all_mail_back_on_one_ticket_and_unblocks_the_sender(self):
+        account, sender = make_inbox(), unique_email("lena")
+        (first,) = receive_mail(account, make_raw_mail(sender))
+        (second,) = receive_mail(account, make_raw_mail(sender))
+        # on the newer ticket: only the last number is freed by a delete
+        first.db_set("reference_name", second.reference_name)
+
+        with self.set_user(make_agent_manager()):
+            marked = mark_ticket_as_spam(second.reference_name, block_sender=True)
+            self.assertCountEqual(marked["emails"], [first.name, second.name])
+            self.assertTrue(marked["can_undo"])
+            ticket = undo_mark_as_spam(marked["emails"], blocked_sender=sender)
+
+        # frappe cleans up after the old number in a job, which may run after the undo
+        self.assertNotEqual(ticket, second.reference_name)
+        self.assertEqual(get_suspended_email_names(), [])
+        self.assertFalse(is_blocked(sender))
+        for email in (first, second):
+            email.reload()
+            self.assertEqual(email.reference_name, ticket)
+
+    def test_a_ticket_with_a_comment_or_a_reply_offers_no_undo(self):
+        account = make_inbox()
+        (commented,) = receive_mail(account, make_raw_mail(unique_email("lena")))
+        frappe.get_doc(
+            {
+                "doctype": "HD Ticket Comment",
+                "reference_ticket": commented.reference_name,
+                "commented_by": "Administrator",
+                "content": "Looks odd",
+            }
+        ).insert()
+        (replied,) = receive_mail(account, make_raw_mail(unique_email("omar")))
+        add_message(replied.reference_name, "Sent", "support@example.com")
+
+        for email in (commented, replied):
+            marked = mark_ticket_as_spam(email.reference_name)
+            self.assertFalse(marked["can_undo"])
 
     def test_a_manager_cannot_mark_a_ticket_they_have_no_access_to(self):
         manager = make_agent_manager()

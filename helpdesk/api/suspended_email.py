@@ -6,6 +6,7 @@ from frappe import _
 from frappe.core.doctype.communication.communication import get_emails
 from frappe.database.database import savepoint
 from frappe.email.receive import InboundMail
+from frappe.model.naming import make_autoname
 from frappe.utils.html_utils import sanitize_html
 
 from helpdesk.api.ticket import assign_ticket_to_agent
@@ -94,11 +95,11 @@ def get_suspended_email(name: str) -> dict:
     }
 
 
-def recover_as_ticket(name: str) -> str:
-    """Put a held mail on a ticket, without acknowledging it, and return the ticket."""
+def recover_as_ticket(name: str, ticket: str | None = None) -> str:
+    """Put a held mail on the ticket, or on its own, without acknowledging it; return the ticket."""
     # locked, so two agents cannot make two tickets from one mail
     email = get_held_email(name, for_update=True)
-    ticket = get_existing_ticket(email)
+    ticket = ticket or get_existing_ticket(email)
     if not ticket:
         ticket = create_ticket_from_suspended_email(email)
         # whoever recovers a mail takes the ticket it starts
@@ -140,8 +141,11 @@ def delete_suspended_emails(names: list[str]) -> None:
 
 @frappe.whitelist(methods=["POST"])
 @agent_manager_only
-def mark_ticket_as_spam(ticket: str, block_sender: bool = False) -> None:
-    """Hold a ticket's mail in Suspended emails again, delete the ticket, and maybe block its sender."""
+def mark_ticket_as_spam(ticket: str, block_sender: bool = False) -> dict:
+    """Hold a ticket's mail in Suspended emails again, delete the ticket, and maybe block its sender.
+
+    Returns the held mail, and whether undoing this would bring back all that was on the ticket.
+    """
     # locked, so a reply cannot land on the ticket while it goes
     sender = frappe.db.get_value("HD Ticket", ticket, "raised_by", for_update=True)
     if sender is None:
@@ -153,8 +157,14 @@ def mark_ticket_as_spam(ticket: str, block_sender: bool = False) -> None:
         "sent_or_received": "Received",
         "email_account": ["in", get_helpdesk_inboxes()],
     }
-    if not frappe.db.exists("Communication", received):
+    emails = frappe.get_all(
+        "Communication", received, pluck="name", order_by="creation asc"
+    )
+    if not emails:
         frappe.throw(_("This ticket has no received emails to mark as spam."))
+    # replies and comments go with the ticket
+    has_replies = frappe.db.count("Communication", on_ticket) > len(emails)
+    has_comments = frappe.db.exists("HD Ticket Comment", {"reference_ticket": ticket})
     frappe.db.set_value(
         "Communication",
         received,
@@ -166,8 +176,22 @@ def mark_ticket_as_spam(ticket: str, block_sender: bool = False) -> None:
     )
     # checks the manager may delete it; a refusal undoes the changes above
     frappe.delete_doc("HD Ticket", ticket, force=True)
+    # use up the freed number: frappe's later cleanup would strip a new ticket that got it
+    make_autoname(frappe.get_meta("HD Ticket").autoname, "HD Ticket")
     if block_sender:
         block(sender)
+    return {"emails": emails, "can_undo": not (has_replies or has_comments)}
+
+
+@frappe.whitelist(methods=["POST"])
+@agent_manager_only
+def undo_mark_as_spam(emails: list[str], blocked_sender: str | None = None) -> str:
+    """Put the mail of a ticket marked as spam back on one ticket, and return that ticket."""
+    ticket = None
+    for name in emails:
+        ticket = recover_as_ticket(name, ticket)
+    unblock(blocked_sender)
+    return ticket
 
 
 @frappe.whitelist()

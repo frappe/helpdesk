@@ -66,15 +66,33 @@ const spam = createResource({
     ticket: props.ticket,
     block_sender: blockSender.value,
   }),
-  onSuccess() {
+  onSuccess({ emails, can_undo }: { emails: string[]; can_undo: boolean }) {
     open.value = false;
+    const blockedSender = blockSender.value ? props.sender : null;
     toast.success(
-      blockSender.value
-        ? __("Ticket #{0} marked as spam and {1} blocked", [
-            props.ticket,
-            props.sender,
-          ])
-        : __("Ticket #{0} marked as spam", [props.ticket])
+      blockedSender
+        ? __("Marked as spam and sender blocked")
+        : __("Marked as spam"),
+      {
+        duration: 10000,
+        classes: { cancelButton: "ms-auto shrink-0", actionButton: "!ms-0" },
+        // the toast's second button
+        cancel: {
+          label: __("View"),
+          onClick: () =>
+            router.push({
+              name: "SuspendedEmails",
+              query: { email: emails[0] },
+            }),
+        },
+        action: can_undo
+          ? {
+              label: __("Undo"),
+              onClick: () =>
+                undo.submit({ emails, blocked_sender: blockedSender }),
+            }
+          : undefined,
+      }
     );
     router.push({ name: "TicketsAgent" });
   },
@@ -83,6 +101,17 @@ const spam = createResource({
     toast.error(
       error?.messages?.[0] || __("Failed to mark the ticket as spam.")
     );
+  },
+});
+
+const undo = createResource({
+  url: "helpdesk.api.suspended_email.undo_mark_as_spam",
+  onSuccess(ticket: string) {
+    toast.success(__("Emails recovered as ticket #{0}", [ticket]));
+    router.push({ name: "TicketAgent", params: { ticketId: ticket } });
+  },
+  onError(error: any) {
+    toast.error(error?.messages?.[0] || __("Failed to recover the emails."));
   },
 });
 
