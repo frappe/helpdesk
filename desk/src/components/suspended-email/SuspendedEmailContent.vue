@@ -36,7 +36,7 @@
 
       <div class="mt-5 flex items-center gap-3">
         <Avatar size="2xl" :label="senderName" />
-        <div class="min-w-0 flex-1 space-y-1.5">
+        <div class="min-w-0 flex-1">
           <div class="flex items-baseline gap-3">
             <span
               dir="auto"
