@@ -32,11 +32,8 @@ SENDER_FIELDS = ("sender", "sender_full_name")
 SORT_FIELDS = ("sender", "subject", "creation")
 # a semicolon inside brackets, as in url(a;b), ends no declaration
 STYLE_DECLARATION = re.compile(r"(?:[^;(]|\([^)]*\)?)+")
-# px widths over 300 can overflow the panel or a phone; smaller ones are icons and buttons
-MAX_FIXED_WIDTH = 300
-PIXEL_WIDTH = re.compile(
-    r"(?<![\w-])(min-)?width\s*:\s*(\d+)(?:\.\d+)?px", re.IGNORECASE
-)
+# 300px and up, which the panel or a phone would cut off
+WIDE_WIDTH = re.compile(r"(?<!max-)width\s*:\s*(?:[3-9]\d\d|\d{4,})(?:\.\d+)?px")
 COLOR_FUNCTION = re.compile(r"\b(?:rgb|hsl)a?\([^()]*\)", re.IGNORECASE)
 
 
@@ -342,35 +339,13 @@ def get_stripped_content(email) -> str:
 
 
 def fit_to_panel(tag) -> None:
-    """Let wide fixed-width boxes shrink, and hide the lines the page rules between table rows."""
-    if tag.name in ("table", "td", "th", "div"):
-        if tag.get("width", "").isdecimal():
-            # as a style it can shrink; the mail's own style still wins
-            tag["style"] = f"width:{tag.attrs.pop('width')}px;{tag.get('style', '')}"
-        if "style" in tag.attrs:
-            tag["style"] = PIXEL_WIDTH.sub(
-                lambda width: get_fluid_width(tag.name, width), tag["style"]
-            )
-    elif tag.name == "tr" and is_layout_table(tag.find_parent("table")):
+    """Drop wide fixed widths, and the lines the page draws between rows of a layout table."""
+    if WIDE_WIDTH.fullmatch(f"width:{tag.get('width')}px"):
+        del tag["width"]
+    if "style" in tag.attrs:
+        tag["style"] = WIDE_WIDTH.sub("width:auto", tag["style"])
+    if tag.name == "tr" and tag.find_parent("table", cellpadding=True):
         tag["style"] = f"border-width:0;{tag.get('style', '')}"
-
-
-def get_fluid_width(tag_name: str, width: re.Match) -> str:
-    is_minimum, pixels = width.groups()
-    if int(pixels) <= MAX_FIXED_WIDTH:
-        return width.group()
-    if is_minimum:
-        return "min-width:0"
-    # a cell takes what its table gives it
-    return "width:auto" if tag_name in ("td", "th") else f"width:min(100%, {pixels}px)"
-
-
-def is_layout_table(table) -> bool:
-    """Mail is laid out with nested or unpadded tables; a plain table holds data."""
-    return bool(
-        table
-        and (table.has_attr("cellpadding") or table.find_parent("table") or table.table)
-    )
 
 
 def get_safe_style(style: str) -> str:

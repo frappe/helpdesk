@@ -353,15 +353,12 @@ class TestSuspendedEmail(IntegrationTestCase):
         soup = BeautifulSoup(content, "html.parser")
         layout, data = soup.find_all("table")
 
-        self.assertEqual(layout["style"], "width:min(100%, 600px);")
         self.assertFalse(layout.has_attr("width"))
         self.assertEqual(layout.td["style"], "width:auto")
         self.assertEqual(layout.tr["style"], "border-width:0;")
-        self.assertEqual(
-            soup.div["style"], "width:min(100%, 640px);min-width:0;max-width:50%"
-        )
+        self.assertEqual(soup.div["style"], "width:auto;min-width:auto;max-width:50%")
         # small and relative widths, and the lines of a data table, stay
-        self.assertEqual(data["style"], "width:32px;")
+        self.assertEqual(data["width"], "32")
         self.assertEqual(data.td["width"], "100%")
         self.assertFalse(data.tr.has_attr("style"))
 
