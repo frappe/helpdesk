@@ -53,36 +53,13 @@
           :options="hoursOptions"
           :placeholder="__('All working hours')"
         />
-        <Dropdown :options="dropdownOptions" align="end">
-          <template #default="{ open }">
-            <Button
-              :label="dropdownOptions.find((option) => option.checked)?.label"
-            >
-              <template #suffix>
-                <component
-                  :is="open ? LucideChevronUp : LucideChevronDown"
-                  class="h-4"
-                />
-              </template>
-            </Button>
-          </template>
-          <template #item-label="{ item }">
-            <button
-              class="group flex text-ink-gray-6 gap-4 w-full justify-between items-center rounded-4 text-base"
-              @click="item.onClick"
-            >
-              <div class="flex items-center justify-between flex-1">
-                <span class="whitespace-nowrap">
-                  {{ item.label }}
-                </span>
-                <LucideCheck
-                  v-if="item.checked"
-                  class="size-4 text-ink-gray-7"
-                />
-              </div>
-            </button>
-          </template>
-        </Dropdown>
+        <Select
+          v-model="activeFilter"
+          variant="subtle"
+          side="bottom"
+          align="end"
+          :options="statusOptions"
+        />
       </div>
     </template>
     <template #content>
@@ -234,9 +211,6 @@
 </template>
 
 <script setup lang="ts">
-import LucideChevronUp from "~icons/lucide/chevron-up";
-import LucideChevronDown from "~icons/lucide/chevron-down";
-import LucideCheck from "~icons/lucide/check";
 import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
 import { useAuthStore } from "@/stores/auth";
@@ -249,6 +223,7 @@ import {
   Combobox,
   Dropdown,
   LoadingIndicator,
+  Select,
   toast,
 } from "frappe-ui";
 import { computed, h, onUnmounted, ref, watch } from "vue";
@@ -340,20 +315,12 @@ function getOptions(agent) {
   ];
 }
 
-const dropdownOptions = computed(() =>
-  [
-    { label: "All", value: ["in", [0, 1]] },
-    { label: "Active", value: ["=", 1] },
-    { label: "Inactive", value: ["=", 0] },
-  ].map(({ label, value }) => ({
-    label,
-    checked: activeFilter.value === label,
-    onClick: () => {
-      agentStore.filters["is_active"] = value;
-      activeFilter.value = label;
-    },
-  }))
-);
+// agents.ts sets the is_active filter from activeFilter
+const statusOptions = [
+  { label: __("All"), value: "All" },
+  { label: __("Active"), value: "Active" },
+  { label: __("Inactive"), value: "Inactive" },
+];
 
 // Filters on the child table rows; "is not set" keeps the agents with no rows ("Any time").
 const HOURS_FILTER = "working_hours.working_hours";
