@@ -240,6 +240,7 @@ for (const [label, viewport] of [
     await page.goto("/helpdesk/tickets");
     const dialog = await openSettings(page, "Working Hours");
     await dialog.getByRole("button", { name: new RegExp(name) }).click();
+    await dialog.getByRole("tab", { name: /^SLA policies/ }).click();
     const section = dialog.getByRole("region", { name: "SLA policies" });
     // Every policy shows as a row; there is no "+N more" overflow.
     for (const policy of policies) await expect(section.getByRole("button", { name: policy, exact: true })).toBeVisible();
@@ -255,7 +256,7 @@ for (const [label, viewport] of [
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(policies[0]);
   });
 
-  test(`the form splits name, hours, holidays, agents and SLA policies with a line, and drops Agents with shifts off (${label})`, async ({ page, api }) => {
+  test(`the form has Configuration, Agents and SLA policies tabs, and drops Agents with shifts off (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const saved = await api.insert(WORKING_HOURS, {
       working_hours_name: `Sections ${uid()}`,
@@ -263,24 +264,28 @@ for (const [label, viewport] of [
     });
     const name = saved.name as string;
     created.push(name);
-    const lines = (dialog: Locator) => dialog.locator("hr.my-8");
+    const tabNames = (dialog: Locator) => dialog.getByRole("tab").allInnerTexts();
 
     await page.goto("/helpdesk/tickets");
     let dialog = await openSettings(page, "Working Hours");
     await dialog.getByRole("button", { name: new RegExp(name) }).click();
-    for (const region of ["Hours", "Holidays", "Agents", "SLA policies"]) {
+    await expect.poll(() => tabNames(dialog)).toEqual(["Configuration", "Agents", "SLA policies"]);
+    // Configuration opens first: name, hours and holidays, split with a line
+    await expect(dialog.getByRole("textbox", { name: "Name" })).toBeVisible();
+    for (const region of ["Hours", "Holidays"]) {
       await expect(dialog.getByRole("region", { name: region, exact: true })).toBeVisible();
     }
-    await expect(lines(dialog)).toHaveCount(4);
+    await expect(dialog.locator("hr.my-8")).toHaveCount(2);
+    await dialog.getByRole("tab", { name: "Agents" }).click();
+    await expect(dialog.getByRole("region", { name: "Agents", exact: true })).toBeVisible();
+    await expect(dialog.getByRole("region", { name: "Hours", exact: true })).toHaveCount(0);
 
     // useAgentShifts puts the setting back after the test.
     await api.update("HD Settings", "HD Settings", { enable_agent_shifts: 0 });
     await page.goto("/helpdesk/tickets");
     dialog = await openSettings(page, "Working Hours");
     await dialog.getByRole("button", { name: new RegExp(name) }).click();
-    await expect(dialog.getByRole("region", { name: "SLA policies" })).toBeVisible();
-    await expect(dialog.getByRole("region", { name: "Agents", exact: true })).toHaveCount(0);
-    await expect(lines(dialog)).toHaveCount(3);
+    await expect.poll(() => tabNames(dialog)).toEqual(["Configuration", "SLA policies"]);
   });
 }
 

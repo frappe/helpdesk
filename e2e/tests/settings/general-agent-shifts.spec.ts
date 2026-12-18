@@ -77,7 +77,8 @@ for (const [label, viewport] of [
       await expect(dialog.getByRole("radio", { name: "Coverage" })).toHaveCount(0);
       await dialog.getByRole("button", { name: "New", exact: true }).click();
       await expect(dialog.getByRole("textbox", { name: "Name" })).toBeVisible();
-      await expect(dialog.getByRole("region", { name: "Agents" })).toHaveCount(0);
+      // a new record with shifts off has one tab, so no tab bar
+      await expect(dialog.getByRole("tab", { name: /^Agents/ })).toBeHidden();
       await expect(dialog.getByRole("button", { name: "Add agents" })).toHaveCount(0);
 
       await showTab("General");
@@ -92,6 +93,7 @@ for (const [label, viewport] of [
       await showTab("Working Hours");
       await expect(dialog.getByRole("radio", { name: "Coverage" })).toBeVisible();
       await dialog.getByRole("button", { name: "New", exact: true }).click();
+      await dialog.getByRole("tab", { name: /^Agents/ }).click();
       await expect(dialog.getByRole("region", { name: "Agents" })).toBeVisible();
     } finally {
       await restore();

@@ -159,8 +159,9 @@ for (const [label, viewport] of [
     await dialog.getByRole("button", { name: "new", exact: true }).click();
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("new");
     await expect(dialog.getByRole("button", { name: "Options" })).toBeVisible();
+    // no policy, so the tab shows no count
+    await dialog.getByRole("tab", { name: "SLA policies", exact: true }).click();
     const sla = dialog.getByRole("region", { name: "SLA policies" });
-    await expect(sla.getByRole("heading", { name: "SLA policies" })).toHaveText("SLA policies");
     await expect(sla.getByText("No SLA policy uses these hours.")).toBeVisible();
     await sla.getByRole("button", { name: "SLA Policies" }).click();
     await expect(dialog.getByText("Service Level Agreements (SLAs)")).toBeVisible();

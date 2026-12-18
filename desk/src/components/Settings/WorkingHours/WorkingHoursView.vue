@@ -26,160 +26,180 @@
       >
         <LoadingIndicator class="w-4" />
       </div>
-      <div v-else>
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_14rem]">
-          <FormControl
-            v-model="doc.working_hours_name"
-            :label="__('Name')"
-            :placeholder="__('Morning')"
-            :error="errors.name"
-            size="sm"
-            variant="subtle"
-            required
-            maxlength="140"
-          />
-          <div class="flex flex-col gap-1.5">
-            <FormLabel :label="__('Color')" />
-            <Dropdown :options="colorOptions" match-trigger-width>
-              <template #default>
-                <Button class="w-full justify-start" :aria-label="__('Color')">
-                  <template #prefix>
-                    <span
-                      class="size-2 shrink-0 rounded-full"
-                      :class="dotClass(doc.color)"
-                    />
-                  </template>
-                  {{ __(doc.color) }}
-                  <template #suffix>
-                    <span
-                      class="lucide-chevron-down ms-auto size-4 text-ink-gray-5"
-                    />
-                  </template>
-                </Button>
-              </template>
-              <template #item-prefix="{ item }">
-                <span
-                  class="size-2 shrink-0 rounded-full"
-                  :class="dotClass(item.value)"
-                />
-              </template>
-            </Dropdown>
-          </div>
-        </div>
-        <hr class="my-8" />
-        <section class="flex flex-col gap-3" :aria-label="__('Hours')">
-          <div class="flex flex-col gap-1">
-            <h2 class="text-md-semibold text-ink-gray-8">{{ __("Hours") }}</h2>
-            <p class="text-p-sm text-ink-gray-6">
-              {{
-                __(
-                  "Set the days and times your team works. 00:00 as an end time means midnight. A row cannot go past midnight: split 22:00–06:00 into two days."
-                )
-              }}
-            </p>
-          </div>
-          <div>
-            <SlaWorkDaysList
-              :rows="doc.hours"
-              :error="errors.hours"
-              add-in-dialog
-            />
-          </div>
-        </section>
-        <hr class="my-8" />
-        <section class="flex flex-col gap-3" :aria-label="__('Holidays')">
-          <div class="flex flex-col gap-1">
-            <h2 class="text-md-semibold text-ink-gray-8">
-              {{ __("Holidays") }}
-            </h2>
-            <p class="text-p-sm text-ink-gray-6">
-              {{
-                __(
-                  "These hours do not work on the dates of this list: the SLA clock stops, and agents on these hours get no tickets. Edit the lists under Business Holidays."
-                )
-              }}
-            </p>
-          </div>
-          <Link
-            v-model="doc.holiday_list"
-            class="md:w-1/2"
-            doctype="HD Service Holiday List"
-            :placeholder="__('No holidays')"
-            :aria-label="__('Holiday list')"
-          />
-        </section>
-        <template v-if="agentHours">
-          <hr class="my-8" />
-          <WorkingHoursAgents
-            v-model="members"
-            :agents="agentHours.data || []"
-            :record="savedName"
-            :records="workingHoursList.data || []"
-          />
+      <!-- one tab left (a new record with shifts off): its bar alone says nothing -->
+      <Tabs
+        v-else
+        v-model="tab"
+        :tabs="tabs"
+        :class="{ '[&_[role=tablist]]:hidden': tabs.length < 2 }"
+      >
+        <template #tab-label="{ tab: item }">
+          <span class="flex items-center gap-2">
+            {{ item.label }}
+            <Badge v-if="item.count" theme="gray" size="sm">
+              {{ item.count }}
+            </Badge>
+          </span>
         </template>
-        <hr v-if="!isNew" class="my-8" />
-        <section
-          v-if="!isNew"
-          class="flex flex-col gap-3"
-          :aria-label="__('SLA policies')"
-        >
-          <div class="flex flex-col gap-1">
-            <h2 class="text-md-semibold text-ink-gray-8">
-              {{ __("SLA policies") }}
-            </h2>
-            <p v-if="slaPolicies.length" class="text-p-sm text-ink-gray-6">
-              {{
-                __(
-                  "These policies set due dates from these hours. Changes apply to new tickets."
-                )
-              }}
-            </p>
-            <p v-else-if="usage.data" class="text-p-sm text-ink-gray-6">
-              {{
-                __(
-                  "No SLA policy uses these hours. Pick them in an SLA policy under"
-                )
-              }}
-              <button
-                type="button"
-                class="rounded-2 text-ink-gray-8 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
-                @click="openSlaPolicy()"
-              >
-                {{ __("SLA Policies") }}</button
-              >.
-            </p>
-          </div>
-          <div v-if="slaPolicies.length" class="-mx-2">
-            <template v-for="(policy, index) in slaPolicies" :key="policy">
-              <button
-                type="button"
-                class="flex h-11 w-full items-center gap-3 rounded-4 px-2 text-start hover:bg-surface-gray-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
-                @click="openSlaPolicy(policy)"
-              >
-                <span
-                  class="lucide-shield size-4 shrink-0 text-ink-gray-5"
-                  aria-hidden="true"
+        <template #tab-panel="{ tab: panel }">
+          <div class="pt-6">
+            <template v-if="panel.value === 'configuration'">
+              <div class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_14rem]">
+                <FormControl
+                  v-model="doc.working_hours_name"
+                  :label="__('Name')"
+                  :placeholder="__('Morning')"
+                  :error="errors.name"
+                  size="sm"
+                  variant="subtle"
+                  required
+                  maxlength="140"
                 />
-                <span
-                  class="min-w-0 flex-1 truncate text-base font-medium text-ink-gray-8"
-                  >{{ policy }}</span
-                >
-                <span
-                  class="lucide-chevron-right size-4 shrink-0 text-ink-gray-5"
-                  aria-hidden="true"
+                <div class="flex flex-col gap-1.5">
+                  <FormLabel :label="__('Color')" />
+                  <Dropdown :options="colorOptions" match-trigger-width>
+                    <template #default>
+                      <Button
+                        class="w-full justify-start"
+                        :aria-label="__('Color')"
+                      >
+                        <template #prefix>
+                          <span
+                            class="size-2 shrink-0 rounded-full"
+                            :class="dotClass(doc.color)"
+                          />
+                        </template>
+                        {{ __(doc.color) }}
+                        <template #suffix>
+                          <span
+                            class="lucide-chevron-down ms-auto size-4 text-ink-gray-5"
+                          />
+                        </template>
+                      </Button>
+                    </template>
+                    <template #item-prefix="{ item }">
+                      <span
+                        class="size-2 shrink-0 rounded-full"
+                        :class="dotClass(item.value)"
+                      />
+                    </template>
+                  </Dropdown>
+                </div>
+              </div>
+              <hr class="my-8" />
+              <section class="flex flex-col gap-3" :aria-label="__('Hours')">
+                <div class="flex flex-col gap-1">
+                  <h2 class="text-md-semibold text-ink-gray-8">
+                    {{ __("Hours") }}
+                  </h2>
+                  <p class="text-p-sm text-ink-gray-6">
+                    {{
+                      __(
+                        "Set the days and times your team works. 00:00 as an end time means midnight. A row cannot go past midnight: split 22:00–06:00 into two days."
+                      )
+                    }}
+                  </p>
+                </div>
+                <div>
+                  <SlaWorkDaysList
+                    :rows="doc.hours"
+                    :error="errors.hours"
+                    add-in-dialog
+                  />
+                </div>
+              </section>
+              <hr class="my-8" />
+              <section class="flex flex-col gap-3" :aria-label="__('Holidays')">
+                <div class="flex flex-col gap-1">
+                  <h2 class="text-md-semibold text-ink-gray-8">
+                    {{ __("Holidays") }}
+                  </h2>
+                  <p class="text-p-sm text-ink-gray-6">
+                    {{
+                      __(
+                        "These hours do not work on the dates of this list: the SLA clock stops, and agents on these hours get no tickets. Edit the lists under Business Holidays."
+                      )
+                    }}
+                  </p>
+                </div>
+                <Link
+                  v-model="doc.holiday_list"
+                  class="md:w-1/2"
+                  doctype="HD Service Holiday List"
+                  :placeholder="__('No holidays')"
+                  :aria-label="__('Holiday list')"
                 />
-              </button>
-              <hr v-if="index < slaPolicies.length - 1" class="mx-2" />
+              </section>
             </template>
+            <WorkingHoursAgents
+              v-else-if="panel.value === 'agents' && agentHours"
+              v-model="members"
+              :agents="agentHours.data || []"
+              :record="savedName"
+              :records="workingHoursList.data || []"
+            />
+            <section
+              v-else-if="panel.value === 'sla'"
+              class="flex flex-col gap-3"
+              :aria-label="__('SLA policies')"
+            >
+              <div class="flex flex-col gap-1">
+                <p v-if="slaPolicies.length" class="text-p-sm text-ink-gray-6">
+                  {{
+                    __(
+                      "These policies set due dates from these hours. Changes apply to new tickets."
+                    )
+                  }}
+                </p>
+                <p v-else-if="usage.data" class="text-p-sm text-ink-gray-6">
+                  {{
+                    __(
+                      "No SLA policy uses these hours. Pick them in an SLA policy under"
+                    )
+                  }}
+                  <button
+                    type="button"
+                    class="rounded-2 text-ink-gray-8 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+                    @click="openSlaPolicy()"
+                  >
+                    {{ __("SLA Policies") }}</button
+                  >.
+                </p>
+              </div>
+              <div v-if="slaPolicies.length" class="-mx-2">
+                <template v-for="(policy, index) in slaPolicies" :key="policy">
+                  <button
+                    type="button"
+                    class="flex h-11 w-full items-center gap-3 rounded-4 px-2 text-start hover:bg-surface-gray-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+                    @click="openSlaPolicy(policy)"
+                  >
+                    <span
+                      class="lucide-shield size-4 shrink-0 text-ink-gray-5"
+                      aria-hidden="true"
+                    />
+                    <span
+                      class="min-w-0 flex-1 truncate text-base font-medium text-ink-gray-8"
+                      >{{ policy }}</span
+                    >
+                    <span
+                      class="lucide-chevron-right size-4 shrink-0 text-ink-gray-5"
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <hr v-if="index < slaPolicies.length - 1" class="mx-2" />
+                </template>
+              </div>
+            </section>
           </div>
-        </section>
-      </div>
+        </template>
+      </Tabs>
     </template>
   </SettingsLayoutBase>
 </template>
 
 <script setup lang="ts">
 import {
+  Badge,
   Button,
   call,
   createResource,
@@ -188,6 +208,7 @@ import {
   FormControl,
   FormLabel,
   LoadingIndicator,
+  Tabs,
   toast,
 } from "frappe-ui";
 import { computed, onUnmounted, ref, watch } from "vue";
@@ -287,6 +308,23 @@ const slaPolicies = computed<string[]>(() =>
   )
 );
 
+const tab = ref("configuration");
+const tabs = computed(() => [
+  { value: "configuration", label: __("Configuration") },
+  ...(agentHours.value
+    ? [{ value: "agents", label: __("Agents"), count: members.value.length }]
+    : []),
+  ...(isNew.value
+    ? []
+    : [
+        {
+          value: "sla",
+          label: __("SLA policies"),
+          count: slaPolicies.value.length,
+        },
+      ]),
+]);
+
 const colorOptions = Object.keys(COLORS).map((color) => ({
   label: __(color),
   value: color,
@@ -344,7 +382,10 @@ function validate() {
     name: doc.value.working_hours_name.trim() ? "" : __("Enter a name."),
     hours: doc.value.hours.length ? "" : __("Add at least one workday."),
   };
-  return !errors.value.name && !errors.value.hours;
+  const valid = !errors.value.name && !errors.value.hours;
+  // both fields live on the first tab
+  if (!valid) tab.value = "configuration";
+  return valid;
 }
 
 async function insert(): Promise<string> {

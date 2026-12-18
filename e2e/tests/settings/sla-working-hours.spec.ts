@@ -165,6 +165,7 @@ for (const [label, viewport] of [
       const dialog = await openSettings(page, "Working Hours");
       await dialog.getByRole("button", { name: "New", exact: true }).click();
       await dialog.getByLabel("Name").fill(name);
+      await dialog.getByRole("tab", { name: /^Agents/ }).click();
       await dialog.getByRole("button", { name: "Add agents" }).click();
       const add = page.getByRole("dialog", { name: "Add agents" });
       await add.getByLabel("Search agents").fill(agent.agent_name);

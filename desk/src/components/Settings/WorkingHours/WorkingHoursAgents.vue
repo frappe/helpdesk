@@ -1,11 +1,8 @@
 <template>
   <section class="flex flex-col gap-3" :aria-label="__('Agents')">
-    <div class="flex flex-col gap-1">
-      <h2 class="text-md-semibold text-ink-gray-8">{{ __("Agents") }}</h2>
-      <p class="text-p-sm text-ink-gray-6">
-        {{ __("Agents who work these hours.") }}
-      </p>
-    </div>
+    <p class="text-p-sm text-ink-gray-6">
+      {{ __("Agents who work these hours.") }}
+    </p>
     <div class="flex items-center justify-end gap-2">
       <TextInput
         v-if="members.length"

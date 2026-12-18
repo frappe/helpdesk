@@ -37,6 +37,7 @@ for (const [label, viewport] of [
     await page.goto("/helpdesk/tickets");
     const dialog = await openSettings(page, "Working Hours");
     await dialog.getByRole("button", { name: new RegExp(morning) }).click();
+    await dialog.getByRole("tab", { name: /^Agents/ }).click();
     const removeButtons = dialog.getByRole("region", { name: "Agents" }).getByRole("button", { name: /^Remove / });
     await expect(removeButtons).toHaveCount(0);
     await expect(dialog.getByLabel("Search agents")).toHaveCount(0);
