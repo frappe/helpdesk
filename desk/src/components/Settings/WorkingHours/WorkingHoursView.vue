@@ -31,7 +31,10 @@
         v-else
         v-model="tab"
         :tabs="tabs"
-        :class="{ '[&_[role=tablist]]:hidden': tabs.length < 2 }"
+        :class="{
+          '[&_[role=tablist]]:hidden': tabs.length < 2,
+          'fill-height': tab === 'agents',
+        }"
       >
         <template #tab-label="{ tab: item }">
           <span class="flex items-center gap-2">
@@ -42,7 +45,7 @@
           </span>
         </template>
         <template #tab-panel="{ tab: panel }">
-          <div class="pt-6">
+          <div class="flex min-h-0 flex-1 flex-col pt-6">
             <template v-if="panel.value === 'configuration'">
               <div class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_14rem]">
                 <FormControl
@@ -459,3 +462,13 @@ watch(isDirty, (dirty) => (disableSettingModalOutsideClick.value = dirty));
 
 onUnmounted(() => (disableSettingModalOutsideClick.value = false));
 </script>
+
+<style scoped>
+/* On the Agents tab the panel fills the view, so only the agent list scrolls. */
+.fill-height {
+  @apply min-h-0 flex-1;
+}
+.fill-height :deep([data-slot="tab-panel"]) {
+  @apply flex min-h-0 flex-1 flex-col;
+}
+</style>

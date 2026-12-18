@@ -12,7 +12,10 @@
             <span class="lucide-search size-4" aria-hidden="true" />
           </template>
         </TextInput>
-        <div v-if="agents.length" class="-mx-2 flex flex-col">
+        <div
+          v-if="agents.length"
+          class="-mx-2 flex max-h-[50vh] flex-col overflow-y-auto"
+        >
           <label
             v-for="agent in agents"
             :key="agent.name"
@@ -41,6 +44,13 @@
               :records="records"
             />
           </label>
+          <div v-if="hasMore" class="px-2 pt-3">
+            <Button
+              :label="__('Load more')"
+              :loading="resource.loading"
+              @click="loadMore"
+            />
+          </div>
         </div>
         <div v-else-if="resource.loading" class="flex justify-center py-4">
           <LoadingIndicator class="w-4" />
@@ -48,13 +58,6 @@
         <p v-else class="py-4 text-center text-p-sm text-ink-gray-5">
           {{ __("No agent matches.") }}
         </p>
-        <div v-if="hasMore">
-          <Button
-            :label="__('Load more')"
-            :loading="resource.loading"
-            @click="loadMore"
-          />
-        </div>
       </div>
     </template>
     <template #actions>

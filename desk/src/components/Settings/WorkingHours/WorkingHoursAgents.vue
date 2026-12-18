@@ -1,5 +1,8 @@
 <template>
-  <section class="flex flex-col gap-3" :aria-label="__('Agents')">
+  <section
+    class="flex min-h-0 flex-1 flex-col gap-3"
+    :aria-label="__('Agents')"
+  >
     <p class="text-p-sm text-ink-gray-6">
       {{ __("Agents who work these hours.") }}
     </p>
@@ -23,7 +26,7 @@
         @click="showAdd = true"
       />
     </div>
-    <div v-if="agents.length" class="-mx-2">
+    <div v-if="agents.length" class="-mx-2 min-h-0 overflow-y-auto">
       <template v-for="(agent, index) in agents" :key="agent.name">
         <div
           class="grid h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-4 px-2 hover:bg-surface-sidebar md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.4fr)_auto]"
@@ -48,6 +51,13 @@
         </div>
         <hr v-if="index < agents.length - 1" class="mx-2" />
       </template>
+      <div v-if="hasMore" class="px-2 pt-3">
+        <Button
+          :label="__('Load more')"
+          :loading="resource.loading"
+          @click="loadMore"
+        />
+      </div>
     </div>
     <div
       v-else-if="resource.loading"
@@ -68,13 +78,6 @@
             )
       }}
     </p>
-    <div v-if="hasMore">
-      <Button
-        :label="__('Load more')"
-        :loading="resource.loading"
-        @click="loadMore"
-      />
-    </div>
     <AddAgentsDialog
       v-model:open="showAdd"
       :record="record"
