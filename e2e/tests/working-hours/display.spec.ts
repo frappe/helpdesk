@@ -61,6 +61,26 @@ for (const [label, viewport] of [
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(gray);
   });
 
+  test(`the list marks the record on now, its workdays and its break (${label})`, async ({ page, api }) => {
+    if (viewport) await page.setViewportSize(viewport);
+    const week = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    // 3 days from today is never today, whatever the site's time zone
+    const offDay = week[(new Date().getUTCDay() + 6 + 3) % 7];
+    const always = await insertRecord(api, "Always", week.map((workday) => ({ workday, start_time: "00:00:00", end_time: "00:00:00", break_start: "12:00:00", break_end: "12:45:00" })));
+    const later = await insertRecord(api, "Later", [{ workday: offDay, start_time: "09:00:00", end_time: "10:00:00" }]);
+    await page.goto("/helpdesk/tickets");
+    const dialog = await openSettings(page, "Working Hours");
+
+    const alwaysRow = dialog.getByRole("listitem").filter({ hasText: always });
+    await expect(alwaysRow.getByText("On now", { exact: true })).toBeVisible();
+    await expect(alwaysRow).toContainText(/00:00–00:00\s*Break 12:00–12:45/);
+    const laterRow = dialog.getByRole("listitem").filter({ hasText: later });
+    await expect(laterRow).toContainText("09:00–10:00");
+    await expect(laterRow.getByText("On now", { exact: true })).toHaveCount(0);
+    // one highlighted day of seven
+    await expect(laterRow.locator("[aria-hidden] > .bg-surface-gray-3")).toHaveCount(1);
+  });
+
   test(`delete says "1 agent uses" and "2 agents and 1 SLA policy use" (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const single = await createRecord(api, "Single", "Blue", "08:00:00", "17:00:00");
@@ -111,9 +131,10 @@ for (const [label, viewport] of [
       const name = item.getByText(record, { exact: true });
       expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     }
-    // one line that scrolls sideways: every item starts at the same height
-    const tops = await chart.locator("[data-legend]").evaluateAll((items) => items.map((item) => item.offsetTop));
-    expect(new Set(tops).size).toBe(1);
+    // under the chart, not beside the title
+    const sunday = (await chart.locator('[data-day="Sunday"]').boundingBox())!;
+    const first = (await chart.locator("[data-legend]").first().boundingBox())!;
+    expect(first.y).toBeGreaterThanOrEqual(sunday.y + sunday.height);
   });
 
   test(`a record named "new" opens as that record (${label})`, async ({ page, api }) => {
@@ -196,11 +217,11 @@ async function expectDeleteMessage(page: Page, dialog: Locator, record: string, 
 }
 
 async function createRecord(api: Api, prefix: string, color: string, start: string, end: string) {
-  const saved = await api.insert(WORKING_HOURS, {
-    working_hours_name: `${prefix} ${uid()}`,
-    color,
-    hours: [{ workday: "Monday", start_time: start, end_time: end }],
-  });
+  return insertRecord(api, prefix, [{ workday: "Monday", start_time: start, end_time: end }], color);
+}
+
+async function insertRecord(api: Api, prefix: string, hours: Record<string, string>[], color = "Blue") {
+  const saved = await api.insert(WORKING_HOURS, { working_hours_name: `${prefix} ${uid()}`, color, hours });
   created.push({ doctype: WORKING_HOURS, name: saved.name as string });
   return saved.name as string;
 }

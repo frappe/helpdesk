@@ -58,7 +58,7 @@
                 class="flex min-w-0 items-center gap-2 text-base-medium text-ink-gray-8"
               >
                 <span
-                  class="size-2.5 shrink-0 rounded-1"
+                  class="size-2.5 shrink-0 rounded-full"
                   :class="dotClass(record.color)"
                 />
                 <button
@@ -68,16 +68,42 @@
                 >
                   {{ record.name }}
                 </button>
+                <Badge
+                  v-if="isWorkingAt(record, now)"
+                  theme="green"
+                  :label="__('On now')"
+                  class="shrink-0"
+                />
               </span>
-              <span
-                class="flex min-w-0 flex-wrap gap-x-1 text-sm text-ink-gray-7"
-              >
-                <span
-                  v-for="(group, groupIndex) in summarizeHours(record.hours)"
-                  :key="group"
-                  class="whitespace-nowrap"
-                >
-                  {{ groupIndex ? ` · ${group}` : group }}
+              <span class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+                <!-- the days and times are for the eye; screen readers get the summary below -->
+                <span class="flex shrink-0 gap-0.5" aria-hidden="true">
+                  <span
+                    v-for="day in WEEKDAYS"
+                    :key="day"
+                    class="flex size-5 items-center justify-center rounded-2 text-xs"
+                    :class="
+                      record.hours.some((row) => row.workday === day)
+                        ? 'bg-surface-gray-3 text-ink-gray-8'
+                        : 'text-ink-gray-4'
+                    "
+                  >
+                    {{ __(day).charAt(0) }}
+                  </span>
+                </span>
+                <span class="min-w-0 text-sm" aria-hidden="true">
+                  <span class="block text-ink-gray-8">
+                    {{ hoursText[record.name].usual }}
+                  </span>
+                  <span
+                    v-if="hoursText[record.name].notes.length"
+                    class="block text-ink-gray-5"
+                  >
+                    {{ hoursText[record.name].notes.join(" · ") }}
+                  </span>
+                </span>
+                <span class="sr-only">
+                  {{ summarizeHours(record.hours).join(" · ") }}
                 </span>
               </span>
               <!-- z-10 lifts the avatars over the name's overlay, so their tooltips show -->
@@ -132,6 +158,7 @@
 
 <script setup lang="ts">
 import {
+  Badge,
   Button,
   Dropdown,
   LoadingIndicator,
@@ -147,10 +174,14 @@ import {
   activeWorkingHours,
   agentsByRecord,
   deleteWorkingHours,
+  describeHours,
   dotClass,
   duplicateWorkingHours,
+  isWorkingAt,
   summarizeHours,
   useAgentHours,
+  useWeekNow,
+  WEEKDAYS,
   type WorkingHoursRecord,
   whileAgentShifts,
 } from "./workingHours";
@@ -164,11 +195,21 @@ const tabs = [
 ];
 
 const agents = whileAgentShifts(useAgentHours);
+const now = useWeekNow();
+
+const hoursText = computed(() =>
+  Object.fromEntries(
+    (props.records.data ?? []).map((record: WorkingHoursRecord) => [
+      record.name,
+      describeHours(record.hours),
+    ])
+  )
+);
 
 // The last column is the row's "..." menu button.
 const columns = computed(() =>
   agents.value
-    ? "md:grid-cols-[minmax(9rem,3fr)_minmax(0,3fr)_minmax(10rem,4fr)_1.75rem]"
+    ? "md:grid-cols-[minmax(9rem,3fr)_minmax(0,6fr)_minmax(6rem,2fr)_1.75rem]"
     : "md:grid-cols-[minmax(9rem,3fr)_minmax(0,7fr)_1.75rem]"
 );
 

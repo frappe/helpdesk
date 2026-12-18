@@ -1,5 +1,6 @@
-import { call, createListResource, dialog, toast } from "frappe-ui";
-import { ref, shallowRef, watch } from "vue";
+import { useNow } from "@vueuse/core";
+import { call, createListResource, dayjs, dialog, toast } from "frappe-ui";
+import { computed, ref, shallowRef, watch } from "vue";
 import { useConfigStore } from "@/stores/config";
 import { toEndMinutes, toMinutes } from "@/stores/sla";
 import { __ } from "@/translation";
@@ -293,6 +294,74 @@ export function summarizeHours(hours: HoursRow[]): string[] {
     const row = hours.find((item) => item.workday === day);
     return row ? spanText(rowSpan(row)) : "";
   }).map((group) => `${group.days} ${group.text}`);
+}
+
+/**
+ * The hours most days share, e.g. "08:00–16:00", and notes for the rest:
+ * that day's break ("Break 12:00–12:45") and the days that differ ("Tue from 15:30").
+ */
+export function describeHours(hours: HoursRow[]) {
+  const rows = WEEKDAYS.map((day) => hours.find((row) => row.workday === day)).filter(
+    (row) => row !== undefined
+  );
+  const texts = rows.map((row) => spanText(rowSpan(row)));
+  // a stable sort, so on a tie the first weekday's hours win
+  const usual = [...texts].sort(
+    (first, second) => count(texts, second) - count(texts, first)
+  )[0];
+  if (!usual) return { usual: "", notes: [] };
+  const usualRow = rows[texts.indexOf(usual)];
+  const notes = rows
+    .filter((row, index) => texts[index] !== usual)
+    .map((row) => differenceText(row, usualRow));
+  const lunch = breakText(usualRow);
+  return { usual, notes: lunch ? [lunch, ...notes] : notes };
+}
+
+function count(texts: string[], text: string) {
+  return texts.filter((item) => item === text).length;
+}
+
+function differenceText(row: HoursRow, usual: HoursRow) {
+  const day = row.workday.slice(0, 3);
+  const [start, end] = rowSpan(row);
+  const [usualStart, usualEnd] = rowSpan(usual);
+  if (end === usualEnd) return __("{0} from {1}", [day, formatMinutes(start)]);
+  if (start === usualStart) return __("{0} until {1}", [day, formatMinutes(end)]);
+  return `${day} ${spanText([start, end])}`;
+}
+
+function breakText(row: HoursRow) {
+  if (!row.break_start || !row.break_end) return "";
+  return __("Break {0}", [
+    spanText([toMinutes(row.break_start), toEndMinutes(row.break_end)]),
+  ]);
+}
+
+/** The weekday (0 is Monday) and minute of the day in the site's time zone; updates each minute. */
+export function useWeekNow() {
+  const current = useNow({ interval: 60_000 });
+  return computed(() => {
+    const timezone = window.timezone?.system;
+    const time = timezone
+      ? dayjs(current.value).tz(timezone)
+      : dayjs(current.value);
+    return {
+      dayIndex: (time.day() + 6) % 7,
+      minutes: time.hour() * 60 + time.minute(),
+    };
+  });
+}
+
+/** True when the record works at this moment; a break does not count, as for assignment. */
+export function isWorkingAt(
+  record: WorkingHoursRecord,
+  { dayIndex, minutes }: { dayIndex: number; minutes: number }
+) {
+  const row = record.hours.find((item) => item.workday === WEEKDAYS[dayIndex]);
+  if (!row) return false;
+  const [start, end] = rowSpan(row);
+  return start <= minutes && minutes < end;
 }
 
 /** Consecutive days with the same text share a group, e.g. "Mon–Fri". */

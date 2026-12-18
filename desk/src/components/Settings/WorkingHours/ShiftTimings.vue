@@ -3,33 +3,9 @@
     class="flex min-w-0 flex-col gap-3 rounded-6 border border-outline-gray-2 p-4"
     :aria-label="__('Shift timings')"
   >
-    <div class="flex items-center gap-4">
-      <h2 class="shrink-0 text-base-medium text-ink-gray-8">
-        {{ __("Shift timings") }}
-      </h2>
-      <!-- one line, at most 60% of the row on md+ (user ask); it scrolls sideways and fades at the cut edge -->
-      <FadedScrollableDiv
-        :key="records.length"
-        orientation="horizontal"
-        class="ms-auto flex min-w-0 gap-x-3.5 overflow-x-auto whitespace-nowrap text-sm text-ink-gray-7 [scrollbar-width:none] md:max-w-[60%]"
-      >
-        <span
-          v-for="record in records"
-          :key="record.name"
-          class="inline-flex shrink-0 items-center gap-1.5"
-          data-legend
-        >
-          <span
-            class="size-2.5 shrink-0 rounded-1"
-            :class="dotClass(record.color)"
-          />
-          <span>{{ record.name }}</span>
-          <span v-if="agents" class="text-ink-gray-5">
-            · {{ agentCount(record.name) }}
-          </span>
-        </span>
-      </FadedScrollableDiv>
-    </div>
+    <h2 class="text-base-medium text-ink-gray-8">
+      {{ __("Shift timings") }}
+    </h2>
     <!-- below 36rem the bars scroll sideways; the day names stay in place -->
     <div ref="scroller" class="overflow-x-auto">
       <div ref="chart" class="flex min-w-[36rem] flex-col gap-1.5 pt-0.5">
@@ -80,14 +56,34 @@
         </div>
       </div>
     </div>
+    <!-- under the chart, lined up with the bars; it wraps on narrow screens -->
+    <ul
+      class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-gray-7 sm:ms-12"
+      :aria-label="__('Legend')"
+    >
+      <li
+        v-for="record in records"
+        :key="record.name"
+        class="inline-flex min-w-0 items-center gap-1.5"
+        data-legend
+      >
+        <span
+          class="size-2.5 shrink-0 rounded-full"
+          :class="dotClass(record.color)"
+        />
+        <span class="break-words">{{ record.name }}</span>
+        <span v-if="agents" class="shrink-0 text-ink-gray-5">
+          · {{ agentCount(record.name) }}
+        </span>
+      </li>
+    </ul>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watchEffect } from "vue";
-import { useElementSize, useNow } from "@vueuse/core";
-import { dayjs, Tooltip } from "frappe-ui";
-import { FadedScrollableDiv } from "@/components";
+import { useElementSize } from "@vueuse/core";
+import { Tooltip } from "frappe-ui";
 import { __ } from "@/translation";
 import {
   colorClass,
@@ -95,6 +91,7 @@ import {
   formatMinutes,
   MINUTES_IN_DAY,
   rowSpan,
+  useWeekNow,
   WEEKDAYS,
   type AgentHours,
   type WorkingHoursRecord,
@@ -124,17 +121,7 @@ const scroller = ref<HTMLElement>();
 const { width: chartWidth } = useElementSize(chart);
 const trackWidth = computed(() => chartWidth.value - DAY_LABEL_WIDTH);
 
-const currentTime = useNow({ interval: 60_000 });
-const now = computed(() => {
-  const timezone = window.timezone?.system;
-  const time = timezone
-    ? dayjs(currentTime.value).tz(timezone)
-    : dayjs(currentTime.value);
-  return {
-    dayIndex: (time.day() + 6) % 7,
-    minutes: time.hour() * 60 + time.minute(),
-  };
-});
+const now = useWeekNow();
 
 const days = computed(() =>
   WEEKDAYS.map((name, index) => {

@@ -72,6 +72,8 @@ for (const [label, viewport] of [
     await dialog.getByRole("button", { name, exact: true }).click();
     const row = dialog.getByRole("listitem").filter({ hasText: name });
     await expect(row).toContainText("Mon 16:00–00:00 · Tue–Fri 09:00–17:00 · Sat 10:00–14:00");
+    // on screen: the hours most days share, then the days that differ
+    await expect(row).toContainText(/09:00–17:00\s*Mon 16:00–00:00 · Sat 10:00–14:00/);
 
     await dialog.getByRole("radio", { name: "Coverage" }).click();
     await expect(dialog.getByRole("heading", { name: "Shift timings" })).toBeVisible();
