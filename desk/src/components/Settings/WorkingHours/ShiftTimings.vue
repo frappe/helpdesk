@@ -49,7 +49,7 @@
             </Tooltip>
             <div
               v-if="day.index === now.dayIndex"
-              class="pointer-events-none absolute -bottom-1 -top-1 w-px rounded-full bg-surface-red-6"
+              class="pointer-events-none absolute inset-y-0 w-px rounded-full bg-surface-red-6"
               :style="{ left: `${(now.minutes / MINUTES_IN_DAY) * 100}%` }"
               :aria-label="__('Now')"
             />
