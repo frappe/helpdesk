@@ -184,10 +184,8 @@ export function useAgentHours() {
 
 export const AGENTS_PAGE_LENGTH = 10;
 
-/**
- * Active agents who work `record` (onHours) or do not, searched on the server,
- * AGENTS_PAGE_LENGTH more per loadMore. Asks for one extra row to know if more exist.
- */
+/** Active agents on `record`'s hours (onHours) or not, searched on the server, a page at a time.
+ * Asks for one extra row to know if more exist. */
 export function useAgentsPage(record: Ref<string>, onHours: boolean) {
   const search = ref("");
   const limit = ref(AGENTS_PAGE_LENGTH);
@@ -372,10 +370,8 @@ export function summarizeHours(hours: HoursRow[]): string[] {
   }).map((group) => `${group.days} ${group.text}`);
 }
 
-/**
- * The hours most days share, e.g. "08:00–16:00", and notes for the days that
- * differ ("Tue from 15:30"). Breaks are left out: the record's form shows them.
- */
+/** The hours most days share, e.g. "08:00–16:00", and notes for the days that differ
+ * ("Tue from 15:30"). Breaks are left out: the record's form shows them. */
 export function describeHours(hours: HoursRow[]) {
   const rows = WEEKDAYS.map((day) =>
     hours.find((row) => row.workday === day)
@@ -418,15 +414,39 @@ export function useWeekNow() {
     return {
       dayIndex: (time.day() + 6) % 7,
       minutes: time.hour() * 60 + time.minute(),
+      date: time.format("YYYY-MM-DD"),
     };
   });
 }
 
-/** True when the record works at this moment; a break does not count, as for assignment. */
+/** Holiday lists with a holiday on `date` (YYYY-MM-DD); reloads when the date changes. */
+export function useHolidayListsOn(date: Ref<string>) {
+  const holidays = createResource<{ parent: string }[]>({
+    url: "frappe.client.get_list",
+    makeParams: () => ({
+      doctype: "HD Holiday",
+      parent: "HD Service Holiday List",
+      fields: ["parent"],
+      filters: { holiday_date: date.value },
+      limit_page_length: 0,
+    }),
+    auto: true,
+  });
+  watch(date, () => holidays.reload());
+  return computed(
+    () => new Set((holidays.data ?? []).map((holiday) => holiday.parent))
+  );
+}
+
+/** True when the record works at this moment; a break or a holiday does not count, as for assignment. */
 export function isWorkingAt(
   record: WorkingHoursRecord,
-  { dayIndex, minutes }: { dayIndex: number; minutes: number }
+  { dayIndex, minutes }: { dayIndex: number; minutes: number },
+  holidayLists: Set<string>
 ) {
+  if (record.holiday_list && holidayLists.has(record.holiday_list)) {
+    return false;
+  }
   const row = record.hours.find((item) => item.workday === WEEKDAYS[dayIndex]);
   if (!row) return false;
   const [start, end] = rowSpan(row);

@@ -5,12 +5,13 @@ import { createThrowawayAgent, openSettings, useAgentShifts } from "../../helper
 
 const WORKING_HOURS = "HD Working Hours";
 const SLA = "HD Service Level Agreement";
+const HOLIDAYS = "HD Service Holiday List";
 const PRIORITIES = ["Low", "Medium", "High", "Urgent"];
 
 usePersona("admin");
 useAgentShifts();
 
-// SLAs first: they link the working hours.
+// SLAs first: they link the working hours, which link the holiday lists.
 const created: { doctype: string; name: string }[] = [];
 
 test.afterEach(async ({ api }) => {
@@ -18,7 +19,7 @@ test.afterEach(async ({ api }) => {
   for (const agent of await agentNames(api)) {
     await api.update("HD Agent", agent, { is_active: 0, working_hours: [] });
   }
-  const order = [SLA, WORKING_HOURS];
+  const order = [SLA, WORKING_HOURS, HOLIDAYS];
   const records = created.splice(0).sort((a, b) => order.indexOf(a.doctype) - order.indexOf(b.doctype));
   for (const { doctype, name } of records) {
     if (await api.exists(doctype, { name })) await api.delete(doctype, name);
@@ -63,13 +64,26 @@ for (const [label, viewport] of [
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(gray);
   });
 
-  test(`the list marks the record active now, its workdays and its break (${label})`, async ({ page, api }) => {
+  test(`the list marks the record active now, not on a holiday, with its workdays and its break (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const week = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
     // 3 days from today is never today, whatever the site's time zone
     const offDay = week[(new Date().getUTCDay() + 6 + 3) % 7];
     const always = await insertRecord(api, "Always", week.map((workday) => ({ workday, start_time: "00:00:00", end_time: "00:00:00", break_start: "12:00:00", break_end: "12:45:00" })));
     const later = await insertRecord(api, "Later", [{ workday: offDay, start_time: "09:00:00", end_time: "10:00:00" }]);
+    // yesterday to tomorrow, so today is a holiday in any site time zone
+    const days = [-1, 0, 1].map((offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10));
+    const holidayList = (
+      await api.insert(HOLIDAYS, {
+        holiday_list_name: `Holidays ${uid()}`,
+        from_date: days[0],
+        to_date: days[2],
+        holidays: days.map((holiday_date) => ({ holiday_date, description: "Holiday" })),
+      })
+    ).name as string;
+    created.push({ doctype: HOLIDAYS, name: holidayList });
+    const holiday = await insertRecord(api, "Holiday", week.map((workday) => ({ workday, start_time: "00:00:00", end_time: "00:00:00" })));
+    await api.update(WORKING_HOURS, holiday, { holiday_list: holidayList });
     await page.goto("/helpdesk/tickets");
     const dialog = await openSettings(page, "Working Hours");
 
@@ -81,6 +95,10 @@ for (const [label, viewport] of [
     const laterRow = dialog.getByRole("listitem").filter({ hasText: later });
     await expect(laterRow).toContainText("09:00–10:00");
     await expect(laterRow.getByText("Active now", { exact: true })).toHaveCount(0);
+    // the same hours, but today is a holiday: assignment skips it, so no badge
+    const holidayRow = dialog.getByRole("listitem").filter({ hasText: holiday });
+    await expect(holidayRow).toContainText("00:00–00:00");
+    await expect(holidayRow.getByText("Active now", { exact: true })).toHaveCount(0);
     // one highlighted day of seven
     await expect(laterRow.locator("[aria-hidden] > .bg-surface-gray-3")).toHaveCount(1);
   });

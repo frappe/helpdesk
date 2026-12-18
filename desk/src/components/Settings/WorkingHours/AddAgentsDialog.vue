@@ -13,7 +13,7 @@
           </template>
         </TextInput>
         <div
-          v-if="choices.length"
+          v-if="choices.length || hasMore"
           class="-mx-2 flex max-h-[50vh] flex-col overflow-y-auto"
         >
           <label

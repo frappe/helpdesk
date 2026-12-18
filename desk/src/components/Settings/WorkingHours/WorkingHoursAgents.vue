@@ -25,7 +25,8 @@
         @click="showAdd = true"
       />
     </div>
-    <div v-if="rows.length" class="-mx-2 min-h-0 overflow-y-auto">
+    <!-- with hasMore, paging stays even when pending changes hide every loaded row -->
+    <div v-if="rows.length || hasMore" class="-mx-2 min-h-0 overflow-y-auto">
       <template v-for="(agent, index) in rows" :key="agent.name">
         <div
           class="grid h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-4 px-2 hover:bg-surface-sidebar md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.4fr)_auto]"

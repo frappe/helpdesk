@@ -86,7 +86,7 @@
                   {{ record.name }}
                 </button>
                 <Badge
-                  v-if="isWorkingAt(record, now)"
+                  v-if="isWorkingAt(record, now, holidayListsToday)"
                   theme="gray"
                   :label="__('Active now')"
                   class="shrink-0"
@@ -182,6 +182,7 @@ import {
   isWorkingAt,
   summarizeHours,
   useAgentCounts,
+  useHolidayListsOn,
   useWeekNow,
   WEEKDAYS,
   type WorkingHoursRecord,
@@ -198,6 +199,7 @@ const tabs = [
 
 const counts = whileAgentShifts(useAgentCounts);
 const now = useWeekNow();
+const holidayListsToday = useHolidayListsOn(computed(() => now.value.date));
 const timezone = window.timezone?.system;
 
 const hoursText = computed(() =>
