@@ -1,20 +1,11 @@
 <template>
   <div ref="root" class="min-w-0" role="group" :aria-label="label">
-    <!-- manual: the Tooltip drops attrs, so reka's click trigger cannot wire the button -->
-    <Popover
-      v-model:open="open"
-      trigger="manual"
-      align="start"
-      :reference="root"
-    >
+    <Popover v-model:open="open" align="start" :reference="root">
       <template #trigger>
         <button
           type="button"
           class="flex max-w-full rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
           :aria-label="buttonLabel"
-          :aria-expanded="open"
-          aria-haspopup="dialog"
-          @click="open = !open"
         >
           <WorkingHoursTags
             :names="model"

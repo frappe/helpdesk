@@ -87,7 +87,7 @@
                 </button>
                 <Badge
                   v-if="isWorkingAt(record, now)"
-                  theme="green"
+                  theme="gray"
                   :label="__('Active now')"
                   class="shrink-0"
                 />
