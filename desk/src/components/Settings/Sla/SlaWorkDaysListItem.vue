@@ -135,7 +135,7 @@ const dropdownOptions = computed(() => [
         {
           label: __("Apply to all workdays"),
           onClick: () => applyToAllWorkdays(props.rows, props.row),
-          icon: "lucide-copy",
+          icon: "lucide-replace-all",
         },
       ]
     : []),
