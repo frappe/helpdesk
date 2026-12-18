@@ -255,7 +255,7 @@ for (const [label, viewport] of [
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(policies[0]);
   });
 
-  test(`the form splits name, hours, agents and SLA policies with a line, and drops Agents with shifts off (${label})`, async ({ page, api }) => {
+  test(`the form splits name, hours, holidays, agents and SLA policies with a line, and drops Agents with shifts off (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const saved = await api.insert(WORKING_HOURS, {
       working_hours_name: `Sections ${uid()}`,
@@ -268,10 +268,10 @@ for (const [label, viewport] of [
     await page.goto("/helpdesk/tickets");
     let dialog = await openSettings(page, "Working Hours");
     await dialog.getByRole("button", { name: new RegExp(name) }).click();
-    for (const region of ["Hours", "Agents", "SLA policies"]) {
+    for (const region of ["Hours", "Holidays", "Agents", "SLA policies"]) {
       await expect(dialog.getByRole("region", { name: region, exact: true })).toBeVisible();
     }
-    await expect(lines(dialog)).toHaveCount(3);
+    await expect(lines(dialog)).toHaveCount(4);
 
     // useAgentShifts puts the setting back after the test.
     await api.update("HD Settings", "HD Settings", { enable_agent_shifts: 0 });
@@ -280,7 +280,7 @@ for (const [label, viewport] of [
     await dialog.getByRole("button", { name: new RegExp(name) }).click();
     await expect(dialog.getByRole("region", { name: "SLA policies" })).toBeVisible();
     await expect(dialog.getByRole("region", { name: "Agents", exact: true })).toHaveCount(0);
-    await expect(lines(dialog)).toHaveCount(2);
+    await expect(lines(dialog)).toHaveCount(3);
   });
 }
 
