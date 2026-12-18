@@ -307,8 +307,8 @@ export function summarizeHours(hours: HoursRow[]): string[] {
 }
 
 /**
- * The hours most days share, e.g. "08:00–16:00", and notes for the rest:
- * that day's break ("Break 12:00–12:45") and the days that differ ("Tue from 15:30").
+ * The hours most days share, e.g. "08:00–16:00", and notes for the days that
+ * differ ("Tue from 15:30"). Breaks are left out: the record's form shows them.
  */
 export function describeHours(hours: HoursRow[]) {
   const rows = WEEKDAYS.map((day) =>
@@ -324,8 +324,7 @@ export function describeHours(hours: HoursRow[]) {
   const notes = rows
     .filter((row, index) => texts[index] !== usual)
     .map((row) => differenceText(row, usualRow));
-  const lunch = breakText(usualRow);
-  return { usual, notes: lunch ? [lunch, ...notes] : notes };
+  return { usual, notes };
 }
 
 function count(texts: string[], text: string) {
@@ -340,13 +339,6 @@ function differenceText(row: HoursRow, usual: HoursRow) {
   if (start === usualStart)
     return __("{0} until {1}", [day, formatMinutes(end)]);
   return `${day} ${spanText([start, end])}`;
-}
-
-function breakText(row: HoursRow) {
-  if (!row.break_start || !row.break_end) return "";
-  return __("Break {0}", [
-    spanText([toMinutes(row.break_start), toEndMinutes(row.break_end)]),
-  ]);
 }
 
 /** The weekday (0 is Monday) and minute of the day in the site's time zone; updates each minute. */

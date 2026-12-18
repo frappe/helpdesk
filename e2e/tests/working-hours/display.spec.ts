@@ -75,7 +75,9 @@ for (const [label, viewport] of [
 
     const alwaysRow = dialog.getByRole("listitem").filter({ hasText: always });
     await expect(alwaysRow.getByText("Active now", { exact: true })).toBeVisible();
-    await expect(alwaysRow).toContainText(/00:00–00:00\s*Break 12:00–12:45/);
+    await expect(alwaysRow).toContainText("00:00–00:00");
+    // the break shows only in the record's form
+    await expect(alwaysRow).not.toContainText("Break");
     const laterRow = dialog.getByRole("listitem").filter({ hasText: later });
     await expect(laterRow).toContainText("09:00–10:00");
     await expect(laterRow.getByText("Active now", { exact: true })).toHaveCount(0);
