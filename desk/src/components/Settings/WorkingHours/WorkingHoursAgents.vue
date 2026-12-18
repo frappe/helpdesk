@@ -6,9 +6,8 @@
     <p class="text-p-sm text-ink-gray-6">
       {{ __("Agents who work these hours.") }}
     </p>
-    <div class="flex items-center justify-end gap-2">
+    <div v-if="hasAgents" class="flex items-center justify-end gap-2">
       <TextInput
-        v-if="total || search"
         v-model="search"
         type="text"
         class="min-w-0 flex-1"
@@ -66,18 +65,26 @@
     >
       <LoadingIndicator class="w-4" />
     </div>
-    <p
+    <div
       v-else
-      class="rounded-6 border border-dashed border-outline-gray-2 px-3 py-6 text-center text-p-sm text-ink-gray-5"
+      class="flex flex-col items-center gap-3 rounded-6 border border-dashed border-outline-gray-2 px-3 py-6 text-center"
     >
-      {{
-        search
-          ? __("No agent matches.")
-          : __(
-              "No agents. Auto-assignment uses these hours only for agents you add here."
-            )
-      }}
-    </p>
+      <p class="text-p-sm text-ink-gray-5">
+        {{
+          search
+            ? __("No agent matches.")
+            : __(
+                "No agents. Auto-assignment uses these hours only for agents you add here."
+              )
+        }}
+      </p>
+      <Button
+        v-if="!hasAgents"
+        :label="__('Add agents')"
+        icon-left="lucide-plus"
+        @click="showAdd = true"
+      />
+    </div>
     <AddAgentsDialog
       v-model:open="showAdd"
       :record="record"
@@ -111,6 +118,10 @@ const { resource, agents, search, hasMore, loadMore, reload } = useAgentsPage(
 );
 const agentCounts = useAgentCounts();
 const total = computed(() => agentCounts.data?.[props.record] ?? 0);
+// with none, the empty state holds the only Add agents button and there is nothing to search
+const hasAgents = computed(() =>
+  Boolean(total.value || agents.value.length || search.value)
+);
 const showAdd = ref(false);
 
 /** Saves at once: the page holds only some of the agents, so a form Save could not tell what changed. */

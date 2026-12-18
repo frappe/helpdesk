@@ -202,6 +202,9 @@ for (const [label, viewport] of [
       await expect(page.getByText(`Removed ${agent.agent_name}.`)).toBeVisible();
       await expect(remove).toHaveCount(0);
       await expect.poll(linked).toEqual([]);
+      // empty again: the search box goes, and one Add agents button stays
+      await expect(dialog.getByLabel("Search agents")).toHaveCount(0);
+      await expect(dialog.getByRole("button", { name: "Add agents" })).toHaveCount(1);
     } finally {
       // inactive and unlinked, so other specs never assign to it and the record can go
       await api.update("HD Agent", agent.name, { is_active: 0, working_hours: [] });

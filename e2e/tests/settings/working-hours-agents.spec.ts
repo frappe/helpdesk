@@ -40,7 +40,10 @@ for (const [label, viewport] of [
     await dialog.getByRole("tab", { name: /^Agents/ }).click();
     const removeButtons = dialog.getByRole("region", { name: "Agents" }).getByRole("button", { name: /^Remove / });
     await expect(removeButtons).toHaveCount(0);
+    // no agents: no search, and the only Add agents button sits in the empty state
     await expect(dialog.getByLabel("Search agents")).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Add agents" })).toHaveCount(1);
+    await expect(dialog.getByRole("region", { name: "Agents" }).locator(".border-dashed")).toContainText("No agents.");
 
     await dialog.getByRole("button", { name: "Add agents" }).click();
     const add = page.getByRole("dialog", { name: "Add agents" });
