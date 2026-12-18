@@ -1,7 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import {
   expect,
-  skipGettingStarted,
   test,
   uid,
   usePersona,
@@ -202,8 +201,6 @@ test.describe("Flow settings for a user who reads German", () => {
     ["Helper model", "Hilfsmodell"],
   ];
   const cleanup: [string, string][] = [];
-  // a new user's name is a random ID, not its email
-  let userName = "";
 
   test.beforeAll(async ({ api }) => {
     const user = await api.insert("User", {
@@ -215,7 +212,6 @@ test.describe("Flow settings for a user who reads German", () => {
       roles: [{ role: "System Manager" }, { role: "Agent" }],
     });
     cleanup.unshift(["User", user.name]);
-    userName = user.name;
     const agent = await api.insert("HD Agent", {
       user: user.name,
       agent_name: "HD DE",
@@ -250,7 +246,6 @@ test.describe("Flow settings for a user who reads German", () => {
       });
       expect(login.ok()).toBeTruthy();
       const page = await context.newPage();
-      await skipGettingStarted(page, userName);
       await page.goto("/helpdesk/tickets");
       await page.getByRole("button", { name: "Helpdesk", exact: true }).click();
       await page.getByRole("menuitem", { name: "Einstellungen" }).click();
