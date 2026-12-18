@@ -84,7 +84,7 @@
     v-if="selectedRecords.length"
     class="mt-5"
     :records="selectedRecords"
-    :agents="agentsOnRecord"
+    :agent-counts="agentCounts.data ?? {}"
     @open="openWorkingHours"
   />
   <p
@@ -109,8 +109,7 @@ import ShiftTimings from "../WorkingHours/ShiftTimings.vue";
 import WorkingHoursSelect from "../WorkingHours/WorkingHoursSelect.vue";
 import {
   activeWorkingHours,
-  agentsByRecord,
-  useAgentHours,
+  useAgentCounts,
   useWorkingHoursList,
   type WorkingHoursRecord,
 } from "../WorkingHours/workingHours";
@@ -146,8 +145,7 @@ const selectedRecords = computed(() =>
     .filter((record): record is WorkingHoursRecord => Boolean(record))
 );
 
-const agentHours = useAgentHours();
-const agentsOnRecord = computed(() => agentsByRecord(agentHours.data ?? []));
+const agentCounts = useAgentCounts();
 
 const selectHolidayList = (name: string) => {
   slaData.value.holiday_list = name;

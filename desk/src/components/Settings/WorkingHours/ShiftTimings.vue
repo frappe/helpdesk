@@ -73,8 +73,8 @@
           :class="dotClass(record.color)"
         />
         <span class="break-words">{{ record.name }}</span>
-        <span v-if="agents" class="shrink-0 text-ink-gray-5">
-          · {{ agentCount(record.name) }}
+        <span v-if="agentCounts" class="shrink-0 text-ink-gray-5">
+          · {{ agentCount(agentCounts[record.name] ?? 0) }}
         </span>
       </li>
     </ul>
@@ -87,6 +87,7 @@ import { useElementSize } from "@vueuse/core";
 import { Tooltip } from "frappe-ui";
 import { __ } from "@/translation";
 import {
+  agentCount,
   colorClass,
   dotClass,
   formatMinutes,
@@ -94,23 +95,18 @@ import {
   rowSpan,
   useWeekNow,
   WEEKDAYS,
-  type AgentHours,
   type WorkingHoursRecord,
 } from "./workingHours";
 
 const props = defineProps<{
   records: WorkingHoursRecord[];
-  // agents per record name; when given, the legend counts them
-  agents?: Record<string, AgentHours[]>;
+  // active agents per record name; when given, the legend shows them
+  agentCounts?: Record<string, number>;
 }>();
 const emit = defineEmits<{ open: [name: string] }>();
 
 const TICKS = [0, 4, 8, 12, 16, 20];
 
-const agentCount = (record: string) => {
-  const count = props.agents?.[record]?.length ?? 0;
-  return count === 1 ? __("1 agent") : __("{0} agents", [String(count)]);
-};
 // 28px bars on a 36px lane pitch: frappe-ui's control height, an easier hover target.
 const LANE_HEIGHT = 36;
 const BAR_HEIGHT = 28;

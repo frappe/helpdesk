@@ -1,5 +1,12 @@
 import { useNow } from "@vueuse/core";
-import { call, createListResource, dayjs, dialog, toast } from "frappe-ui";
+import {
+  call,
+  createListResource,
+  createResource,
+  dayjs,
+  dialog,
+  toast,
+} from "frappe-ui";
 import { computed, ref, shallowRef, watch } from "vue";
 import { useConfigStore } from "@/stores/config";
 import { toEndMinutes, toMinutes } from "@/stores/sla";
@@ -139,8 +146,8 @@ function usageText(
     agents && policies
       ? __("{0} and {1}", [agentText, policyText])
       : agents
-        ? agentText
-        : policyText;
+      ? agentText
+      : policyText;
   return { text, single: agents + policies === 1 };
 }
 
@@ -172,6 +179,19 @@ export function useAgentHours() {
   });
 }
 
+/** Active agents per record name, counted on the server; records with none are left out. */
+export function useAgentCounts() {
+  return createResource<Record<string, number>>({
+    url: "helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours.agent_counts",
+    cache: ["WorkingHoursAgentCounts"],
+    auto: true,
+  });
+}
+
+/** "1 agent", "7 agents". */
+export const agentCount = (count: number) =>
+  count === 1 ? __("1 agent") : __("{0} agents", [String(count)]);
+
 /** make() while agent shifts are on, else null. Not `auto: false`: the cached resource
  * would then stay unloaded for every later caller. */
 export function whileAgentShifts<T>(make: () => T) {
@@ -189,10 +209,7 @@ export const recordsOf = (agent: AgentHours) =>
   (agent.working_hours ?? []).map((row) => row.working_hours);
 
 /** Sends only the added or removed record, so the agent's other hours stay even when this list is stale. */
-export async function setAgentWorkingHours(
-  agent: AgentHours,
-  names: string[]
-) {
+export async function setAgentWorkingHours(agent: AgentHours, names: string[]) {
   const current = recordsOf(agent);
   const added = names.find((name) => !current.includes(name));
   const removed = current.find((name) => !names.includes(name));
@@ -216,20 +233,10 @@ export async function setAgentWorkingHours(
   } catch (error) {
     setLinked(!added);
     toast.error(
-      (error as { messages?: string[] })?.messages?.[0] || __("Could not save the working hours.")
+      (error as { messages?: string[] })?.messages?.[0] ||
+        __("Could not save the working hours.")
     );
   }
-}
-
-/** Agents per record name; an agent with several records is in each. */
-export function agentsByRecord(agents: AgentHours[]) {
-  const byRecord: Record<string, AgentHours[]> = {};
-  for (const agent of agents) {
-    for (const record of recordsOf(agent)) {
-      (byRecord[record] ??= []).push(agent);
-    }
-  }
-  return byRecord;
 }
 
 export const WEEKDAYS = [
@@ -301,9 +308,9 @@ export function summarizeHours(hours: HoursRow[]): string[] {
  * that day's break ("Break 12:00–12:45") and the days that differ ("Tue from 15:30").
  */
 export function describeHours(hours: HoursRow[]) {
-  const rows = WEEKDAYS.map((day) => hours.find((row) => row.workday === day)).filter(
-    (row) => row !== undefined
-  );
+  const rows = WEEKDAYS.map((day) =>
+    hours.find((row) => row.workday === day)
+  ).filter((row) => row !== undefined);
   const texts = rows.map((row) => spanText(rowSpan(row)));
   // a stable sort, so on a tie the first weekday's hours win
   const usual = [...texts].sort(
@@ -327,7 +334,8 @@ function differenceText(row: HoursRow, usual: HoursRow) {
   const [start, end] = rowSpan(row);
   const [usualStart, usualEnd] = rowSpan(usual);
   if (end === usualEnd) return __("{0} from {1}", [day, formatMinutes(start)]);
-  if (start === usualStart) return __("{0} until {1}", [day, formatMinutes(end)]);
+  if (start === usualStart)
+    return __("{0} until {1}", [day, formatMinutes(end)]);
   return `${day} ${spanText([start, end])}`;
 }
 

@@ -31,7 +31,7 @@ for (const [label, viewport] of [
   ["desktop", null],
   ["phone", { width: 640, height: 900 }],
 ] as const) {
-  test(`the list shows solid color dots, agent avatars and a "+n" avatar (${label})`, async ({ page, api }) => {
+  test(`the list shows solid color dots and the agent count, not the names (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const gray = await createRecord(api, "Gray hours", "Gray", "08:00:00", "17:00:00");
     const agents = await linkAgents(api, gray, 4);
@@ -49,13 +49,9 @@ for (const [label, viewport] of [
     expect(background).toBe(ink);
     expect(background).not.toBe("rgba(0, 0, 0, 0)");
 
-    // avatars only: two agents and a "+2" for the rest, with their names in its tooltip
-    await expect(row.locator(".user-avatar")).toHaveCount(3);
-    for (const agent of agents) await expect(row.getByText(agent, { exact: true })).not.toBeVisible();
-    const more = row.getByText("+2", { exact: true });
-    await more.hover();
-    // reka hides its role="tooltip" copy from the a11y tree, so read the visible popper
-    await expect(page.locator("[data-reka-popper-content-wrapper]")).toContainText(`${agents[2]}, ${agents[3]}`);
+    await expect(row).toContainText("4 agents");
+    await expect(row.locator(".user-avatar")).toHaveCount(0);
+    for (const agent of agents) await expect(row).not.toContainText(agent);
     await open.focus();
     await page.keyboard.press("Enter");
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(gray);
@@ -234,7 +230,6 @@ async function linkAgents(api: Api, record: string, count: number) {
   const ids = await agentIds(api, count);
   const names: string[] = [];
   for (const [index, agent] of ids.entries()) {
-    // sorted names, so the list shows the first two and the popover the rest
     const name = `Polish ${String.fromCharCode(65 + index)} Longer Agent Name`;
     await api.update("HD Agent", agent, { is_active: 1, agent_name: name, working_hours: [{ working_hours: record }] });
     names.push(name);

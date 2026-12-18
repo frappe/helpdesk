@@ -8,6 +8,7 @@ from frappe.model.rename_doc import rename_doc
 from frappe.tests import IntegrationTestCase
 
 from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
+    agent_counts,
     get_working_hours,
     update_agents,
 )
@@ -114,6 +115,19 @@ class TestHDWorkingHours(IntegrationTestCase):
         with self.assertRaises(frappe.PermissionError):
             update_agents(evening.name, add=[asha])
         self.assertEqual(linked_hours(asha), [morning.name])
+
+    def test_agent_counts_leave_out_inactive_agents(self):
+        morning = make_working_hours([("Monday", "08:00", "17:00")])
+        unused = make_working_hours([("Monday", "16:00", "00:00")])
+        agents = [
+            create_agent(f"{unique_name('agent')}@example.com").name for _ in range(3)
+        ]
+        update_agents(morning.name, add=agents)
+        frappe.db.set_value("HD Agent", agents[0], "is_active", 0)
+
+        counts = agent_counts()
+        self.assertEqual(counts[morning.name], 2)
+        self.assertNotIn(unused.name, counts)
 
     def test_merge_rename_keeps_one_link_per_parent(self):
         first = make_working_hours([("Monday", "08:00", "17:00")])

@@ -7,6 +7,7 @@ from datetime import date, datetime, time
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.query_builder.functions import Count
 from frappe.utils import get_weekdays, getdate
 
 
@@ -101,6 +102,24 @@ def without_breaks(name: str) -> HDWorkingHours:
     for row in doc.hours:
         row.break_start = row.break_end = None
     return doc
+
+
+@frappe.whitelist()
+def agent_counts() -> dict[str, int]:
+    """Active agents linked to each record, by record name; records with none are left out."""
+    frappe.has_permission("HD Agent", "read", throw=True)
+    link = frappe.qb.DocType("HD Agent Working Hours")
+    agent = frappe.qb.DocType("HD Agent")
+    rows = (
+        frappe.qb.from_(link)
+        .join(agent)
+        .on(link.parent == agent.name)
+        .where((link.parenttype == "HD Agent") & (agent.is_active == 1))
+        .groupby(link.working_hours)
+        .select(link.working_hours, Count(link.parent))
+        .run()
+    )
+    return dict(rows)
 
 
 @frappe.whitelist(methods=["POST"])
