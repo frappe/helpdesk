@@ -25,6 +25,7 @@ export interface HoursRow {
 export interface WorkingHoursRecord {
   name: string;
   color: string;
+  holiday_list?: string | null;
   hours: HoursRow[];
 }
 
@@ -38,6 +39,7 @@ export function useWorkingHoursList() {
     fields: [
       "name",
       "color",
+      "holiday_list",
       {
         hours: [
           "workday",
@@ -73,6 +75,7 @@ export async function duplicateWorkingHours(record: WorkingHoursRecord) {
       doctype: DOCTYPE,
       working_hours_name: copyName,
       color: record.color,
+      holiday_list: record.holiday_list,
       hours: record.hours.map(
         ({ workday, start_time, end_time, break_start, break_end }) => ({
           workday,

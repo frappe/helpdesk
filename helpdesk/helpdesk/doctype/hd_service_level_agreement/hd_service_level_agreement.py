@@ -1,22 +1,16 @@
 from collections.abc import Iterator
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import (
-    add_to_date,
-    cint,
-    get_datetime,
-    get_weekdays,
-    getdate,
-    now_datetime,
-)
+from frappe.utils import cint, get_datetime, getdate, now_datetime
 
 from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
     get_working_hours as get_union_of_hours,
 )
+from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import is_working
 from helpdesk.utils import capture_event, get_context, is_json_valid
 
 DOCTYPE = "HD Service Level Agreement"
@@ -360,80 +354,46 @@ class HDServiceLevelAgreement(Document):
     ) -> Iterator[tuple[datetime, datetime]]:
         """
         Yield each working interval as (start, end) datetimes, day by day from
-        from_datetime's date, skipping holidays and non-workdays. Endless
-        without to_datetime, so callers stop once they have what they need;
-        raises then if the policy has no working hours.
+        from_datetime's date. Endless without to_datetime, so callers stop once
+        they have what they need; raises then if the policy has no working hours.
         """
-        holidays = set(self.get_holidays())
-        working_hours = self.get_working_hours()
-        if not working_hours and not to_datetime:
+        if not self.get_linked_hours() and not to_datetime:
             # with no end date the loop below runs to year 9999, then overflows
             frappe.throw(_("SLA policy {0} has no working hours.").format(self.name))
         day = getdate(from_datetime)
         last_day = getdate(to_datetime) if to_datetime else None
         while not last_day or day <= last_day:
-            if day not in holidays:
-                midnight = datetime.combine(day, time())
-                for start, end in working_hours.get(get_weekdays()[day.weekday()], []):
-                    yield midnight + start, midnight + end
+            yield from self.get_intervals(day)
             day += timedelta(days=1)
 
-    def get_working_hours(self) -> dict[str, list[tuple[timedelta, timedelta]]]:
+    def get_intervals(self, day: date) -> list[tuple[datetime, datetime]]:
         """
-        Working intervals per weekday name: the union of the linked Working Hours,
-        each minus its own break.
+        Working intervals on `day`: the union of the linked Working Hours, each
+        minus its break and its holidays.
         """
-        records = [
+        return get_union_of_hours(self.get_records(), day)
+
+    def get_records(self) -> list[Document]:
+        return [
             frappe.get_cached_doc("HD Working Hours", link)
             for link in self.get_linked_hours()
         ]
-        # hours repeat every week, so this week's dates stand for every week
-        monday = getdate() - timedelta(days=getdate().weekday())
-        week = {}
-        for offset, weekday in enumerate(get_weekdays()):
-            day = monday + timedelta(days=offset)
-            midnight = datetime.combine(day, time())
-            if intervals := get_union_of_hours(records, day):
-                week[weekday] = [
-                    (start - midnight, end - midnight) for start, end in intervals
-                ]
-        return week
 
     def get_linked_hours(self) -> list[str]:
         return [row.working_hours for row in self.working_hours]
 
-    def is_working_time(self, date_time: datetime, working_hours: dict) -> bool:
-        """True when date_time falls in one of its weekday's working intervals."""
-        day_of_week = get_weekdays()[date_time.weekday()]
-        time_of_day = timedelta(
-            hours=date_time.hour, minutes=date_time.minute, seconds=date_time.second
-        )
-        return any(
-            start <= time_of_day < end
-            for start, end in working_hours.get(day_of_week, [])
-        )
+    def is_working(self, at: datetime) -> bool:
+        return is_working(self.get_records(), at)
 
-    def get_next_working_day_start(self, from_date):
-        """Start of the first working day after from_date, skipping holidays."""
-        working_hours = self.get_working_hours()
-        holidays = set(self.get_holidays())
+    def get_next_working_day_start(self, from_date) -> datetime | None:
+        """Start of the first working day after from_date."""
+        day = getdate(from_date)
         # a year of lookahead is plenty; None means the calendar has no working day
         for offset in range(1, 366):
-            next_date = getdate(add_to_date(from_date, days=offset, as_datetime=True))
-            day_name = next_date.strftime("%A")
-            if day_name in working_hours and next_date not in holidays:
+            if intervals := self.get_intervals(day + timedelta(days=offset)):
                 # the day's start, not the end of its break
-                return get_datetime(next_date) + working_hours[day_name][0][0]
+                return intervals[0][0]
         return None
-
-    def get_holidays(self):
-        res = []
-        if not self.holiday_list:
-            return res
-        holiday_list = frappe.get_doc("HD Service Holiday List", self.holiday_list)
-        for row in holiday_list.holidays:
-            res.append(row.holiday_date)
-        return res
 
     def get_priorities(self):
         """

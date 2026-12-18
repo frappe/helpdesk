@@ -9,6 +9,7 @@
  "field_order": [
   "working_hours_name",
   "color",
+  "holiday_list",
   "hours"
  ],
  "fields": [
@@ -29,6 +30,13 @@
    "options": "Gray\nBlue\nCyan\nTeal\nGreen\nYellow\nAmber\nOrange\nPink\nPurple\nViolet"
   },
   {
+   "description": "No working hours on these dates: the SLA clock stops, and agents on these hours get no tickets.",
+   "fieldname": "holiday_list",
+   "fieldtype": "Link",
+   "label": "Holiday List",
+   "options": "HD Service Holiday List"
+  },
+  {
    "fieldname": "hours",
    "fieldtype": "Table",
    "label": "Hours",
@@ -37,7 +45,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-15 10:00:00.000000",
+ "modified": "2026-12-18 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
  "name": "HD Working Hours",

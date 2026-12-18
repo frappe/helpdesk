@@ -9,8 +9,9 @@ OLD_ROWS = {"parenttype": DOCTYPE, "parentfield": "support_and_resolution"}
 
 def execute():
     """
-    Link each SLA to an HD Working Hours copied from its old day table, then delete
-    the day rows. SLAs with the same rows share one; SLAs with a link keep it.
+    Link each SLA to an HD Working Hours copied from its old day table and holiday
+    list, then delete the day rows. SLAs with the same rows and holiday list share
+    one; SLAs with a link keep it.
     When it links any, managers get a one-time sidebar notice about the move.
     """
     linked = set(
@@ -27,12 +28,14 @@ def execute():
         if row.parent in slas and row.parent not in linked:
             days.setdefault(row.parent, []).append(row)
 
+    holiday_lists = get_old_holiday_lists()
     groups = {}
     for name in sorted(days):
-        groups.setdefault(get_day_rows(days[name]), []).append(name)
+        key = (get_day_rows(days[name]), holiday_lists.get(name))
+        groups.setdefault(key, []).append(name)
 
-    for names in groups.values():
-        record = make_working_hours(names[0], days[names[0]])
+    for (_, holiday_list), names in groups.items():
+        record = make_working_hours(names[0], days[names[0]], holiday_list)
         for name in names:
             # insert the row only: a full save would re-validate old SLAs
             sla = frappe.get_doc(DOCTYPE, name)
@@ -41,6 +44,17 @@ def execute():
     frappe.db.delete("HD Service Day", OLD_ROWS)
     if groups:
         frappe.db.set_single_value("HD Settings", "show_sla_working_hours_notice", 1)
+
+
+def get_old_holiday_lists() -> dict[str, str]:
+    """Each SLA's holiday list: model sync removed the field, but its column stays."""
+    if not frappe.db.has_column(DOCTYPE, "holiday_list"):
+        return {}
+    sla = frappe.qb.DocType(DOCTYPE)
+    rows = frappe.qb.from_(sla).select(sla.name, sla.holiday_list).run()
+    # a list deleted by raw SQL would fail the new record's link check
+    lists = set(frappe.get_all("HD Service Holiday List", pluck="name"))
+    return {name: holiday_list for name, holiday_list in rows if holiday_list in lists}
 
 
 def get_day_rows(rows: list[dict]) -> tuple:
@@ -59,7 +73,9 @@ def get_day_rows(rows: list[dict]) -> tuple:
     return tuple(sorted(days, key=lambda day: day[0]))
 
 
-def make_working_hours(sla_name: str, rows: list[dict]) -> str:
+def make_working_hours(
+    sla_name: str, rows: list[dict], holiday_list: str | None = None
+) -> str:
     # the name field holds 140 characters, and an SLA name can be that long too
     base = sla_name[: 140 - len(" hours 999")]
     name, number = f"{base} hours", 2
@@ -70,6 +86,7 @@ def make_working_hours(sla_name: str, rows: list[dict]) -> str:
             "doctype": "HD Working Hours",
             "working_hours_name": name,
             "color": "Gray",
+            "holiday_list": holiday_list,
             "hours": [{field: row.get(field) for field in DAY_FIELDS} for row in rows],
         }
     )

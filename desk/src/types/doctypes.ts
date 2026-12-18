@@ -265,8 +265,6 @@ export interface HDServiceLevelPriority extends ChildDocType {
 export interface HDServiceLevelAgreement extends DocType {
   /** Service Level Name: Data */
   service_level: string;
-  /** Holiday List: Link (HD Service Holiday List) */
-  holiday_list: string;
   /** Start Date: Date */
   start_date?: string;
   /** End Date: Date */

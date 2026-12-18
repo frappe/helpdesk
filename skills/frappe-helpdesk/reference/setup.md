@@ -44,7 +44,7 @@ frappectl -s <p> doc update "HD Agent" <user> --input agent.json   # {"working_h
 
 - The list replaces the agent's links. Send every record the agent keeps. An empty list means "Any time": the agent has no shift.
 - The agent works when any linked record works. A break counts as work for assignment: it stops only the SLA clock.
-- Agent shifts ignore the SLA's holiday list. On a holiday the SLA clock stops, but assignment still follows the shifts.
+- A record's `holiday_list` applies to shifts too. On a holiday of the list, the record's agents are off shift and get no new tickets.
 
 When the team's rule picks an agent (Round Robin, Load Balancing or Weighted Distribution), it ranks the team's agents in these steps. The first step that has an agent wins. Inside that step, the rule shares tickets out as usual.
 
@@ -60,7 +60,7 @@ HD Settings `enable_agent_shifts` (the "Enable agent shifts" switch in Settings 
 
 ## SLAs
 
-An SLA needs a holiday list. Create the list first:
+A Working Hours record can link a holiday list. Create the list first:
 
 ```json
 {
@@ -81,6 +81,7 @@ frappectl -s <p> doc create "HD Service Level Agreement" --input sla.json
 {
   "working_hours_name": "Office hours",
   "color": "Blue",
+  "holiday_list": "India 2026",
   "hours": [
     {"workday": "Monday", "start_time": "09:00:00", "end_time": "18:00:00", "break_start": "13:00:00", "break_end": "14:00:00"},
     {"workday": "Tuesday", "start_time": "09:00:00", "end_time": "18:00:00"}
@@ -92,7 +93,6 @@ frappectl -s <p> doc create "HD Service Level Agreement" --input sla.json
 {
   "service_level": "Acme Premium",
   "description": "Faster targets for Acme",
-  "holiday_list": "India 2026",
   "condition": "doc.customer == 'Acme'",
   "condition_json": "[[\"customer\", \"==\", \"Acme\"]]",
   "apply_sla_for_resolution": 1,

@@ -18,10 +18,10 @@ sla.append("working_hours", {"working_hours": "Morning"})
 sla.save()
 ```
 
-A script that read the day table reads the linked records' `hours` rows, or calls `sla.get_working_hours()` for the union the clock uses.
+A script that read the day table reads the linked records' `hours` rows, or calls `sla.get_intervals(day)` for the union the clock uses on that day.
 
 ## Consequences
 
 - A record that a policy or agent links cannot be deleted (Frappe's link check).
 - A script or API call that sends `support_and_resolution` has no effect, and a policy saved without `working_hours` fails.
-- Holidays stay on the policy, not on the record; agents' hours ignore them.
+- Holidays moved from the policy to the record (`holiday_list` on HD Working Hours). A holiday stops only the records that list it, for the SLA clock and for shifts alike: with India and UK hours on one policy, an Indian holiday leaves the UK hours running. The patch gives each record its policy's old list; policies with the same hours but different lists get one record each.

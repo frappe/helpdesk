@@ -14,7 +14,6 @@ export const slaData = ref({
   rank: 0,
   apply_sla_for_resolution: true,
   priorities: [],
-  holiday_list: "Default",
   default_priority: "",
   start_date: "",
   end_date: "",
@@ -36,8 +35,7 @@ export const resetSlaData = () => {
     rank: 0,
     apply_sla_for_resolution: true,
     priorities: [],
-    holiday_list: "Default",
-    default_priority: "",
+      default_priority: "",
     start_date: "",
     end_date: "",
     loading: false,
@@ -62,7 +60,6 @@ export const slaDataErrors = ref<SlaValidationErrors>({
   default_sla: "",
   apply_sla_for_resolution: "",
   priorities: "",
-  holiday_list: "",
   default_priority: "",
   start_date: "",
   end_date: "",
@@ -78,8 +75,7 @@ export const resetSlaDataErrors = () => {
     default_sla: "",
     apply_sla_for_resolution: "",
     priorities: "",
-    holiday_list: "",
-    default_priority: "",
+      default_priority: "",
     start_date: "",
     end_date: "",
     working_hours: "",
@@ -170,13 +166,6 @@ export function validateSlaData(
           } else {
             slaDataErrors.value.default_priority = "";
           }
-        }
-        break;
-      case "holiday_list":
-        if (!slaData.value.holiday_list) {
-          slaDataErrors.value.holiday_list = "Holiday list is required.";
-        } else {
-          slaDataErrors.value.holiday_list = "";
         }
         break;
       case "start_date":

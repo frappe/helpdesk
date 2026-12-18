@@ -128,14 +128,13 @@ def add_default_sla():
     sla_doc.append("priorities", high_priority)
     sla_doc.append("priorities", urgent_priority)
 
-    sla_doc.holiday_list = "Default"
-
     days = [
         {"workday": day, "start_time": "10:00:00", "end_time": "18:00:00"}
         for day in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
     ]
     sla_doc.append(
-        "working_hours", {"working_hours": make_working_hours(DEFAULT_SLA, days)}
+        "working_hours",
+        {"working_hours": make_working_hours(DEFAULT_SLA, days, "Default")},
     )
     sla_doc.insert()
 

@@ -5,13 +5,12 @@ import { createThrowawayAgent, openSettings, useAgentShifts } from "../../helper
 
 const WORKING_HOURS = "HD Working Hours";
 const SLA = "HD Service Level Agreement";
-const HOLIDAYS = "HD Service Holiday List";
 const PRIORITIES = ["Low", "Medium", "High", "Urgent"];
 
 usePersona("admin");
 useAgentShifts();
 
-// SLAs first: they link the working hours and the holiday lists.
+// SLAs first: they link the working hours.
 const created: { doctype: string; name: string }[] = [];
 
 test.afterEach(async ({ api }) => {
@@ -19,7 +18,7 @@ test.afterEach(async ({ api }) => {
   for (const agent of await agentNames(api)) {
     await api.update("HD Agent", agent, { is_active: 0, working_hours: [] });
   }
-  const order = [SLA, WORKING_HOURS, HOLIDAYS];
+  const order = [SLA, WORKING_HOURS];
   const records = created.splice(0).sort((a, b) => order.indexOf(a.doctype) - order.indexOf(b.doctype));
   for (const { doctype, name } of records) {
     if (await api.exists(doctype, { name })) await api.delete(doctype, name);
@@ -261,19 +260,10 @@ async function agentNames(api: Api) {
 }
 
 async function createSla(api: Api, workingHours: string[]) {
-  const holidayList = `E2E Holidays ${uid()}`;
-  created.push({ doctype: HOLIDAYS, name: holidayList });
-  await api.insert(HOLIDAYS, {
-    holiday_list_name: holidayList,
-    from_date: "2027-01-01",
-    to_date: "2027-12-31",
-    holidays: [{ holiday_date: "2027-01-26", description: "Republic Day", weekly_off: 0 }],
-  });
   const name = `E2E SLA ${uid()}`;
   created.push({ doctype: SLA, name });
   await api.insert(SLA, {
     service_level: name,
-    holiday_list: holidayList,
     enabled: 1,
     default_sla: 0,
     apply_sla_for_resolution: 1,

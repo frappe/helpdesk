@@ -69,6 +69,30 @@ class TestHDWorkingHours(IntegrationTestCase):
             get_working_hours([morning, evening], MONDAY), [(at(0, 8), at(1, 0))]
         )
 
+    def test_holiday_stops_only_its_record(self):
+        """India is off on Monday 6 January, so only UK works that day."""
+        holidays = frappe.get_doc(
+            {
+                "doctype": "HD Service Holiday List",
+                "holiday_list_name": unique_name("India"),
+                "from_date": "2025-01-01",
+                "to_date": "2025-12-31",
+                "holidays": [{"holiday_date": MONDAY, "description": "Test"}],
+            }
+        ).insert()
+        india = make_working_hours([("Monday", "08:00", "12:00")], insert=False)
+        india.holiday_list = holidays.name
+        india.insert()
+        uk = make_working_hours([("Monday", "14:00", "18:00")])
+
+        self.assertEqual(india.get_working_hours(MONDAY), [])
+        self.assertFalse(india.is_working(at(0, 9)))
+        self.assertEqual(
+            get_working_hours([india, uk], MONDAY), [(at(0, 14), at(0, 18))]
+        )
+        # the next Monday is no holiday
+        self.assertTrue(india.is_working(at(7, 9)))
+
     def test_permissions(self):
         manager = make_agent_manager()
         agent = create_agent(f"{unique_name('agent')}@example.com").name

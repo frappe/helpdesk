@@ -4,13 +4,16 @@ import { expect, test, uid, usePersona } from "../../helpers/fixtures";
 import { openSettings, useAgentShifts } from "../../helpers/settings";
 
 const WORKING_HOURS = "HD Working Hours";
+const HOLIDAYS = "HD Service Holiday List";
 
 usePersona("manager");
 useAgentShifts();
 
 const created: string[] = [];
-// SLA policies and holiday lists, deleted first since they link the working hours.
+// SLA policies, deleted first since they link the working hours.
 const linked: { doctype: string; name: string }[] = [];
+// Holiday lists, deleted last since the working hours link them.
+const holidayLists: string[] = [];
 
 test.afterEach(async ({ api }) => {
   for (const { doctype, name } of linked.splice(0)) {
@@ -19,6 +22,9 @@ test.afterEach(async ({ api }) => {
   for (const name of created.splice(0)) {
     if (await api.exists(WORKING_HOURS, { name })) await api.delete(WORKING_HOURS, name);
   }
+  for (const name of holidayLists.splice(0)) {
+    if (await api.exists(HOLIDAYS, { name })) await api.delete(HOLIDAYS, name);
+  }
 });
 
 // Settings has no entry point below 640px (MobileLayout mounts no SettingsModal), so "phone" is the narrowest width it opens at.
@@ -26,11 +32,14 @@ for (const [label, viewport] of [
   ["desktop", null],
   ["phone", { width: 640, height: 900 }],
 ] as const) {
-  test(`working hours are created with a color, edited, renamed and deleted (${label})`, async ({ page, api }) => {
+  test(`working hours are created with a color and holiday list, edited, renamed and deleted (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const name = `Evening ${uid()}`;
     const renamed = `${name} B`;
     created.push(name, renamed);
+    const holidayList = `E2E Holidays ${uid()}`;
+    holidayLists.push(holidayList);
+    await api.insert(HOLIDAYS, { holiday_list_name: holidayList, from_date: "2027-01-01", to_date: "2027-12-31" });
     await page.goto("/helpdesk/tickets");
     const dialog = await openSettings(page, "Working Hours");
 
@@ -38,6 +47,9 @@ for (const [label, viewport] of [
     await dialog.getByLabel("Name").fill(name);
     await dialog.getByRole("button", { name: "Color" }).click();
     await page.getByRole("menuitem", { name: "Violet" }).click();
+    await dialog.getByRole("region", { name: "Holidays" }).getByRole("button", { name: "No holidays" }).click();
+    await page.getByRole("combobox").or(page.getByPlaceholder(/Search/)).last().fill(holidayList);
+    await page.getByRole("option", { name: holidayList }).click();
 
     const workday = page.getByRole("dialog", { name: /workday/ });
     await rowMenu(page, tableRow(dialog, "Monday"), "Edit");
@@ -60,6 +72,7 @@ for (const [label, viewport] of [
     await expect.poll(() => api.exists(WORKING_HOURS, { name })).toBeTruthy();
     const saved = await api.get(WORKING_HOURS, name);
     expect(saved.color).toBe("Violet");
+    expect(saved.holiday_list).toBe(holidayList);
     expect(hoursOf(saved)).toEqual([
       ["Monday", "16:00:00", "0:00:00"],
       ["Tuesday", "9:00:00", "17:00:00"],
@@ -396,14 +409,10 @@ for (const [label, viewport] of [
 }
 
 async function createSla(api: Api, workingHours: string) {
-  const holidayList = `Holidays ${uid()}`;
-  linked.push({ doctype: "HD Service Holiday List", name: holidayList });
-  await api.insert("HD Service Holiday List", { holiday_list_name: holidayList, from_date: "2027-01-01", to_date: "2027-12-31" });
   const name = `SLA ${uid()}`;
   linked.unshift({ doctype: "HD Service Level Agreement", name });
   await api.insert("HD Service Level Agreement", {
     service_level: name,
-    holiday_list: holidayList,
     // Disabled, so it never applies to tickets other specs raise.
     enabled: 0,
     default_sla: 0,

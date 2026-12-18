@@ -86,6 +86,28 @@
             />
           </div>
         </section>
+        <hr class="my-8" />
+        <section class="flex flex-col gap-3" :aria-label="__('Holidays')">
+          <div class="flex flex-col gap-1">
+            <h2 class="text-md-semibold text-ink-gray-8">
+              {{ __("Holidays") }}
+            </h2>
+            <p class="text-p-sm text-ink-gray-6">
+              {{
+                __(
+                  "These hours do not work on the dates of this list: the SLA clock stops, and agents on these hours get no tickets. Edit the lists under Business Holidays."
+                )
+              }}
+            </p>
+          </div>
+          <Link
+            v-model="doc.holiday_list"
+            class="md:w-1/2"
+            doctype="HD Service Holiday List"
+            :placeholder="__('No holidays')"
+            :aria-label="__('Holiday list')"
+          />
+        </section>
         <template v-if="agentHours">
           <hr class="my-8" />
           <WorkingHoursAgents
@@ -169,6 +191,7 @@ import {
   toast,
 } from "frappe-ui";
 import { computed, onUnmounted, ref, watch } from "vue";
+import Link from "@/components/frappe-ui/Link.vue";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
 import SlaWorkDaysList from "../Sla/SlaWorkDaysList.vue";
 import WorkingHoursAgents from "./WorkingHoursAgents.vue";
@@ -203,6 +226,7 @@ const isNew = computed(() => !savedName.value);
 const doc = ref({
   working_hours_name: "",
   color: "Blue",
+  holiday_list: "",
   hours: WEEKDAYS.slice(0, 5).map(
     (workday): HoursRow => ({
       workday,
@@ -244,6 +268,7 @@ const record = createResource({
     doc.value = {
       working_hours_name: data.working_hours_name,
       color: data.color,
+      holiday_list: data.holiday_list || "",
       hours: data.hours,
     };
     initial.value = JSON.stringify(doc.value);
@@ -342,7 +367,11 @@ async function update(): Promise<string> {
   await call("frappe.client.set_value", {
     doctype: DOCTYPE,
     name: savedName.value,
-    fieldname: { color: doc.value.color, hours: doc.value.hours },
+    fieldname: {
+      color: doc.value.color,
+      holiday_list: doc.value.holiday_list,
+      hours: doc.value.hours,
+    },
   });
   const newName = doc.value.working_hours_name.trim();
   if (newName === savedName.value) return savedName.value;

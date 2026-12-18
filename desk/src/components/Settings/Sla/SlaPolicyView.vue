@@ -264,7 +264,7 @@
           </div>
         </div>
         <hr class="my-8" />
-        <SlaHolidays />
+        <SlaWorkSchedule />
       </div>
     </template>
   </SettingsLayoutBase>
@@ -303,7 +303,7 @@ import {
 } from "frappe-ui";
 import { inject, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import SlaAssignmentConditions from "./SlaAssignmentConditions.vue";
-import SlaHolidays from "./SlaHolidays.vue";
+import SlaWorkSchedule from "./SlaWorkSchedule.vue";
 import SlaPriorityList from "./SlaPriorityList.vue";
 import SlaStatusList from "./SlaStatusList.vue";
 import { disableSettingModalOutsideClick } from "../settingsModal";

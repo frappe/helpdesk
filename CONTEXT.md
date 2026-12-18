@@ -51,10 +51,10 @@ The Access shared by every Article in a Category and its Subcategories; Mixed wh
 
 **Break**: an optional pause inside a workday, such as lunch, set as a break start and end on that workday's row. A row has at most one break, which must sit strictly inside its working hours. The break is not working time: the SLA clock stops for it everywhere working hours apply, and a ticket raised during it is raised outside working hours. Open tickets pick up a new or changed break the next time they are updated.
 
-**Working Hours** (record): a named set of weekly hours, at most one row per weekday, each with an optional break (HD Working Hours). SLA policies and agents link to records, never copy them. An SLA policy links at least one record; its clock runs when any linked record works, each minus its own break, and stops on the policy's holidays. The policy has no day table any more (removed in ADR 0003): a script sets `working_hours` instead.
+**Working Hours** (record): a named set of weekly hours, at most one row per weekday, each with an optional break (HD Working Hours). SLA policies and agents link to records, never copy them. A record can link a holiday list: on its dates the record does not work. An SLA policy links at least one record; its clock runs when any linked record works, each minus its own break and its own holidays. The policy has no day table any more (removed in ADR 0003): a script sets `working_hours` instead.
 _Avoid_: shift (for the record), schedule, calendar
 
-**On shift**: an agent whose linked Working Hours work at this moment. Holidays do not apply: they stop only the SLA clock. A break counts as work: it stops only the SLA clock, not assignment. With agent shifts on, only on-shift and "Any time" agents who are Active (then Away) get new tickets.
+**On shift**: an agent whose linked Working Hours work at this moment. A record's holidays apply: on them its agents are off shift. A break counts as work: it stops only the SLA clock, not assignment. With agent shifts on, only on-shift and "Any time" agents who are Active (then Away) get new tickets.
 _Avoid_: online, available (those are Agent Status)
 
 **"Any time"**: an agent with no Working Hours linked. For assignment they count as on shift at every hour, in the same step as on-shift agents.

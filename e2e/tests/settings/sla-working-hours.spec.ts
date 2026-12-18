@@ -6,7 +6,6 @@ import { createThrowawayAgent, openSettings, useAgentShifts } from "../../helper
 
 const SLA = "HD Service Level Agreement";
 const WORKING_HOURS = "HD Working Hours";
-const HOLIDAYS = "HD Service Holiday List";
 const TICKET = "HD Ticket";
 const PRIORITIES = ["Low", "Medium", "High", "Urgent"];
 const WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -17,8 +16,8 @@ useAgentShifts();
 const created: { doctype: string; name: string }[] = [];
 
 test.afterEach(async ({ api }) => {
-  // Tickets link to SLAs, and SLAs link to working hours and holiday lists.
-  const order = [TICKET, SLA, WORKING_HOURS, HOLIDAYS];
+  // Tickets link to SLAs, and SLAs link to working hours.
+  const order = [TICKET, SLA, WORKING_HOURS];
   const records = created.splice(0).sort((a, b) => order.indexOf(a.doctype) - order.indexOf(b.doctype));
   for (const { doctype, name } of records) {
     if (await api.exists(doctype, { name })) await api.delete(doctype, name);
@@ -119,26 +118,6 @@ for (const [label, viewport] of [
     await expect(fresh.getByText("New working hours")).toBeVisible();
   });
 
-  test(`Back from a holiday list opened in the SLA form asks once (${label})`, async ({ page, api }) => {
-    if (viewport) await page.setViewportSize(viewport);
-    const record = await createWorkingHours(api, [["Wednesday", "09:00:00", "13:00:00"]]);
-    const sla = await createSla(api, [record]);
-    const holidayList = (await api.get(SLA, sla)).holiday_list as string;
-    await page.goto("/helpdesk/tickets");
-    const dialog = await openSettings(page, "SLA Policies");
-    await listRow(dialog, sla).getByText(sla, { exact: true }).click();
-    await dialog.getByRole("button", { name: holidayList }).click();
-    await page.locator("div.cursor-pointer").filter({ hasText: holidayList }).getByRole("button").click();
-    await dialog.getByLabel("Name").fill(`${holidayList} edited`);
-
-    await dialog.getByRole("button", { name: `${holidayList} edited` }).first().click();
-    await page.getByRole("button", { name: "Confirm" }).click();
-
-    await expect(page.getByText("Unsaved changes", { exact: true })).toBeHidden();
-    await expect(dialog.getByRole("group", { name: "Working hours" })).toBeVisible();
-    expect((await api.get(HOLIDAYS, holidayList)).holiday_list_name).toBe(holidayList);
-  });
-
   test(`working hours linked twice show once, and the picker leaves out picked ones (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const record = await createWorkingHours(api, [["Wednesday", "09:00:00", "13:00:00"]]);
@@ -231,19 +210,10 @@ async function createWorkingHours(api: Api, days: [string, string, string][]) {
 }
 
 async function createSla(api: Api, workingHours: string[], overrides: Record<string, unknown> = {}) {
-  const holidayList = `E2E Holidays ${uid()}`;
-  created.push({ doctype: HOLIDAYS, name: holidayList });
-  await api.insert(HOLIDAYS, {
-    holiday_list_name: holidayList,
-    from_date: "2027-01-01",
-    to_date: "2027-12-31",
-    holidays: [{ holiday_date: "2027-01-26", description: "Republic Day", weekly_off: 0 }],
-  });
   const name = `E2E SLA ${uid()}`;
   created.push({ doctype: SLA, name });
   await api.insert(SLA, {
     service_level: name,
-    holiday_list: holidayList,
     enabled: 1,
     default_sla: 0,
     apply_sla_for_resolution: 1,

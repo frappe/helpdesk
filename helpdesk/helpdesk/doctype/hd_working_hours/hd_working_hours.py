@@ -61,7 +61,9 @@ class HDWorkingHours(Document):
         return is_working([self], at)
 
     def get_intervals(self, day: date) -> list[tuple[datetime, datetime]]:
-        """This record's intervals on `day` without the break, not merged."""
+        """This record's intervals on `day` without the break, not merged; none on a holiday."""
+        if self.is_holiday(day):
+            return []
         midnight = datetime.combine(day, time())
         weekday = get_weekdays()[day.weekday()]
         return [
@@ -70,6 +72,14 @@ class HDWorkingHours(Document):
             if row.workday == weekday
             for start, end in row.get_working_intervals()
         ]
+
+    def is_holiday(self, day: date) -> bool:
+        if not self.holiday_list:
+            return False
+        holiday_list = frappe.get_cached_doc(
+            "HD Service Holiday List", self.holiday_list
+        )
+        return any(getdate(row.holiday_date) == day for row in holiday_list.holidays)
 
 
 def get_working_hours(

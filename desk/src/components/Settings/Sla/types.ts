@@ -5,7 +5,6 @@ export interface SlaValidationErrors {
   default_sla: string;
   apply_sla_for_resolution: string;
   priorities: string;
-  holiday_list: string;
   default_priority: string;
   start_date: string;
   end_date: string;

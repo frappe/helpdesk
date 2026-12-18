@@ -13,7 +13,7 @@ usePersona("admin");
 const created: { doctype: string; name: string }[] = [];
 
 test.afterEach(async ({ api }) => {
-  // SLAs link to holiday lists and working hours, so they go first.
+  // SLAs link to working hours, so they go first.
   const records = created.splice(0);
   const ordered = [...records.filter((r) => r.doctype === SLA), ...records.filter((r) => r.doctype !== SLA)];
   for (const { doctype, name } of ordered) {
@@ -23,7 +23,7 @@ test.afterEach(async ({ api }) => {
 
 test("an SLA is disabled, duplicated and deleted from the policy list", async ({ page, api }) => {
   const hours = await createWorkingHours(api, "Blue", [["Monday", "09:00:00", "17:00:00"]]);
-  const sla = await createSla(api, await createHolidayList(api), [hours]);
+  const sla = await createSla(api, [hours]);
   const copy = `${sla} (Copy)`;
   created.push({ doctype: SLA, name: copy });
   await page.goto("/helpdesk/tickets");
@@ -49,12 +49,10 @@ test("an SLA is disabled, duplicated and deleted from the policy list", async ({
   await expect(listRow(dialog, sla)).toBeVisible();
 });
 
-test("an SLA's targets, working hours and holiday list are edited and saved", async ({ page, api }) => {
-  const firstList = await createHolidayList(api);
-  const secondList = await createHolidayList(api);
+test("an SLA's targets and working hours are edited and saved", async ({ page, api }) => {
   const morning = await createWorkingHours(api, "Blue", [["Monday", "08:00:00", "17:00:00"]]);
   const evening = await createWorkingHours(api, "Violet", [["Monday", "16:00:00", "00:00:00"]]);
-  const sla = await createSla(api, firstList, [morning]);
+  const sla = await createSla(api, [morning]);
   await page.goto("/helpdesk/tickets");
   let dialog = await openSettings(page, "SLA Policies");
   await listRow(dialog, sla).getByText(sla, { exact: true }).click();
@@ -77,12 +75,13 @@ test("an SLA's targets, working hours and holiday list are edited and saved", as
   await page.getByRole("menuitem", { name: evening }).click();
   await expectBars(dialog, [`${morning} · 08:00–17:00`, `${evening} · 16:00–00:00`]);
 
-  await dialog.getByRole("button", { name: firstList, exact: true }).click();
-  await page.getByText(secondList, { exact: true }).click();
-  await page.keyboard.press("Escape");
+  // Holidays live on the working hours now, not on the policy.
+  await expect(dialog.getByText("Holiday list", { exact: true })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
 
-  await expect.poll(async () => (await api.get(SLA, sla)).holiday_list).toBe(secondList);
+  await expect
+    .poll(async () => (await api.get(SLA, sla)).working_hours.map((row) => row.working_hours))
+    .toEqual([morning, evening]);
   const saved = await api.get(SLA, sla);
   expect(saved.working_hours.map((row) => row.working_hours)).toEqual([morning, evening]);
   const byPriority = Object.fromEntries(saved.priorities.map((row) => [row.priority, row]));
@@ -95,7 +94,6 @@ test("an SLA's targets, working hours and holiday list are edited and saved", as
   await listRow(dialog, sla).getByText(sla, { exact: true }).click();
   await expect(dialog.getByRole("group", { name: "Working hours" })).toContainText(`${morning}${evening}`);
   await expectBars(dialog, [`${morning} · 08:00–17:00`, `${evening} · 16:00–00:00`]);
-  await expect(dialog.getByRole("button", { name: secondList, exact: true })).toBeVisible();
 });
 
 // Settings has no entry point below 640px (MobileLayout mounts no SettingsModal), so "phone" is the narrowest width it opens at.
@@ -105,9 +103,8 @@ for (const [label, viewport] of [
 ] as const) {
   test(`the SLA list has no working hours column, and the form needs at least one (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
-    const holidays = await createHolidayList(api);
     const hours = await createWorkingHours(api, "Teal", [["Wednesday", "09:00:00", "13:00:00"]]);
-    const linked = await createSla(api, holidays, [hours]);
+    const linked = await createSla(api, [hours]);
     await page.goto("/helpdesk/tickets");
     const dialog = await openSettings(page, "SLA Policies");
 
@@ -281,12 +278,11 @@ async function createWorkingHours(api: Api, color: string, days: [string, string
   return saved.name as string;
 }
 
-async function createSla(api: Api, holidayList: string, workingHours: string[]) {
+async function createSla(api: Api, workingHours: string[]) {
   const name = `E2E SLA ${uid()}`;
   created.push({ doctype: SLA, name });
   await api.insert(SLA, {
     service_level: name,
-    holiday_list: holidayList,
     enabled: 1,
     default_sla: 0,
     apply_sla_for_resolution: 1,

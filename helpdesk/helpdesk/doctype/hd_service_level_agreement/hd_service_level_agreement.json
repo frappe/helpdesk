@@ -30,8 +30,7 @@
   "column_break_baqo",
   "ticket_reopen_status",
   "working_hours_section",
-  "working_hours",
-  "holiday_list"
+  "working_hours"
  ],
  "fields": [
   {
@@ -45,18 +44,11 @@
    "unique": 1
   },
   {
-   "description": "The clock runs when any linked record works, except on holidays.",
+   "description": "The clock runs when any linked record works. Each record's holiday list stops it on its holidays.",
    "fieldname": "working_hours",
    "fieldtype": "Table MultiSelect",
    "label": "Working Hours",
    "options": "HD SLA Working Hours",
-   "reqd": 1
-  },
-  {
-   "fieldname": "holiday_list",
-   "fieldtype": "Link",
-   "label": "Holiday List",
-   "options": "HD Service Holiday List",
    "reqd": 1
   },
   {
@@ -90,7 +82,7 @@
   {
    "fieldname": "working_hours_section",
    "fieldtype": "Section Break",
-   "label": "Work Schedule and Holidays"
+   "label": "Work Schedule"
   },
   {
    "fieldname": "priorities",
@@ -191,7 +183,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-15 21:00:00.000000",
+ "modified": "2026-12-18 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
  "name": "HD Service Level Agreement",

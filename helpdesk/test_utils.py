@@ -5,7 +5,7 @@ import random
 import sys
 import unittest
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, time
 from typing import Any, Iterator
 from unittest.mock import MagicMock, patch
 
@@ -22,6 +22,7 @@ from frappe.utils import (
     add_to_date,
     get_email_address,
     get_user_by_email,
+    get_weekdays,
     getdate,
     now_datetime,
     random_string,
@@ -70,9 +71,14 @@ def make_new_sla():
     condition = "doc.priority in ['High', 'Urgent', 'Low']"
     sla_doc = make_sla(SLA_PRIORITY_NAME, condition)
     sla_doc = sla_doc.reload()
-    sla_doc.holiday_list = TEST_HOLIDAY_LIST_NAME
     # the default SLA's hours (Mon-Fri 10:00-18:00); a rerun's insert adds them again
     sla_doc.working_hours = sla_doc.working_hours[:1]
+    frappe.db.set_value(
+        "HD Working Hours",
+        sla_doc.working_hours[0].working_hours,
+        "holiday_list",
+        TEST_HOLIDAY_LIST_NAME,
+    )
 
     low_priority = frappe.get_doc(
         {
@@ -1783,11 +1789,12 @@ def set_sla_working_hours(sla, links):
     return sla
 
 
-def make_working_hours_from_rows(rows, name=None):
+def make_working_hours_from_rows(rows, name=None, holiday_list=None):
     return frappe.get_doc(
         {
             "doctype": "HD Working Hours",
             "working_hours_name": name or f"Shift {frappe.generate_hash(length=8)}",
+            "holiday_list": holiday_list,
             "hours": rows,
         }
     ).insert()
@@ -1807,8 +1814,8 @@ def add_old_sla_day_rows(sla_name: str, rows: list[dict]):
         ).db_insert()
 
 
-def get_sla_before_patch(name: str):
-    """The policy with the clock it had before the patch: one interval list per day row."""
+def get_sla_before_patch(name: str, holiday_list: str | None):
+    """The policy with the clock it had before the patch: its day rows, off on its holidays."""
     sla = frappe.get_doc("HD Service Level Agreement", name)
     rows = frappe.get_all(
         "HD Service Day", filters={**OLD_ROWS, "parent": name}, fields=DAY_FIELDS
@@ -1819,7 +1826,27 @@ def get_sla_before_patch(name: str):
         ).get_working_intervals()
         for row in rows
     }
-    sla.get_working_hours = lambda: week
+    holidays = (
+        {
+            getdate(row.holiday_date)
+            for row in frappe.get_doc("HD Service Holiday List", holiday_list).holidays
+        }
+        if holiday_list
+        else set()
+    )
+
+    def get_intervals(day):
+        if day in holidays:
+            return []
+        midnight = datetime.combine(day, time())
+        weekday = get_weekdays()[day.weekday()]
+        return [
+            (midnight + start, midnight + end) for start, end in week.get(weekday, [])
+        ]
+
+    sla.get_intervals = get_intervals
+    # the patch deleted the links, and the clock refuses a policy without any
+    sla.get_linked_hours = lambda: ["old day rows"]
     return sla
 
 
