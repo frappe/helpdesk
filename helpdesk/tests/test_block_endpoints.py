@@ -32,3 +32,8 @@ class TestBlockEndpoints(IntegrationTestCase):
     def test_v2_document_routes_stay_blocked(self) -> None:
         with self.assertRaises(frappe.PermissionError):
             self.call("/api/v2/document/HD Ticket")
+
+    def test_the_portal_exports_through_the_helpdesk_wrapper(self) -> None:
+        self.call("/api/method/helpdesk.helpdesk.doctype.hd_ticket.api.export_tickets")
+        with self.assertRaises(frappe.PermissionError):
+            self.call("/api/method/frappe.desk.reportview.export_query")

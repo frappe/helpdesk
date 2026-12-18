@@ -4,7 +4,7 @@ from frappe.realtime import has_permission as frappe_has_permission
 from helpdesk.utils import is_agent
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def has_permission(doctype: str, name: str, ptype: str = "read") -> bool:
     """Socket room-join gate (doc_subscribe / doc_open / doctype_subscribe).
 

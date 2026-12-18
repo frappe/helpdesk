@@ -9,7 +9,7 @@ from helpdesk.utils import check_permissions, get_customers, is_agent
 DOCTYPE_TEMPLATE = "HD Ticket Template"
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_one(name: str):
     """A ticket template's about text, description template, fields and form script.
     For the new-ticket form. Portal customers get the customer field scoped to
