@@ -509,8 +509,13 @@ class TestSLAWorkingHours(IntegrationTestCase):
         add_old_rows(f"{prefix} deleted", day_rows("09:00:00", "10:00:00"))
         slas = (weekday, breaks, holiday)
         before = [self.due_dates(get_old_sla(name)) for name in slas]
+        frappe.db.set_single_value("HD Settings", "show_sla_working_hours_notice", 0)
 
         link_sla_working_hours.execute()
+        # managers of a migrated site learn where the hours went
+        self.assertTrue(
+            frappe.db.get_single_value("HD Settings", "show_sla_working_hours_notice")
+        )
         records = frappe.db.count("HD Working Hours")
         link_sla_working_hours.execute()
         self.assertEqual(frappe.db.count("HD Working Hours"), records)

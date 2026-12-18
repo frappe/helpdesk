@@ -11,6 +11,7 @@ def execute():
     """
     Link each SLA to an HD Working Hours copied from its old day table, then delete
     the day rows. SLAs with the same rows share one; SLAs with a link keep it.
+    When it links any, managers get a one-time sidebar notice about the move.
     """
     linked = set(
         frappe.get_all(
@@ -38,6 +39,8 @@ def execute():
             sla.append("working_hours", {"working_hours": record}).db_insert()
 
     frappe.db.delete("HD Service Day", OLD_ROWS)
+    if groups:
+        frappe.db.set_single_value("HD Settings", "show_sla_working_hours_notice", 1)
 
 
 def get_day_rows(rows: list[dict]) -> tuple:

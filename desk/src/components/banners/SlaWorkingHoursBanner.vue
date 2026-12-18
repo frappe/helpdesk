@@ -1,0 +1,65 @@
+<template>
+  <SidebarBanner
+    v-model:open="open"
+    banner="sla_working_hours"
+    :title="__('SLA update')"
+    :description="__('SLA working hours are now Working Hours')"
+    :dialog-title="__('SLA working hours are now Working Hours')"
+    :is-sidebar-collapsed="isSidebarCollapsed"
+  >
+    <div
+      v-for="section in SECTIONS"
+      :key="section.title"
+      class="flex flex-col gap-1"
+    >
+      <div class="font-medium text-ink-gray-9">{{ section.title }}</div>
+      <p>{{ section.text }}</p>
+    </div>
+    <Button
+      class="w-fit"
+      :label="__('Open Working Hours')"
+      @click="openWorkingHours"
+    />
+  </SidebarBanner>
+</template>
+
+<script setup lang="ts">
+import { __ } from "@/translation";
+import { ref } from "vue";
+import {
+  setActiveSettingsTab,
+  showSettingsModal,
+} from "../Settings/settingsModal";
+import SidebarBanner from "./SidebarBanner.vue";
+
+defineProps<{ isSidebarCollapsed: boolean }>();
+
+const SECTIONS = [
+  {
+    title: __("What changed"),
+    text: __(
+      "Working hours are no longer set inside each SLA policy. You set them once in Settings › Working Hours, with an optional break per day. An SLA policy links one or more of them."
+    ),
+  },
+  {
+    title: __("Updated for you"),
+    text: __(
+      "We copied the days of each SLA policy into a Working Hours record named after the policy. Policies with the same days share one record. Your due times stay the same."
+    ),
+  },
+  {
+    title: __("To enable this feature"),
+    text: __(
+      "Give your agents their working hours in Settings › Agents. Then turn on Enable agent shifts in Settings › General. New tickets then go only to agents on shift."
+    ),
+  },
+];
+
+const open = ref(false);
+
+function openWorkingHours() {
+  open.value = false;
+  setActiveSettingsTab("Working Hours");
+  showSettingsModal.value = true;
+}
+</script>

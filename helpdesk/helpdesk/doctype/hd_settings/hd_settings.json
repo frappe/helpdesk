@@ -85,6 +85,7 @@
   "show_customer_portal_permission_notice",
   "show_ticket_field_permission_notice",
   "show_ticket_source_notice",
+  "show_sla_working_hours_notice",
   "column_break_hjfh",
   "search_tab",
   "name_weight",
@@ -196,6 +197,13 @@
    "fieldtype": "Check",
    "hidden": 1,
    "label": "Show Ticket Source Notice"
+  },
+  {
+   "default": "0",
+   "fieldname": "show_sla_working_hours_notice",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Show SLA Working Hours Notice"
   },
   {
    "fieldname": "column_break_hjfh",
@@ -712,7 +720,7 @@
  "grid_page_length": 50,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-17 12:00:00.000000",
+ "modified": "2026-12-18 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
  "name": "HD Settings",

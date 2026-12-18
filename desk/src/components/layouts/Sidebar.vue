@@ -25,6 +25,10 @@
           v-if="isBannerVisible('ticket_source')"
           :isSidebarCollapsed="isCollapsed"
         />
+        <SlaWorkingHoursBanner
+          v-if="isBannerVisible('sla_working_hours')"
+          :isSidebarCollapsed="isCollapsed"
+        />
       </div>
       <SidebarItem
         v-if="canSendTrialFeedback"
@@ -71,6 +75,7 @@ import {
 import CustomerPortalPermissionBanner from "@/components/banners/CustomerPortalPermissionBanner.vue";
 import TicketFieldPermissionBanner from "@/components/banners/TicketFieldPermissionBanner.vue";
 import TicketSourceBanner from "@/components/banners/TicketSourceBanner.vue";
+import SlaWorkingHoursBanner from "@/components/banners/SlaWorkingHoursBanner.vue";
 import AvailabilityDialog from "@/components/AvailabilityDialog.vue";
 import ShortcutsModal from "@/components/modals/ShortcutsModal.vue";
 import TrialFeedbackModal from "@/components/modals/TrialFeedbackModal.vue";
