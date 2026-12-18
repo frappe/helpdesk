@@ -182,7 +182,7 @@ export function useAgentHours() {
 /** Active agents per record name, counted on the server; records with none are left out. */
 export function useAgentCounts() {
   return createResource<Record<string, number>>({
-    url: "helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours.agent_counts",
+    url: "helpdesk.api.working_hours.agent_counts",
     cache: ["WorkingHoursAgentCounts"],
     auto: true,
   });
@@ -225,7 +225,7 @@ export async function setAgentWorkingHours(agent: AgentHours, names: string[]) {
   setLinked(Boolean(added));
   try {
     await call(
-      "helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours.update_agents",
+      "helpdesk.api.working_hours.update_agents",
       added
         ? { working_hours: record, add: [agent.name] }
         : { working_hours: record, remove: [agent.name] }

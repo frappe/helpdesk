@@ -194,7 +194,7 @@ for (const [label, viewport] of [
       await expect(add).toBeHidden();
 
       let failed = false;
-      await page.route(/hd_working_hours\.update_agents/, (route) => {
+      await page.route(/working_hours\.update_agents/, (route) => {
         if (failed) return route.fallback();
         failed = true;
         const message = JSON.stringify({ message: "Agents not saved" });

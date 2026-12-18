@@ -7,10 +7,9 @@ import frappe
 from frappe.model.rename_doc import rename_doc
 from frappe.tests import IntegrationTestCase
 
+from helpdesk.api.working_hours import agent_counts, update_agents
 from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
-    agent_counts,
     get_working_hours,
-    update_agents,
 )
 from helpdesk.test_utils import (
     create_agent,

@@ -306,10 +306,10 @@ async function saveMembers(
   name: string,
   changes: { add: string[]; remove: string[] }
 ) {
-  await call(
-    "helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours.update_agents",
-    { working_hours: name, ...changes }
-  );
+  await call("helpdesk.api.working_hours.update_agents", {
+    working_hours: name,
+    ...changes,
+  });
   await agentHours.value?.reload();
   editedMembers.value = null;
 }
