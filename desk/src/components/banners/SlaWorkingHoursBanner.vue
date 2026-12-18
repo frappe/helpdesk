@@ -2,7 +2,7 @@
   <SidebarBanner
     v-model:open="open"
     banner="sla_working_hours"
-    :title="__('SLA update')"
+    :title="__('Update on SLAs')"
     :description="__('SLA working hours are now Working Hours')"
     :dialog-title="__('SLA working hours are now Working Hours')"
     :is-sidebar-collapsed="isSidebarCollapsed"
