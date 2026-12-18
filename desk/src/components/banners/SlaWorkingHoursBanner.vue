@@ -55,7 +55,7 @@ const SECTIONS = [
   {
     title: __("Updated for you"),
     text: __(
-      "We copied the days and holiday list of each SLA policy into a Working Hours record named after the policy. Policies with the same days and holiday list share one record. Your due times stay the same."
+      "We copied the days and holiday list of each SLA policy into a Working Hours record. Policies with the same days and holiday list share one record. We named each record after one of its policies, so you may want to rename it, for example to "Weekdays 9–5". Your due times stay the same."
     ),
   },
   {

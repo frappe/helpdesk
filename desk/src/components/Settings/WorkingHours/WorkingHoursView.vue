@@ -117,7 +117,7 @@
                   <p class="text-p-sm text-ink-gray-6">
                     {{
                       __(
-                        "These hours do not work on the dates of this list: the SLA clock stops, and agents on these hours get no tickets. Edit the lists under Business Holidays."
+                        "On these dates, the SLA clock stops and agents on these hours get no new tickets."
                       )
                     }}
                   </p>
