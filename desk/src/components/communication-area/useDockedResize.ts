@@ -151,8 +151,7 @@ export function useDockedResize(options: {
       drag.isClosed = isShut;
       isShut ? onCollapse() : onReopen();
     }
-    // 0 means natural height, so a reopening drag holds 1px
-    if (!isShut) dockedHeight.value = Math.max(clampBodyHeight(next), 1);
+    if (!isShut) dockedHeight.value = clampBodyHeight(next);
   });
   useEventListener(window, "pointerup", stopDockedResize);
   useEventListener(window, "pointercancel", stopDockedResize);
