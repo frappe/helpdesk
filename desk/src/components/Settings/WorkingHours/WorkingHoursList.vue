@@ -21,16 +21,21 @@
     </template>
     <!-- Coverage shows agents on shift, so it goes with the agents -->
     <template v-if="counts || timezone" #header-bottom>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-4">
         <TabButtons v-if="counts" v-model="tab" :options="tabs" class="w-fit" />
-        <span
+        <Tooltip
           v-if="timezone"
-          class="ms-auto flex items-center gap-1.5 text-sm text-ink-gray-5"
-          :title="__('The hours are in this time zone')"
+          :text="__('All times are in the site\'s timezone')"
         >
-          <LucideGlobe class="size-4 shrink-0" />
-          {{ timezone }}
-        </span>
+          <!-- focusable, so the keyboard also shows the tooltip -->
+          <span
+            tabindex="0"
+            class="flex items-center gap-1.5 rounded-2 text-sm text-ink-gray-5 outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+          >
+            <LucideGlobe class="size-4 shrink-0" />
+            {{ timezone }}
+          </span>
+        </Tooltip>
       </div>
     </template>
     <template #content>
@@ -158,6 +163,7 @@ import {
   LoadingIndicator,
   TabButtons,
   toast,
+  Tooltip,
 } from "frappe-ui";
 import { computed } from "vue";
 import LucideGlobe from "~icons/lucide/globe";
