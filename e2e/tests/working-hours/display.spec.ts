@@ -135,6 +135,9 @@ for (const [label, viewport] of [
     const sunday = (await chart.locator('[data-day="Sunday"]').boundingBox())!;
     const first = (await chart.locator("[data-legend]").first().boundingBox())!;
     expect(first.y).toBeGreaterThanOrEqual(sunday.y + sunday.height);
+    // the chart scrolls only sideways
+    const box = chart.locator(".overflow-x-auto");
+    expect(await box.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
   });
 
   test(`a record named "new" opens as that record (${label})`, async ({ page, api }) => {

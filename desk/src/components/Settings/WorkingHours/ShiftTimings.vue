@@ -6,9 +6,10 @@
     <h2 class="text-base-medium text-ink-gray-8">
       {{ __("Shift timings") }}
     </h2>
-    <!-- below 36rem the bars scroll sideways; the day names stay in place -->
+    <!-- below 36rem the bars scroll sideways; the day names stay in place.
+         pb-1 holds the last day name's -my-1, so the box never scrolls up and down -->
     <div ref="scroller" class="overflow-x-auto">
-      <div ref="chart" class="flex min-w-[36rem] flex-col gap-1.5 pt-0.5">
+      <div ref="chart" class="flex min-w-[36rem] flex-col gap-1.5 pb-1 pt-0.5">
         <div class="relative ms-12 h-4 text-xs text-ink-gray-5">
           <span
             v-for="hour in TICKS"
