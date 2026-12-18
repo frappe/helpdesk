@@ -43,6 +43,8 @@ for (const [viewport, size] of [
       const banner = page.getByText("Via Customer Portal field is now called Source");
       await expect(banner).toBeVisible();
 
+      // the folded notice stack shows only the title row until hovered
+      await page.getByText("Fieldname changed", { exact: true }).hover();
       await page.getByRole("button", { name: "Learn more" }).click();
       const dialog = page.getByRole("dialog", { name: "Via Customer Portal is now Source" });
       await expect(dialog.getByRole("link", { name: script })).toHaveAttribute(

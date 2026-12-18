@@ -897,7 +897,7 @@ class HDTicket(Document, CustomerEditController):
 
         return communication.name
 
-    @frappe.whitelist()
+    @frappe.whitelist(allow_website_user=True)
     # flake8: noqa
     def create_communication_via_contact(
         self,

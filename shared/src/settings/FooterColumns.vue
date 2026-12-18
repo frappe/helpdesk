@@ -61,9 +61,9 @@
           </template>
           <template #footer>
             <Button
-              variant="outline"
+              variant="ghost"
               icon-left="lucide-plus"
-              class="border-dashed"
+              class="border border-dashed border-outline-gray-2"
               :label="__('Add link')"
               @click="editing = { column }"
             />
