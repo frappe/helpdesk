@@ -278,7 +278,7 @@ const columns = computed(() =>
   workingHoursList.value ? "md:grid-cols-[minmax(0,1fr)_15rem_1.75rem]" : ""
 );
 
-/** Active agents by name; a member missing here shows no pills. */
+/** Agents by name; a member missing here shows no pills. */
 const agentOf = computed(() =>
   Object.fromEntries(
     (agentHours.value?.data || []).map((agent) => [agent.name, agent])

@@ -162,7 +162,7 @@ export interface AgentHours {
   working_hours: { working_hours: string }[];
 }
 
-/** Active agents with their linked records; one cached resource shared by every caller. */
+/** Agents, inactive ones too, with their linked records; one cached resource shared by every caller. */
 export function useAgentHours() {
   return createListResource({
     doctype: "HD Agent",
@@ -173,7 +173,6 @@ export function useAgentHours() {
       "user.email",
       { working_hours: ["working_hours"] },
     ],
-    filters: { is_active: 1 },
     cache: ["AgentWorkingHours"],
     orderBy: "agent_name asc",
     // Loads at most 999 agents: past that, counts and coverage leave the rest out.
