@@ -49,13 +49,13 @@ const SECTIONS = [
   {
     title: __("What changed"),
     text: __(
-      "Working hours are no longer set inside each SLA policy. You set them once in Settings › Working Hours, with an optional break per day. An SLA policy links one or more of them."
+      "Working hours and holiday lists are no longer set inside each SLA policy. You set them once in Settings › Working Hours, with an optional break per day. An SLA policy links one or more of them."
     ),
   },
   {
     title: __("Updated for you"),
     text: __(
-      "We copied the days of each SLA policy into a Working Hours record named after the policy. Policies with the same days share one record. Your due times stay the same."
+      "We copied the days and holiday list of each SLA policy into a Working Hours record named after the policy. Policies with the same days and holiday list share one record. Your due times stay the same."
     ),
   },
   {
