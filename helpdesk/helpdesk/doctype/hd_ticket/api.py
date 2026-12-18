@@ -15,6 +15,11 @@ from helpdesk.api.ticket_analytics import user_ids
 from helpdesk.helpdesk.doctype.hd_form_script.hd_form_script import get_form_script
 from helpdesk.helpdesk.doctype.hd_settings.helpers import get_rendered_banner_msg
 from helpdesk.helpdesk.doctype.hd_ticket.ticket_origin import TICKET_ORIGIN_FIELDS
+from helpdesk.helpdesk.doctype.hd_ticket_task.hd_ticket_task import (
+    get_open_tasks,
+    is_ticket_resolved,
+    move_tasks_to_ticket,
+)
 from helpdesk.integrations.whatsapp.outgoing import get_first_agent_reply_on
 from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
 from helpdesk.ticket_fields import TicketFields
@@ -310,6 +315,14 @@ def merge_ticket(source: str, target: str):
         frappe.throw(_("Ticket #{0} is already merged").format(source))
     for name in (source, target):
         frappe.has_permission("HD Ticket", "write", doc=name, throw=True)
+    # a resolved ticket's tasks are locked, so open tasks moved there would be stuck
+    if is_ticket_resolved(target) and get_open_tasks(source):
+        frappe.throw(
+            _("Reopen ticket #{0} first: #{1} has open tasks to move to it.").format(
+                target, source
+            ),
+            title=_("Ticket is resolved"),
+        )
     if WHATSAPP_SOURCE in frappe.get_all(
         "HD Ticket", filters={"name": ("in", (source, target))}, pluck="source"
     ):
@@ -339,6 +352,9 @@ def merge_ticket(source: str, target: str):
         pluck="name",
     )
     duplicate_list_retain_timestamp("File", source_attachments, target, controller)
+
+    # before closing the source, so the open-tasks guard sees none left on it
+    move_tasks_to_ticket(source, target)
 
     doc = frappe.get_doc("HD Ticket", source)
 

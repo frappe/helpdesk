@@ -28,6 +28,29 @@
         </div>
         <Switch v-model="settingsData.enableCommentReactions" />
       </div>
+      <div class="flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-6">
+          <div class="flex flex-col gap-1">
+            <span class="text-base-medium text-ink-gray-8">{{
+              __("Allow resolving tickets with open tasks")
+            }}</span>
+            <span class="text-p-sm text-ink-gray-6">{{
+              __(
+                "Agents can resolve or close a ticket while some of its tasks are not done. They will be asked to confirm."
+              )
+            }}</span>
+          </div>
+          <Switch v-model="settingsData.allowResolutionWithOpenTasks" />
+        </div>
+        <Alert
+          :title="__('When this setting is off')"
+          :description="
+            __(
+              'A ticket cannot move to a status in the Resolved category, such as Resolved or Closed, until every task is done or canceled.'
+            )
+          "
+        />
+      </div>
       <div>
         <div class="flex items-center justify-between">
           <div class="flex flex-col gap-1">
@@ -263,6 +286,7 @@ import { useTicketStatusStore } from "@/stores/ticketStatus";
 import { HDSettingsSymbol } from "@/types";
 import { HDTicketStatus } from "@/types/doctypes";
 import {
+  Alert,
   Checkbox,
   createListResource,
   createResource,

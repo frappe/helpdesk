@@ -1295,6 +1295,21 @@ def get_number_cards(agent: str, from_date: str, to_date: str) -> dict[str, dict
     return {card["title"]: card for card in cards}
 
 
+def make_ticket_task(ticket: str, title: str = "Test Task", **fields: Any) -> Document:
+    """Create an HD Ticket Task on `ticket`; `fields` sets any other task field."""
+    return frappe.get_doc(
+        {"doctype": "HD Ticket Task", "ticket": ticket, "title": title, **fields}
+    ).insert()
+
+
+def resolve_ticket(ticket: Document) -> None:
+    """Move `ticket` to Resolved, skipping the open-tasks guard so it works with open tasks."""
+    ticket.reload()
+    ticket.status = "Resolved"
+    ticket.flags.ignore_task_check = True
+    ticket.save()
+
+
 WHATSAPP_PACKAGE = "helpdesk.integrations.whatsapp"
 WHATSAPP_GET_MESSAGES = "helpdesk.integrations.whatsapp.api.get_messages"
 

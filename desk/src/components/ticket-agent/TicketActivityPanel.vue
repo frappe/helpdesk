@@ -20,7 +20,14 @@
             :value="tab.value"
             :label="tab.label"
             :icon-left="tab.iconLeft"
-          />
+          >
+            <template
+              v-if="tab.value === 'task' && ticketTasks.open.value"
+              #suffix
+            >
+              <Badge :label="String(ticketTasks.open.value)" size="sm" />
+            </template>
+          </TabTrigger>
         </TabList>
         <TicketCallActions v-if="activeTab === 'call'" />
       </div>
@@ -31,6 +38,7 @@
         class="min-h-0 flex-1 flex-col overflow-auto data-[state=active]:flex"
       >
         <TicketAnalyticsTab v-if="tab.value === 'analytics'" />
+        <TicketTasksTab v-else-if="tab.value === 'task'" />
         <WhatsAppConversation
           v-else-if="tab.value === 'whatsapp'"
           :whatsapp="whatsapp"
@@ -64,17 +72,22 @@
 import CommunicationArea from "@/components/communication-area/CommunicationArea.vue";
 import { ActivityIcon, CommentIcon, PhoneIcon } from "@/components/icons";
 import TicketAnalyticsTab from "@/components/ticket-agent/analytics/TicketAnalyticsTab.vue";
+import TicketTasksTab from "@/components/ticket-agent/tasks/TicketTasksTab.vue";
 import TicketCallActions from "@/components/ticket/TicketCallActions.vue";
 import { withConversationTab } from "@/components/whatsapp/conversationTab";
 import { useTicketWhatsApp } from "@/components/whatsapp/useTicketWhatsApp";
 import WhatsAppConversation from "@/components/whatsapp/WhatsAppConversation.vue";
 import { useActiveTabManager } from "@/composables/useActiveTabManager";
 import { reloadTicketFeed } from "@/composables/useTicket";
+import {
+  TicketTasksSymbol,
+  useTicketTasks,
+} from "@/composables/useTicketTasks";
 import { useTelephonyStore } from "@/stores/telephony";
 import { __ } from "@/translation";
 import { TabObject, TicketSymbol } from "@/types";
 import { useElementSize } from "@vueuse/core";
-import { TabList, TabPanel, TabTrigger, Tabs } from "frappe-ui";
+import { Badge, TabList, TabPanel, TabTrigger, Tabs } from "frappe-ui";
 import { storeToRefs } from "pinia";
 import {
   computed,
@@ -82,14 +95,20 @@ import {
   inject,
   nextTick,
   onBeforeUnmount,
+  provide,
   ref,
   useTemplateRef,
   watch,
 } from "vue";
 import LucideChartNoAxesColumn from "~icons/lucide/chart-no-axes-column";
+import LucideListChecks from "~icons/lucide/list-checks";
 import TicketTimeline from "./timeline/TicketTimeline.vue";
 
 const ticket = inject(TicketSymbol)!;
+const ticketTasks = useTicketTasks(
+  computed(() => String(ticket.value.doc?.name || ""))
+);
+provide(TicketTasksSymbol, ticketTasks);
 
 const communicationAreaRef = ref<InstanceType<typeof CommunicationArea> | null>(
   null
@@ -156,6 +175,11 @@ const tabs: ComputedRef<TabObject[]> = computed(() => {
         value: "comment",
         label: __("Comments"),
         iconLeft: CommentIcon,
+      },
+      {
+        value: "task",
+        label: __("Tasks"),
+        iconLeft: LucideListChecks,
       },
     ],
     isWhatsApp.value

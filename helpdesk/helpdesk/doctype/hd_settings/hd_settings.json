@@ -49,6 +49,8 @@
   "column_break_kegb",
   "comments_section",
   "enable_comment_reactions",
+  "tasks_section",
+  "allow_resolution_with_open_tasks",
   "ticket_restrictions_section",
   "allow_anyone_to_create_tickets",
   "auto_update_status",
@@ -699,12 +701,24 @@
    "default": "0",
    "label": "Allow customer managers to manage their organization",
    "description": "If enabled, customer managers can promote members of their organization to managers, demote them back, remove them, and change the organization's logo."
+  },
+  {
+   "fieldname": "tasks_section",
+   "fieldtype": "Section Break",
+   "label": "Tasks"
+  },
+  {
+   "default": "0",
+   "description": "Agents can move a ticket to a Resolved-category status while some of its tasks are not done. They are asked to confirm.",
+   "fieldname": "allow_resolution_with_open_tasks",
+   "fieldtype": "Check",
+   "label": "Allow resolving tickets with open tasks"
   }
  ],
  "grid_page_length": 50,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-25 12:00:00.000000",
+ "modified": "2026-11-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
  "name": "HD Settings",

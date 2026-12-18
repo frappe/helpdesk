@@ -28,6 +28,7 @@ AGENT_FIELDS = [
     "assign_within_team",
     "disable_saved_replies_global_scope",
     "enable_comment_reactions",
+    "allow_resolution_with_open_tasks",
 ]
 FOOTER_ROW_FIELDS = ["label", "url", "parent_label", "open_in_new_tab"]
 
