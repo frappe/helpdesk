@@ -2,7 +2,6 @@
   <AppSidebar :profile-settings="profileSettings" :user-settings="userSettings">
     <template #footer="{ isCollapsed }">
       <div class="flex flex-col gap-2" :class="isCollapsed && 'items-center'">
-        <TrialCard :is-sidebar-collapsed="isCollapsed" />
         <TrialBanner
           v-if="isFCSite && !isCloudSettingsAvailable()"
           :isSidebarCollapsed="isCollapsed"
@@ -13,18 +12,28 @@
           :isSidebarCollapsed="isCollapsed"
           appName="helpdesk"
         />
-        <CustomerPortalPermissionBanner
-          v-if="isBannerVisible('customer_portal_permission')"
-          :isSidebarCollapsed="isCollapsed"
-        />
-        <TicketFieldPermissionBanner
-          v-if="isBannerVisible('ticket_field_permission')"
-          :isSidebarCollapsed="isCollapsed"
-        />
-        <TicketSourceBanner
-          v-if="isBannerVisible('ticket_source')"
-          :isSidebarCollapsed="isCollapsed"
-        />
+        <NoticeStack :is-sidebar-collapsed="isCollapsed">
+          <TrialCard
+            v-if="isBannerVisible('trial')"
+            key="trial"
+            :is-sidebar-collapsed="isCollapsed"
+          />
+          <CustomerPortalPermissionBanner
+            v-if="isBannerVisible('customer_portal_permission')"
+            key="customer_portal_permission"
+            :isSidebarCollapsed="isCollapsed"
+          />
+          <TicketFieldPermissionBanner
+            v-if="isBannerVisible('ticket_field_permission')"
+            key="ticket_field_permission"
+            :isSidebarCollapsed="isCollapsed"
+          />
+          <TicketSourceBanner
+            v-if="isBannerVisible('ticket_source')"
+            key="ticket_source"
+            :isSidebarCollapsed="isCollapsed"
+          />
+        </NoticeStack>
       </div>
       <SidebarItem
         v-if="canSendTrialFeedback"
@@ -108,6 +117,7 @@ import { computed, h, markRaw, onMounted, ref } from "vue";
 import { useThemeMenuItem } from "@helpdesk/shared/themeMenu";
 import { useRouter } from "vue-router";
 import AppSidebar from "./AppSidebar.vue";
+import NoticeStack from "./NoticeStack.vue";
 import TrialCard from "./TrialCard.vue";
 import { showShortcutsModal } from "./layoutSettings";
 
