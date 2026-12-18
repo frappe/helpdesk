@@ -161,7 +161,6 @@
 <script setup lang="ts">
 import { capture } from "@/telemetry";
 import { __ } from "@/translation";
-import { useOnboarding } from "@framework/ui";
 import { EmailAccounts, type EmailAccount } from "@framework/ui/EmailAccounts";
 import { Alert, Badge, Button, Spinner, createResource } from "frappe-ui";
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
@@ -186,7 +185,6 @@ const {
   setup,
 } = useSetupFlow();
 const ready = computed(() => phase.value >= IMPORT_PHASES);
-const { updateOnboardingStep } = useOnboarding("helpdesk") ?? {};
 const mailboxLogo = computed(
   () => setup.mailbox && serviceOf({ service: setup.mailbox.service }).logo
 );
@@ -255,7 +253,6 @@ function onCreated(service: string, account?: EmailAccount) {
     receiveOnly,
   };
   if (receiveOnly) defaultOutgoing.fetch();
-  updateOnboardingStep?.("setup_email_account");
   capture("email_account_created", {
     data: {
       source: "setup",

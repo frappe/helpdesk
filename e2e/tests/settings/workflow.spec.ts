@@ -1,6 +1,5 @@
 import {
   expect,
-  skipGettingStarted,
   test,
   uid,
   usePersona,
@@ -232,7 +231,6 @@ test.describe("preferences", () => {
     const email = `e2e-prefs-${uid()}@example.com`;
     const agent = await createThrowawayAgent(api, email, PASSWORD);
     await page.request.post("/api/method/login", { form: { usr: email, pwd: PASSWORD } });
-    await skipGettingStarted(page, agent.user);
 
     await page.goto("/helpdesk/tickets");
     const dialog = await openSettings(page, "Preferences");
