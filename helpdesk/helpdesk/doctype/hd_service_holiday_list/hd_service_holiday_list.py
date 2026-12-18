@@ -88,11 +88,7 @@ class HDServiceHolidayList(Document):
     def recalculate_sla(self):
         if self.is_new():
             return
-        linked_sla = frappe.get_all(
-            "HD Service Level Agreement",
-            filters={"holiday_list": self.name},
-            pluck="name",
-        )
+        linked_sla = self.get_linked_slas()
         frappe.flags.ignore_validation = True
         for sla in linked_sla:
             linked_tickets = frappe.get_all(
@@ -104,6 +100,24 @@ class HDServiceHolidayList(Document):
             for ticket in linked_tickets:
                 frappe.get_doc("HD Ticket", ticket).save()
         frappe.flags.ignore_validation = False
+
+    def get_linked_slas(self) -> set[str]:
+        """SLA policies that link a Working Hours record with this list."""
+        hours = frappe.get_all(
+            "HD Working Hours", filters={"holiday_list": self.name}, pluck="name"
+        )
+        if not hours:
+            return set()
+        return set(
+            frappe.get_all(
+                "HD SLA Working Hours",
+                filters={
+                    "parenttype": "HD Service Level Agreement",
+                    "working_hours": ["in", hours],
+                },
+                pluck="parent",
+            )
+        )
 
     @frappe.whitelist()
     def clear_table(self):
