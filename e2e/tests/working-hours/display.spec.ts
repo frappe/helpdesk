@@ -136,8 +136,8 @@ for (const [label, viewport] of [
     }
     // under the chart, not beside the title
     const sunday = (await chart.locator('[data-day="Sunday"]').boundingBox())!;
-    const first = (await chart.locator("[data-legend]").first().boundingBox())!;
-    expect(first.y).toBeGreaterThanOrEqual(sunday.y + sunday.height);
+    const legend = (await chart.locator("[data-legend]").first().boundingBox())!;
+    expect(legend.y).toBeGreaterThanOrEqual(sunday.y + sunday.height);
     // the chart scrolls only sideways
     const box = chart.locator(".overflow-x-auto");
     expect(await box.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
