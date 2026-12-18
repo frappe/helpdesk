@@ -20,22 +20,11 @@
       />
     </template>
     <!-- Coverage shows agents on shift, so it goes with the agents -->
-    <template v-if="counts || timezone" #header-bottom>
+    <!-- with shifts off there are no tabs; the time zone goes next to the hours -->
+    <template v-if="counts" #header-bottom>
       <div class="flex flex-wrap items-center gap-4">
-        <TabButtons v-if="counts" v-model="tab" :options="tabs" class="w-fit" />
-        <Tooltip
-          v-if="timezone"
-          :text="__('All times are in the site\'s timezone')"
-        >
-          <!-- focusable, so the keyboard also shows the tooltip -->
-          <span
-            tabindex="0"
-            class="flex items-center gap-1.5 rounded-2 text-sm text-ink-gray-5 outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
-          >
-            <LucideGlobe class="size-4 shrink-0" />
-            {{ timezone }}
-          </span>
-        </Tooltip>
+        <TabButtons v-model="tab" :options="tabs" class="w-fit" />
+        <SiteTimezone v-if="timezone" :timezone="timezone" />
       </div>
     </template>
     <template #content>
@@ -52,12 +41,22 @@
         {{ __("No working hours yet. Click New to add the first one.") }}
       </p>
       <div v-else-if="tab === 'list' || !counts" class="-mx-2">
+        <!-- below md the column headers are hidden -->
+        <div v-if="!counts && timezone" class="mx-2 mb-2 md:hidden">
+          <SiteTimezone :timezone="timezone" />
+        </div>
         <div
           class="hidden gap-4 px-2 text-sm text-ink-gray-5 md:grid"
           :class="columns"
         >
           <span>{{ __("Name") }}</span>
-          <span>{{ __("Hours") }}</span>
+          <span class="flex items-center gap-1.5">
+            {{ __("Hours") }}
+            <template v-if="!counts && timezone">
+              <span aria-hidden="true">·</span>
+              <SiteTimezone :timezone="timezone" />
+            </template>
+          </span>
           <span v-if="counts">{{ __("Agents") }}</span>
           <span />
         </div>
@@ -163,14 +162,13 @@ import {
   LoadingIndicator,
   TabButtons,
   toast,
-  Tooltip,
 } from "frappe-ui";
 import { computed } from "vue";
-import LucideGlobe from "~icons/lucide/globe";
 import LucideUsers from "~icons/lucide/users";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
 import { __ } from "@/translation";
 import ShiftTimings from "./ShiftTimings.vue";
+import SiteTimezone from "./SiteTimezone.vue";
 import {
   activeWorkingHours,
   agentCount,
