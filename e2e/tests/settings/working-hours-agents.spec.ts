@@ -151,6 +151,8 @@ for (const [label, viewport] of [
     await page.goto("/helpdesk/tickets");
     let dialog = await openSettings(page, "Agents");
     await dialog.getByPlaceholder("Search", { exact: true }).fill(nina.agent_name);
+    // the search reloads after a debounce: a late reload would undo the clicks below
+    await expect(dialog.getByRole("group", { name: /^Working hours of / })).toHaveCount(1);
     let cell = dialog.getByRole("group", { name: `Working hours of ${nina.agent_name}` });
     await expect(cell).toContainText("Any time");
 
@@ -166,6 +168,7 @@ for (const [label, viewport] of [
     await page.reload();
     dialog = await openSettings(page, "Agents");
     await dialog.getByPlaceholder("Search", { exact: true }).fill(nina.agent_name);
+    await expect(dialog.getByRole("group", { name: /^Working hours of / })).toHaveCount(1);
     cell = dialog.getByRole("group", { name: `Working hours of ${nina.agent_name}` });
     await expect(cell).toContainText(evening);
     await expect(cell).not.toContainText("Any time");

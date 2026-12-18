@@ -193,7 +193,9 @@ for (const [label, viewport] of [
       await expect.poll(linked).toEqual([name]);
       expect(await api.list(WORKING_HOURS, { filters: { working_hours_name: ["like", `${name}%`] } })).toHaveLength(1);
 
-      // a removal waits for Save too; then the empty state comes back
+      // a removal waits for Save too; then the empty state comes back.
+      // the first save opened the saved record on its first tab
+      await dialog.getByRole("tab", { name: /^Agents/ }).click();
       const remove = dialog.getByRole("button", { name: `Remove ${agent.agent_name}` });
       await remove.click();
       await expect(remove).toHaveCount(0);
