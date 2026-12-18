@@ -570,7 +570,10 @@
         <div class="flex border-b pe-5 rtl:pe-6">
           <div id="app-header" class="w-full flex-1" />
         </div>
-        <TicketAgent :ticket-id="setup.landingTicket" />
+        <TicketAgent
+          class="flex flex-1 flex-col overflow-auto"
+          :ticket-id="setup.landingTicket"
+        />
       </div>
     </div>
   </div>
