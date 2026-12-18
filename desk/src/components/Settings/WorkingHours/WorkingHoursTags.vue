@@ -31,7 +31,7 @@
           class="flex items-center gap-1.5"
         >
           <span
-            class="size-1.5 shrink-0 rounded-full"
+            class="size-2 shrink-0 rounded-full"
             :class="colorToken(record.color)"
           />
           <span>{{ record.name }}</span>

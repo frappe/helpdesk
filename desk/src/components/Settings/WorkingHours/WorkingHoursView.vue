@@ -45,7 +45,7 @@
                 <Button class="w-full justify-start" :aria-label="__('Color')">
                   <template #prefix>
                     <span
-                      class="size-1.5 shrink-0 rounded-full"
+                      class="size-2 shrink-0 rounded-full"
                       :class="dotClass(doc.color)"
                     />
                   </template>
@@ -59,7 +59,7 @@
               </template>
               <template #item-prefix="{ item }">
                 <span
-                  class="size-1.5 shrink-0 rounded-full"
+                  class="size-2 shrink-0 rounded-full"
                   :class="dotClass(item.value)"
                 />
               </template>

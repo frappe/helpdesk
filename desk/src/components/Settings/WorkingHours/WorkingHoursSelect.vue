@@ -9,7 +9,7 @@
       class="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-full border border-outline-gray-2 bg-surface-base ps-2 pe-1 text-sm text-ink-gray-7"
     >
       <span
-        class="size-1.5 shrink-0 rounded-full"
+        class="size-2 shrink-0 rounded-full"
         :class="dotClass(record.color)"
       />
       <span class="truncate">{{ record.name }}</span>
@@ -54,7 +54,7 @@
       <template #item-prefix="{ item }">
         <span
           v-if="item.color"
-          class="size-1.5 shrink-0 rounded-full"
+          class="size-2 shrink-0 rounded-full"
           :class="dotClass(item.color)"
         />
         <span

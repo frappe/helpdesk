@@ -40,7 +40,7 @@ for (const [label, viewport] of [
 
     const row = dialog.getByRole("listitem").filter({ hasText: gray });
     const open = row.getByRole("button", { name: gray, exact: true });
-    const dot = row.locator(".size-1\\.5").first();
+    const dot = row.locator(".size-2.rounded-full").first();
     // bg-current: the dot is filled with its own ink color, not the pale bar fill
     const { background, ink } = await dot.evaluate((element) => {
       const style = getComputedStyle(element);

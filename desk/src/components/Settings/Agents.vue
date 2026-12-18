@@ -280,7 +280,7 @@ const workingHoursList = whileAgentShifts(useWorkingHoursList);
 // Fixed tracks, so the header and every row share the same columns (mock A).
 const columns = computed(() =>
   workingHoursList.value
-    ? "md:grid-cols-[minmax(0,1fr)_15rem_7rem_1.75rem]"
+    ? "md:grid-cols-[minmax(0,1fr)_19rem_7rem_1.75rem]"
     : "md:grid-cols-[minmax(0,1fr)_7rem_1.75rem]"
 );
 
