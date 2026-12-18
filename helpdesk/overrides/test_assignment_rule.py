@@ -11,58 +11,20 @@ from frappe.tests.classes.context_managers import freeze_time
 from helpdesk.helpdesk.doctype.hd_agent.hd_agent import get_agent_working_hours
 from helpdesk.overrides.assignment_rule import assign_waiting_tickets
 from helpdesk.test_utils import (
+    link_shifts,
     make_agent,
+    make_shift,
     make_team,
     make_ticket,
-    set_agent_availability,
-    unique_name,
 )
-
-
-def at(hour: int, minute: int = 0) -> datetime:
-    """A moment on Monday 2025-01-06, the only workday of the shifts below."""
-    return datetime(2025, 1, 6, hour, minute)
-
+from helpdesk.test_utils import open_assignee as assignee
+from helpdesk.test_utils import set_agent_availability, set_agent_shifts
+from helpdesk.test_utils import shift_monday_at as at
+from helpdesk.test_utils import team_of_rule as team_of
+from helpdesk.test_utils import unique_name
 
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
 WEEK = (*WEEKDAYS, "Saturday", "Sunday")
-
-
-def make_shift(start: str, end: str, days: tuple[str, ...] = ("Monday",), **row) -> str:
-    """`row` adds fields to every day, such as break_start and break_end."""
-    return (
-        frappe.get_doc(
-            {
-                "doctype": "HD Working Hours",
-                "working_hours_name": unique_name("Shift"),
-                "hours": [
-                    {"workday": day, "start_time": start, "end_time": end, **row}
-                    for day in days
-                ],
-            }
-        )
-        .insert()
-        .name
-    )
-
-
-def link_shifts(agent: str, *shifts: str):
-    doc = frappe.get_doc("HD Agent", {"user": agent})
-    doc.set("working_hours", [{"working_hours": shift} for shift in shifts])
-    doc.save(ignore_permissions=True)
-
-
-def set_agent_shifts(test: IntegrationTestCase, value: int):
-    """Set the "Enable agent shifts" switch; the cleanup puts the site's old value back."""
-    old = frappe.db.get_single_value("HD Settings", "enable_agent_shifts")
-    frappe.db.set_single_value("HD Settings", "enable_agent_shifts", value)
-    test.addCleanup(
-        frappe.db.set_single_value, "HD Settings", "enable_agent_shifts", old
-    )
-
-
-def team_of(rule) -> str:
-    return frappe.db.get_value("HD Team", {"assignment_rule": rule.name})
 
 
 class TestShiftAssignment(IntegrationTestCase):
@@ -389,19 +351,6 @@ class TestAssignWaitingTickets(IntegrationTestCase):
         # the job commits after each ticket; the test keeps its rollback
         with freeze_time(moment), patch("frappe.db.commit"):
             assign_waiting_tickets()
-
-
-def assignee(ticket: str) -> str | None:
-    return next(
-        iter(
-            frappe.get_all(
-                "ToDo",
-                filters={"reference_name": ticket, "status": "Open"},
-                pluck="allocated_to",
-            )
-        ),
-        None,
-    )
 
 
 TUESDAY_2 = datetime(2025, 1, 7, 2)

@@ -17,10 +17,20 @@ class HDWorkingHours(Document):
     """
 
     def validate(self):
+        self.validate_hours()
+        self.validate_unique_workdays()
+
+    def after_rename(self, old: str, new: str, merge: bool = False):
+        if merge:
+            self.remove_duplicate_links()
+
+    def validate_hours(self):
         if not self.hours:
             frappe.throw(_("Add at least one workday."))
         for row in self.hours:
             row.validate_hours()
+
+    def validate_unique_workdays(self):
         workdays = Counter(row.workday for row in self.hours)
         repeated = [workday for workday, count in workdays.items() if count > 1]
         if repeated:
@@ -30,15 +40,13 @@ class HDWorkingHours(Document):
                 )
             )
 
-    def after_rename(self, old: str, new: str, merge: bool = False):
-        if not merge:
-            return
-        # a merge relinks old's rows to `new`, so a parent that had both lists it twice
+    def remove_duplicate_links(self):
+        """A merge relinks the old record's rows to this one, so a parent that had both lists it twice."""
         for child in ("HD SLA Working Hours", "HD Agent Working Hours"):
             seen = set()
             for row in frappe.get_all(
                 child,
-                filters={"working_hours": new},
+                filters={"working_hours": self.name},
                 fields=["name", "parenttype", "parent"],
                 order_by="parent, idx",
             ):

@@ -10,16 +10,15 @@ from frappe.utils import add_to_date, get_datetime, getdate
 from helpdesk.consts import DEFAULT_SLA
 from helpdesk.patches import link_sla_working_hours
 from helpdesk.patches.link_sla_working_hours import DAY_FIELDS, OLD_ROWS
-from helpdesk.test_utils import (
-    SLA_PRIORITY_NAME,
-    TEST_HOLIDAY_LIST_NAME,
-    add_holiday,
-    get_current_week_monday,
-    make_priority,
-    make_sla,
-    make_ticket,
-    remove_holidays,
-)
+from helpdesk.test_utils import SLA_PRIORITY_NAME, TEST_HOLIDAY_LIST_NAME, add_holiday
+from helpdesk.test_utils import add_old_sla_day_rows as add_old_rows
+from helpdesk.test_utils import get_current_week_monday
+from helpdesk.test_utils import get_sla_before_patch as get_old_sla
+from helpdesk.test_utils import make_priority, make_sla, make_ticket
+from helpdesk.test_utils import make_working_hours_from_rows as make_working_hours
+from helpdesk.test_utils import remove_holidays
+from helpdesk.test_utils import set_sla_working_hours as link
+from helpdesk.test_utils import weekday_rows as day_rows
 
 DOCTYPE = "HD Service Level Agreement"
 UNINCLUDED_PRIORITY = "Critical"  # deliberately absent from every seeded SLA
@@ -558,63 +557,3 @@ class TestSLAWorkingHours(IntegrationTestCase):
             )
             for start in starts
         ]
-
-
-def link(sla, links):
-    sla.working_hours = []
-    for name in links:
-        sla.append("working_hours", {"working_hours": name})
-    return sla
-
-
-def make_working_hours(rows, name=None):
-    return frappe.get_doc(
-        {
-            "doctype": "HD Working Hours",
-            "working_hours_name": name or f"Shift {frappe.generate_hash(length=8)}",
-            "hours": rows,
-        }
-    ).insert()
-
-
-def add_old_rows(sla_name: str, rows: list[dict]):
-    """Rows of the removed day table, which the patch still reads."""
-    for idx, row in enumerate(rows, 1):
-        frappe.get_doc(
-            {
-                "doctype": "HD Service Day",
-                "parent": sla_name,
-                "idx": idx,
-                **OLD_ROWS,
-                **row,
-            }
-        ).db_insert()
-
-
-def get_old_sla(name: str):
-    """The policy with the clock it had before the patch: one interval list per day row."""
-    sla = frappe.get_doc(DOCTYPE, name)
-    rows = frappe.get_all(
-        "HD Service Day", filters={**OLD_ROWS, "parent": name}, fields=DAY_FIELDS
-    )
-    week = {
-        row.workday: frappe.get_doc(
-            {"doctype": "HD Service Day", **row}
-        ).get_working_intervals()
-        for row in rows
-    }
-    sla.get_working_hours = lambda: week
-    return sla
-
-
-def day_rows(start, end, break_start=None, break_end=None):
-    return [
-        {
-            "workday": workday,
-            "start_time": start,
-            "end_time": end,
-            "break_start": break_start,
-            "break_end": break_end,
-        }
-        for workday in WEEKDAYS
-    ]

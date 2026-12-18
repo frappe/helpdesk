@@ -272,8 +272,10 @@ async function save() {
   if (!validate()) return;
   saving.value = true;
   try {
+    // Taken before the save: after a rename the cached agent links still name the old record.
+    const changes = memberChanges();
     const name = savedName.value ? await update() : await insert();
-    await saveMembers(name);
+    if (changes) await saveMembers(name, changes);
     toast.success(__("Working hours saved."));
     emit("saved");
     if (name === props.name) record.reload();
@@ -287,21 +289,28 @@ async function save() {
   }
 }
 
-/** Links and unlinks agents on the HD Agent field; their other hours stay. */
-async function saveMembers(name: string) {
+/** The agents to link and unlink; null when there is nothing to write. */
+function memberChanges(): { add: string[]; remove: string[] } | null {
   // Shifts turned off meanwhile: the saved links are unknown, so writing could re-add agents.
-  if (!agentHours.value || !membersChanged.value) return;
+  if (!agentHours.value || !membersChanged.value) return null;
+  return {
+    add: members.value.filter((agent) => !savedMembers.value.includes(agent)),
+    remove: savedMembers.value.filter(
+      (agent) => !members.value.includes(agent)
+    ),
+  };
+}
+
+/** Links and unlinks agents on the HD Agent field; their other hours stay. */
+async function saveMembers(
+  name: string,
+  changes: { add: string[]; remove: string[] }
+) {
   await call(
     "helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours.update_agents",
-    {
-      working_hours: name,
-      add: members.value.filter((agent) => !savedMembers.value.includes(agent)),
-      remove: savedMembers.value.filter(
-        (agent) => !members.value.includes(agent)
-      ),
-    }
+    { working_hours: name, ...changes }
   );
-  await agentHours.value.reload();
+  await agentHours.value?.reload();
   editedMembers.value = null;
 }
 

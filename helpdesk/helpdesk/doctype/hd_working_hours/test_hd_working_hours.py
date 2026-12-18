@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies and contributors
 # See license.txt
 
-from datetime import date, datetime
+from datetime import date
 
 import frappe
 from frappe.model.rename_doc import rename_doc
@@ -11,29 +11,18 @@ from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
     get_working_hours,
     update_agents,
 )
-from helpdesk.test_utils import create_agent, make_agent_manager, unique_name
+from helpdesk.test_utils import (
+    create_agent,
+    linked_hours,
+    make_agent_manager,
+    make_working_hours,
+    unique_name,
+)
+from helpdesk.test_utils import week_moment as at
 
 DOCTYPE = "HD Working Hours"
 MONDAY = date(2025, 1, 6)
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
-
-
-def make_working_hours(rows: list[tuple], insert: bool = True):
-    """rows: (workday, start, end) or (workday, start, end, break_start, break_end)."""
-    keys = ("workday", "start_time", "end_time", "break_start", "break_end")
-    doc = frappe.get_doc(
-        {
-            "doctype": DOCTYPE,
-            "working_hours_name": unique_name("Shift"),
-            "hours": [dict(zip(keys, row)) for row in rows],
-        }
-    )
-    return doc.insert() if insert else doc
-
-
-def at(day: int, hour: int, minute: int = 0) -> datetime:
-    """A moment `day` days after MONDAY."""
-    return datetime(2025, 1, 6 + day, hour, minute)
 
 
 class TestHDWorkingHours(IntegrationTestCase):
@@ -147,9 +136,3 @@ class TestHDWorkingHours(IntegrationTestCase):
 
     def tearDown(self):
         frappe.set_user("Administrator")
-
-
-def linked_hours(agent: str) -> list[str]:
-    return [
-        row.working_hours for row in frappe.get_doc("HD Agent", agent).working_hours
-    ]
