@@ -71,7 +71,7 @@
                 <Badge
                   v-if="isWorkingAt(record, now)"
                   theme="green"
-                  :label="__('On now')"
+                  :label="__('Active now')"
                   class="shrink-0"
                 />
               </span>

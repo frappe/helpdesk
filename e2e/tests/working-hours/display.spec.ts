@@ -61,7 +61,7 @@ for (const [label, viewport] of [
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(gray);
   });
 
-  test(`the list marks the record on now, its workdays and its break (${label})`, async ({ page, api }) => {
+  test(`the list marks the record active now, its workdays and its break (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const week = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
     // 3 days from today is never today, whatever the site's time zone
@@ -72,11 +72,11 @@ for (const [label, viewport] of [
     const dialog = await openSettings(page, "Working Hours");
 
     const alwaysRow = dialog.getByRole("listitem").filter({ hasText: always });
-    await expect(alwaysRow.getByText("On now", { exact: true })).toBeVisible();
+    await expect(alwaysRow.getByText("Active now", { exact: true })).toBeVisible();
     await expect(alwaysRow).toContainText(/00:00–00:00\s*Break 12:00–12:45/);
     const laterRow = dialog.getByRole("listitem").filter({ hasText: later });
     await expect(laterRow).toContainText("09:00–10:00");
-    await expect(laterRow.getByText("On now", { exact: true })).toHaveCount(0);
+    await expect(laterRow.getByText("Active now", { exact: true })).toHaveCount(0);
     // one highlighted day of seven
     await expect(laterRow.locator("[aria-hidden] > .bg-surface-gray-3")).toHaveCount(1);
   });
