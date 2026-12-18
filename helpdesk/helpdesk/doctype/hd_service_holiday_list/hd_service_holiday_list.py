@@ -89,17 +89,21 @@ class HDServiceHolidayList(Document):
         if self.is_new():
             return
         linked_sla = self.get_linked_slas()
+        previous = frappe.flags.ignore_validation
         frappe.flags.ignore_validation = True
-        for sla in linked_sla:
-            linked_tickets = frappe.get_all(
-                "HD Ticket",
-                filters={"sla": sla, "status_category": ["in", ["Open"]]},
-                pluck="name",
-            )
+        # a failing ticket save must not leave validation off for the rest of the request
+        try:
+            for sla in linked_sla:
+                linked_tickets = frappe.get_all(
+                    "HD Ticket",
+                    filters={"sla": sla, "status_category": ["in", ["Open"]]},
+                    pluck="name",
+                )
 
-            for ticket in linked_tickets:
-                frappe.get_doc("HD Ticket", ticket).save()
-        frappe.flags.ignore_validation = False
+                for ticket in linked_tickets:
+                    frappe.get_doc("HD Ticket", ticket).save()
+        finally:
+            frappe.flags.ignore_validation = previous
 
     def get_linked_slas(self) -> set[str]:
         """SLA policies that link a Working Hours record with this list."""

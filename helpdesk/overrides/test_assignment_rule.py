@@ -9,7 +9,10 @@ from frappe.tests import IntegrationTestCase
 from frappe.tests.classes.context_managers import freeze_time
 
 from helpdesk.helpdesk.doctype.hd_agent.hd_agent import get_agent_working_hours
-from helpdesk.overrides.assignment_rule import assign_waiting_tickets
+from helpdesk.overrides.assignment_rule import (
+    assign_waiting_tickets,
+    get_waiting_tickets,
+)
 from helpdesk.test_utils import (
     link_shifts,
     make_agent,
@@ -330,6 +333,24 @@ class TestAssignWaitingTickets(IntegrationTestCase):
             [assignee(due_9), assignee(due_10), assignee(due_11)],
             [self.umair, self.priyanshi, self.umair],
         )
+
+    def test_an_answered_ticket_waits_by_its_resolution_time(self):
+        with freeze_time(TUESDAY_2):
+            answered, new = [
+                make_ticket(subject=subject, agent_group=self.team)
+                for subject in ("Answered", "New")
+            ]
+        answered.db_set(
+            {
+                "response_by": datetime(2025, 1, 7, 6),
+                "first_responded_on": datetime(2025, 1, 7, 5),
+                "resolution_by": datetime(2025, 1, 7, 12),
+            }
+        )
+        new.db_set("response_by", datetime(2025, 1, 7, 9))
+
+        waiting = get_waiting_tickets()
+        self.assertLess(waiting.index(new.name), waiting.index(answered.name))
 
     def test_agent_back_from_unavailable_gets_the_waiting_ticket(self):
         set_agent_availability(self.sanjay, "Unavailable")

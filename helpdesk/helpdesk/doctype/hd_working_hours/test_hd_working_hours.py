@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies and contributors
 # See license.txt
 
-from datetime import date
+from datetime import date, timedelta
 
 import frappe
 from frappe.model.rename_doc import rename_doc
@@ -39,6 +39,10 @@ class TestHDWorkingHours(IntegrationTestCase):
             "half a break": ([("Monday", "08:00", "17:00", "13:00")], "both Break"),
             "break outside": (
                 [("Monday", "08:00", "17:00", "16:00", "18:00")],
+                "Break must start",
+            ),
+            "break outside, 00:00 start as loaded": (
+                [("Monday", timedelta(0), "17:00", "16:00", "18:00")],
                 "Break must start",
             ),
         }

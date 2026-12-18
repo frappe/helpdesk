@@ -138,12 +138,23 @@ def get_waiting_tickets() -> list[str]:
         "HD Ticket",
         filters={"status_category": "Open", "agent_group": ["is", "set"]},
         or_filters=[["_assign", "is", "not set"], ["_assign", "=", "[]"]],
-        fields=["name", "response_by", "creation"],
+        fields=[
+            "name",
+            "response_by",
+            "resolution_by",
+            "first_responded_on",
+            "creation",
+        ],
     )
     tickets.sort(
-        key=lambda t: (t.response_by is None, t.response_by or t.creation, t.creation)
+        key=lambda t: (get_due(t) is None, get_due(t) or t.creation, t.creation)
     )
     return [ticket.name for ticket in tickets]
+
+
+def get_due(ticket: dict):
+    """The next deadline: the response, or once answered, the resolution."""
+    return ticket.resolution_by if ticket.first_responded_on else ticket.response_by
 
 
 def assign_waiting_ticket(ticket: str):
