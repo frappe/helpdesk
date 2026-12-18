@@ -15,17 +15,28 @@
       <div class="font-medium text-ink-gray-9">{{ section.title }}</div>
       <p>{{ section.text }}</p>
     </div>
-    <Button
-      class="w-fit"
-      :label="__('Open Working Hours')"
-      @click="openWorkingHours"
-    />
+    <template #actions="{ dismiss }">
+      <div class="flex gap-2">
+        <Button
+          class="flex-1"
+          :label="__('Open Working Hours')"
+          @click="dismiss().then(openWorkingHours)"
+        />
+        <Button
+          class="flex-1"
+          :label="__('Docs')"
+          :icon-right="LucideArrowUpRight"
+          @click="openDocs(dismiss)"
+        />
+      </div>
+    </template>
   </SidebarBanner>
 </template>
 
 <script setup lang="ts">
 import { __ } from "@/translation";
 import { ref } from "vue";
+import LucideArrowUpRight from "~icons/lucide/arrow-up-right";
 import {
   setActiveSettingsTab,
   showSettingsModal,
@@ -55,11 +66,19 @@ const SECTIONS = [
   },
 ];
 
+const DOCS_URL = "https://docs.frappe.io/helpdesk/service-level-agreement";
+
 const open = ref(false);
 
 function openWorkingHours() {
   open.value = false;
   setActiveSettingsTab("Working Hours");
   showSettingsModal.value = true;
+}
+
+function openDocs(dismiss: () => Promise<void>) {
+  // open the tab first: a browser blocks one opened after a request
+  window.open(DOCS_URL, "_blank", "noopener");
+  dismiss();
 }
 </script>
