@@ -80,7 +80,8 @@ import {
 } from "./workingHours";
 
 const props = defineProps<{
-  records: WorkingHoursRecord[];
+  // undefined until the list loads, so a failed load does not look like a site with none
+  records?: WorkingHoursRecord[];
   placeholder?: string;
   // shown before "+ Add" while nothing is selected, e.g. "Any time"
   emptyLabel?: string;
@@ -91,7 +92,7 @@ const model = defineModel<string[]>({ required: true });
 const selected = computed(() =>
   model.value.map(
     (name) =>
-      props.records.find((record) => record.name === name) || {
+      props.records?.find((record) => record.name === name) || {
         name,
         color: "Gray",
       }
@@ -99,6 +100,9 @@ const selected = computed(() =>
 );
 
 const options = computed(() => {
+  if (!props.records) {
+    return [{ label: __("Working hours are not loaded yet."), disabled: true }];
+  }
   const rest = props.records.filter(
     (record) => !model.value.includes(record.name)
   );

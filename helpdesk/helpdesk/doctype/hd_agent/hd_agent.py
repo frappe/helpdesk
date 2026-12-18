@@ -51,11 +51,13 @@ class HDAgent(Document):
         if old_doc and old_doc.user_image != self.user_image:
             frappe.set_value("User", self.user, "user_image", self.user_image)
 
+        self.rename_to_user()
+
+    def rename_to_user(self):
+        """Name the agent after its user; child rows took the autoname first, so they follow."""
         if self.name == self.user:
             return
-
         self.name = self.user
-        # child rows took the autoname before this rename; their parent must follow it
         self.set_parent_in_children()
         self.set_user_roles()
 

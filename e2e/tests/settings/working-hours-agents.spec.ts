@@ -71,6 +71,8 @@ for (const [label, viewport] of [
     expect(await linkedHours(api, asha.name)).toEqual([]);
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Working hours saved.")).toBeVisible();
+    // the saved state is the new baseline: nothing left to save
+    await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
 
     await expect.poll(() => linkedHours(api, ravi.name)).toEqual([evening, morning].sort());
     expect(await linkedHours(api, asha.name)).toEqual([morning]);

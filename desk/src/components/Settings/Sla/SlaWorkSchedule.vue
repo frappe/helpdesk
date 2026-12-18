@@ -16,7 +16,7 @@
       <FormLabel :label="__('Working hours')" required />
       <WorkingHoursSelect
         v-model="workingHours"
-        :records="workingHoursList.data || []"
+        :records="workingHoursList.data"
         :placeholder="__('Select working hours')"
         :aria-label="__('Working hours')"
       />

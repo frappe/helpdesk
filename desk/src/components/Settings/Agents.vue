@@ -71,6 +71,16 @@
         >
           <LoadingIndicator class="w-4" />
         </div>
+        <EmptyState
+          v-else-if="agents.list.error && !agents.data"
+          variant="badge"
+          :icon="AgentIcon"
+          :title="__('Could not load the agents')"
+          :description="__('Try again in a moment.')"
+          :actions="[
+            { label: __('Try again'), onClick: () => agents.reload() },
+          ]"
+        />
         <!-- Empty State -->
         <EmptyState
           v-if="agents.data && !agents.data.length"
@@ -87,7 +97,9 @@
           ]"
           documentation-link="https://docs.frappe.io/helpdesk/inviting-agents"
           :on-clear-filters="
-            search || activeFilter === 'Inactive' ? clearFilters : undefined
+            search || activeFilter === 'Inactive' || hoursFilter != null
+              ? clearFilters
+              : undefined
           "
         />
         <!-- Agent List: no row hover (user ask); only the role button has one -->
@@ -247,6 +259,7 @@ const search = agentStore.search;
 function clearFilters() {
   search.value = "";
   activeFilter.value = "All";
+  filterByHours(null);
 }
 const agents = agentStore.agents;
 // Only agent shifts use the working hours column and filter.

@@ -29,14 +29,14 @@
       :isLast="index === rows.length - 1"
     />
     <div v-if="rows?.length === 0" class="text-center p-4 text-ink-gray-5">
-      No workdays in the list
+      {{ __("No workdays in the list") }}
     </div>
   </div>
   <div class="flex items-center justify-between mt-2.5">
     <Button
       v-if="rows.length < 7"
       variant="subtle"
-      label="Add row"
+      :label="__('Add row')"
       @click="addWorkDay"
       icon-left="lucide-plus"
     />

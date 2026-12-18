@@ -14,7 +14,7 @@
           :loading="saving"
           @click="save"
         />
-        <Dropdown v-if="!isNew" align="end" :options="actions">
+        <Dropdown v-if="!isNew && !record.error" align="end" :options="actions">
           <Button icon="lucide-more-horizontal" :label="__('Options')" />
         </Dropdown>
       </div>
@@ -26,6 +26,13 @@
       >
         <LoadingIndicator class="w-4" />
       </div>
+      <EmptyState
+        v-else-if="record.error"
+        variant="badge"
+        :title="__('Could not load the working hours')"
+        :description="__('They may have been deleted. Go back, or try again.')"
+        :actions="[{ label: __('Try again'), onClick: () => record.reload() }]"
+      />
       <!-- one tab left (a new record with shifts off): its bar alone says nothing -->
       <Tabs
         v-else
@@ -218,6 +225,7 @@ import {
 import { computed, onUnmounted, ref, watch } from "vue";
 import Link from "@/components/frappe-ui/Link.vue";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import SlaWorkDaysList from "../Sla/SlaWorkDaysList.vue";
 import WorkingHoursAgents from "./WorkingHoursAgents.vue";
 import { slaActiveScreen } from "@/stores/sla";
@@ -394,22 +402,26 @@ async function saveAgents(name: string) {
 
 /** Write the fields, then rename: a failed rename leaves a valid record under its old name. */
 async function update(): Promise<string> {
+  const hoursChanged =
+    JSON.stringify(doc.value.hours) !==
+    JSON.stringify(JSON.parse(initial.value).hours);
   await call("frappe.client.set_value", {
     doctype: DOCTYPE,
     name: savedName.value,
     fieldname: {
       color: doc.value.color,
       holiday_list: doc.value.holiday_list,
-      hours: doc.value.hours,
+      // unchanged day rows stay out, so they do not overwrite another manager's edit
+      ...(hoursChanged ? { hours: doc.value.hours } : {}),
     },
   });
-  const newName = doc.value.working_hours_name.trim();
-  if (newName === savedName.value) return savedName.value;
   // The fields are saved now; if the rename fails, only the name stays unsaved.
   initial.value = JSON.stringify({
     ...doc.value,
     working_hours_name: savedName.value,
   });
+  const newName = doc.value.working_hours_name.trim();
+  if (newName === savedName.value) return savedName.value;
   emit("saved");
   savedName.value = await call("frappe.client.rename_doc", {
     doctype: DOCTYPE,
@@ -440,6 +452,9 @@ const actions = [
 /** Copies the saved record, so unsaved edits stay out of the copy. */
 async function duplicate() {
   try {
+    // after a failed rename the saved fields are newer than record.data
+    await record.reload();
+    if (record.error) throw record.error;
     const name = await duplicateWorkingHours({
       ...record.data,
       name: savedName.value,
