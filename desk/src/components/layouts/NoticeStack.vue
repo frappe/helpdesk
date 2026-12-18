@@ -36,7 +36,7 @@
         v-for="(notice, index) in backToFront"
         :key="notice.key"
         :ref="(wrapper) => track(notice.key, wrapper)"
-        class="relative overflow-clip border border-outline-gray-1 bg-surface-base transition-all duration-300 ease-out [&>[data-slot=sidebar-card]]:rounded-none [&>[data-slot=sidebar-card]]:border-0 [&_[data-slot]]:transition-opacity [&_[data-slot]]:duration-300"
+        class="overflow-clip border border-outline-gray-1 bg-surface-base transition-all duration-300 ease-out [&>[data-slot=sidebar-card]]:rounded-none [&>[data-slot=sidebar-card]]:border-0 [&_[data-slot]]:transition-opacity [&_[data-slot]]:duration-300"
         :class="[
           isEdge(notice) ? 'rounded-t-6 border-b-0' : 'rounded-6',
           isCompact(notice) && COMPACT,
@@ -44,19 +44,6 @@
         :style="cardStyle(notice, backToFront.length - 1 - index)"
       >
         <component :is="notice.vnode" />
-        <span
-          v-if="notice === front"
-          class="pointer-events-none absolute end-3.5 top-[18px] flex size-2 transition-opacity duration-300"
-          :class="!isCompact(notice) && 'opacity-0'"
-          aria-hidden="true"
-        >
-          <span
-            v-if="frontColor !== 'gray'"
-            class="absolute inset-0 animate-ping rounded-full opacity-60 motion-reduce:animate-none"
-            :class="PULSE[frontColor]"
-          />
-          <span class="relative size-2 rounded-full" :class="DOT[frontColor]" />
-        </span>
       </div>
     </div>
   </div>
@@ -85,21 +72,11 @@ type Notice = { key: string; vnode: VNode };
 
 // Folded, a card shows only its first row: everything after it fades out
 const COMPACT =
-  "[&_[data-slot=sidebar-card]>:not(:first-child)]:opacity-0 [&_div:has(>[data-slot=title])]:pe-3 [&_[data-slot=title]]:truncate";
+  "[&_[data-slot=sidebar-card]>:not(:first-child)]:opacity-0 [&_[data-slot=title]]:truncate";
 const EDGE = 6;
 const GAP = 6;
 const STAGGER = 40;
 const MAX_EDGES = 2;
-// Folded, the front card shows a dot: green when nothing is urgent, pulsing amber or red when it is
-const DOT: Record<string, string> = {
-  gray: "bg-surface-green-4",
-  amber: "bg-surface-amber-7",
-  red: "bg-surface-red-7",
-};
-const PULSE: Record<string, string> = {
-  amber: "bg-surface-amber-4",
-  red: "bg-surface-red-4",
-};
 
 const { measures, track } = useCardMeasures();
 const slots = useSlots();
@@ -113,10 +90,6 @@ const notices = computed<Notice[]>(() => {
     .map((vnode, index) => ({ key: String(vnode.key ?? index), vnode }));
 });
 const front = computed(() => notices.value[0]);
-const frontColor = computed(() => {
-  const color = front.value && measures[front.value.key]?.color;
-  return color && color in DOT ? color : "gray";
-});
 const edges = computed(() => Math.min(notices.value.length - 1, MAX_EDGES));
 const backToFront = computed(() => notices.value.slice().reverse());
 

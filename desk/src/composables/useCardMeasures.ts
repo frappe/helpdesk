@@ -1,22 +1,18 @@
 import { onUnmounted, reactive } from "vue";
 
-export type CardMeasure = { full: number; compact: number; color: string };
+export type CardMeasure = { full: number; compact: number };
 
 const BORDER = 2;
 const ROW_PADDING = 12;
 
-/** Keeps the full height, first-row height and colour of each SidebarCard, by key, as they change. */
+/** Keeps the full height and first-row height of each SidebarCard, by key, as they change. */
 export function useCardMeasures() {
   const measures = reactive<Record<string, CardMeasure>>({});
   const observed: Record<string, HTMLElement> = {};
-  const remeasure = (records: { target: Node }[]) =>
-    records.forEach(({ target }) => measureCard(target as HTMLElement));
-  const resizeObserver = new ResizeObserver(remeasure);
-  const colorObserver = new MutationObserver(remeasure);
-  onUnmounted(() => {
-    resizeObserver.disconnect();
-    colorObserver.disconnect();
-  });
+  const resizeObserver = new ResizeObserver((entries) =>
+    entries.forEach(({ target }) => measureCard(target as HTMLElement))
+  );
+  onUnmounted(() => resizeObserver.disconnect());
 
   function track(key: string, wrapper: unknown) {
     const card = (wrapper as HTMLElement | null)?.querySelector<HTMLElement>(
@@ -26,7 +22,6 @@ export function useCardMeasures() {
     if (observed[key]) resizeObserver.unobserve(observed[key]);
     card.dataset.cardKey = key;
     resizeObserver.observe(card);
-    colorObserver.observe(card, { attributeFilter: ["data-color"] });
     observed[key] = card;
   }
 
@@ -39,7 +34,6 @@ export function useCardMeasures() {
     measures[card.dataset.cardKey!] = {
       full: card.offsetHeight + BORDER,
       compact: compact + BORDER,
-      color: card.dataset.color ?? "gray",
     };
   }
 
