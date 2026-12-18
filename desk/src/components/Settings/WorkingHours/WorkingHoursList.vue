@@ -20,8 +20,18 @@
       />
     </template>
     <!-- Coverage shows agents on shift, so it goes with the agents -->
-    <template v-if="counts" #header-bottom>
-      <TabButtons v-model="tab" :options="tabs" class="w-fit" />
+    <template v-if="counts || timezone" #header-bottom>
+      <div class="flex flex-wrap items-center gap-2">
+        <TabButtons v-if="counts" v-model="tab" :options="tabs" class="w-fit" />
+        <span
+          v-if="timezone"
+          class="ms-auto flex items-center gap-1.5 text-sm text-ink-gray-5"
+          :title="__('The hours are in this time zone')"
+        >
+          <LucideGlobe class="size-4 shrink-0" />
+          {{ timezone }}
+        </span>
+      </div>
     </template>
     <template #content>
       <div
@@ -51,19 +61,20 @@
           <li v-for="(record, index) in records.data" :key="record.name">
             <!-- the name button's overlay opens the record; the "..." sits above it (z-10) -->
             <div
-              class="relative grid min-h-14 w-full items-center gap-1 rounded-4 py-3 pe-10 ps-2 hover:bg-surface-sidebar md:gap-4 md:pe-2"
+              class="group relative grid min-h-16 w-full items-center gap-1 rounded-4 py-4 pe-10 ps-2 hover:bg-surface-sidebar md:gap-4 md:pe-2"
               :class="columns"
             >
               <span
                 class="flex min-w-0 items-center gap-2 text-base-medium text-ink-gray-8"
               >
                 <span
-                  class="size-2.5 shrink-0 rounded-full"
+                  class="size-1.5 shrink-0 rounded-full"
                   :class="dotClass(record.color)"
                 />
                 <button
                   type="button"
-                  class="min-w-0 break-words text-start outline-none after:absolute after:inset-0 after:rounded-4 focus-visible:after:ring-2 focus-visible:after:ring-outline-gray-3"
+                  class="min-w-0 truncate text-start outline-none after:absolute after:inset-0 after:rounded-4 focus-visible:after:ring-2 focus-visible:after:ring-outline-gray-3"
+                  :title="record.name"
                   @click="activeWorkingHours = record.name"
                 >
                   {{ record.name }}
@@ -113,13 +124,14 @@
                 <LucideUsers class="size-4 shrink-0 text-ink-gray-5" />
                 {{ agentCount(counts.data?.[record.name] ?? 0) }}
               </span>
-              <!-- below md the columns stack, so the menu pins to the row's top end -->
+              <!-- below md the columns stack, so the menu pins to the row's top end.
+                   On md and up it shows on hover or focus, and while its menu is open -->
               <Dropdown align="end" :options="rowActions(record)">
                 <Button
                   icon="lucide-more-horizontal"
                   variant="ghost"
                   :label="__('Options')"
-                  class="absolute end-2 top-3 z-10 md:relative md:end-auto md:top-auto"
+                  class="absolute end-2 top-3 z-10 focus-visible:opacity-100 aria-expanded:opacity-100 md:relative md:end-auto md:top-auto md:opacity-0 md:group-hover:opacity-100"
                 />
               </Dropdown>
             </div>
@@ -148,6 +160,7 @@ import {
   toast,
 } from "frappe-ui";
 import { computed } from "vue";
+import LucideGlobe from "~icons/lucide/globe";
 import LucideUsers from "~icons/lucide/users";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
 import { __ } from "@/translation";
@@ -178,6 +191,7 @@ const tabs = [
 
 const counts = whileAgentShifts(useAgentCounts);
 const now = useWeekNow();
+const timezone = window.timezone?.system;
 
 const hoursText = computed(() =>
   Object.fromEntries(
@@ -191,8 +205,8 @@ const hoursText = computed(() =>
 // The last column is the row's "..." menu button.
 const columns = computed(() =>
   counts.value
-    ? "md:grid-cols-[minmax(9rem,3fr)_minmax(0,6fr)_minmax(6rem,2fr)_1.75rem]"
-    : "md:grid-cols-[minmax(9rem,3fr)_minmax(0,7fr)_1.75rem]"
+    ? "md:grid-cols-[minmax(9rem,4fr)_minmax(0,5fr)_minmax(6rem,2fr)_1.75rem]"
+    : "md:grid-cols-[minmax(9rem,4fr)_minmax(0,7fr)_1.75rem]"
 );
 
 function rowActions(record: WorkingHoursRecord) {

@@ -40,7 +40,7 @@ for (const [label, viewport] of [
 
     const row = dialog.getByRole("listitem").filter({ hasText: gray });
     const open = row.getByRole("button", { name: gray, exact: true });
-    const dot = row.locator(".size-2\\.5").first();
+    const dot = row.locator(".size-1\\.5").first();
     // bg-current: the dot is filled with its own ink color, not the pale bar fill
     const { background, ink } = await dot.evaluate((element) => {
       const style = getComputedStyle(element);
@@ -48,6 +48,13 @@ for (const [label, viewport] of [
     });
     expect(background).toBe(ink);
     expect(background).not.toBe("rgba(0, 0, 0, 0)");
+
+    // the "..." menu shows on hover on desktop; a phone has no hover, so it always shows
+    const options = row.getByRole("button", { name: "Options" });
+    await page.mouse.move(0, 0);
+    await expect(options).toHaveCSS("opacity", viewport ? "1" : "0");
+    await row.hover();
+    await expect(options).toHaveCSS("opacity", "1");
 
     await expect(row).toContainText("4 agents");
     await expect(row.locator(".user-avatar")).toHaveCount(0);
