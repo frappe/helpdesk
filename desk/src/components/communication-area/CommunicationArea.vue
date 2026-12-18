@@ -15,19 +15,8 @@
     <!-- minimized pill, the default state, opens the composer window -->
     <div
       v-show="!windowOpen && !inConversation"
-      class="group/pill relative flex items-center gap-2 px-5 py-3"
+      class="flex items-center gap-2 px-5 py-3"
     >
-      <!-- drag up to open the composer at the dragged height -->
-      <div
-        aria-hidden="true"
-        class="absolute left-1/2 -top-1.5 z-10 hidden h-6 w-24 -translate-x-1/2 cursor-ns-resize touch-none items-center justify-center opacity-0 transition-opacity hover:opacity-100 group-hover/pill:opacity-60 sm:flex"
-        @pointerdown.stop.prevent="
-          openComposer();
-          startDockedResize($event, true);
-        "
-      >
-        <span class="h-1 w-10 rounded-full bg-surface-gray-4" />
-      </div>
       <div
         ref="pillRef"
         role="button"

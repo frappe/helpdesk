@@ -66,6 +66,7 @@ export function useComposerWindow(options: {
     column,
     root,
     onCollapse: closeComposer,
+    onReopen: reopenComposer,
   });
 
   useModeTransition(
@@ -91,9 +92,21 @@ export function useComposerWindow(options: {
     }
   });
 
+  // the channel a held drag closed, so dragging back up reopens the same one
+  let closedChannel = { email: false, comment: false };
+
   function closeComposer() {
+    closedChannel = {
+      email: showEmailBox.value,
+      comment: showCommentBox.value,
+    };
     showEmailBox.value = false;
     showCommentBox.value = false;
+  }
+
+  function reopenComposer() {
+    showEmailBox.value = closedChannel.email;
+    showCommentBox.value = closedChannel.comment;
   }
 
   function popOut() {

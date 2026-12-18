@@ -17,8 +17,9 @@ export function useDockedResize(options: {
   column: Ref<HTMLElement | null>;
   root: Ref<HTMLElement | null>;
   onCollapse: () => void;
+  onReopen: () => void;
 }) {
-  const { windowMode, column, root, onCollapse } = options;
+  const { windowMode, column, root, onCollapse, onReopen } = options;
   const dockedHeight = useStorage("helpdesk-composer-height", 0);
   const { height: viewportHeight } = useWindowSize();
 
@@ -43,8 +44,8 @@ export function useDockedResize(options: {
     startY: number;
     startHeight: number;
     minY: number;
-    // set when the drag opened the composer from the pill: the height to restore if it's dropped shut
-    restoreHeight?: number;
+    // dragged shut while still held: dragging back up reopens it
+    isClosed: boolean;
   } | null>(null);
   const collapsing = ref(false);
   const isResizing = computed(() => resizing.value !== null);
@@ -101,15 +102,12 @@ export function useDockedResize(options: {
     dockedHeight.value = clampBodyHeight(height);
   }
 
-  /** fromPill: the drag opens the composer and grows its body from zero. */
-  function startDockedResize(event: PointerEvent, fromPill = false) {
+  function startDockedResize(event: PointerEvent) {
     const grabbed = event.currentTarget as HTMLElement;
-    const restoreHeight = fromPill ? dockedHeight.value : undefined;
-    if (fromPill) dockedHeight.value = 1;
     resizing.value = {
       startY: event.clientY,
-      startHeight: fromPill ? 0 : currentBodyHeight(),
-      restoreHeight,
+      startHeight: currentBodyHeight(),
+      isClosed: false,
       // highest point the handle can be dragged to; CC/BCC rows can already
       // have grown the panel past it, and the drag must not snap it back
       minY: Math.min(
@@ -145,39 +143,28 @@ export function useDockedResize(options: {
 
   useEventListener(window, "pointermove", (event: PointerEvent) => {
     if (!resizing.value) return;
-    if (
-      resizing.value.restoreHeight !== undefined &&
-      !resizing.value.startHeight
-    )
-      alignToPointer(resizing.value);
-    const { startY, startHeight, minY, restoreHeight } = resizing.value;
-    const next = startHeight + (startY - Math.max(event.clientY, minY));
-    if (next > COLLAPSE_HEIGHT || restoreHeight !== undefined) {
-      // 0 means natural height, so a drag from the pill holds 1px
-      dockedHeight.value = Math.max(clampBodyHeight(next), 1);
-      return;
+    const drag = resizing.value;
+    const next =
+      drag.startHeight + (drag.startY - Math.max(event.clientY, drag.minY));
+    const isShut = next <= COLLAPSE_HEIGHT;
+    if (isShut !== drag.isClosed) {
+      drag.isClosed = isShut;
+      isShut ? onCollapse() : onReopen();
     }
-    // dragged shut: the drag ends here and the window animates the rest
-    endDrag();
-    collapseTo(startHeight);
+    // 0 means natural height, so a reopening drag holds 1px
+    if (!isShut) dockedHeight.value = Math.max(clampBodyHeight(next), 1);
   });
   useEventListener(window, "pointerup", stopDockedResize);
-
-  // a drag from the pill opens a window taller than the pill: offset so its top edge meets the pointer
-  function alignToPointer(drag: { startY: number; startHeight: number }) {
-    const top = animatedWindow()?.getBoundingClientRect().top;
-    if (top) drag.startHeight = 1 - (drag.startY - top);
-  }
   useEventListener(window, "pointercancel", stopDockedResize);
 
   function stopDockedResize() {
     if (!resizing.value) return;
-    const { startHeight, restoreHeight } = resizing.value;
+    const { startHeight, isClosed } = resizing.value;
     const squeezed = dockedHeight.value < MIN_BODY_HEIGHT;
     endDrag();
-    if (!squeezed) return;
-    if (restoreHeight === undefined) collapseTo(startHeight);
-    else shrinkToPill().then(() => (dockedHeight.value = restoreHeight));
+    // released shut: reopening starts where the drag began
+    if (isClosed) dockedHeight.value = clampBodyHeight(startHeight);
+    else if (squeezed) collapseTo(startHeight);
   }
 
   function endDrag() {
