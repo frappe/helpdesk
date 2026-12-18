@@ -136,7 +136,10 @@
             </template>
             <WorkingHoursAgents
               v-else-if="panel.value === 'agents'"
+              ref="agentsTab"
+              v-model:pending="pendingAgents"
               :record="savedName"
+              :count="agentsCount"
               :records="workingHoursList.data || []"
             />
             <section
@@ -230,6 +233,8 @@ import {
   duplicateWorkingHours,
   COLORS,
   type HoursRow,
+  type PendingAgents,
+  updateAgents,
   useAgentCounts,
   useWorkingHoursList,
   WEEKDAYS,
@@ -260,7 +265,22 @@ const initial = ref(JSON.stringify(doc.value));
 const config = useConfigStore();
 const workingHoursList = useWorkingHoursList();
 const agentCounts = useAgentCounts();
-const isDirty = computed(() => JSON.stringify(doc.value) !== initial.value);
+// agent changes wait for Save with the fields
+const pendingAgents = ref<PendingAgents>({ added: [], removed: [] });
+const hasPendingAgents = computed(
+  () =>
+    pendingAgents.value.added.length + pendingAgents.value.removed.length > 0
+);
+const agentsCount = computed(
+  () =>
+    (agentCounts.data?.[savedName.value] ?? 0) +
+    pendingAgents.value.added.length -
+    pendingAgents.value.removed.length
+);
+const agentsTab = ref<InstanceType<typeof WorkingHoursAgents> | null>(null);
+const isDirty = computed(
+  () => JSON.stringify(doc.value) !== initial.value || hasPendingAgents.value
+);
 const errors = ref({ name: "", hours: "" });
 const saving = ref(false);
 
@@ -294,19 +314,12 @@ const slaPolicies = computed<string[]>(() =>
 const tab = ref("configuration");
 const tabs = computed(() => [
   { value: "configuration", label: __("Configuration") },
-  // agents save at once, so they need a saved record
+  ...(config.agentShifts
+    ? [{ value: "agents", label: __("Agents"), count: agentsCount.value }]
+    : []),
   ...(isNew.value
     ? []
     : [
-        ...(config.agentShifts
-          ? [
-              {
-                value: "agents",
-                label: __("Agents"),
-                count: agentCounts.data?.[savedName.value] ?? 0,
-              },
-            ]
-          : []),
         {
           value: "sla",
           label: __("SLA policies"),
@@ -326,6 +339,7 @@ async function save() {
   saving.value = true;
   try {
     const name = savedName.value ? await update() : await insert();
+    await saveAgents(name);
     toast.success(__("Working hours saved."));
     emit("saved");
     if (name === props.name) record.reload();
@@ -359,8 +373,23 @@ async function insert(): Promise<string> {
     },
   });
   savedName.value = saved.name;
+  // Only the agents stay unsaved if their save fails next.
   initial.value = JSON.stringify(doc.value);
+  emit("saved");
   return saved.name;
+}
+
+/** Links and unlinks the pending agents. On a failure they stay pending, so the next Save tries again. */
+async function saveAgents(name: string) {
+  if (!hasPendingAgents.value) return;
+  const { added, removed } = pendingAgents.value;
+  await updateAgents(name, {
+    add: added.map((agent) => agent.name),
+    remove: removed.map((agent) => agent.name),
+  });
+  pendingAgents.value = { added: [], removed: [] };
+  agentCounts.reload();
+  agentsTab.value?.reload();
 }
 
 /** Write the fields, then rename: a failed rename leaves a valid record under its old name. */

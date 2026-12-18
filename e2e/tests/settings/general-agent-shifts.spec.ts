@@ -1,4 +1,4 @@
-import { expect, test, uid, usePersona } from "../../helpers/fixtures";
+import { expect, test, usePersona } from "../../helpers/fixtures";
 import { openSettings, snapshotSettings } from "../../helpers/settings";
 
 // Settings › General shows only to admins.
@@ -59,12 +59,6 @@ for (const [label, viewport] of [
   test(`with agent shifts off, Agents and Working Hours hide each other, and turning them on shows them without a reload (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const restore = await snapshotSettings(api, ["enable_agent_shifts"]);
-    const record = (
-      await api.insert("HD Working Hours", {
-        working_hours_name: `Shifts ${uid()}`,
-        hours: [{ workday: "Monday", start_time: "09:00:00", end_time: "17:00:00" }],
-      })
-    ).name as string;
     try {
       await api.update("HD Settings", "HD Settings", { enable_agent_shifts: 0 });
       await page.goto("/helpdesk/tickets");
@@ -98,17 +92,11 @@ for (const [label, viewport] of [
 
       await showTab("Working Hours");
       await expect(dialog.getByRole("radio", { name: "Coverage" })).toBeVisible();
-      // agents save at once, so they need a saved record: a new one has no Agents tab
       await dialog.getByRole("button", { name: "New", exact: true }).click();
-      await expect(dialog.getByRole("textbox", { name: "Name" })).toBeVisible();
-      await expect(dialog.getByRole("tab", { name: /^Agents/ })).toHaveCount(0);
-      await dialog.getByRole("button", { name: "New working hours" }).click();
-      await dialog.getByRole("button", { name: new RegExp(record) }).click();
       await dialog.getByRole("tab", { name: /^Agents/ }).click();
       await expect(dialog.getByRole("region", { name: "Agents" })).toBeVisible();
     } finally {
       await restore();
-      await api.delete("HD Working Hours", record);
     }
   });
 }

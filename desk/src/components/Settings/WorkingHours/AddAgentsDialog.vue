@@ -13,17 +13,17 @@
           </template>
         </TextInput>
         <div
-          v-if="agents.length"
+          v-if="choices.length"
           class="-mx-2 flex max-h-[50vh] flex-col overflow-y-auto"
         >
           <label
-            v-for="agent in agents"
+            v-for="agent in choices"
             :key="agent.name"
             class="flex min-h-14 cursor-pointer items-center gap-x-2.5 rounded-4 px-2 py-2 hover:bg-surface-gray-2"
           >
             <Checkbox
-              :model-value="picked.includes(agent.name)"
-              @update:model-value="toggle(agent.name, $event)"
+              :model-value="includesAgent(picked, agent)"
+              @update:model-value="toggle(agent, $event)"
             />
             <Avatar
               :image="agent.user_image"
@@ -86,6 +86,10 @@ import {
 import { computed, ref, toRef, watch } from "vue";
 import { __ } from "@/translation";
 import {
+  type AgentHours,
+  includesAgent,
+  matchesSearch,
+  type PendingAgents,
   recordsOf,
   useAgentsPage,
   type WorkingHoursRecord,
@@ -95,8 +99,9 @@ import WorkingHoursTags from "./WorkingHoursTags.vue";
 const props = defineProps<{
   record: string;
   records: WorkingHoursRecord[];
+  pending: PendingAgents;
 }>();
-const emit = defineEmits<{ add: [names: string[]] }>();
+const emit = defineEmits<{ add: [agents: AgentHours[]] }>();
 const open = defineModel<boolean>("open", { required: true });
 
 // Agents not on these hours yet, searched on the server.
@@ -104,7 +109,14 @@ const { resource, agents, search, hasMore, loadMore, reload } = useAgentsPage(
   toRef(props, "record"),
   false
 );
-const picked = ref<string[]>([]);
+// pending removals can come back; pending adds are on the tab already
+const choices = computed(() => [
+  ...props.pending.removed.filter((agent) =>
+    matchesSearch(agent, search.value)
+  ),
+  ...agents.value.filter((agent) => !includesAgent(props.pending.added, agent)),
+]);
+const picked = ref<AgentHours[]>([]);
 
 const addLabel = computed(() =>
   picked.value.length === 1
@@ -112,10 +124,10 @@ const addLabel = computed(() =>
     : __("Add {0} agents", [String(picked.value.length || "")])
 );
 
-function toggle(name: string, checked: boolean) {
+function toggle(agent: AgentHours, checked: boolean) {
   picked.value = checked
-    ? [...picked.value, name]
-    : picked.value.filter((item) => item !== name);
+    ? [...picked.value, agent]
+    : picked.value.filter((item) => item.name !== agent.name);
 }
 
 function add() {

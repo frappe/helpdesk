@@ -25,8 +25,8 @@
         @click="showAdd = true"
       />
     </div>
-    <div v-if="agents.length" class="-mx-2 min-h-0 overflow-y-auto">
-      <template v-for="(agent, index) in agents" :key="agent.name">
+    <div v-if="rows.length" class="-mx-2 min-h-0 overflow-y-auto">
+      <template v-for="(agent, index) in rows" :key="agent.name">
         <div
           class="grid h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-4 px-2 hover:bg-surface-sidebar md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.4fr)_auto]"
         >
@@ -48,7 +48,7 @@
             @click="remove(agent)"
           />
         </div>
-        <hr v-if="index < agents.length - 1" class="mx-2" />
+        <hr v-if="index < rows.length - 1" class="mx-2" />
       </template>
       <div v-if="hasMore" class="px-2 pt-3">
         <Button
@@ -89,20 +89,22 @@
       v-model:open="showAdd"
       :record="record"
       :records="records"
+      :pending="pending"
       @add="add"
     />
   </section>
 </template>
 
 <script setup lang="ts">
-import { Avatar, Button, LoadingIndicator, TextInput, toast } from "frappe-ui";
+import { Avatar, Button, LoadingIndicator, TextInput } from "frappe-ui";
 import { computed, onMounted, ref, toRef } from "vue";
 import { __ } from "@/translation";
 import AddAgentsDialog from "./AddAgentsDialog.vue";
 import {
   type AgentHours,
-  updateAgents,
-  useAgentCounts,
+  includesAgent,
+  matchesSearch,
+  type PendingAgents,
   useAgentsPage,
   type WorkingHoursRecord,
 } from "./workingHours";
@@ -110,47 +112,50 @@ import {
 const props = defineProps<{
   record: string;
   records: WorkingHoursRecord[];
+  /** The saved agents plus the pending changes. */
+  count: number;
 }>();
+// changes wait here for the form's Save
+const pending = defineModel<PendingAgents>("pending", { required: true });
 
 const { resource, agents, search, hasMore, loadMore, reload } = useAgentsPage(
   toRef(props, "record"),
   true
 );
-const agentCounts = useAgentCounts();
-const total = computed(() => agentCounts.data?.[props.record] ?? 0);
+// pending adds first, then the saved page without the pending removals
+const rows = computed(() => [
+  ...pending.value.added.filter((agent) => matchesSearch(agent, search.value)),
+  ...agents.value.filter(
+    (agent) => !includesAgent(pending.value.removed, agent)
+  ),
+]);
 // with none, the empty state holds the only Add agents button and there is nothing to search
 const hasAgents = computed(() =>
-  Boolean(total.value || agents.value.length || search.value)
+  Boolean(props.count > 0 || rows.value.length || search.value)
 );
 const showAdd = ref(false);
 
-/** Saves at once: the page holds only some of the agents, so a form Save could not tell what changed. */
-async function change(changes: { add?: string[]; remove?: string[] }) {
-  try {
-    await updateAgents(props.record, changes);
-    return true;
-  } catch (error) {
-    toast.error(error?.messages?.[0] || __("Could not update the agents."));
-    return false;
-  } finally {
-    reload();
-    agentCounts.reload();
-  }
+/** A pending removal is only undone; the rest wait as pending adds. */
+function add(picked: AgentHours[]) {
+  const { added, removed } = pending.value;
+  pending.value = {
+    added: [
+      ...added,
+      ...picked.filter((agent) => !includesAgent(removed, agent)),
+    ],
+    removed: removed.filter((agent) => !includesAgent(picked, agent)),
+  };
 }
 
-async function add(names: string[]) {
-  if (!(await change({ add: names }))) return;
-  toast.success(
-    names.length === 1
-      ? __("Added 1 agent.")
-      : __("Added {0} agents.", [String(names.length)])
-  );
-}
-
-async function remove(agent: AgentHours) {
-  if (!(await change({ remove: [agent.name] }))) return;
-  toast.success(__("Removed {0}.", [agent.agent_name]));
+/** A pending add is only undone; a saved agent waits as a pending removal. */
+function remove(agent: AgentHours) {
+  const { added, removed } = pending.value;
+  pending.value = includesAgent(added, agent)
+    ? { added: added.filter((item) => item.name !== agent.name), removed }
+    : { added, removed: [...removed, agent] };
 }
 
 onMounted(reload);
+
+defineExpose({ reload });
 </script>

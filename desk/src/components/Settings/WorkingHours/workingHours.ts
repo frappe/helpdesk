@@ -219,6 +219,25 @@ export function useAgentsPage(record: Ref<string>, onHours: boolean) {
   return { resource, agents, search, hasMore, loadMore, reload };
 }
 
+/** Agents added to or removed from a record on its form, saved with the form's Save. */
+export interface PendingAgents {
+  added: AgentHours[];
+  removed: AgentHours[];
+}
+
+export const includesAgent = (list: AgentHours[], agent: AgentHours) =>
+  list.some((item) => item.name === agent.name);
+
+/** True when the search is empty or in the name or email, as get_agents matches. */
+export function matchesSearch(agent: AgentHours, search: string) {
+  const text = search.trim().toLowerCase();
+  return (
+    !text ||
+    agent.agent_name.toLowerCase().includes(text) ||
+    (agent.email ?? "").toLowerCase().includes(text)
+  );
+}
+
 /** Links and unlinks agents on the HD Agent field; their other hours stay. */
 export const updateAgents = (
   record: string,

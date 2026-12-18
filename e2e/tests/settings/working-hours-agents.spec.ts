@@ -66,6 +66,11 @@ for (const [label, viewport] of [
       await expect(dialog.getByRole("button", { name: `Remove ${agent.agent_name}` })).toBeInViewport();
       if (!viewport) await expect(region).toContainText(agent.email);
     }
+    // the adds wait for Save
+    await expect(dialog.getByRole("tab", { name: /^Agents/ })).toContainText("2");
+    expect(await linkedHours(api, asha.name)).toEqual([]);
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Working hours saved.")).toBeVisible();
 
     await expect.poll(() => linkedHours(api, ravi.name)).toEqual([evening, morning].sort());
     expect(await linkedHours(api, asha.name)).toEqual([morning]);
