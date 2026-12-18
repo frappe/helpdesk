@@ -54,7 +54,6 @@ for (const [label, viewport] of [
     await expect(removeButtons).toHaveCount(2);
     await expect(dialog.getByLabel("Search agents")).toBeVisible();
     await expect(dialog.getByRole("button", { name: `Remove ${asha.agent_name}` })).toBeVisible();
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
 
     await expect.poll(() => linkedHours(api, ravi.name)).toEqual([evening, morning].sort());
     expect(await linkedHours(api, asha.name)).toEqual([morning]);

@@ -132,9 +132,7 @@
               </section>
             </template>
             <WorkingHoursAgents
-              v-else-if="panel.value === 'agents' && agentHours"
-              v-model="members"
-              :agents="agentHours.data || []"
+              v-else-if="panel.value === 'agents'"
               :record="savedName"
               :records="workingHoursList.data || []"
             />
@@ -229,19 +227,18 @@ import {
   duplicateWorkingHours,
   COLORS,
   type HoursRow,
-  recordsOf,
-  useAgentHours,
+  useAgentCounts,
   useWorkingHoursList,
   WEEKDAYS,
-  whileAgentShifts,
 } from "./workingHours";
+import { useConfigStore } from "@/stores/config";
 
 const DOCTYPE = "HD Working Hours";
 
 const props = defineProps<{ name: string }>();
 const emit = defineEmits<{ saved: [] }>();
 
-// The record's name once it exists: a retry after a failed agents save updates it, not inserts again.
+// The record's name once it exists; a rename moves it.
 const savedName = ref(props.name);
 const isNew = computed(() => !savedName.value);
 const doc = ref({
@@ -257,27 +254,10 @@ const doc = ref({
   ),
 });
 const initial = ref(JSON.stringify(doc.value));
-const agentHours = whileAgentShifts(useAgentHours);
+const config = useConfigStore();
 const workingHoursList = useWorkingHoursList();
-const savedMembers = computed<string[]>(() =>
-  (agentHours.value?.data ?? [])
-    .filter((agent) => recordsOf(agent).includes(savedName.value))
-    .map((agent) => agent.name)
-);
-// null until the user adds or removes an agent; the agents' links are the source.
-const editedMembers = ref<string[] | null>(null);
-const members = computed({
-  get: () => editedMembers.value ?? savedMembers.value,
-  set: (names: string[]) => (editedMembers.value = names),
-});
-const membersChanged = computed(
-  () =>
-    members.value.length !== savedMembers.value.length ||
-    members.value.some((name) => !savedMembers.value.includes(name))
-);
-const isDirty = computed(
-  () => JSON.stringify(doc.value) !== initial.value || membersChanged.value
-);
+const agentCounts = useAgentCounts();
+const isDirty = computed(() => JSON.stringify(doc.value) !== initial.value);
 const errors = ref({ name: "", hours: "" });
 const saving = ref(false);
 
@@ -311,12 +291,19 @@ const slaPolicies = computed<string[]>(() =>
 const tab = ref("configuration");
 const tabs = computed(() => [
   { value: "configuration", label: __("Configuration") },
-  ...(agentHours.value
-    ? [{ value: "agents", label: __("Agents"), count: members.value.length }]
-    : []),
+  // agents save at once, so they need a saved record
   ...(isNew.value
     ? []
     : [
+        ...(config.agentShifts
+          ? [
+              {
+                value: "agents",
+                label: __("Agents"),
+                count: agentCounts.data?.[savedName.value] ?? 0,
+              },
+            ]
+          : []),
         {
           value: "sla",
           label: __("SLA policies"),
@@ -335,10 +322,7 @@ async function save() {
   if (!validate()) return;
   saving.value = true;
   try {
-    // Taken before the save: after a rename the cached agent links still name the old record.
-    const changes = memberChanges();
     const name = savedName.value ? await update() : await insert();
-    if (changes) await saveMembers(name, changes);
     toast.success(__("Working hours saved."));
     emit("saved");
     if (name === props.name) record.reload();
@@ -350,31 +334,6 @@ async function save() {
   } finally {
     saving.value = false;
   }
-}
-
-/** The agents to link and unlink; null when there is nothing to write. */
-function memberChanges(): { add: string[]; remove: string[] } | null {
-  // Shifts turned off meanwhile: the saved links are unknown, so writing could re-add agents.
-  if (!agentHours.value || !membersChanged.value) return null;
-  return {
-    add: members.value.filter((agent) => !savedMembers.value.includes(agent)),
-    remove: savedMembers.value.filter(
-      (agent) => !members.value.includes(agent)
-    ),
-  };
-}
-
-/** Links and unlinks agents on the HD Agent field; their other hours stay. */
-async function saveMembers(
-  name: string,
-  changes: { add: string[]; remove: string[] }
-) {
-  await call("helpdesk.api.working_hours.update_agents", {
-    working_hours: name,
-    ...changes,
-  });
-  await agentHours.value?.reload();
-  editedMembers.value = null;
 }
 
 function validate() {
@@ -397,9 +356,7 @@ async function insert(): Promise<string> {
     },
   });
   savedName.value = saved.name;
-  // Only the agents stay unsaved if their save fails next.
   initial.value = JSON.stringify(doc.value);
-  emit("saved");
   return saved.name;
 }
 

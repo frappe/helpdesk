@@ -20,6 +20,61 @@ def agent_counts() -> dict[str, int]:
     return dict(rows)
 
 
+@frappe.whitelist()
+def get_agents(
+    working_hours: str, on_hours: bool = True, search: str = "", limit: int = 10
+) -> list[dict]:
+    """
+    The first `limit` active agents by name who work these hours, or with
+    `on_hours` off, who do not. `search` matches the name or email.
+    Each agent comes with all their working hours, for the tags.
+    """
+    frappe.has_permission("HD Agent", "read", throw=True)
+    agent = frappe.qb.DocType("HD Agent")
+    linked = get_linked_agents(working_hours)
+    query = (
+        frappe.qb.from_(agent)
+        .select(agent.name, agent.agent_name, agent.user_image, agent.user.as_("email"))
+        .where(agent.is_active == 1)
+        .where(agent.name.isin(linked) if on_hours else agent.name.notin(linked))
+        .orderby(agent.agent_name)
+        .limit(limit)
+    )
+    if search:
+        pattern = f"%{search}%"
+        query = query.where(agent.agent_name.like(pattern) | agent.user.like(pattern))
+    agents = query.run(as_dict=True)
+    add_working_hours(agents)
+    return agents
+
+
+def get_linked_agents(working_hours: str):
+    """A subquery: the agents linked to these hours."""
+    link = frappe.qb.DocType("HD Agent Working Hours")
+    return (
+        frappe.qb.from_(link)
+        .select(link.parent)
+        .where((link.parenttype == "HD Agent") & (link.working_hours == working_hours))
+    )
+
+
+def add_working_hours(agents: list[dict]) -> None:
+    if not agents:
+        return
+    rows = frappe.get_all(
+        "HD Agent Working Hours",
+        filters={"parenttype": "HD Agent", "parent": ["in", [a.name for a in agents]]},
+        fields=["parent", "working_hours"],
+        order_by="idx",
+    )
+    for agent in agents:
+        agent.working_hours = [
+            {"working_hours": row.working_hours}
+            for row in rows
+            if row.parent == agent.name
+        ]
+
+
 @frappe.whitelist(methods=["POST"])
 def update_agents(
     working_hours: str, add: list[str] | None = None, remove: list[str] | None = None

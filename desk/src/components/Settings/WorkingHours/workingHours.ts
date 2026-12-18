@@ -1,4 +1,4 @@
-import { useNow } from "@vueuse/core";
+import { useNow, watchDebounced } from "@vueuse/core";
 import {
   call,
   createListResource,
@@ -7,7 +7,7 @@ import {
   dialog,
   toast,
 } from "frappe-ui";
-import { computed, ref, shallowRef, watch } from "vue";
+import { computed, type Ref, ref, shallowRef, watch } from "vue";
 import { useConfigStore } from "@/stores/config";
 import { toEndMinutes, toMinutes } from "@/stores/sla";
 import { __ } from "@/translation";
@@ -181,6 +181,53 @@ export function useAgentHours() {
     auto: true,
   });
 }
+
+export const AGENTS_PAGE_LENGTH = 10;
+
+/**
+ * Active agents who work `record` (onHours) or do not, searched on the server,
+ * AGENTS_PAGE_LENGTH more per loadMore. Asks for one extra row to know if more exist.
+ */
+export function useAgentsPage(record: Ref<string>, onHours: boolean) {
+  const search = ref("");
+  const limit = ref(AGENTS_PAGE_LENGTH);
+  const resource = createResource<AgentHours[]>({
+    url: "helpdesk.api.working_hours.get_agents",
+    makeParams: () => ({
+      working_hours: record.value,
+      on_hours: onHours,
+      search: search.value.trim(),
+      limit: limit.value + 1,
+    }),
+  });
+  const agents = computed(() => (resource.data ?? []).slice(0, limit.value));
+  const hasMore = computed(() => (resource.data?.length ?? 0) > limit.value);
+  const reload = () => resource.reload();
+  function loadMore() {
+    limit.value += AGENTS_PAGE_LENGTH;
+    reload();
+  }
+  watchDebounced(
+    search,
+    () => {
+      limit.value = AGENTS_PAGE_LENGTH;
+      reload();
+    },
+    { debounce: 300 }
+  );
+  watch(record, reload);
+  return { resource, agents, search, hasMore, loadMore, reload };
+}
+
+/** Links and unlinks agents on the HD Agent field; their other hours stay. */
+export const updateAgents = (
+  record: string,
+  changes: { add?: string[]; remove?: string[] }
+) =>
+  call("helpdesk.api.working_hours.update_agents", {
+    working_hours: record,
+    ...changes,
+  });
 
 /** Active agents per record name, counted on the server; records with none are left out. */
 export function useAgentCounts() {

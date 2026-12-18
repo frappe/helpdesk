@@ -12,9 +12,9 @@
             <span class="lucide-search size-4" aria-hidden="true" />
           </template>
         </TextInput>
-        <div v-if="candidates.length" class="-mx-2 flex flex-col">
+        <div v-if="agents.length" class="-mx-2 flex flex-col">
           <label
-            v-for="agent in candidates.slice(0, shown)"
+            v-for="agent in agents"
             :key="agent.name"
             class="flex min-h-14 cursor-pointer items-center gap-x-2.5 rounded-4 px-2 py-2 hover:bg-surface-gray-2"
           >
@@ -42,11 +42,18 @@
             />
           </label>
         </div>
+        <div v-else-if="resource.loading" class="flex justify-center py-4">
+          <LoadingIndicator class="w-4" />
+        </div>
         <p v-else class="py-4 text-center text-p-sm text-ink-gray-5">
           {{ __("No agent matches.") }}
         </p>
-        <div v-if="candidates.length > shown">
-          <Button :label="__('Load more')" @click="shown += PAGE_LENGTH" />
+        <div v-if="hasMore">
+          <Button
+            :label="__('Load more')"
+            :loading="resource.loading"
+            @click="loadMore"
+          />
         </div>
       </div>
     </template>
@@ -65,41 +72,36 @@
 </template>
 
 <script setup lang="ts">
-import { Avatar, Button, Checkbox, Dialog, TextInput } from "frappe-ui";
-import { computed, ref, watch } from "vue";
+import {
+  Avatar,
+  Button,
+  Checkbox,
+  Dialog,
+  LoadingIndicator,
+  TextInput,
+} from "frappe-ui";
+import { computed, ref, toRef, watch } from "vue";
 import { __ } from "@/translation";
 import {
-  type AgentHours,
   recordsOf,
+  useAgentsPage,
   type WorkingHoursRecord,
 } from "./workingHours";
 import WorkingHoursTags from "./WorkingHoursTags.vue";
 
-const PAGE_LENGTH = 10;
-
 const props = defineProps<{
-  agents: AgentHours[];
-  members: string[];
   record: string;
   records: WorkingHoursRecord[];
 }>();
 const emit = defineEmits<{ add: [names: string[]] }>();
 const open = defineModel<boolean>("open", { required: true });
 
-const search = ref("");
+// Agents not on these hours yet, searched on the server.
+const { resource, agents, search, hasMore, loadMore, reload } = useAgentsPage(
+  toRef(props, "record"),
+  false
+);
 const picked = ref<string[]>([]);
-const shown = ref(PAGE_LENGTH);
-
-const candidates = computed(() => {
-  const query = search.value.trim().toLowerCase();
-  return props.agents.filter(
-    (agent) =>
-      !props.members.includes(agent.name) &&
-      (!query ||
-        agent.agent_name.toLowerCase().includes(query) ||
-        agent.email?.toLowerCase().includes(query))
-  );
-});
 
 const addLabel = computed(() =>
   picked.value.length === 1
@@ -120,8 +122,9 @@ function add() {
 
 watch(open, (isOpen) => {
   if (!isOpen) return;
-  search.value = "";
   picked.value = [];
-  shown.value = PAGE_LENGTH;
+  // an empty search already loads the first page; a cleared one reloads in its watcher
+  if (search.value) search.value = "";
+  else reload();
 });
 </script>

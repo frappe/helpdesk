@@ -7,7 +7,7 @@ import frappe
 from frappe.model.rename_doc import rename_doc
 from frappe.tests import IntegrationTestCase
 
-from helpdesk.api.working_hours import agent_counts, update_agents
+from helpdesk.api.working_hours import agent_counts, get_agents, update_agents
 from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
     get_working_hours,
 )
@@ -151,6 +151,31 @@ class TestHDWorkingHours(IntegrationTestCase):
         counts = agent_counts()
         self.assertEqual(counts[morning.name], 2)
         self.assertNotIn(unused.name, counts)
+
+    def test_get_agents_pages_on_and_off_the_hours(self):
+        morning = make_working_hours([("Monday", "08:00", "17:00")])
+        evening = make_working_hours([("Monday", "16:00", "00:00")])
+        prefix = unique_name("pager")
+        on_hours = [create_agent(f"{prefix}-{n}@example.com").name for n in range(3)]
+        off_hours = create_agent(f"{prefix}-off@example.com").name
+        update_agents(morning.name, add=on_hours)
+        update_agents(evening.name, add=[on_hours[0], off_hours])
+        frappe.db.set_value("HD Agent", on_hours[2], "is_active", 0)
+
+        def names(**kwargs):
+            return [a.name for a in get_agents(morning.name, search=prefix, **kwargs)]
+
+        self.assertEqual(names(), on_hours[:2])
+        self.assertEqual(names(limit=1), on_hours[:1])
+        self.assertEqual(names(on_hours=False), [off_hours])
+        self.assertEqual(
+            [a.name for a in get_agents(morning.name, search="no such agent")], []
+        )
+        first = get_agents(morning.name, search=on_hours[0])[0]
+        self.assertEqual(
+            first.working_hours,
+            [{"working_hours": morning.name}, {"working_hours": evening.name}],
+        )
 
     def test_merge_rename_keeps_one_link_per_parent(self):
         first = make_working_hours([("Monday", "08:00", "17:00")])

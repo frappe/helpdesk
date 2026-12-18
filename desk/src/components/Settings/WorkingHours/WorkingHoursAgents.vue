@@ -5,7 +5,7 @@
     </p>
     <div class="flex items-center justify-end gap-2">
       <TextInput
-        v-if="members.length"
+        v-if="total || search"
         v-model="search"
         type="text"
         class="min-w-0 flex-1"
@@ -23,11 +23,8 @@
         @click="showAdd = true"
       />
     </div>
-    <div v-if="visible.length" class="-mx-2">
-      <template
-        v-for="(agent, index) in visible.slice(0, shown)"
-        :key="agent.name"
-      >
+    <div v-if="agents.length" class="-mx-2">
+      <template v-for="(agent, index) in agents" :key="agent.name">
         <div
           class="grid h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-4 px-2 hover:bg-surface-sidebar md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.4fr)_auto]"
         >
@@ -46,11 +43,18 @@
             variant="ghost"
             icon="lucide-x"
             :aria-label="__('Remove {0}', [agent.agent_name])"
-            @click="remove(agent.name)"
+            @click="remove(agent)"
           />
         </div>
-        <hr v-if="index < Math.min(shown, visible.length) - 1" class="mx-2" />
+        <hr v-if="index < agents.length - 1" class="mx-2" />
       </template>
+    </div>
+    <div
+      v-else-if="resource.loading"
+      class="flex justify-center py-6"
+      :aria-label="__('Loading agents')"
+    >
+      <LoadingIndicator class="w-4" />
     </div>
     <p
       v-else
@@ -64,53 +68,75 @@
             )
       }}
     </p>
-    <div v-if="visible.length > shown">
-      <Button :label="__('Load more')" @click="shown += PAGE_LENGTH" />
+    <div v-if="hasMore">
+      <Button
+        :label="__('Load more')"
+        :loading="resource.loading"
+        @click="loadMore"
+      />
     </div>
     <AddAgentsDialog
       v-model:open="showAdd"
-      :agents="agents"
-      :members="members"
       :record="record"
       :records="records"
-      @add="members = [...members, ...$event]"
+      @add="add"
     />
   </section>
 </template>
 
 <script setup lang="ts">
-import { Avatar, Button, TextInput } from "frappe-ui";
-import { computed, ref } from "vue";
+import { Avatar, Button, LoadingIndicator, TextInput, toast } from "frappe-ui";
+import { computed, onMounted, ref, toRef } from "vue";
 import { __ } from "@/translation";
 import AddAgentsDialog from "./AddAgentsDialog.vue";
-import type { AgentHours, WorkingHoursRecord } from "./workingHours";
-
-const PAGE_LENGTH = 10;
+import {
+  type AgentHours,
+  updateAgents,
+  useAgentCounts,
+  useAgentsPage,
+  type WorkingHoursRecord,
+} from "./workingHours";
 
 const props = defineProps<{
-  agents: AgentHours[];
   record: string;
   records: WorkingHoursRecord[];
 }>();
-/** Names of the HD Agents linked to this record; saved with the record. */
-const members = defineModel<string[]>({ required: true });
 
-const search = ref("");
-const shown = ref(PAGE_LENGTH);
+const { resource, agents, search, hasMore, loadMore, reload } = useAgentsPage(
+  toRef(props, "record"),
+  true
+);
+const agentCounts = useAgentCounts();
+const total = computed(() => agentCounts.data?.[props.record] ?? 0);
 const showAdd = ref(false);
 
-const visible = computed(() => {
-  const query = search.value.trim().toLowerCase();
-  return props.agents.filter(
-    (agent) =>
-      members.value.includes(agent.name) &&
-      (!query ||
-        agent.agent_name.toLowerCase().includes(query) ||
-        agent.email?.toLowerCase().includes(query))
-  );
-});
-
-function remove(name: string) {
-  members.value = members.value.filter((item) => item !== name);
+/** Saves at once: the page holds only some of the agents, so a form Save could not tell what changed. */
+async function change(changes: { add?: string[]; remove?: string[] }) {
+  try {
+    await updateAgents(props.record, changes);
+    return true;
+  } catch (error) {
+    toast.error(error?.messages?.[0] || __("Could not update the agents."));
+    return false;
+  } finally {
+    reload();
+    agentCounts.reload();
+  }
 }
+
+async function add(names: string[]) {
+  if (!(await change({ add: names }))) return;
+  toast.success(
+    names.length === 1
+      ? __("Added 1 agent.")
+      : __("Added {0} agents.", [String(names.length)])
+  );
+}
+
+async function remove(agent: AgentHours) {
+  if (!(await change({ remove: [agent.name] }))) return;
+  toast.success(__("Removed {0}.", [agent.agent_name]));
+}
+
+onMounted(reload);
 </script>

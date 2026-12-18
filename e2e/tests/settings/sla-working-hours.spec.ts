@@ -156,47 +156,55 @@ for (const [label, viewport] of [
     expect(warnings).toEqual([]);
   });
 
-  test(`a new working hours record whose agents fail to save is updated on the next Save, not inserted again (${label})`, async ({ page, api }) => {
+  test(`agents save at once: a failed add shows the error and changes nothing, a remove saves (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
     const agent = (await createThrowawayAgent(api, `retry-${uid()}@example.com`)) as { name: string; agent_name: string };
-    const name = `E2E Hours ${uid()}`;
+    const record = await createWorkingHours(api, [["Monday", "09:00:00", "17:00:00"]]);
+    const linked = async () => (await api.get("HD Agent", agent.name)).working_hours.map((row) => row.working_hours);
     try {
       await page.goto("/helpdesk/tickets");
       const dialog = await openSettings(page, "Working Hours");
+      // a new record has no Agents tab: agents link to a saved record
       await dialog.getByRole("button", { name: "New", exact: true }).click();
-      await dialog.getByLabel("Name").fill(name);
-      await dialog.getByRole("tab", { name: /^Agents/ }).click();
-      await dialog.getByRole("button", { name: "Add agents" }).click();
-      const add = page.getByRole("dialog", { name: "Add agents" });
-      await add.getByLabel("Search agents").fill(agent.agent_name);
-      await add.getByRole("checkbox", { name: new RegExp(agent.agent_name) }).check();
-      await add.getByRole("button", { name: /^Add 1 agent/ }).click();
-      await expect(add).toBeHidden();
+      await expect(dialog.getByRole("tab", { name: /^Agents/ })).toHaveCount(0);
+      await dialog.getByRole("button", { name: "New working hours" }).click();
 
-      let failed = false;
+      await dialog.getByRole("button", { name: new RegExp(record) }).click();
+      await dialog.getByRole("tab", { name: /^Agents/ }).click();
+      const addAgent = async () => {
+        await dialog.getByRole("button", { name: "Add agents" }).click();
+        const add = page.getByRole("dialog", { name: "Add agents" });
+        await add.getByLabel("Search agents").fill(agent.agent_name);
+        await add.getByRole("checkbox", { name: new RegExp(agent.agent_name) }).check();
+        await add.getByRole("button", { name: /^Add 1 agent/ }).click();
+        await expect(add).toBeHidden();
+      };
+      const remove = dialog.getByRole("button", { name: `Remove ${agent.agent_name}` });
+
       await page.route(/working_hours\.update_agents/, (route) => {
-        if (failed) return route.fallback();
-        failed = true;
         const message = JSON.stringify({ message: "Agents not saved" });
         return route.fulfill({ status: 417, json: { exc_type: "ValidationError", _server_messages: JSON.stringify([message]) } });
       });
-      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await addAgent();
       await expect(page.getByText("Agents not saved")).toBeVisible();
-      expect(await api.exists(WORKING_HOURS, { name })).toBe(name);
-      // the form now shows the saved record, so Back would not claim it is dropped
-      await expect(dialog.getByText("New working hours")).toBeHidden();
-      await expect(dialog.getByRole("button", { name: "Options" })).toBeVisible();
+      await expect(remove).toHaveCount(0);
+      expect(await linked()).toEqual([]);
 
-      await dialog.getByRole("button", { name: "Save", exact: true }).click();
-      await expect(page.getByText("Working hours saved.")).toBeVisible();
-      await expect
-        .poll(async () => (await api.get("HD Agent", agent.name)).working_hours.map((row) => row.working_hours))
-        .toEqual([name]);
-      expect(await api.list(WORKING_HOURS, { filters: { working_hours_name: ["like", `${name}%`] } })).toHaveLength(1);
+      await page.unroute(/working_hours\.update_agents/);
+      await addAgent();
+      await expect(remove).toBeVisible();
+      await expect(dialog.getByRole("tab", { name: /^Agents/ })).toContainText("1");
+      await expect.poll(linked).toEqual([record]);
+      // nothing waits for Save
+      await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+
+      await remove.click();
+      await expect(page.getByText(`Removed ${agent.agent_name}.`)).toBeVisible();
+      await expect(remove).toHaveCount(0);
+      await expect.poll(linked).toEqual([]);
     } finally {
       // inactive and unlinked, so other specs never assign to it and the record can go
       await api.update("HD Agent", agent.name, { is_active: 0, working_hours: [] });
-      if (await api.exists(WORKING_HOURS, { name })) await api.delete(WORKING_HOURS, name);
     }
   });
 }
