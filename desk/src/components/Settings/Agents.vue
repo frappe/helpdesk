@@ -48,7 +48,7 @@
           v-if="workingHoursList"
           v-model="hoursValue"
           trigger="button"
-          variant="outline"
+          variant="subtle"
           align="end"
           :options="hoursOptions"
           :placeholder="__('All working hours')"

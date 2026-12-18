@@ -69,7 +69,7 @@
         data-legend
       >
         <span
-          class="size-2.5 shrink-0 rounded-full"
+          class="size-1.5 shrink-0 rounded-full"
           :class="dotClass(record.color)"
         />
         <span class="break-words">{{ record.name }}</span>

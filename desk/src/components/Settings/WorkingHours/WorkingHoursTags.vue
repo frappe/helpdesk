@@ -9,6 +9,7 @@
         :key="record.name"
         :label="record.name"
         :color="record.color"
+        class="!max-w-28"
       />
       <Badge
         v-if="selected.length > 2"
