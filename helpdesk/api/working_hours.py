@@ -31,10 +31,14 @@ def get_agents(
     """
     frappe.has_permission("HD Agent", "read", throw=True)
     agent = frappe.qb.DocType("HD Agent")
+    # users are named by hash, so the email is on the User
+    user = frappe.qb.DocType("User")
     linked = get_linked_agents(working_hours)
     query = (
         frappe.qb.from_(agent)
-        .select(agent.name, agent.agent_name, agent.user_image, agent.user.as_("email"))
+        .join(user)
+        .on(user.name == agent.user)
+        .select(agent.name, agent.agent_name, agent.user_image, user.email)
         .where(agent.is_active == 1)
         .where(agent.name.isin(linked) if on_hours else agent.name.notin(linked))
         .orderby(agent.agent_name)
@@ -42,7 +46,7 @@ def get_agents(
     )
     if search:
         pattern = f"%{search}%"
-        query = query.where(agent.agent_name.like(pattern) | agent.user.like(pattern))
+        query = query.where(agent.agent_name.like(pattern) | user.email.like(pattern))
     agents = query.run(as_dict=True)
     add_working_hours(agents)
     return agents

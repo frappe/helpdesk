@@ -9,7 +9,7 @@ useAgentShifts();
 
 const records: string[] = [];
 // One agent per first name for the whole file: the site throttles new users to 60 an hour.
-const agents = new Map<string, { name: string; agent_name: string }>();
+const agents = new Map<string, { name: string; agent_name: string; email: string }>();
 
 test.afterEach(async ({ api }) => {
   // inactive and unlinked, so other specs never assign to them and the records can go
@@ -54,6 +54,15 @@ for (const [label, viewport] of [
     await expect(removeButtons).toHaveCount(2);
     await expect(dialog.getByLabel("Search agents")).toBeVisible();
     await expect(dialog.getByRole("button", { name: `Remove ${asha.agent_name}` })).toBeVisible();
+    // the list starts under the tab bar, shows each row and its email, not the agent's id
+    const region = dialog.getByRole("region", { name: "Agents" });
+    const tabsBottom = (await dialog.getByRole("tablist").boundingBox())!;
+    const regionTop = (await region.boundingBox())!;
+    expect(regionTop.y - (tabsBottom.y + tabsBottom.height)).toBeLessThan(40);
+    for (const agent of [ravi, asha]) {
+      await expect(dialog.getByRole("button", { name: `Remove ${agent.agent_name}` })).toBeInViewport();
+      if (!viewport) await expect(region).toContainText(agent.email);
+    }
 
     await expect.poll(() => linkedHours(api, ravi.name)).toEqual([evening, morning].sort());
     expect(await linkedHours(api, asha.name)).toEqual([morning]);
@@ -178,7 +187,8 @@ async function createAgent(api: Api, firstName: string) {
   if (agent) {
     await api.update("HD Agent", agent.name, { is_active: 1 });
   } else {
-    agent = (await createThrowawayAgent(api, `${firstName.toLowerCase()}-${uid()}@example.com`)) as { name: string; agent_name: string };
+    const email = `${firstName.toLowerCase()}-${uid()}@example.com`;
+    agent = { ...((await createThrowawayAgent(api, email)) as { name: string; agent_name: string }), email };
     agents.set(firstName, agent);
   }
   return agent;

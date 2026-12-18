@@ -464,11 +464,12 @@ onUnmounted(() => (disableSettingModalOutsideClick.value = false));
 </script>
 
 <style scoped>
-/* On the Agents tab the panel fills the view, so only the agent list scrolls. */
+/* On the Agents tab the panel fills the view, so only the agent list scrolls.
+   Reka keeps the other panels in the DOM with `hidden`, so match the active one only. */
 .fill-height {
   @apply min-h-0 flex-1;
 }
-.fill-height :deep([data-slot="tab-panel"]) {
+.fill-height :deep([data-slot="tab-panel"][data-state="active"]) {
   @apply flex min-h-0 flex-1 flex-col;
 }
 </style>
