@@ -402,19 +402,23 @@ async function saveAgents(name: string) {
 
 /** Write the fields, then rename: a failed rename leaves a valid record under its old name. */
 async function update(): Promise<string> {
-  const hoursChanged =
-    JSON.stringify(doc.value.hours) !==
-    JSON.stringify(JSON.parse(initial.value).hours);
-  await call("frappe.client.set_value", {
-    doctype: DOCTYPE,
-    name: savedName.value,
-    fieldname: {
-      color: doc.value.color,
-      holiday_list: doc.value.holiday_list,
-      // unchanged day rows stay out, so they do not overwrite another manager's edit
-      ...(hoursChanged ? { hours: doc.value.hours } : {}),
-    },
-  });
+  // only changed fields, so a save does not overwrite another manager's edit
+  const saved = JSON.parse(initial.value);
+  const changed = Object.fromEntries(
+    (["color", "holiday_list", "hours"] as const)
+      .filter(
+        (field) =>
+          JSON.stringify(doc.value[field]) !== JSON.stringify(saved[field])
+      )
+      .map((field) => [field, doc.value[field]])
+  );
+  if (Object.keys(changed).length) {
+    await call("frappe.client.set_value", {
+      doctype: DOCTYPE,
+      name: savedName.value,
+      fieldname: changed,
+    });
+  }
   // The fields are saved now; if the rename fails, only the name stays unsaved.
   initial.value = JSON.stringify({
     ...doc.value,

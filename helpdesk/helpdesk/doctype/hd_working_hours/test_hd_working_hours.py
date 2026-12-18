@@ -41,6 +41,10 @@ class TestHDWorkingHours(IntegrationTestCase):
                 [("Monday", "08:00", "17:00", "16:00", "18:00")],
                 "Break must start",
             ),
+            "half a break at 00:00 as loaded": (
+                [("Monday", "08:00", "17:00", timedelta(0))],
+                "both Break",
+            ),
             "break outside, 00:00 start as loaded": (
                 [("Monday", timedelta(0), "17:00", "16:00", "18:00")],
                 "Break must start",

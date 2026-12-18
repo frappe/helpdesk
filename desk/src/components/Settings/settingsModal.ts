@@ -335,7 +335,7 @@ type TabName =
   | "Billing"
   | "Models";
 
-/** `then` runs after the switch, e.g. to open a record; both wait for the confirm on unsaved changes. */
+/** `then` runs after the switch, e.g. to open a record; with it, a form with unsaved changes asks first. */
 export const setActiveSettingsTab = (tabName: TabName, then?: () => void) => {
   const go = () => {
     activeTab.value =
@@ -347,7 +347,8 @@ export const setActiveSettingsTab = (tabName: TabName, then?: () => void) => {
       tabs.value[0].items[0];
     then?.();
   };
-  if (disableSettingModalOutsideClick.value) pendingTabSwitch.value = go;
+  if (then && disableSettingModalOutsideClick.value)
+    pendingTabSwitch.value = go;
   else go();
 };
 
