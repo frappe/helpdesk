@@ -5,6 +5,7 @@ const NOTICES = [
   "show_customer_portal_permission_notice",
   "show_ticket_field_permission_notice",
   "show_ticket_source_notice",
+  "show_sla_working_hours_notice",
 ];
 
 usePersona("manager");
@@ -19,6 +20,7 @@ test.describe("sidebar notice stack", () => {
       show_customer_portal_permission_notice: 0,
       show_ticket_field_permission_notice: 1,
       show_ticket_source_notice: 1,
+      show_sla_working_hours_notice: 0,
     });
   });
 

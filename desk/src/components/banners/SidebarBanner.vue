@@ -24,7 +24,10 @@
       </div>
     </template>
     <template #actions>
+      <!-- a banner can replace "Got it"; its buttons call dismiss -->
+      <slot name="actions" :dismiss="confirm" />
       <Button
+        v-if="!$slots.actions"
         class="w-full"
         variant="solid"
         :label="confirmLabel || __('Got it')"

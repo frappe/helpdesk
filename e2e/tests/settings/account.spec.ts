@@ -186,8 +186,9 @@ test("agents can be filtered, re-enabled and promoted to manager", async ({ page
   await page.goto("/helpdesk/tickets");
   const dialog = await openSettings(page, "Agents");
 
-  await dialog.getByRole("button", { name: "Active", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Inactive" }).click();
+  const status = dialog.getByRole("combobox").filter({ hasText: /^(All|Active|Inactive)$/ });
+  await status.click();
+  await page.getByRole("option", { name: "Inactive" }).click();
   await dialog.getByRole("textbox", { name: "Search" }).fill(email.split("@")[0]);
   const row = dialog.locator("div.group").filter({ hasText: email });
   await expect(row.getByText("Inactive", { exact: true })).toBeVisible();
@@ -195,8 +196,8 @@ test("agents can be filtered, re-enabled and promoted to manager", async ({ page
   await page.getByRole("menuitem", { name: "Enable Agent" }).click();
   await expect.poll(async () => (await api.get("HD Agent", user)).is_active).toBe(1);
 
-  await dialog.getByRole("button", { name: "Inactive", exact: true }).click();
-  await page.getByRole("menuitem", { name: "All" }).click();
+  await status.click();
+  await page.getByRole("option", { name: "All" }).click();
   await row.getByRole("button", { name: "Agent" }).click();
   await page.getByRole("menuitem", { name: "Manager" }).click();
   await expect.poll(() => roles(api, user)).toContain("Agent Manager");

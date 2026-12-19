@@ -265,14 +265,12 @@ export interface HDServiceLevelPriority extends ChildDocType {
 export interface HDServiceLevelAgreement extends DocType {
   /** Service Level Name: Data */
   service_level: string;
-  /** Holiday List: Link (HD Service Holiday List) */
-  holiday_list: string;
   /** Start Date: Date */
   start_date?: string;
   /** End Date: Date */
   end_date?: string;
-  /** Working Hours: Table (HD Service Day) */
-  support_and_resolution: HDServiceDay[];
+  /** Working Hours: Table MultiSelect (HD SLA Working Hours) */
+  working_hours: HDSLAWorkingHours[];
   /** Priorities: Table (HD Service Level Priority) */
   priorities: HDServiceLevelPriority[];
   /** Default SLA: Check */
@@ -295,6 +293,12 @@ export interface HDServiceLevelAgreement extends DocType {
   ticket_reopen_status?: string;
   /** Default Ticket Status: Link (HD Ticket Status) */
   default_ticket_status?: string;
+}
+
+// Last updated: 2026-12-15 10:00:00.000000
+export interface HDSLAWorkingHours extends ChildDocType {
+  /** Working Hours: Link (HD Working Hours) */
+  working_hours: string;
 }
 
 // Last updated: 2026-09-28 12:00:00.000000

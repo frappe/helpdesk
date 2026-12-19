@@ -17,14 +17,12 @@
         slaSearchQuery ? () => (slaSearchQuery = '') : undefined
       "
     />
-    <div v-else class="-ms-2">
+    <div v-else class="-mx-2">
       <div
-        class="grid grid-cols-6 items-center gap-3 text-sm text-ink-gray-5 ms-2"
+        class="grid grid-cols-[minmax(0,1fr)_5.5rem] items-center gap-x-4 px-2 text-sm text-ink-gray-5"
       >
-        <div class="col-span-5">
-          {{ __("Policy name") }}
-        </div>
-        <div class="col-span-1">{{ __("Enabled") }}</div>
+        <div>{{ __("Policy name") }}</div>
+        <div>{{ __("Enabled") }}</div>
       </div>
       <hr class="mt-2 mx-2" />
       <div v-for="(sla, index) in orderedPolicies" :key="sla.name">
