@@ -56,7 +56,7 @@ class HelpdeskAssignmentRule(AssignmentRule):
         if not original_pool:
             return super().get_user(doc)
 
-        steps = get_steps([row.user for row in original_pool])
+        steps = self.get_steps([row.user for row in original_pool])
         if not steps:
             return None
         first_step = min(steps.values())
@@ -69,66 +69,67 @@ class HelpdeskAssignmentRule(AssignmentRule):
         finally:
             setattr(self, fieldname, original_pool)
         if user and first_step == UNAVAILABLE_STEP and shifts_enabled():
-            log_unavailable_pick(doc, user)
+            self.log_unavailable_pick(doc, user)
         return user
 
-
-def get_steps(users: list[str]) -> dict[str, int]:
-    """
-    The STEPS step of each user who can take a ticket now; the others are left out.
-    A user with no HD Agent counts as Active, any time.
-    """
-    categories = dict(
-        frappe.get_all("HD Agent Status", fields=["name", "category"], as_list=True)
-    )
-    agents = {
-        agent.user: agent
-        for agent in frappe.get_all(
-            "HD Agent",
-            filters={"user": ["in", users]},
-            fields=["name", "user", "availability"],
+    def get_steps(self, users: list[str]) -> dict[str, int]:
+        """
+        The STEPS step of each user who can take a ticket now; the others are left out.
+        A user with no HD Agent counts as Active, any time.
+        """
+        categories = dict(
+            frappe.get_all("HD Agent Status", fields=["name", "category"], as_list=True)
         )
-    }
-    shifts = get_on_shift(get_agent_working_hours(users)) if shifts_enabled() else {}
-    steps = {}
-    for user in users:
-        agent = agents.get(user)
-        if not agent:
-            steps[user] = STEPS[(None, "Active")]
-            continue
-        category = categories.get(agent.availability) or "Active"
-        step = STEPS.get((shifts.get(agent.name), category))
-        if step is not None:
-            steps[user] = step
-    return steps
-
-
-def get_on_shift(hours: dict[str, list[str]]) -> dict[str, bool]:
-    """Who of `hours` is on shift now; in the waiting-tickets job, also who starts within SHIFT_LOOKAHEAD."""
-    now = now_datetime()
-    states = get_shift_states(hours, now)
-    if frappe.flags.assigning_waiting_tickets:
-        soon = get_shift_states(hours, now + SHIFT_LOOKAHEAD)
-        states = {agent: on or soon[agent] for agent, on in states.items()}
-    return states
-
-
-def log_unavailable_pick(doc: dict, user: str):
-    """An Info line on the ticket that says why an Unavailable agent got it."""
-    comment = frappe.get_doc(
-        {
-            "doctype": "Comment",
-            "comment_type": "Info",
-            "reference_doctype": doc.get("doctype"),
-            "reference_name": doc.get("name"),
-            "comment_email": "Administrator",
-            "content": f"assigned the ticket to {get_fullname(user)} while Unavailable: "
-            f"no Active or Away agent of {doc.get('agent_group')} is on shift",
+        agents = {
+            agent.user: agent
+            for agent in frappe.get_all(
+                "HD Agent",
+                filters={"user": ["in", users]},
+                fields=["name", "user", "availability"],
+            )
         }
-    )
-    # the system says it, not the customer whose portal ticket started the assignment
-    comment.owner = "Administrator"
-    comment.insert(ignore_permissions=True)
+        shifts = (
+            self.get_on_shift(get_agent_working_hours(users))
+            if shifts_enabled()
+            else {}
+        )
+        steps = {}
+        for user in users:
+            agent = agents.get(user)
+            if not agent:
+                steps[user] = STEPS[(None, "Active")]
+                continue
+            category = categories.get(agent.availability) or "Active"
+            step = STEPS.get((shifts.get(agent.name), category))
+            if step is not None:
+                steps[user] = step
+        return steps
+
+    def get_on_shift(self, hours: dict[str, list[str]]) -> dict[str, bool]:
+        """Who of `hours` is on shift now; in the waiting-tickets job, also who starts within SHIFT_LOOKAHEAD."""
+        now = now_datetime()
+        states = get_shift_states(hours, now)
+        if frappe.flags.assigning_waiting_tickets:
+            soon = get_shift_states(hours, now + SHIFT_LOOKAHEAD)
+            states = {agent: on or soon[agent] for agent, on in states.items()}
+        return states
+
+    def log_unavailable_pick(self, doc: dict, user: str):
+        """An Info line on the ticket that says why an Unavailable agent got it."""
+        comment = frappe.get_doc(
+            {
+                "doctype": "Comment",
+                "comment_type": "Info",
+                "reference_doctype": doc.get("doctype"),
+                "reference_name": doc.get("name"),
+                "comment_email": "Administrator",
+                "content": f"assigned the ticket to {get_fullname(user)} while Unavailable: "
+                f"no Active or Away agent of {doc.get('agent_group')} is on shift",
+            }
+        )
+        # the system says it, not the customer whose portal ticket started the assignment
+        comment.owner = "Administrator"
+        comment.insert(ignore_permissions=True)
 
 
 def assign_waiting_tickets():
