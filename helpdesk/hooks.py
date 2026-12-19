@@ -169,9 +169,6 @@ doc_events = {
     "Notification Log": {
         "before_insert": "helpdesk.extends.notification_log.before_insert",
     },
-    "User": {
-        "on_update": "helpdesk.extends.user.on_update",
-    },
     # only fires when the whatsapp app is installed
     "WA Message": {
         "before_insert": [

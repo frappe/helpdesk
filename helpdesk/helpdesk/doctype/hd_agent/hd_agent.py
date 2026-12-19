@@ -176,11 +176,8 @@ class HDAgent(Document):
 
     def set_user_roles(self):
         user = frappe.get_doc("User", self.user)
-        if "Agent" in {row.role for row in user.roles}:
-            return
-        user.append_roles("Agent")
-        # the User hook must not make a second agent while this one is saved
-        user.flags.creating_agent = True
+        for role in ["Agent"]:
+            user.append("roles", {"role": role})
         user.save(ignore_permissions=True)
 
 
