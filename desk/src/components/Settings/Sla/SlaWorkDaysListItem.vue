@@ -85,7 +85,7 @@ interface Column {
 }
 
 interface WorkDay {
-  id: string;
+  id?: string;
   workday: string;
   start_time: string;
   end_time: string;
