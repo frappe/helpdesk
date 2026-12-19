@@ -18,7 +18,7 @@ frappectl -s <p> method call frappe.core.api.user_invitation.invite_by_email \
 frappectl -s <p> method call helpdesk.helpdesk.doctype.hd_agent.hd_agent.update_agent_role -f user=<user> -f new_role=Manager
 ```
 
-`new_role` is `Agent` or `Manager`. To deactivate an agent, set `is_active` to 0 on their `HD Agent`.
+`new_role` is `Agent` or `Manager`. To deactivate an agent, set `is_active` to 0 on their `HD Agent`. A deactivated agent gets no new ticket from an assignment rule.
 
 ## Teams and assignment
 

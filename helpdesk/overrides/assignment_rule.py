@@ -79,7 +79,7 @@ class HelpdeskAssignmentRule(AssignmentRule):
     def get_steps(self, users: list[str]) -> dict[str, int]:
         """
         The STEPS step of each user who can take a ticket now; the others are left out.
-        A user with no HD Agent counts as Active, any time.
+        A user with no HD Agent counts as Active, any time; a deactivated agent gets no step.
         """
         categories = dict(
             frappe.get_all("HD Agent Status", fields=["name", "category"], as_list=True)
@@ -89,7 +89,7 @@ class HelpdeskAssignmentRule(AssignmentRule):
             for agent in frappe.get_all(
                 "HD Agent",
                 filters={"user": ["in", users]},
-                fields=["name", "user", "availability"],
+                fields=["name", "user", "availability", "is_active"],
             )
         }
         shifts = (
@@ -102,6 +102,8 @@ class HelpdeskAssignmentRule(AssignmentRule):
             agent = agents.get(user)
             if not agent:
                 steps[user] = STEPS[(None, "Active")]
+                continue
+            if not agent.is_active:
                 continue
             category = categories.get(agent.availability) or "Active"
             step = STEPS.get((shifts.get(agent.name), category))

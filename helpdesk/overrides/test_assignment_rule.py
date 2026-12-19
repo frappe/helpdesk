@@ -139,6 +139,19 @@ class TestShiftAssignment(IntegrationTestCase):
             self.assertEqual(rule.get_user(contact), night)
         self.assertFalse(frappe.db.exists("Comment", {"reference_name": contact.name}))
 
+    def test_deactivated_agent_gets_no_ticket(self):
+        on_shift = make_agent("shift_inactive_on@test.com", first_name="On")
+        any_time = make_agent("shift_inactive_any@test.com", first_name="Any")
+        link_shifts(on_shift, make_shift("08:00", "17:00"))
+        link_shifts(any_time)
+        rule = self.make_rule([on_shift, any_time])
+        frappe.db.set_value("HD Agent", on_shift, "is_active", 0)
+
+        with freeze_time(at(10)):
+            self.assertEqual(rule.get_user(make_ticket(subject="Inactive")), any_time)
+            frappe.db.set_value("HD Agent", any_time, "is_active", 0)
+            self.assertIsNone(rule.get_user(make_ticket(subject="Inactive")))
+
     def test_a_break_does_not_stop_assignment(self):
         lunch = make_agent("shift_lunch@test.com", first_name="Lunch")
         other = make_agent("shift_lunch_other@test.com", first_name="Other")
