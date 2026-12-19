@@ -46,6 +46,13 @@
       >
         <LoadingIndicator class="w-4" />
       </div>
+      <EmptyState
+        v-else-if="records.list.error && !records.data"
+        variant="badge"
+        :title="__('Could not load the working hours')"
+        :description="__('Try again in a moment.')"
+        :actions="[{ label: __('Try again'), onClick: () => records.reload() }]"
+      />
       <p
         v-else-if="!records.data?.length"
         class="rounded-6 border border-dashed border-outline-gray-2 px-3 py-10 text-center text-p-sm text-ink-gray-5"
@@ -167,6 +174,7 @@ import {
   Tooltip,
 } from "frappe-ui";
 import { computed } from "vue";
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import LucideGlobe from "~icons/lucide/globe";
 import LucideUsers from "~icons/lucide/users";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
