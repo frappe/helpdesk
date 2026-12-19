@@ -52,9 +52,10 @@ When the team's rule picks an agent (Round Robin, Load Balancing or Weighted Dis
 |---|---|
 | 1 | On shift now or no working hours ("Any time"), Active |
 | 2 | On shift now or "Any time", Away |
-| None | Off shift, Unavailable or `is_active` 0: no new ticket |
+| 3 | On shift now or "Any time", Unavailable. The ticket gets an Info line that says why |
+| None | Off shift: no new ticket |
 
-When no agent can take it, the ticket stays in its team with no agent. Every 5 minutes the job `helpdesk.overrides.assignment_rule.assign_waiting_tickets` runs the rules again on open team tickets with no agent, first due first (`response_by`). The job also counts agents whose shift starts in the next 10 minutes. Example, with Morning (08-16) on weekdays: a ticket raised at 02:00 waits, and the 07:50 run gives it to a Morning agent. An assigned ticket stays with its agent when their shift ends. "Based on Field" rules do not use shifts. To cover a weekend, make a Working Hours record for it and link it to the agents who work then.
+When no agent can take it, the ticket stays in its team with no agent. Every 5 minutes the job `helpdesk.overrides.assignment_rule.assign_waiting_tickets` runs the rules again on open team tickets with no agent, first due first (`response_by`). The job also counts agents whose shift starts in the next 30 minutes. Example, with Morning (08-16) on weekdays: a ticket raised at 02:00 waits, and the 07:30 run gives it to a Morning agent. An assigned ticket stays with its agent when their shift ends. "Based on Field" rules do not use shifts. To cover a weekend, make a Working Hours record for it and link it to the agents who work then.
 
 HD Settings `enable_agent_shifts` (the "Enable agent shifts" switch in Settings › General › Agent shift settings, for admins) is off by default. Turn it on to use agent shifts. Off, assignment ignores working hours (Active, then Away, then Unavailable), so no ticket waits, and the job does nothing. The SLA clock does not read it. Ask the human before you change it.
 

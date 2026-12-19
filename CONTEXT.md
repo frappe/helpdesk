@@ -59,7 +59,7 @@ _Avoid_: online, available (those are Agent Status)
 
 **"Any time"**: an agent with no Working Hours linked. For assignment they count as on shift at every hour, in the same step as on-shift agents.
 
-**Waiting ticket**: an open team ticket with no agent, because no agent of the team could take it when it came in (off shift or Unavailable). A job every 5 minutes assigns waiting tickets, first due first, also to agents whose shift starts within 10 minutes.
+**Waiting ticket**: an open team ticket with no agent, because no agent of the team was on shift when it came in. A job every 5 minutes assigns waiting tickets, first due first, also to agents whose shift starts within 30 minutes.
 
 ## WhatsApp
 

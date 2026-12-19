@@ -7,22 +7,23 @@ from frappe.automation.doctype.assignment_rule.assignment_rule import (
     apply,
 )
 from frappe.query_builder import Case
-from frappe.utils import now_datetime
+from frappe.utils import get_fullname, now_datetime
 
 from helpdesk.helpdesk.doctype.hd_agent.hd_agent import (
     get_agent_working_hours,
     get_shift_states,
 )
 
-# (on shift now: True, no Working Hours: None; status category) -> step.
-# Off shift and Unavailable have no step: with agent shifts on, they get no new ticket.
+# (on shift now: True, no Working Hours or agent shifts off: None; status category) -> step.
+# Off shift has no step, so gets no new ticket; Unavailable is the last step, as before shifts.
 STEPS = {
     (True, "Active"): 1,
     (None, "Active"): 1,
     (True, "Away"): 2,
     (None, "Away"): 2,
+    (True, "Unavailable"): 3,
+    (None, "Unavailable"): 3,
 }
-# Agent shifts off: Unavailable agents are the last step, so a ticket always gets an agent, as before.
 UNAVAILABLE_STEP = 3
 # The waiting-tickets job also counts agents whose shift starts this soon, so their tickets are ready.
 SHIFT_LOOKAHEAD = timedelta(minutes=30)
@@ -62,20 +63,20 @@ class HelpdeskAssignmentRule(AssignmentRule):
         preferred_pool = [
             row for row in original_pool if steps.get(row.user) == first_step
         ]
-        if len(preferred_pool) == len(original_pool):
-            return super().get_user(doc)
-
         setattr(self, fieldname, preferred_pool)
         try:
-            return super().get_user(doc)
+            user = super().get_user(doc)
         finally:
             setattr(self, fieldname, original_pool)
+        if user and first_step == UNAVAILABLE_STEP and shifts_enabled():
+            log_unavailable_pick(doc, user)
+        return user
 
 
 def get_steps(users: list[str]) -> dict[str, int]:
     """
     The STEPS step of each user who can take a ticket now; the others are left out.
-    A user with no HD Agent counts as Active, any time. Deactivated agents never get a ticket.
+    A user with no HD Agent counts as Active, any time.
     """
     categories = dict(
         frappe.get_all("HD Agent Status", fields=["name", "category"], as_list=True)
@@ -85,23 +86,18 @@ def get_steps(users: list[str]) -> dict[str, int]:
         for agent in frappe.get_all(
             "HD Agent",
             filters={"user": ["in", users]},
-            fields=["name", "user", "availability", "is_active"],
+            fields=["name", "user", "availability"],
         )
     }
-    shifts_on = shifts_enabled()
-    shifts = get_on_shift(get_agent_working_hours(users)) if shifts_on else {}
+    shifts = get_on_shift(get_agent_working_hours(users)) if shifts_enabled() else {}
     steps = {}
     for user in users:
         agent = agents.get(user)
         if not agent:
             steps[user] = STEPS[(None, "Active")]
             continue
-        if not agent.is_active:
-            continue
         category = categories.get(agent.availability) or "Active"
         step = STEPS.get((shifts.get(agent.name), category))
-        if step is None and not shifts_on:
-            step = UNAVAILABLE_STEP
         if step is not None:
             steps[user] = step
     return steps
@@ -115,6 +111,24 @@ def get_on_shift(hours: dict[str, list[str]]) -> dict[str, bool]:
         soon = get_shift_states(hours, now + SHIFT_LOOKAHEAD)
         states = {agent: on or soon[agent] for agent, on in states.items()}
     return states
+
+
+def log_unavailable_pick(doc: dict, user: str):
+    """An Info line on the ticket that says why an Unavailable agent got it."""
+    comment = frappe.get_doc(
+        {
+            "doctype": "Comment",
+            "comment_type": "Info",
+            "reference_doctype": doc.get("doctype"),
+            "reference_name": doc.get("name"),
+            "comment_email": "Administrator",
+            "content": f"assigned the ticket to {get_fullname(user)} while Unavailable: "
+            f"no Active or Away agent of {doc.get('agent_group')} is on shift",
+        }
+    )
+    # the system says it, not the customer whose portal ticket started the assignment
+    comment.owner = "Administrator"
+    comment.insert(ignore_permissions=True)
 
 
 def assign_waiting_tickets():

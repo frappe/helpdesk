@@ -49,7 +49,7 @@ class TestShiftAssignment(IntegrationTestCase):
         rows = [
             (at(10), "Active", "Active", asha),
             (at(10), "Away", "Active", asha),
-            (at(10), "Unavailable", "Active", None),
+            (at(10), "Unavailable", "Active", asha),
             (at(20), "Active", "Away", ravi),
             (at(3), "Active", "Active", None),
         ]
@@ -126,19 +126,6 @@ class TestShiftAssignment(IntegrationTestCase):
             with self.subTest(at=moment), freeze_time(moment):
                 self.assertEqual(rule.get_user(make_ticket(subject="Union")), expected)
 
-    def test_deactivated_agent_gets_no_ticket(self):
-        on_shift = make_agent("shift_inactive_on@test.com", first_name="On")
-        any_time = make_agent("shift_inactive_any@test.com", first_name="Any")
-        link_shifts(on_shift, make_shift("08:00", "17:00"))
-        link_shifts(any_time)
-        rule = self.make_rule([on_shift, any_time])
-        frappe.db.set_value("HD Agent", on_shift, "is_active", 0)
-
-        with freeze_time(at(10)):
-            self.assertEqual(rule.get_user(make_ticket(subject="Inactive")), any_time)
-            frappe.db.set_value("HD Agent", any_time, "is_active", 0)
-            self.assertIsNone(rule.get_user(make_ticket(subject="Inactive")))
-
     def test_a_break_does_not_stop_assignment(self):
         lunch = make_agent("shift_lunch@test.com", first_name="Lunch")
         other = make_agent("shift_lunch_other@test.com", first_name="Other")
@@ -168,13 +155,13 @@ class TestShiftAssignment(IntegrationTestCase):
         frappe.db.delete("HD Agent Working Hours")
         rule = self.make_rule([away, active])
 
-        # with agent shifts on, an Unavailable agent never gets a ticket
+        # an Unavailable agent is the last choice, so a ticket always gets an agent
         rows = [
             ("Active", "Active", away),
             ("Away", "Active", active),
             ("Away", "Away", away),
             ("Unavailable", "Away", active),
-            ("Unavailable", "Unavailable", None),
+            ("Unavailable", "Unavailable", away),
         ]
         for away_status, active_status, expected in rows:
             with self.subTest(away=away_status, active=active_status):
@@ -371,15 +358,28 @@ class TestAssignWaitingTickets(IntegrationTestCase):
         names = [call.args[0] for call in tried.call_args_list]
         self.assertEqual([names.count(name) for name in tickets], [1, 1, 1])
 
-    def test_agent_back_from_unavailable_gets_the_waiting_ticket(self):
+    def test_unavailable_agent_on_shift_gets_the_ticket_when_alone(self):
         set_agent_availability(self.sanjay, "Unavailable")
         with freeze_time(at(20)):
             ticket = make_ticket(subject="Evening", agent_group=self.team).name
-        self.assertIsNone(assignee(ticket))
+        self.assertEqual(assignee(ticket), self.sanjay)
+        # the timeline says why an Unavailable agent got it
+        (line,) = frappe.get_all(
+            "Comment",
+            filters={"reference_name": ticket, "comment_type": "Info"},
+            fields=["content", "owner"],
+        )
+        self.assertIn("while Unavailable", line.content)
+        self.assertEqual(line.owner, "Administrator")
 
         set_agent_availability(self.sanjay, "Active")
-        self.run_job(at(20, 5))
-        self.assertEqual(assignee(ticket), self.sanjay)
+        with freeze_time(at(20)):
+            ticket = make_ticket(subject="Evening", agent_group=self.team).name
+        self.assertFalse(
+            frappe.db.exists(
+                "Comment", {"reference_name": ticket, "comment_type": "Info"}
+            )
+        )
 
     def test_switch_off_leaves_nothing_to_wait(self):
         set_agent_shifts(self, 0)
