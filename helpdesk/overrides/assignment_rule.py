@@ -6,6 +6,7 @@ from frappe.automation.doctype.assignment_rule.assignment_rule import (
     AssignmentRule,
     apply,
 )
+from frappe.query_builder import Case
 from frappe.utils import now_datetime
 
 from helpdesk.helpdesk.doctype.hd_agent.hd_agent import (
@@ -24,9 +25,11 @@ STEPS = {
 # Agent shifts off: Unavailable agents are the last step, so a ticket always gets an agent, as before.
 UNAVAILABLE_STEP = 3
 # The waiting-tickets job also counts agents whose shift starts this soon, so their tickets are ready.
-SHIFT_LOOKAHEAD = timedelta(minutes=10)
+SHIFT_LOOKAHEAD = timedelta(minutes=30)
 # Cron jobs run on the default queue (5 minute timeout): stop before it, the next run goes on.
 JOB_SECONDS = 4 * 60
+# The job reads this many waiting tickets at a time, so a large backlog does not fill memory.
+BATCH_SIZE = 500
 
 # "Based on Field" assigns through the document field, so it has no pool to rank.
 POOL_FIELDS = {
@@ -122,39 +125,43 @@ def assign_waiting_tickets():
     if not shifts_enabled():
         return
     stop_at = time.monotonic() + JOB_SECONDS
+    # a ticket that still has no agent stays in the list, so the next batch leaves it out
+    tried = []
     frappe.flags.assigning_waiting_tickets = True
     try:
-        for ticket in get_waiting_tickets():
-            if time.monotonic() > stop_at:
-                break
-            assign_waiting_ticket(ticket)
+        while batch := get_waiting_tickets(exclude=tried):
+            for ticket in batch:
+                if time.monotonic() > stop_at:
+                    return
+                assign_waiting_ticket(ticket)
+                tried.append(ticket)
     finally:
         frappe.flags.assigning_waiting_tickets = False
 
 
-def get_waiting_tickets() -> list[str]:
-    """Open tickets of a team with no agent, first due first; tickets with no due date last."""
-    tickets = frappe.get_all(
-        "HD Ticket",
-        filters={"status_category": "Open", "agent_group": ["is", "set"]},
-        or_filters=[["_assign", "is", "not set"], ["_assign", "=", "[]"]],
-        fields=[
-            "name",
-            "response_by",
-            "resolution_by",
-            "first_responded_on",
-            "creation",
-        ],
+def get_waiting_tickets(exclude: list[str] | None = None) -> list[str]:
+    """The next BATCH_SIZE open team tickets with no agent, first due first; no due date last."""
+    ticket = frappe.qb.DocType("HD Ticket")
+    # the next deadline: the response, or once answered, the resolution
+    due = (
+        Case()
+        .when(ticket.first_responded_on.isnotnull(), ticket.resolution_by)
+        .else_(ticket.response_by)
     )
-    tickets.sort(
-        key=lambda t: (get_due(t) is None, get_due(t) or t.creation, t.creation)
+    query = (
+        frappe.qb.from_(ticket)
+        .select(ticket.name)
+        .where(ticket.status_category == "Open")
+        .where(ticket.agent_group.isnotnull() & (ticket.agent_group != ""))
+        .where(ticket._assign.isnull() | ticket._assign.isin(["", "[]"]))
+        .orderby(due.isnull())
+        .orderby(due)
+        .orderby(ticket.creation)
+        .limit(BATCH_SIZE)
     )
-    return [ticket.name for ticket in tickets]
-
-
-def get_due(ticket: dict):
-    """The next deadline: the response, or once answered, the resolution."""
-    return ticket.resolution_by if ticket.first_responded_on else ticket.response_by
+    if exclude:
+        query = query.where(ticket.name.notin(exclude))
+    return query.run(pluck=True)
 
 
 def assign_waiting_ticket(ticket: str):

@@ -10,6 +10,7 @@ from frappe.tests.classes.context_managers import freeze_time
 
 from helpdesk.helpdesk.doctype.hd_agent.hd_agent import get_agent_working_hours
 from helpdesk.overrides.assignment_rule import (
+    assign_waiting_ticket,
     assign_waiting_tickets,
     get_waiting_tickets,
 )
@@ -305,15 +306,15 @@ class TestAssignWaitingTickets(IntegrationTestCase):
             )
         )
 
-    def test_waiting_tickets_go_out_ten_minutes_before_the_shift(self):
+    def test_waiting_tickets_go_out_thirty_minutes_before_the_shift(self):
         with freeze_time(TUESDAY_2):
             ticket = make_ticket(subject="Night", agent_group=self.team).name
         self.assertIsNone(assignee(ticket))
 
-        self.run_job(datetime(2025, 1, 7, 7, 45))
+        self.run_job(datetime(2025, 1, 7, 7, 25))
         self.assertIsNone(assignee(ticket))
 
-        self.run_job(datetime(2025, 1, 7, 7, 50))
+        self.run_job(datetime(2025, 1, 7, 7, 30))
         self.assertIn(assignee(ticket), [self.umair, self.priyanshi])
 
     def test_first_due_goes_first_in_the_rule_order(self):
@@ -351,6 +352,24 @@ class TestAssignWaitingTickets(IntegrationTestCase):
 
         waiting = get_waiting_tickets()
         self.assertLess(waiting.index(new.name), waiting.index(answered.name))
+
+    def test_the_job_tries_each_waiting_ticket_once_across_batches(self):
+        with freeze_time(TUESDAY_2):
+            tickets = [
+                make_ticket(subject=f"Batch {n}", agent_group=self.team).name
+                for n in range(3)
+            ]
+        # nobody works at 03:00, so every ticket stays in the list after its try
+        with (
+            patch("helpdesk.overrides.assignment_rule.BATCH_SIZE", 1),
+            patch(
+                "helpdesk.overrides.assignment_rule.assign_waiting_ticket",
+                wraps=assign_waiting_ticket,
+            ) as tried,
+        ):
+            self.run_job(datetime(2025, 1, 7, 3))
+        names = [call.args[0] for call in tried.call_args_list]
+        self.assertEqual([names.count(name) for name in tickets], [1, 1, 1])
 
     def test_agent_back_from_unavailable_gets_the_waiting_ticket(self):
         set_agent_availability(self.sanjay, "Unavailable")
