@@ -389,6 +389,8 @@ const {
   pill: pillRef,
   root: rootRef,
   column: columnRef,
+  // a held drag that closed the composer reopens the same channel
+  onReopen: () => (channel.value = lastChannel.value),
 });
 
 // ─── Channel & pill ───────────────────────────────────────────
