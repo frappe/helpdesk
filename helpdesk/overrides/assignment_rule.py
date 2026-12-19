@@ -68,9 +68,13 @@ class HelpdeskAssignmentRule(AssignmentRule):
             user = super().get_user(doc)
         finally:
             setattr(self, fieldname, original_pool)
-        if user and first_step == UNAVAILABLE_STEP and shifts_enabled():
+        if user and first_step == UNAVAILABLE_STEP and self.uses_shifts():
             self.log_unavailable_pick(doc, user)
         return user
+
+    def uses_shifts(self) -> bool:
+        """Shifts apply to ticket rules only; other apps' rules keep the plain status order."""
+        return self.document_type == "HD Ticket" and shifts_enabled()
 
     def get_steps(self, users: list[str]) -> dict[str, int]:
         """
@@ -90,7 +94,7 @@ class HelpdeskAssignmentRule(AssignmentRule):
         }
         shifts = (
             self.get_on_shift(get_agent_working_hours(users))
-            if shifts_enabled()
+            if self.uses_shifts()
             else {}
         )
         steps = {}

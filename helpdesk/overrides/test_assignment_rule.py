@@ -126,6 +126,19 @@ class TestShiftAssignment(IntegrationTestCase):
             with self.subTest(at=moment), freeze_time(moment):
                 self.assertEqual(rule.get_user(make_ticket(subject="Union")), expected)
 
+    def test_rules_of_other_doctypes_ignore_shifts(self):
+        night = make_agent("shift_other_night@test.com", first_name="Night")
+        link_shifts(night, make_shift("18:00", "23:00"))
+        set_agent_availability(night, "Unavailable")
+        rule = self.make_rule([night])
+        # another app's rule runs through this class too, e.g. CRM leads
+        rule.document_type = "Contact"
+        contact = frappe._dict(doctype="Contact", name=unique_name("Shift Contact"))
+
+        with freeze_time(at(10)):
+            self.assertEqual(rule.get_user(contact), night)
+        self.assertFalse(frappe.db.exists("Comment", {"reference_name": contact.name}))
+
     def test_a_break_does_not_stop_assignment(self):
         lunch = make_agent("shift_lunch@test.com", first_name="Lunch")
         other = make_agent("shift_lunch_other@test.com", first_name="Other")
