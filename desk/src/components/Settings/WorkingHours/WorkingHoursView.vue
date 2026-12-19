@@ -236,6 +236,7 @@ import {
 } from "../settingsModal";
 import {
   activeWorkingHours,
+  type AgentHours,
   deleteWorkingHours,
   dotClass,
   duplicateWorkingHours,
@@ -395,7 +396,13 @@ async function saveAgents(name: string) {
     add: added.map((agent) => agent.name),
     remove: removed.map((agent) => agent.name),
   });
-  pendingAgents.value = { added: [], removed: [] };
+  // clear only what was sent: edits made during the request stay pending
+  const unsent = (list: AgentHours[], sent: AgentHours[]) =>
+    list.filter((agent) => !sent.some((item) => item.name === agent.name));
+  pendingAgents.value = {
+    added: unsent(pendingAgents.value.added, added),
+    removed: unsent(pendingAgents.value.removed, removed),
+  };
   agentCounts.reload();
   agentsTab.value?.reload();
 }
