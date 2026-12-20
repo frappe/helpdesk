@@ -21,11 +21,17 @@ usePersona("admin");
 test("an SLA policy is created with targets and working hours, then made default", async ({ page, api }) => {
   const name = `E2E SLA ${uid()}`;
   const previousDefault = await api.exists(SLA, { default_sla: 1 });
+  const hours = await api.insert("HD Working Hours", {
+    working_hours_name: `E2E Hours ${uid()}`,
+    hours: [{ workday: "Monday", start_time: "09:00:00", end_time: "17:00:00" }],
+  });
   try {
     await page.goto("/helpdesk/tickets");
     const dialog = await openSettings(page, "SLA Policies");
     await dialog.getByRole("button", { name: "New" }).click();
     await dialog.getByRole("textbox", { name: /^Name/ }).fill(name);
+    await dialog.getByRole("group", { name: "Working hours" }).getByRole("button", { name: "Select working hours" }).click();
+    await page.getByRole("menuitem", { name: hours.name }).click();
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
 
     await expect.poll(() => api.exists(SLA, { name })).toBeTruthy();
@@ -33,7 +39,7 @@ test("an SLA policy is created with targets and working hours, then made default
     // Not a fixed list: other runs may have added priorities.
     const priorities = await api.list("HD Ticket Priority", { fields: ["name"], limit: 0 });
     expect(sla.priorities.map((row) => row.priority).sort()).toEqual(priorities.map((row) => row.name).sort());
-    expect(sla.support_and_resolution).toHaveLength(5);
+    expect(sla.working_hours.map((row) => row.working_hours)).toEqual([hours.name]);
 
     await dialog.getByRole("checkbox", { name: "Set as default SLA" }).check();
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
@@ -42,6 +48,7 @@ test("an SLA policy is created with targets and working hours, then made default
   } finally {
     if (previousDefault) await api.update(SLA, previousDefault, { default_sla: 1 });
     if (await api.exists(SLA, { name })) await api.delete(SLA, name);
+    await api.delete("HD Working Hours", hours.name);
   }
 });
 

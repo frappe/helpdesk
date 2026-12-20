@@ -2,21 +2,24 @@
 # Copyright (c) 2018, Frappe Technologies Pvt. Ltd. and Contributors
 # See license.txt
 from datetime import timedelta
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, get_datetime, getdate
 
 from helpdesk.consts import DEFAULT_SLA
-from helpdesk.test_utils import (
-    SLA_PRIORITY_NAME,
-    add_holiday,
-    get_current_week_monday,
-    make_priority,
-    make_sla,
-    make_ticket,
-    remove_holidays,
-)
+from helpdesk.patches import link_sla_working_hours
+from helpdesk.patches.link_sla_working_hours import DAY_FIELDS, OLD_ROWS
+from helpdesk.test_utils import SLA_PRIORITY_NAME, TEST_HOLIDAY_LIST_NAME, add_holiday
+from helpdesk.test_utils import add_old_sla_day_rows as add_old_rows
+from helpdesk.test_utils import get_current_week_monday
+from helpdesk.test_utils import get_sla_before_patch as get_old_sla
+from helpdesk.test_utils import make_priority, make_sla, make_ticket
+from helpdesk.test_utils import make_working_hours_from_rows as make_working_hours
+from helpdesk.test_utils import remove_holidays
+from helpdesk.test_utils import set_sla_working_hours as link
+from helpdesk.test_utils import weekday_rows as day_rows
 
 DOCTYPE = "HD Service Level Agreement"
 UNINCLUDED_PRIORITY = "Critical"  # deliberately absent from every seeded SLA
@@ -38,10 +41,19 @@ class TestHDServiceLevelAgreement(IntegrationTestCase):
         return monday + timedelta(days=day, hours=hours)
 
     def with_breaks(self, sla, break_start="13:00:00", break_end="14:00:00"):
-        """Give every workday of `sla` the same break, in memory only."""
-        for row in sla.support_and_resolution:
-            row.break_start, row.break_end = break_start, break_end
-        return sla
+        """Link `sla`, in memory only, to a copy of its hours with the same break every workday."""
+        record = frappe.get_doc("HD Working Hours", sla.working_hours[0].working_hours)
+        rows = [
+            {
+                **{field: row.get(field) for field in DAY_FIELDS[:3]},
+                "break_start": break_start,
+                "break_end": break_end,
+            }
+            for row in record.hours
+        ]
+        return link(
+            sla, [make_working_hours(rows, holiday_list=record.holiday_list).name]
+        )
 
     def test_sla_creation(self):
         sla = make_sla("Test SLA")
@@ -244,7 +256,7 @@ class TestHDServiceLevelAgreement(IntegrationTestCase):
     def test_break_validation(self):
         """A break needs both ends and must sit strictly inside the workday."""
         sla = frappe.get_doc(DOCTYPE, SLA_PRIORITY_NAME)
-        sla.validate_support_and_resolution()  # no break is still valid
+        self.with_breaks(sla, None, None)  # no break is still valid
 
         invalid = [
             ("13:00:00", None),
@@ -257,12 +269,10 @@ class TestHDServiceLevelAgreement(IntegrationTestCase):
         ]
         for break_start, break_end in invalid:
             with self.subTest(break_start=break_start, break_end=break_end):
-                self.with_breaks(sla, break_start, break_end)
                 with self.assertRaisesRegex(frappe.ValidationError, "row <u>1</u>"):
-                    sla.validate_support_and_resolution()
+                    self.with_breaks(sla, break_start, break_end)
 
         self.with_breaks(sla, "10:00:01", "17:59:59")
-        sla.validate_support_and_resolution()
 
     def test_targets_skip_break(self):
         """High is 1h to respond and 4h to resolve, Mon-Fri 10:00-18:00."""
@@ -327,9 +337,10 @@ class TestHDServiceLevelAgreement(IntegrationTestCase):
             ticket = make_ticket(priority="High")
         self.assertEqual(get_datetime(ticket.response_by), self.at(0, 13 + 50 / 60))
 
-        sla = self.with_breaks(frappe.get_doc(DOCTYPE, SLA_PRIORITY_NAME))
-        sla.save()
-        self.addCleanup(lambda: self.with_breaks(sla.reload(), None, None).save())
+        sla = frappe.get_doc(DOCTYPE, SLA_PRIORITY_NAME)
+        links = [row.working_hours for row in sla.working_hours]
+        self.with_breaks(sla).save()
+        self.addCleanup(lambda: link(sla.reload(), links).save())
 
         ticket.reload()
         self.assertEqual(get_datetime(ticket.response_by), self.at(0, 13 + 50 / 60))
@@ -347,3 +358,253 @@ class TestHDServiceLevelAgreement(IntegrationTestCase):
         self.assertEqual(
             sla.get_next_working_day_start(self.at(0, 13.5)), self.at(1, 10)
         )
+
+
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
+
+
+class TestSLAWorkingHours(IntegrationTestCase):
+    """The clock on linked Working Hours, and the patch from the old day table."""
+
+    def at(self, day: int, hours: float):
+        """A moment in the current week, day 0 being Monday."""
+        monday = get_datetime(get_current_week_monday(hours=0))
+        return monday + timedelta(days=day, hours=hours)
+
+    def make_sla(self, links=()):
+        """A policy with High at 1h to respond and 4h to resolve."""
+        sla = make_sla(
+            f"Hours SLA {frappe.generate_hash(length=8)}", priorities=["High"]
+        )
+        return link(sla, links).save()
+
+    def test_clock_runs_in_the_union_of_linked_hours(self):
+        """Morning breaks 13-14 but Evening works 16-24, so the clock runs 08-13, 14-24."""
+        morning = make_working_hours(
+            day_rows("08:00:00", "17:00:00", "13:00:00", "14:00:00")
+        )
+        evening = make_working_hours(day_rows("16:00:00", "00:00:00"))
+        sla = self.make_sla([morning.name, evening.name])
+        monday, saturday = getdate(self.at(0, 0)), getdate(self.at(5, 0))
+
+        self.assertEqual(
+            sla.get_intervals(monday),
+            [(self.at(0, 8), self.at(0, 13)), (self.at(0, 14), self.at(1, 0))],
+        )
+        self.assertEqual(sla.get_intervals(saturday), [])
+        self.assertEqual(
+            sla.calc_time(self.at(0, 12.5), "High", "response_time"), self.at(0, 14.5)
+        )
+        # 1h on Monday night, the rest from Tuesday 08:00
+        self.assertEqual(
+            sla.calc_time(self.at(0, 23), "High", "resolution_time"), self.at(1, 11)
+        )
+        self.assertEqual(
+            sla.calc_elapsed_time(self.at(0, 12), self.at(1, 9)), 12 * 3600
+        )
+        for moment, working in (
+            (self.at(0, 23.5), True),
+            (self.at(0, 13.5), False),
+            (self.at(1, 7), False),
+        ):
+            self.assertEqual(sla.is_working(moment), working)
+        self.assertEqual(sla.get_next_working_day_start(self.at(0, 20)), self.at(1, 8))
+
+        # a holiday stops only the record whose list has it: Evening still works 16-24
+        add_holiday(getdate(self.at(1, 0)), "Union holiday")
+        self.addCleanup(remove_holidays)
+        morning.holiday_list = TEST_HOLIDAY_LIST_NAME
+        morning.save()
+        self.assertEqual(
+            sla.calc_time(self.at(0, 23), "High", "resolution_time"), self.at(1, 19)
+        )
+        self.assertFalse(sla.is_working(self.at(1, 9)))
+
+        evening.holiday_list = TEST_HOLIDAY_LIST_NAME
+        evening.save()
+        self.assertEqual(
+            sla.calc_time(self.at(0, 23), "High", "resolution_time"), self.at(2, 11)
+        )
+        self.assertEqual(sla.get_next_working_day_start(self.at(0, 20)), self.at(2, 8))
+
+    def test_clock_follows_record_edits_and_merges(self):
+        record = make_working_hours(day_rows("09:00:00", "17:00:00"))
+        sla = self.make_sla([record.name])
+        self.assertEqual(
+            sla.calc_time(self.at(0, 8), "High", "response_time"), self.at(0, 10)
+        )
+
+        record.reload()
+        for row in record.hours:
+            row.start_time = "10:00:00"
+        record.save()
+        self.assertEqual(
+            sla.calc_time(self.at(0, 8), "High", "response_time"), self.at(0, 11)
+        )
+
+        target = make_working_hours(day_rows("14:00:00", "18:00:00"))
+        frappe.rename_doc("HD Working Hours", record.name, target.name, merge=True)
+        sla.reload()
+        self.assertEqual(sla.get_linked_hours(), [target.name])
+        self.assertEqual(
+            sla.calc_time(self.at(0, 8), "High", "response_time"), self.at(0, 15)
+        )
+
+    def test_a_policy_needs_working_hours(self):
+        with self.assertRaisesRegex(
+            frappe.ValidationError, "Select at least one working hours"
+        ):
+            self.make_sla()
+
+        sla = self.make_sla([make_working_hours(day_rows("09:00:00", "17:00:00")).name])
+        sla.working_hours = []
+        with self.assertRaisesRegex(
+            frappe.ValidationError, "Select at least one working hours"
+        ):
+            sla.save()
+
+    def test_clock_errors_on_a_policy_with_no_hours(self):
+        sla = self.make_sla([make_working_hours(day_rows("09:00:00", "17:00:00")).name])
+        frappe.db.delete("HD SLA Working Hours", {"parent": sla.name})
+        sla.reload()
+
+        # without the check the clock walks day by day to year 9999
+        with self.assertRaisesRegex(
+            frappe.ValidationError, f"SLA policy {sla.name} has no working hours"
+        ):
+            sla.calc_time(self.at(0, 8), "High", "response_time")
+
+    def test_link_patch_runs_before_the_failed_by_backfill(self):
+        """The backfill reads each SLA's working hours, so the link patch must run first."""
+        with open(frappe.get_app_path("helpdesk", "patches.txt")) as f:
+            patches = [line.strip() for line in f]
+        self.assertLess(
+            patches.index("helpdesk.patches.link_sla_working_hours"),
+            patches.index(
+                "helpdesk.helpdesk.doctype.hd_ticket.patches.backfill_sla_failed_by"
+            ),
+        )
+
+    def test_the_same_working_hours_are_linked_once(self):
+        name = make_working_hours(day_rows("09:00:00", "17:00:00")).name
+        sla = self.make_sla([name, name])
+        self.assertEqual(
+            [row.working_hours for row in sla.reload().working_hours], [name]
+        )
+
+    def test_patch_keeps_due_dates(self):
+        """A weekday SLA, one with breaks, one over a holiday and one with no holiday list give the same due dates after the patch."""
+        prefix = frappe.generate_hash(length=8)
+        self.holiday_lists = {}
+        weekday = self.make_old_sla(
+            f"{prefix} A weekday", day_rows("09:30:00", "17:30:00")
+        )
+        breaks = self.make_old_sla(
+            f"{prefix} B breaks",
+            day_rows("09:30:00", "17:30:00", "12:00:00", "12:45:00"),
+        )
+        holiday = self.make_old_sla(
+            f"{prefix} C holiday", day_rows("09:30:00", "17:30:00")
+        )
+        add_holiday(getdate(self.at(1, 0)), "Patch holiday")
+        self.addCleanup(remove_holidays)
+        # the first name of the group is taken, so the patch numbers it
+        make_working_hours(day_rows("01:00:00", "02:00:00"), name=f"{weekday} hours")
+        # an SLA name can fill the 140 characters of the record name
+        long_name = f"{prefix} D long name ".ljust(140, "x")
+        self.make_old_sla(long_name, day_rows("08:00:00", "16:00:00"))
+        # the same hours as A, but no holiday list, so it gets its own record
+        no_holidays = self.make_old_sla(
+            f"{prefix} E no holidays", day_rows("09:30:00", "17:30:00"), None
+        )
+        # a policy that has a link keeps it; its old rows go too
+        kept = self.make_sla([f"{weekday} hours"])
+        add_old_rows(kept.name, day_rows("10:00:00", "11:00:00"))
+        # rows left by a raw delete of their policy are skipped, then deleted
+        add_old_rows(f"{prefix} deleted", day_rows("09:00:00", "10:00:00"))
+        slas = (weekday, breaks, holiday, no_holidays)
+        before = [
+            self.due_dates(get_old_sla(name, self.holiday_lists[name])) for name in slas
+        ]
+        frappe.db.set_single_value("HD Settings", "show_sla_working_hours_notice", 0)
+
+        # a fresh site has no holiday_list column on the SLA, so the read is stubbed
+        with patch.object(
+            link_sla_working_hours,
+            "get_old_holiday_lists",
+            return_value=self.holiday_lists,
+        ):
+            link_sla_working_hours.execute()
+            # managers of a migrated site learn where the hours went
+            self.assertTrue(
+                frappe.db.get_single_value(
+                    "HD Settings", "show_sla_working_hours_notice"
+                )
+            )
+            records = frappe.db.count("HD Working Hours")
+            link_sla_working_hours.execute()
+            self.assertEqual(frappe.db.count("HD Working Hours"), records)
+
+        self.assertFalse(frappe.db.exists("HD Service Day", OLD_ROWS))
+        self.assertEqual(
+            frappe.get_doc(DOCTYPE, long_name).get_linked_hours(),
+            [f"{long_name[:130]} hours"],
+        )
+        self.assertEqual(kept.reload().get_linked_hours(), [f"{weekday} hours"])
+        migrated = [frappe.get_doc(DOCTYPE, name) for name in slas]
+        self.assertEqual(
+            [sla.get_linked_hours() for sla in migrated],
+            [
+                [f"{weekday} hours 2"],
+                [f"{breaks} hours"],
+                [f"{weekday} hours 2"],
+                [f"{no_holidays} hours"],
+            ],
+        )
+        self.assertEqual(
+            frappe.db.get_value("HD Working Hours", f"{breaks} hours", "color"), "Gray"
+        )
+        self.assertEqual(
+            frappe.db.get_value(
+                "HD Working Hours", f"{weekday} hours 2", "holiday_list"
+            ),
+            TEST_HOLIDAY_LIST_NAME,
+        )
+        self.assertFalse(
+            frappe.db.get_value(
+                "HD Working Hours", f"{no_holidays} hours", "holiday_list"
+            )
+        )
+        self.assertEqual([self.due_dates(sla) for sla in migrated], before)
+
+    def make_old_sla(
+        self,
+        name: str,
+        rows: list[dict],
+        holiday_list: str | None = TEST_HOLIDAY_LIST_NAME,
+    ) -> str:
+        """A policy as it was before the patch: day rows, a holiday list and no link."""
+        sla = make_sla(name, priorities=["High"])
+        self.holiday_lists[sla.name] = holiday_list
+        frappe.db.delete("HD SLA Working Hours", {"parent": sla.name})
+        add_old_rows(sla.name, rows)
+        return sla.name
+
+    def due_dates(self, sla):
+        """Response and resolution due from moments around breaks, nights and the holiday."""
+        starts = [
+            self.at(0, 8),
+            self.at(0, 12.2),
+            self.at(0, 16),
+            self.at(0, 17.4),
+            self.at(2, 10),
+            self.at(4, 16),
+        ]
+        return [
+            (
+                sla.calc_time(start, "High", "response_time"),
+                sla.calc_time(start, "High", "resolution_time", hold_time=1800),
+                sla.calc_elapsed_time(start, self.at(3, 12)),
+            )
+            for start in starts
+        ]

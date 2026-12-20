@@ -89,10 +89,14 @@ class TestConfig(IntegrationTestCase):
             config = get_config()
         self.assertIn("allow_customer_managers_to_invite", config)
         self.assertNotIn("restrict_tickets_by_agent_group", config)
+        self.assertNotIn("enable_agent_shifts", config)
 
         agent = create_agent(unique_email("config-agent"))
         with self.set_user(agent.name):
-            self.assertIn("restrict_tickets_by_agent_group", get_config())
+            config = get_config()
+        self.assertIn("restrict_tickets_by_agent_group", config)
+        # Settings hides the agent and working hours links on it
+        self.assertIn("enable_agent_shifts", config)
 
     def test_knowledge_base_scripts_reach_guests_only_on_a_public_kb(self) -> None:
         make_form_script(self, "Test KB Script", "kb", apply_to_knowledge_base=True)

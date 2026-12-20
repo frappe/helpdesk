@@ -1,17 +1,9 @@
 import { SlaValidationErrors } from "@/components/Settings/Sla/types";
 import { __ } from "@/translation";
-import type { HDServiceDay } from "@/types/doctypes";
+import type { HDServiceDay, HDSLAWorkingHours } from "@/types/doctypes";
 import { validateConditions } from "@/utils";
+import { toast } from "frappe-ui";
 import { ref } from "vue";
-
-/** Fresh rows each call, so edits to one new policy never leak into the next. */
-const getDefaultSupportAndResolution = () =>
-  ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"].map((workday) => ({
-    workday,
-    start_time: "09:00:00",
-    end_time: "17:00:00",
-    id: Math.random().toString(36).substring(2, 9),
-  }));
 
 export const slaData = ref({
   name: "",
@@ -22,12 +14,11 @@ export const slaData = ref({
   rank: 0,
   apply_sla_for_resolution: true,
   priorities: [],
-  holiday_list: "Default",
   default_priority: "",
   start_date: "",
   end_date: "",
   loading: false,
-  support_and_resolution: getDefaultSupportAndResolution(),
+  working_hours: [] as Pick<HDSLAWorkingHours, "working_hours">[],
   default_ticket_status: "",
   reopen_ticket_status: "",
   condition: [],
@@ -44,12 +35,11 @@ export const resetSlaData = () => {
     rank: 0,
     apply_sla_for_resolution: true,
     priorities: [],
-    holiday_list: "Default",
-    default_priority: "",
+      default_priority: "",
     start_date: "",
     end_date: "",
     loading: false,
-    support_and_resolution: getDefaultSupportAndResolution(),
+    working_hours: [] as Pick<HDSLAWorkingHours, "working_hours">[],
     default_ticket_status: "",
     reopen_ticket_status: "",
     condition: [],
@@ -70,11 +60,10 @@ export const slaDataErrors = ref<SlaValidationErrors>({
   default_sla: "",
   apply_sla_for_resolution: "",
   priorities: "",
-  holiday_list: "",
   default_priority: "",
   start_date: "",
   end_date: "",
-  support_and_resolution: "",
+  working_hours: "",
   condition: "",
 });
 
@@ -86,11 +75,10 @@ export const resetSlaDataErrors = () => {
     default_sla: "",
     apply_sla_for_resolution: "",
     priorities: "",
-    holiday_list: "",
-    default_priority: "",
+      default_priority: "",
     start_date: "",
     end_date: "",
-    support_and_resolution: "",
+    working_hours: "",
     condition: "",
   };
 };
@@ -101,8 +89,8 @@ export function validateSlaData(
   key?: SlaField,
   skipConditionCheck = false
 ): SlaValidationErrors {
-  // Reset all errors
-  resetSlaDataErrors();
+  // one field's check keeps the other errors, so a late debounced check cannot hide them
+  if (!key) resetSlaDataErrors();
 
   const validateField = (field: SlaField) => {
     if (key && field !== key) return;
@@ -121,6 +109,7 @@ export function validateSlaData(
           slaData.value.priorities.length === 0
         ) {
           slaDataErrors.value.priorities = __("At least one priority is required.");
+          slaDataErrors.value.default_priority = "";
         } else {
           const prioritiesError: string[] = [];
           slaData.value.priorities.forEach((priority, index) => {
@@ -179,33 +168,19 @@ export function validateSlaData(
           }
         }
         break;
-      case "holiday_list":
-        if (!slaData.value.holiday_list) {
-          slaDataErrors.value.holiday_list = "Holiday list is required.";
-        } else {
-          slaDataErrors.value.holiday_list = "";
-        }
-        break;
       case "start_date":
-        if (
-          new Date(slaData.value.end_date) < new Date(slaData.value.start_date)
-        ) {
-          slaDataErrors.value.start_date =
-            "Start date cannot be after end date.";
-        } else {
-          slaDataErrors.value.start_date = "";
-        }
+      case "end_date": {
+        // either date's change can fix both errors
+        const invalid =
+          new Date(slaData.value.end_date) < new Date(slaData.value.start_date);
+        slaDataErrors.value.start_date = invalid
+          ? "Start date cannot be after end date."
+          : "";
+        slaDataErrors.value.end_date = invalid
+          ? "End date cannot be before start date."
+          : "";
         break;
-      case "end_date":
-        if (
-          slaData.value.end_date &&
-          new Date(slaData.value.end_date) < new Date(slaData.value.start_date)
-        ) {
-          slaDataErrors.value.end_date = "End date cannot be before start date.";
-        } else {
-          slaDataErrors.value.end_date = "";
-        }
-        break;
+      }
       case "condition":
         if (skipConditionCheck) {
           break;
@@ -219,69 +194,10 @@ export function validateSlaData(
           slaDataErrors.value.condition = "";
         }
         break;
-      case "support_and_resolution":
-        const validWorkdays = slaData.value.support_and_resolution?.filter(
-          (day) =>
-            day.workday &&
-            day.workday.trim() !== "" &&
-            day.start_time &&
-            day.end_time &&
-            day.start_time.trim() !== "" &&
-            day.end_time.trim() !== ""
-        );
-
-        if (!validWorkdays?.length) {
-          slaDataErrors.value.support_and_resolution =
-            "At least one valid workday with workday, start time, and end time is required.";
-        } else {
-          // Check for duplicate workdays
-          const workdayMap = new Map();
-          const duplicateWorkdays = [];
-
-          for (const day of validWorkdays) {
-            if (workdayMap.has(day.workday)) {
-              duplicateWorkdays.push(day.workday);
-            } else {
-              workdayMap.set(day.workday, true);
-            }
-          }
-
-          if (duplicateWorkdays.length > 0) {
-            slaDataErrors.value.support_and_resolution = `Duplicate workday found: ${duplicateWorkdays.join(
-              ", "
-            )}. Each workday should be unique.`;
-            return slaDataErrors.value;
-          } else {
-            slaDataErrors.value.support_and_resolution = "";
-          }
-
-          const invalidTimeRanges = [];
-          for (const day of validWorkdays) {
-            const startTimeStr = day.start_time.trim();
-            const endTimeStr = day.end_time.trim();
-
-            if (toMinutes(startTimeStr) >= toMinutes(endTimeStr)) {
-              invalidTimeRanges.push(
-                `${day.workday} (${startTimeStr} - ${endTimeStr})`
-              );
-            }
-          }
-
-          const invalidBreaks = slaData.value.support_and_resolution
-            .filter((day) => getBreakError(day))
-            .map((day) => `${day.workday}: ${getBreakError(day)}`);
-
-          if (invalidTimeRanges.length > 0) {
-            slaDataErrors.value.support_and_resolution = `End time must be after start time for: ${invalidTimeRanges.join(
-              ", "
-            )}`;
-          } else if (invalidBreaks.length > 0) {
-            slaDataErrors.value.support_and_resolution =
-              invalidBreaks.join(" ");
-          } else {
-            slaDataErrors.value.support_and_resolution = "";
-          }
-        }
+      case "working_hours":
+        slaDataErrors.value.working_hours = slaData.value.working_hours?.length
+          ? ""
+          : __("Select at least one working hours.");
         break;
 
       default:
@@ -298,6 +214,19 @@ export function validateSlaData(
   return slaDataErrors.value;
 }
 
+/** Copies a workday's hours and break to every other workday in the list, then toasts. */
+export function applyToAllWorkdays(
+  days: Partial<HDServiceDay>[],
+  source: Partial<HDServiceDay>
+) {
+  const { start_time, end_time, break_start, break_end } = source;
+  for (const day of days) {
+    if (day.workday === source.workday) continue;
+    Object.assign(day, { start_time, end_time, break_start, break_end });
+  }
+  toast.success(__("Hours applied to {0} workdays.", [String(days.length)]));
+}
+
 /** Why a workday's break is invalid, or "" when it is valid or there is none. */
 export function getBreakError(
   day: Partial<
@@ -308,17 +237,22 @@ export function getBreakError(
   if (!day.break_start || !day.break_end) {
     return __("Set both break start and break end, or neither.");
   }
-  const [start, end, breakStart, breakEnd] = [
+  const [start, breakStart, breakEnd] = [
     day.start_time,
-    day.end_time,
     day.break_start,
     day.break_end,
   ].map(toMinutes);
+  const end = toEndMinutes(day.end_time);
   if (breakEnd <= breakStart) return __("Break end must be after break start.");
   if (breakStart <= start || breakEnd >= end) {
     return __("Break must be within working hours.");
   }
   return "";
+}
+
+/** Minutes since midnight for an end time: 00:00 ends the day, since a row never crosses midnight. */
+export function toEndMinutes(time?: string | null): number {
+  return toMinutes(time) || 24 * 60;
 }
 
 /** Minutes since midnight for an "H:MM" or "H:MM:SS" time, seconds as a fraction. */

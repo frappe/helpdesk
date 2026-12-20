@@ -1,10 +1,10 @@
 <template>
   <div
-    class="grid grid-cols-6 items-center gap-4 cursor-pointer hover:bg-surface-sidebar rounded-4"
+    class="grid grid-cols-[minmax(0,1fr)_5.5rem] items-center gap-x-4 px-2 cursor-pointer hover:bg-surface-sidebar rounded-4"
   >
     <div
-      @click="slaActiveScreen = { screen: 'view', data: data, fetchData: true }"
-      class="w-full ps-2 col-span-5 flex flex-col justify-center h-14"
+      @click="openPolicy"
+      class="min-w-0 flex flex-col justify-center min-h-14 py-2"
     >
       <div class="text-base-medium text-ink-gray-7 flex items-center gap-2">
         {{ data.name }}
@@ -17,7 +17,7 @@
         {{ data.description }}
       </div>
     </div>
-    <div class="flex justify-between items-center w-full pe-2">
+    <div class="flex justify-between items-center w-full">
       <div>
         <Switch
           size="sm"
@@ -71,7 +71,7 @@ import {
   Badge,
   Dropdown,
 } from "frappe-ui";
-import { ref, inject } from "vue";
+import { inject, ref } from "vue";
 import { slaActiveScreen } from "@/stores/sla";
 import { ConfirmDelete } from "@/utils";
 import { __ } from "@/translation";
@@ -92,6 +92,10 @@ const props = defineProps({
     required: true,
   },
 });
+
+const openPolicy = () => {
+  slaActiveScreen.value = { screen: "view", data: props.data, fetchData: true };
+};
 
 const isConfirmingDelete = ref(false);
 

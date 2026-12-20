@@ -8,6 +8,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { useResizeObserver } from "@vueuse/core";
 import { computed, onMounted, ref } from "vue";
 
 const props = defineProps({
@@ -49,7 +50,7 @@ function updateMaskStyle() {
 
   // faded on left or top
   if (
-    (side.value == "right" && scrollLeft - 20 > clientWidth) ||
+    (side.value == "right" && scrollLeft + clientWidth >= scrollWidth - 1) ||
     (side.value == "bottom" && scrollTop + clientHeight >= scrollHeight)
   ) {
     maskStyle.value = `linear-gradient(to ${side.value}, transparent, black ${props.maskLength}px, black 100%, transparent);`;
@@ -72,4 +73,6 @@ function updateMaskStyle() {
 }
 
 onMounted(() => setTimeout(() => updateMaskStyle(), 300));
+// a narrower box can start to overflow without a scroll event
+useResizeObserver(scrollableDiv, updateMaskStyle);
 </script>

@@ -28,6 +28,11 @@
             key="ticket_source"
             :isSidebarCollapsed="isCollapsed"
           />
+          <SlaWorkingHoursBanner
+            v-if="isBannerVisible('sla_working_hours')"
+            key="sla_working_hours"
+            :isSidebarCollapsed="isCollapsed"
+          />
         </NoticeStack>
       </div>
       <SidebarItem
@@ -53,6 +58,7 @@ import { FrappeCloudIcon } from "@/components/icons";
 import CustomerPortalPermissionBanner from "@/components/banners/CustomerPortalPermissionBanner.vue";
 import TicketFieldPermissionBanner from "@/components/banners/TicketFieldPermissionBanner.vue";
 import TicketSourceBanner from "@/components/banners/TicketSourceBanner.vue";
+import SlaWorkingHoursBanner from "@/components/banners/SlaWorkingHoursBanner.vue";
 import AvailabilityDialog from "@/components/AvailabilityDialog.vue";
 import ShortcutsModal from "@/components/modals/ShortcutsModal.vue";
 import TrialFeedbackModal from "@/components/modals/TrialFeedbackModal.vue";

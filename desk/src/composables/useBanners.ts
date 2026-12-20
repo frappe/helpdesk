@@ -6,6 +6,7 @@ export type BannerName =
   | "customer_portal_permission"
   | "ticket_field_permission"
   | "ticket_source"
+  | "sla_working_hours"
   | "trial";
 export type BannerScript = { doctype: string; name: string };
 export type Banner = {

@@ -53,34 +53,78 @@
     </template>
     <template #content>
       <div class="w-full h-full" v-if="teamMembers?.length > 0">
+        <!-- the same tracks as Settings › Agents, so the header and rows line up -->
         <div
-          class="grid grid-cols-8 items-center gap-3 text-sm text-ink-gray-5"
+          class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 text-p-sm text-ink-gray-5"
+          :class="columns"
         >
-          <div class="col-span-6 text-p-sm">
-            {{ __("Members ({0})", teamMembers.length) }}
+          <div>{{ __("Members ({0})", teamMembers.length) }}</div>
+          <div v-if="workingHoursList" class="hidden md:block">
+            {{ __("Working hours") }}
           </div>
         </div>
         <hr class="mt-2" />
-        <div v-for="(member, idx) in teamMembers" :key="member.name">
-          <div class="grid grid-cols-8 items-center gap-4 group">
-            <div class="w-full p-2 ps-0 col-span-8">
-              <AgentCard :agent="member" class="!py-0">
-                <template #right>
-                  <Dropdown
-                    v-if="teamMembers.length > 1"
-                    :options="memberDropdownOptions(member)"
-                    align="end"
-                    @update:open="
-                      (open) => open && (isConfirmingDelete = false)
-                    "
-                  >
-                    <Button icon="lucide-more-horizontal" variant="ghost" />
-                  </Dropdown>
-                </template>
-              </AgentCard>
+        <div role="list" :aria-label="__('Members')">
+          <div
+            v-for="member in teamMembers"
+            :key="member.name"
+            role="listitem"
+            :aria-label="member.agent_name"
+          >
+            <div
+              class="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-2.5"
+              :class="columns"
+            >
+              <div class="flex min-w-0 items-center gap-x-2.5">
+                <Avatar
+                  :image="member.user_image"
+                  :label="member.agent_name"
+                  size="xl"
+                />
+                <div class="min-w-0">
+                  <p class="truncate text-base-medium text-ink-gray-8">
+                    {{ member.agent_name }}
+                  </p>
+                  <p class="mt-0.5 truncate text-sm text-ink-gray-5">
+                    {{ member.email }}
+                  </p>
+                </div>
+              </div>
+              <!-- narrow: the pills go on a row under the name -->
+              <div
+                v-if="workingHoursList"
+                class="col-span-2 min-w-0 md:col-span-1 md:col-start-2 md:row-start-1"
+              >
+                <AgentWorkingHours
+                  v-if="agentOf[member.name]"
+                  :model-value="recordsOf(agentOf[member.name])"
+                  :records="workingHoursList.data || []"
+                  :label="__('Working hours of {0}', [member.agent_name])"
+                  @update:model-value="
+                    setAgentWorkingHours(agentOf[member.name], $event)
+                  "
+                />
+              </div>
+              <div
+                class="col-start-2 row-start-1 flex justify-end"
+                :class="{ 'md:col-start-3': workingHoursList }"
+              >
+                <Dropdown
+                  v-if="teamMembers.length > 1"
+                  :options="memberDropdownOptions(member)"
+                  align="end"
+                  @update:open="(open) => open && (isConfirmingDelete = false)"
+                >
+                  <Button
+                    icon="lucide-more-horizontal"
+                    variant="ghost"
+                    :aria-label="__('More for {0}', [member.agent_name])"
+                  />
+                </Dropdown>
+              </div>
             </div>
+            <hr v-if="member !== teamMembers.at(-1)" />
           </div>
-          <hr v-if="member !== teamMembers.at(-1)" />
         </div>
       </div>
       <div
@@ -124,6 +168,7 @@ import { __ } from "@/translation";
 import { TeamListResourceSymbol } from "@/types";
 import { ConfirmDelete } from "@/utils";
 import {
+  Avatar,
   Button,
   createDocumentResource,
   Dropdown,
@@ -136,8 +181,15 @@ import LucideLock from "~icons/lucide/lock";
 import Settings from "~icons/lucide/settings-2";
 import LucideUnlock from "~icons/lucide/unlock";
 import UserIcon from "~icons/lucide/user";
-import AgentCard from "../AgentCard.vue";
 import { setActiveSettingsTab } from "../settingsModal";
+import {
+  recordsOf,
+  setAgentWorkingHours,
+  useAgentHours,
+  useWorkingHoursList,
+  whileAgentShifts,
+} from "../WorkingHours/workingHours";
+import AgentWorkingHours from "../WorkingHours/AgentWorkingHours.vue";
 import AgentSelector from "./components/AgentSelector.vue";
 
 const props = defineProps<{
@@ -217,6 +269,21 @@ const teamMembers = computed(() => {
     };
   });
 });
+
+const agentHours = whileAgentShifts(useAgentHours);
+const workingHoursList = whileAgentShifts(useWorkingHoursList);
+
+// Fixed tracks, as in Settings › Agents: member, working hours, menu.
+const columns = computed(() =>
+  workingHoursList.value ? "md:grid-cols-[minmax(0,1fr)_15rem_1.75rem]" : ""
+);
+
+/** Agents by name; a member missing here shows no pills. */
+const agentOf = computed(() =>
+  Object.fromEntries(
+    (agentHours.value?.data || []).map((agent) => [agent.name, agent])
+  )
+);
 
 function removeMemberFromTeam(member: string) {
   const users = team.doc?.users?.filter((u) => u.user !== member);

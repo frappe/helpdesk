@@ -6,6 +6,7 @@ import LucideBan from "~icons/lucide/ban";
 import TeamsConfig from "./Teams/TeamsConfig.vue";
 import Sla from "./Sla/Sla.vue";
 import HolidayList from "./Holiday/Holiday.vue";
+import WorkingHours from "./WorkingHours/WorkingHours.vue";
 import FieldDependencyConfig from "./FieldDependency/FieldDependencyConfig.vue";
 import InviteAgents from "./InviteAgents.vue";
 import LucideMail from "~icons/lucide/mail";
@@ -15,6 +16,7 @@ import LucideUserPlus from "~icons/lucide/user-plus";
 import LucideUsers from "~icons/lucide/users";
 import ShieldCheck from "~icons/lucide/shield-check";
 import Briefcase from "~icons/lucide/briefcase";
+import LucideClock from "~icons/lucide/clock";
 import AssignmentRules from "./Assignment Rules/AssignmentRules.vue";
 import Settings from "~icons/lucide/settings-2";
 import {
@@ -195,6 +197,12 @@ export const tabs = computed(() => {
           condition: () => auth.isAdmin || auth.isManager,
         },
         {
+          label: __("Working Hours"),
+          icon: markRaw(LucideClock),
+          component: markRaw(WorkingHours),
+          condition: () => auth.isAdmin || auth.isManager,
+        },
+        {
           label: __("Business Holidays"),
           icon: markRaw(Briefcase),
           component: markRaw(HolidayList),
@@ -299,7 +307,8 @@ export const tabs = computed(() => {
 
 export const activeTab = ref(tabs.value[0].items[0]);
 
-export const nextActiveTab = ref(null);
+// A tab switch asked while a form has unsaved changes; SettingsModal asks before it runs.
+export const pendingTabSwitch = ref<(() => void) | null>(null);
 
 export const disableSettingModalOutsideClick = ref(false);
 
@@ -315,6 +324,7 @@ type TabName =
   | "Invite Agents"
   | "Teams"
   | "SLA Policies"
+  | "Working Hours"
   | "Business Holidays"
   | "Assignment Rules"
   | "Field Dependencies"
@@ -325,14 +335,21 @@ type TabName =
   | "Billing"
   | "Models";
 
-export const setActiveSettingsTab = (tabName: TabName) => {
-  activeTab.value =
-    (tabName &&
-      tabs.value
-        .map((tab) => tab.items)
-        .flat()
-        .find((tab) => tab.label == __(tabName))) ||
-    tabs.value[0].items[0];
+/** `then` runs after the switch, e.g. to open a record; with it, a form with unsaved changes asks first. */
+export const setActiveSettingsTab = (tabName: TabName, then?: () => void) => {
+  const go = () => {
+    activeTab.value =
+      (tabName &&
+        tabs.value
+          .map((tab) => tab.items)
+          .flat()
+          .find((tab) => tab.label == __(tabName))) ||
+      tabs.value[0].items[0];
+    then?.();
+  };
+  if (then && disableSettingModalOutsideClick.value)
+    pendingTabSwitch.value = go;
+  else go();
 };
 
 export function openBillingSettings() {
