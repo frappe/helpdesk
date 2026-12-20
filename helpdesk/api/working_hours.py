@@ -4,7 +4,10 @@ from frappe.query_builder.functions import Count
 
 @frappe.whitelist()
 def agent_counts() -> dict[str, int]:
-    """Active agents linked to each record, by record name; records with none are left out."""
+    """
+    Agents who are not deactivated, counted per HD Working Hours name, e.g. {"Day shift": 4};
+    a name with no agent is missing.
+    """
     frappe.has_permission("HD Agent", "read", throw=True)
     link = frappe.qb.DocType("HD Agent Working Hours")
     agent = frappe.qb.DocType("HD Agent")

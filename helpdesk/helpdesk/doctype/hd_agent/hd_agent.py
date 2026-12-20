@@ -212,7 +212,7 @@ def get_agent_working_hours(agents: list[str] | None = None) -> dict[str, list[s
 
 def get_shift_states(hours: dict[str, list[str]], at: datetime) -> dict[str, bool]:
     """
-    Whether each agent of `get_agent_working_hours` works at `at` (union of the records).
+    Whether each agent of `get_agent_working_hours` works at `at` (union of the agent's HD Working Hours).
     A break counts as work: it stops only the SLA clock, not assignment.
     """
     return {
