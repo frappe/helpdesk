@@ -3,7 +3,7 @@
     class="flex min-h-0 flex-1 flex-col gap-3"
     :aria-label="__('Agents')"
   >
-    <p class="text-p-sm text-ink-gray-6">
+    <p v-if="hasAgents" class="text-p-sm text-ink-gray-6">
       {{ __("Agents who work these hours.") }}
     </p>
     <div v-if="hasAgents" class="flex items-center justify-end gap-2">
@@ -75,7 +75,7 @@
           search
             ? __("No agent matches.")
             : __(
-                "No agents. Auto-assignment uses these hours only for agents you add here."
+                "No agents work these hours. Auto-assignment uses these hours only for agents you add here."
               )
         }}
       </p>

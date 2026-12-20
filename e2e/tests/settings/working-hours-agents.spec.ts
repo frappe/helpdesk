@@ -43,7 +43,8 @@ for (const [label, viewport] of [
     // no agents: no search, and the only Add agents button sits in the empty state
     await expect(dialog.getByLabel("Search agents")).toHaveCount(0);
     await expect(dialog.getByRole("button", { name: "Add agents" })).toHaveCount(1);
-    await expect(dialog.getByRole("region", { name: "Agents" }).locator(".border-dashed")).toContainText("No agents.");
+    await expect(dialog.getByRole("region", { name: "Agents" }).locator(".border-dashed")).toContainText("No agents work these hours.");
+    await expect(dialog.getByText("Agents who work these hours.")).toHaveCount(0);
 
     await dialog.getByRole("button", { name: "Add agents" }).click();
     const add = page.getByRole("dialog", { name: "Add agents" });
@@ -56,6 +57,7 @@ for (const [label, viewport] of [
     await expect(add).toBeHidden();
     await expect(removeButtons).toHaveCount(2);
     await expect(dialog.getByLabel("Search agents")).toBeVisible();
+    await expect(dialog.getByText("Agents who work these hours.")).toBeVisible();
     await expect(dialog.getByRole("button", { name: `Remove ${asha.agent_name}` })).toBeVisible();
     // the list starts under the tab bar, shows each row and its email, not the agent's id
     const region = dialog.getByRole("region", { name: "Agents" });
