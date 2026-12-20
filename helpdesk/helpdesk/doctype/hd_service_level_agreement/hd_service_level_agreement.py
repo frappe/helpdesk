@@ -118,7 +118,8 @@ class HDServiceLevelAgreement(Document):
         # before Frappe's own mandatory check, so the form shows this message
         if not self.working_hours:
             frappe.throw(_("Select at least one working hours."))
-        # Drop repeats here, the one place every writer passes (form, API, script).
+        # Remove duplicate working hours, keeping the first row of each.
+        # Done here because every save passes validate: form, API and scripts.
         unique = {}
         for row in self.working_hours:
             unique.setdefault(row.working_hours, row)
