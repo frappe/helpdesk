@@ -11,16 +11,17 @@ import {
   findArticleHeading,
 } from '@helpdesk/shared/utils'
 import { useRecent } from '@app/stores/recent'
-import { useKnowledgeBaseHeader } from '@app/composables/useKnowledgeBaseHeader'
+import { usePage } from '@app/composables/usePage'
 import { saveArticleFeedback } from '@app/components/knowledge_base/articleFeedback'
 import { useBottomSheet } from '@app/composables/useDrawer'
-import { articleName, prefetchOnHover, useArticle, useKnowledgeBase } from '@app/stores/knowledgeBase'
+import { articleName, useArticle, useKnowledgeBase } from '@app/stores/knowledgeBase'
+import { useSession } from '@app/stores/session'
 
 export default function setup(context) {
   const { route, router } = context
   const article = useArticle(() => articleName(route?.params?.name))
   const { sidebar } = useKnowledgeBase()
-  const settings = useKnowledgeBaseHeader(context)
+  const session = useSession()
 
   const parsed = computed(() => {
     const { html, headings } = addHeadingIds(article.data?.content)
@@ -37,7 +38,7 @@ export default function setup(context) {
   })
 
   const isPublicArticle = computed(
-    () => article.data?.visibility === 'Public' && settings.isPublicKnowledgeBase.value,
+    () => article.data?.visibility === 'Public' && session.isPublicKnowledgeBase.value,
   )
 
   // Pre-slug links carry the bare name.
@@ -114,11 +115,12 @@ export default function setup(context) {
   )
 
   return {
-    ...settings,
+    ...usePage(),
+    canCreateTicket: session.canCreateTicket,
+    canGiveFeedback: session.canGiveFeedback,
     drawer: useBottomSheet(route),
     sidebar,
     article,
-    prefetchOnHover,
     parsed,
     readingTime,
     publishedOn,
