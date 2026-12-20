@@ -1,5 +1,6 @@
 import re
-from email import message_from_string
+from email import message_from_bytes, message_from_string
+from email.errors import MissingHeaderBodySeparatorDefect
 from functools import cached_property
 
 import frappe
@@ -12,6 +13,9 @@ from frappe.model.document import Document
 from frappe.utils import parse_addr
 
 from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
+
+# transfer encodings the email parser leaves on an attached mail
+ENCODINGS = ("quoted-printable", "base64")
 
 # the signals auto_generated_reason returns
 X_AUTO_GENERATED = "X-Auto-Generated"
@@ -190,6 +194,25 @@ class CustomInboundMail(InboundMail):
         if self.hold_reason:
             return None
         return super()._create_reference_document(doctype)
+
+    def show_attached_email_headers_in_content(self, part):
+        if part.get("Content-Transfer-Encoding", "").lower() in ENCODINGS:
+            self.decode_attached_mail(part)
+        super().show_attached_email_headers_in_content(part)
+
+    def decode_attached_mail(self, part):
+        """The email parser reads an attached mail still encoded: decode it and parse it again."""
+        part.set_payload(self.get_text_as_sent(part.get_payload(0)))
+        attached = message_from_bytes(part.get_payload(decode=True))
+        del part["Content-Transfer-Encoding"]
+        part.set_payload([attached])
+
+    def get_text_as_sent(self, attached) -> str:
+        """The parser ends the headers at a line that is not one: writing it back adds a blank line there."""
+        text = attached.as_string()
+        if MissingHeaderBodySeparatorDefect in map(type, attached.defects):
+            return text.replace("\n\n", "\n", 1)
+        return text
 
     def as_dict(self):
         data = super().as_dict()
