@@ -14,8 +14,8 @@ from helpdesk.helpdesk.doctype.hd_agent.hd_agent import (
     get_shift_states,
 )
 
-# (on shift now: True, no Working Hours or agent shifts off: None; status category) -> step.
-# Off shift has no step, so gets no new ticket; Unavailable is the last step, as before shifts.
+# (shift, status category) -> step. Shift: True = on shift, False = off shift (no step, so no new ticket),
+# None = no shift set on the agent (Any time) or agent shifts off. Unavailable is the last step, as before shifts.
 STEPS = {
     (True, "Active"): 1,
     (None, "Active"): 1,
