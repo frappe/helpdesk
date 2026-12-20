@@ -10,7 +10,6 @@ import type {
   EmailPayload,
   Recipient,
 } from "@framework/ui/components/Composer/index.ts";
-import { useOnboarding } from "@framework/ui";
 import { createResource, dayjs, toast } from "frappe-ui";
 import { showCommentBox, showEmailBox } from "@/pages/ticket/modalStates";
 import { computed, type Ref } from "vue";
@@ -42,7 +41,6 @@ export function useComposerSend(options: {
 }) {
   const { doctype, ticketId, drafts, uploads, outgoingEmails } = options;
   const { isMobileView } = useScreenSize();
-  const { updateOnboardingStep } = useOnboarding("helpdesk") ?? {};
   const authStore = useAuthStore();
   const { getUser } = useUserStore();
 
@@ -88,9 +86,6 @@ export function useComposerSend(options: {
       resolvePending(pendingEmail, "email", res);
       pendingEmail = null;
       options.onEmailSent();
-      if (authStore.isManager) {
-        updateOnboardingStep?.("reply_on_ticket");
-      }
     },
     onError: () => {
       toast.error(__("Could not send the reply"));
@@ -107,9 +102,6 @@ export function useComposerSend(options: {
       pendingComment = null;
       capture("comment_added");
       options.onCommentSent();
-      if (authStore.isManager) {
-        updateOnboardingStep?.("comment_on_ticket");
-      }
     },
     onError: () => {
       toast.error(__("Could not add the comment"));
