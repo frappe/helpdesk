@@ -10,10 +10,12 @@
         <div class="flex gap-3 items-center">
           <Switch v-model="fieldCriteriaState.display.enabled" />
           <div class="flex items-center gap-1">
-            <span class="text-sm text-ink-gray-5"
-              >Show {{ selections.childField }} if
-              {{ selections.parentField }} is set to</span
-            >
+            <span class="text-sm text-ink-gray-5">{{
+              __("Show {0} if {1} is set to", [
+                selections.childField,
+                selections.parentField,
+              ])
+            }}</span>
             <DocumentationButton
               url="https://docs.frappe.io/helpdesk/field-dependency#handling-visibility-of-child-field"
               color="!text-ink-gray-6"
@@ -35,10 +37,12 @@
         <div class="flex gap-3 items-center">
           <Switch v-model="fieldCriteriaState.mandatory.enabled" />
           <div class="flex items-center gap-1">
-            <span class="text-sm text-ink-gray-5"
-              >Make {{ selections.childField }} mandatory if
-              {{ selections.parentField }} is set to</span
-            >
+            <span class="text-sm text-ink-gray-5">{{
+              __("Make {0} mandatory if {1} is set to", [
+                selections.childField,
+                selections.parentField,
+              ])
+            }}</span>
             <DocumentationButton
               url="https://docs.frappe.io/helpdesk/field-dependency#handling-if-the-child-field-is-mandatory"
               color="!text-ink-gray-6"
@@ -87,7 +91,7 @@ const selections = computed(() => {
 });
 
 const fieldCriteriaOptions = computed(() => {
-  const _options = [{ label: "Any", value: "Any" }];
+  const _options = [{ label: __("Any"), value: "Any" }];
   props.parentFieldValues.forEach((value) => {
     if (!_options.some((o) => o.value === value)) {
       _options.push({ label: value, value });

@@ -24,17 +24,20 @@ from helpdesk.consts import DEFAULT_SLA, DEFAULT_TICKET_TEMPLATE
 from helpdesk.helpdesk.doctype.hd_ticket.api import (
     get_communications,
     get_one,
+    get_ticket_contact,
     get_timeline_changes,
     merge_ticket,
     new,
     split_ticket,
 )
 from helpdesk.helpdesk.doctype.hd_ticket.hd_ticket import (
+    HDTicket,
     close_tickets_after_n_days,
     has_permission,
     permission_query,
 )
 from helpdesk.helpdesk.doctype.hd_ticket_template.api import get_one as get_ticket_form
+from helpdesk.helpdesk.utils.email import default_ticket_outgoing_email_account
 from helpdesk.overrides.email_account import CustomInboundMail
 from helpdesk.patches import set_ticket_source
 from helpdesk.patches.set_ticket_source import OLD_FIELD
@@ -60,6 +63,7 @@ from helpdesk.test_utils import (
     make_email_account,
     make_feedback_option,
     make_form_script,
+    make_inbox,
     make_notification_log,
     make_priority,
     make_sla,
@@ -627,6 +631,31 @@ class TestHDTicket(IntegrationTestCase):
             # 2h30m elapsed, 2h of it on hold, leaving the 30m before the pause
             self.assertEqual(ticket.resolution_time, 30 * 60)
 
+    def test_resolved_time_is_held_when_reopened_straight_into_a_pause(self):
+        date = get_current_week_monday(hours=12)
+        with self.freeze_time(date):
+            ticket = make_ticket(priority="High")
+
+        ticket.reload()
+        resolved_at = add_to_date(date, minutes=30)
+        with self.freeze_time(resolved_at):
+            ticket.status = "Resolved"
+            ticket.save()
+
+        # an agent's follow-up reply: Resolved straight to a paused status
+        ticket.reload()
+        with self.freeze_time(add_to_date(date, hours=2, minutes=30)):
+            ticket.status = "Replied"
+            ticket.save()
+            self.assertEqual(get_datetime(ticket.on_hold_since), resolved_at)
+
+        ticket.reload()
+        with self.freeze_time(add_to_date(date, hours=3, minutes=30)):
+            ticket.status = "Open"
+            ticket.save()
+            # 2h resolved and 1h waiting on the customer
+            self.assertEqual(ticket.total_hold_time, 3 * 60 * 60)
+
     def test_agreement_status_stays_paused_past_the_deadlines(self):
         date = get_current_week_monday(hours=12)
         with self.freeze_time(date):
@@ -867,6 +896,33 @@ class TestHDTicket(IntegrationTestCase):
             len(comments), 3
         )  # 2 original comments + 1 merge comment (Ticket 1 merged into Ticket 2)
 
+    def test_merge_and_split_notices_do_not_move_the_ticket_status(self):
+        source = make_ticket(description="Merged away")
+        target = make_ticket(description="Merge target")
+        original = make_ticket(description="Split from")
+        original.reply_via_agent(message="Reply to split at")
+        original.reload()
+        original.status = "Resolved"
+        original.save()
+
+        with change_settings(
+            "HD Settings", {"auto_update_status": 1, "update_status_to": "Replied"}
+        ):
+            merge_ticket(source=source.name, target=target.name)
+            split_ticket(
+                subject="Split away",
+                communication_id=sent_replies(original.name)[0].name,
+            )
+
+        self.assertEqual(
+            frappe.db.get_value("HD Ticket", source.name, "status"), "Closed"
+        )
+        self.assertEqual(
+            frappe.db.get_value("HD Ticket", original.name, "status"), "Resolved"
+        )
+        self.assertTrue(sent_replies(source.name), "the merge notice is still posted")
+        self.assertTrue(sent_replies(original.name), "the split notice is still posted")
+
     def test_agent_merge_moves_emails_and_every_attachment(self):
         source = make_ticket(description="Agent merge source")
         target = make_ticket(description="Agent merge target")
@@ -1008,6 +1064,39 @@ class TestHDTicket(IntegrationTestCase):
             frappe.get_value("Communication", communcation_name, "reference_name"),
             ticket2_doc.name,
         )
+
+    def test_split_ticket_starts_its_own_sla_clock(self):
+        raised_at = get_current_week_monday(hours=12)
+        with self.freeze_time(raised_at):
+            original = make_ticket(description="Old request", priority="High")
+            original.reply_via_agent(message="Reply to split at")
+        # an original that failed its SLA and no longer has one attached
+        original.db_set(
+            {
+                "sla": None,
+                "agreement_status": "Failed",
+                "first_response_failed_by": 3600,
+                "resolution_failed_by": 3600,
+            }
+        )
+
+        split_at = add_to_date(raised_at, days=3)
+        with self.freeze_time(split_at):
+            new_ticket = frappe.get_doc(
+                "HD Ticket",
+                split_ticket(
+                    subject="New request",
+                    communication_id=sent_replies(original.name)[0].name,
+                ),
+            )
+
+        self.assertTrue(new_ticket.sla)
+        self.assertEqual(
+            get_datetime(new_ticket.service_level_agreement_creation), split_at
+        )
+        self.assertEqual(new_ticket.agreement_status, "First Response Due")
+        self.assertFalse(new_ticket.first_response_failed_by)
+        self.assertFalse(new_ticket.resolution_failed_by)
 
     def test_split_needs_write_on_the_ticket(self):
         make_team("Split Team A", members=[get_user_by_email(agent)])
@@ -2288,6 +2377,53 @@ class TestHDTicket(IntegrationTestCase):
             "one copy of the file, not two",
         )
 
+    def test_bulk_reply_reports_the_ticket_that_failed_and_leaves_it_untouched(self):
+        frappe.set_user(get_user_by_email(agent))
+        file = upload_test_file("article.png")
+        broken = make_ticket(raised_by="customer1@test.com")
+        fine = make_ticket(raised_by="customer2@test.com")
+        reply_via_agent = HDTicket.reply_via_agent
+
+        def fail_after_writing(ticket, *args, **kwargs):
+            reply_via_agent(ticket, *args, **kwargs)
+            if ticket.name == broken.name:
+                frappe.throw("SMTP is down")
+
+        with patch.object(HDTicket, "reply_via_agent", fail_after_writing):
+            result = bulk_reply(
+                ticket_ids=[broken.name, fine.name],
+                message="Test Message",
+                attachments=[file],
+            )
+
+        self.assertEqual(result["sent"], [fine.name])
+        self.assertEqual(
+            result["failed"], [{"ticket": broken.name, "reason": "SMTP is down"}]
+        )
+        self.assertFalse(sent_replies(broken.name))
+        self.assertEqual(len(sent_replies(fine.name)), 1)
+        attached_to = frappe.get_all(
+            "File",
+            {
+                "attached_to_doctype": "HD Ticket",
+                "attached_to_name": ["in", [broken.name, fine.name]],
+            },
+            pluck="attached_to_name",
+        )
+        self.assertEqual(attached_to, [fine.name])
+
+    def test_ticket_contact_carries_the_full_name(self):
+        contact = make_contact()
+        ticket = make_ticket(raised_by=contact["user"])
+        doc = frappe.get_doc("Contact", ticket.contact)
+        doc.first_name, doc.last_name = "Mario", "Bianchi"
+        doc.save(ignore_permissions=True)
+
+        data = get_ticket_contact(ticket.name)
+
+        self.assertEqual(data.full_name, "Mario Bianchi")
+        self.assertEqual(data.name, ticket.contact)
+
     def test_auto_close_respects_inactivity_cutoff_boundary(self):
         """`close_tickets_after_n_days` closes a ticket whose last communication is
         older than the inactivity cutoff and keeps one whose last communication
@@ -2843,6 +2979,57 @@ class TestHDTicket(IntegrationTestCase):
         remove_holidays()
         frappe.db.set_single_value("HD Settings", "default_ticket_status", "Open")
         frappe.delete_doc("HD Ticket Status", "New", force=True)
+
+
+class TestTicketSenderAccount(IntegrationTestCase):
+    """Which Email Account an agent's reply goes out from."""
+
+    def setUp(self) -> None:
+        # only the accounts each test makes can send
+        frappe.db.set_value(
+            "Email Account", {}, {"enable_outgoing": 0, "default_outgoing": 0}
+        )
+
+    def test_reply_goes_out_from_the_account_the_ticket_came_in_on(self):
+        support = make_inbox()
+        personal = make_inbox()
+        ticket = make_ticket()
+        ticket.db_set("email_account", support)
+        # the newest email was fetched by a CC'd colleague's own mailbox
+        add_message(ticket.name, "Received", unique_email("customer"))
+        frappe.db.set_value(
+            "Communication",
+            ticket.get_last_communication().name,
+            "email_account",
+            personal,
+        )
+
+        self.assertEqual(ticket.sender_email().name, support)
+
+        frappe.db.set_value("Email Account", support, "enable_outgoing", 0)
+        self.assertEqual(ticket.sender_email().name, personal)
+
+    def test_default_ticket_account_need_not_be_the_system_default(self):
+        other = frappe.get_doc("Email Account", make_inbox(default_outgoing=1))
+        other.imap_folder[0].append_to = "ToDo"
+        other.save()
+        self.assertIsNone(default_ticket_outgoing_email_account())
+
+        receive_only = make_inbox(enable_outgoing=0)
+        pop_inbox = make_inbox(use_imap=0, imap_folder=[], append_to="HD Ticket")
+        frappe.db.set_value(
+            "Email Account", pop_inbox, "creation", add_to_date(None, days=-1)
+        )
+        make_inbox()
+
+        # the oldest Helpdesk inbox that can send, IMAP or not
+        self.assertEqual(default_ticket_outgoing_email_account().name, pop_inbox)
+        self.assertEqual(make_ticket().sender_email().name, pop_inbox)
+
+        frappe.db.set_value("Email Account", other.name, "default_outgoing", 0)
+        frappe.db.set_value("Email Account", receive_only, "default_outgoing", 1)
+        frappe.db.set_value("Email Account", receive_only, "enable_outgoing", 1)
+        self.assertEqual(default_ticket_outgoing_email_account().name, receive_only)
 
 
 class TestEmailRecipientsStayWithAgents(IntegrationTestCase):
@@ -3742,3 +3929,134 @@ class TestTicketSource(IntegrationTestCase):
     @staticmethod
     def source_of(*tickets) -> list[str]:
         return [frappe.db.get_value("HD Ticket", t.name, "source") for t in tickets]
+
+
+class TestTicketAccess(IntegrationTestCase):
+    def tearDown(self) -> None:
+        frappe.set_user("Administrator")
+
+    def allow_anyone_to_create_tickets(self, value: int) -> None:
+        settings = frappe.get_doc("HD Settings")
+        settings.allow_anyone_to_create_tickets = value
+        settings.save()
+
+    def guest_permission_rows(self) -> list[dict]:
+        return frappe.get_all(
+            "Custom DocPerm",
+            filters={"parent": "HD Ticket", "role": "Guest"},
+            fields=["read", "write", "create", "if_owner"],
+        )
+
+    def test_guests_create_tickets_and_open_none(self):
+        self.allow_anyone_to_create_tickets(1)
+        self.assertEqual(
+            self.guest_permission_rows(),
+            [{"read": 0, "write": 0, "create": 1, "if_owner": 0}],
+        )
+
+        frappe.set_user("Guest")
+        # every ticket raised without login is owned by Guest
+        ticket = frappe.get_doc(
+            doctype="HD Ticket",
+            subject="Raised without login",
+            description="Please help",
+            raised_by="visitor@example.com",
+        ).insert()
+        self.assertEqual(ticket.owner, "Guest")
+        self.assertEqual(frappe.session.user, "Guest")
+        # what the create call answers with
+        self.assertEqual(
+            ticket.copy_with_fieldlevel_read_permissions().subject,
+            "Raised without login",
+        )
+        for ptype in ("read", "write", "delete"):
+            self.assertFalse(frappe.has_permission("HD Ticket", ptype, doc=ticket.name))
+        with self.assertRaises(frappe.PermissionError):
+            client_get("HD Ticket", ticket.name)
+        with self.assertRaises(frappe.PermissionError):
+            frappe.get_list("HD Ticket")
+        self.assertEqual(permission_query("Guest"), "1=0")
+
+    def test_an_agent_manager_toggles_guest_ticket_creation(self):
+        manager = create_agent(unique_email("guest-toggle-manager")).name
+        frappe.get_doc("User", manager).add_roles("Agent Manager")
+        self.assertNotIn("System Manager", frappe.get_roles(manager))
+
+        frappe.set_user(manager)
+        for value in (1, 0, 1):
+            self.allow_anyone_to_create_tickets(value)
+        self.assertEqual(len(self.guest_permission_rows()), 1)
+        self.allow_anyone_to_create_tickets(0)
+        self.assertFalse(self.guest_permission_rows())
+
+    def test_guest_permission_patch_leaves_one_create_only_row(self):
+        from helpdesk.patches.restrict_guest_ticket_permission import execute
+
+        self.allow_anyone_to_create_tickets(1)
+        # as older versions left it: read and write if owner, one row per save
+        row = frappe.get_all(
+            "Custom DocPerm", {"parent": "HD Ticket", "role": "Guest"}, pluck="name"
+        )[0]
+        frappe.db.set_value(
+            "Custom DocPerm", row, {"read": 1, "write": 1, "if_owner": 1}
+        )
+        frappe.copy_doc(frappe.get_doc("Custom DocPerm", row)).db_insert()
+
+        execute()
+        self.assertEqual(
+            self.guest_permission_rows(),
+            [{"read": 0, "write": 0, "create": 1, "if_owner": 0}],
+        )
+
+        frappe.db.set_single_value("HD Settings", "allow_anyone_to_create_tickets", 0)
+        execute()
+        self.assertFalse(self.guest_permission_rows())
+
+    def test_customer_opens_a_ticket_whose_email_differs_only_by_case(self):
+        email = unique_email("cased-customer")
+        user = frappe.get_doc(
+            doctype="User", email=email, first_name="Cased", send_welcome_email=0
+        )
+        user.flags.email_as_id = True
+        user.insert()
+        user.add_roles("HD Customer")
+        raised = make_ticket(raised_by=unique_email("someone-else"))
+        raised.db_set({"raised_by": email.upper(), "contact": None})
+        owned = make_ticket(raised_by=unique_email("someone-else"))
+        owned.db_set({"owner": email.upper(), "contact": None})
+
+        frappe.set_user(user.name)
+        self.assertEqual(
+            set(frappe.get_list("HD Ticket", pluck="name")), {raised.name, owned.name}
+        )
+        for ticket in (raised, owned):
+            self.assertTrue(frappe.has_permission("HD Ticket", "read", doc=ticket.name))
+
+    def test_agent_lists_the_tickets_of_a_customer_they_manage(self):
+        def customer_agent(prefix: str) -> tuple[str, str]:
+            email = unique_email(prefix)
+            agent_user = create_agent(email).name
+            contact = create_contact(prefix, email, user=False)["contact"]
+            frappe.db.set_value("Contact", contact, "user", agent_user)
+            return agent_user, contact
+
+        manager, manager_contact = customer_agent("managing-agent")
+        member, member_contact = customer_agent("member-agent")
+        customer = create_customer(
+            "Managed By An Agent",
+            contacts=[
+                {"contact_name": manager_contact, "is_manager": 1},
+                {"contact_name": member_contact, "is_manager": 0},
+            ],
+        )
+        make_team("Team Of Neither Agent")
+        ticket = make_ticket(agent_group="Team Of Neither Agent", raised_by=non_agent)
+        ticket.db_set("customer", customer.name)
+        frappe.db.set_single_value("HD Settings", "restrict_tickets_by_agent_group", 1)
+
+        # the list and the document check agree for both
+        for agent_user, allowed in ((manager, True), (member, False)):
+            frappe.set_user(agent_user)
+            self.assertEqual(has_permission(ticket.reload()), allowed)
+            listed = ticket.name in frappe.get_list("HD Ticket", pluck="name")
+            self.assertEqual(listed, allowed)

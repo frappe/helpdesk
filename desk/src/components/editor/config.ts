@@ -1,3 +1,4 @@
+import { __ } from "@/translation";
 import {
   CleanStyles,
   ComponentUtils,
@@ -66,7 +67,9 @@ export function buildEditorExtensions(
 
 /** Clear-formatting toolbar button (ports the v0 `ClearFormattingUtility`). */
 export const ClearFormatting: CommandMenuItem = {
-  label: "Clear formatting",
+  get label() {
+    return __("Clear formatting");
+  },
   icon: "lucide-brush-cleaning",
   action: (editor) =>
     editor.chain().focus().unsetAllMarks().clearNodes().cleanStyles().run(),

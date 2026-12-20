@@ -29,7 +29,10 @@ def get_rendered_saved_reply(ticket_id: str, saved_reply_id: str | None = None):
         "title": saved_reply.title,
         # Templates are authored by agents, never by customers
         "message": frappe.render_template(  # nosemgrep
-            saved_reply.message, {**ticket.as_dict(), **user}
+            saved_reply.message,
+            # the user's fields shadow the ticket's (`name` is the agent), so the
+            # ticket's id gets a key of its own
+            {**ticket.as_dict(), **user, "ticket_id": ticket.name},
         ),
         # Stale actions are dropped here so agents never stage one that
         # would fail after the email is already sent

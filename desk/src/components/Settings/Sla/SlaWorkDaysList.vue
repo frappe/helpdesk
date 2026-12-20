@@ -109,19 +109,19 @@ const isWide = useMediaQuery("(min-width: 1024px)");
 
 const columns = computed<Column[]>(() => [
   {
-    label: "Day",
+    label: __("Day"),
     key: "workday",
     isRequired: true,
     // Room for "Wednesday" in the 640px settings panel.
     width: "minmax(6.5rem, 1fr)",
   },
   {
-    label: "Start time",
+    label: __("Start time"),
     key: "start_time",
     isRequired: true,
   },
   {
-    label: "End time",
+    label: __("End time"),
     key: "end_time",
     isRequired: true,
   },

@@ -1,7 +1,8 @@
 import frappe
 from frappe import _
 from frappe.desk.form.assign_to import set_status
-from frappe.model import no_value_fields
+from frappe.desk.link_title import get_link_title_field, get_link_titles
+from frappe.model import no_value_fields, optional_fields
 from frappe.model.document import get_controller
 from frappe.query_builder.functions import Date
 
@@ -106,6 +107,7 @@ def get_list_data(
     handle_at_me_support(filters)
     handle_assigned_on_filter(filters, doctype)
     handle_category_filter(filters, doctype)
+    order_by = drop_unknown_fields(doctype, filters, order_by) or "modified desc"
 
     if rows is None:
         rows = []
@@ -257,7 +259,24 @@ def get_list_data(
         "row_count": len(data),
         "group_by_field": group_by_field,
         "view_type": view_type,
+        "link_titles": _get_link_titles(doctype, data),
     }
+
+
+def _get_link_titles(doctype: str, data: list[dict]) -> dict[str, dict[str, str]]:
+    """{linked doctype: {name: title}} for the Link values in `data` whose doctype
+    shows its title in links. Only documents the user may read."""
+    names_by_doctype = {}
+    for field in frappe.get_meta(doctype).get_link_fields():
+        names = {row.get(field.fieldname) for row in data} - {None, ""}
+        if names:
+            names_by_doctype.setdefault(field.options, set()).update(names)
+
+    titles = {}
+    for linked_doctype, names in names_by_doctype.items():
+        if title_field := get_link_title_field(linked_doctype):
+            titles[linked_doctype] = get_link_titles(linked_doctype, title_field, names)
+    return titles
 
 
 def _get_group_by_option_details(
@@ -574,9 +593,11 @@ def get_grouped_list(
     handle_at_me_support(filters)
     handle_assigned_on_filter(filters, doctype)
     handle_category_filter(filters, doctype)
+    fields = frappe.parse_json(fields)
+    order_by = drop_unknown_fields(doctype, filters, order_by, fields)
     return frappe.get_list(
         doctype,
-        fields=frappe.parse_json(fields),
+        fields=fields,
         filters=filters,
         group_by=group_by,
         order_by=order_by,
@@ -595,8 +616,56 @@ def export_grouped_list(doctype: str, filters: str | list | dict | None = None):
     handle_at_me_support(filters)
     handle_assigned_on_filter(filters, doctype)
     handle_category_filter(filters, doctype)
-    frappe.form_dict.update(doctype=doctype, filters=filters)
+    order_by = drop_unknown_fields(
+        doctype,
+        filters,
+        frappe.form_dict.get("order_by"),
+        frappe.parse_json(frappe.form_dict.get("fields")),
+    )
+    frappe.form_dict.update(doctype=doctype, filters=filters, order_by=order_by)
     return export_query()
+
+
+def drop_unknown_fields(
+    doctype: str, filters: dict | list, order_by: str | None = None, fields=None
+) -> str | None:
+    """A saved view can name a field that was deleted since. Drops, in place, the
+    filter conditions on fields `doctype` no longer has, and returns `order_by`
+    without the terms that sort by one. Anything that is not a plain field name
+    (child table, link path, function) is left for the framework to check."""
+    columns = {*frappe.get_meta(doctype).get_valid_columns(), *optional_fields}
+    # an aggregate of a Group By is sorted by its alias
+    columns.update(f["as"] for f in fields or [] if isinstance(f, dict) and f.get("as"))
+
+    def is_unknown(fieldname) -> bool:
+        return (
+            isinstance(fieldname, str)
+            and fieldname.isidentifier()
+            and fieldname not in columns
+        )
+
+    def condition_field(condition):
+        if not isinstance(condition, (list, tuple)) or len(condition) < 2:
+            return None
+        if len(condition) <= 3:
+            return condition[0]
+        # [doctype, fieldname, operator, value]: other doctypes are child tables
+        return condition[1] if condition[0] == doctype else None
+
+    if isinstance(filters, dict):
+        for fieldname in [key for key in filters if is_unknown(key)]:
+            del filters[fieldname]
+    elif isinstance(filters, list):
+        filters[:] = [c for c in filters if not is_unknown(condition_field(c))]
+
+    if not order_by:
+        return order_by
+    terms = [
+        term
+        for term in order_by.split(",")
+        if not (term.split() and is_unknown(term.split()[0]))
+    ]
+    return ",".join(terms).strip()
 
 
 def handle_at_me_support(filters):

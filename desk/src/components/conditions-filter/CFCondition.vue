@@ -17,7 +17,7 @@
     >
       <div :class="'text-end text-base text-ink-gray-5'">
         <div v-if="props.itemIndex == 0" class="min-w-[66px] text-start">
-          Where
+          {{ __("Where") }}
         </div>
         <div v-else class="min-w-[66px] flex items-start">
           <Button
@@ -87,7 +87,7 @@
         variant="outline"
         v-if="props.isGroup && (props.level == 2 || props.level == 4)"
         @click="show = true"
-        label="Open nested conditions"
+        :label="__('Open nested conditions')"
       />
     </div>
     <div :class="'w-max'">
@@ -96,7 +96,7 @@
       </Dropdown>
     </div>
   </div>
-  <Dialog v-model:open="show" size="3xl" title="Nested conditions">
+  <Dialog v-model:open="show" size="3xl" :title="__('Nested conditions')">
     <template #default>
       <CFConditions
         :conditions="props.condition"
@@ -109,6 +109,7 @@
 </template>
 
 <script setup lang="ts">
+import { __ } from "@/translation";
 import { StarRating } from "@/components";
 import { Link } from "@framework/ui";
 import {
@@ -169,7 +170,7 @@ const dropdownOptions = computed(() => {
 
   if (!props.isGroup && props.level < 4) {
     options.push({
-      label: "Turn into a group",
+      label: __("Turn into a group"),
       icon: () => h(GroupIcon),
       onClick: () => {
         emit("turnIntoGroup");
@@ -179,7 +180,7 @@ const dropdownOptions = computed(() => {
 
   if (props.isGroup) {
     options.push({
-      label: "Ungroup conditions",
+      label: __("Ungroup conditions"),
       icon: () => h(UnGroupIcon),
       onClick: () => {
         emit("unGroupConditions");
@@ -188,7 +189,7 @@ const dropdownOptions = computed(() => {
   }
 
   options.push({
-    label: "Remove",
+    label: __("Remove"),
     icon: "lucide-trash-2",
     theme: "red",
     onClick: () => {
@@ -198,7 +199,7 @@ const dropdownOptions = computed(() => {
   });
 
   options.push({
-    label: "Remove group",
+    label: __("Remove group"),
     icon: "lucide-trash-2",
     theme: "red",
     onClick: () => {

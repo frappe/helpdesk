@@ -249,6 +249,10 @@ watch(
         ...(props.dialog && { $dialog: props.dialog }),
       }
     );
+    // Change handlers otherwise run on user edits only. Run them for the
+    // values the defaults filled, so a dependent field starts out filtered.
+    for (const row of data.fields || [])
+      if (model[row.fieldname]) runChangeHandlers(row, model[row.fieldname]);
     emit("actions", actions);
   }
 );
@@ -384,7 +388,9 @@ const fields = computed(() =>
     label: __(row.label),
     options: row.options,
     reqd: Boolean(row.required),
-    placeholder: row.placeholder || defaultPlaceholder(row),
+    placeholder: row.placeholder
+      ? __(row.placeholder)
+      : defaultPlaceholder(row),
     description: row.fieldname === "priority" ? priorityHint.value : undefined,
     dependsOn: row.depends_on,
     mandatoryDependsOn: row.mandatory_depends_on,

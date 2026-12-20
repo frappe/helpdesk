@@ -56,6 +56,7 @@
                   {
                     label: __('Delete'),
                     icon: 'lucide-trash-2',
+                    theme: 'red',
                     onClick: () => rows.splice(index, 1),
                   },
                 ]"

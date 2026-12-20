@@ -2,11 +2,11 @@
   <div class="flex flex-col">
     <LayoutHeader>
       <template #left-header>
-        <div class="text-lg-medium text-ink-gray-9">Call Logs</div>
+        <div class="text-lg-medium text-ink-gray-9">{{ __("Call Logs") }}</div>
       </template>
       <template #right-header>
         <Button
-          label="New Call Log"
+          :label="__('New Call Log')"
           theme="gray"
           variant="solid"
           @click="newCallLog"
@@ -37,6 +37,7 @@
 </template>
 
 <script setup lang="ts">
+import { __ } from "@/translation";
 import Icon from "@helpdesk/shared/Icon.vue";
 import LayoutHeader from "@/components/LayoutHeader.vue";
 import ListViewBuilder from "@/components/ListViewBuilder.vue";
@@ -138,7 +139,7 @@ function openCallLog(id: string): void {
 
 usePageMeta(() => {
   return {
-    title: "Call Logs",
+    title: __("Call Logs"),
   };
 });
 </script>

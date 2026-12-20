@@ -24,11 +24,13 @@
               <Checkbox
                 :label="__('Enabled')"
                 v-model="exotel.doc.enabled"
+                :disabled="!canSave"
                 @update:modelValue="exotel.doc.enabled = $event ? 1 : 0"
               />
               <Checkbox
                 :label="__('Record Calls')"
                 v-model="exotel.doc.record_call"
+                :disabled="!canSave"
                 v-if="exotel.doc.enabled"
                 @update:modelValue="exotel.doc.record_call = $event ? 1 : 0"
               />
@@ -39,7 +41,7 @@
                 v-if="telephonyAgent.doc && exotel.doc?.enabled"
               >
                 <FormControl
-                  label="Exotel number"
+                  :label="__('Exotel number')"
                   type="text"
                   required
                   v-model="telephonyAgent.doc.exotel_number"
@@ -63,6 +65,7 @@
                   label="Account SID"
                   required
                   v-model="exotel.doc.account_sid"
+                  :disabled="!canSave"
                   placeholder="Account SID"
                 />
                 <ErrorMessage :message="exotelErrors.accountSid" />
@@ -72,6 +75,7 @@
                   label="Webhook Verify Token"
                   required
                   v-model="exotel.doc.webhook_verify_token"
+                  :disabled="!canSave"
                   placeholder="Webhook Verify Token"
                 />
                 <ErrorMessage :message="exotelErrors.webhookVerifyToken" />
@@ -82,6 +86,7 @@
                   label="API Key"
                   required
                   v-model="exotel.doc.api_key"
+                  :disabled="!canSave"
                   placeholder="API Key"
                 />
                 <ErrorMessage :message="exotelErrors.apiKey" />
@@ -91,6 +96,7 @@
                   label="API Token"
                   required
                   v-model="exotel.doc.api_token"
+                  :disabled="!canSave"
                   placeholder="API Token"
                 />
                 <ErrorMessage :message="exotelErrors.apiToken" />
@@ -100,6 +106,7 @@
                   label="Subdomain"
                   required
                   v-model="exotel.doc.subdomain"
+                  :disabled="!canSave"
                   placeholder="Subdomain"
                 />
                 <ErrorMessage :message="exotelErrors.subdomain" />
@@ -129,7 +136,12 @@ import {
   createResource,
 } from "frappe-ui";
 import { ref, watch } from "vue";
-import { isDocDirty, validateExotel, validateTwilio } from "./utils";
+import {
+  isDocDirty,
+  useCanSave,
+  validateExotel,
+  validateTwilio,
+} from "./utils";
 import { useAuthStore } from "@/stores/auth";
 import { useTelephonyStore } from "@/stores/telephony";
 import { disableSettingModalOutsideClick } from "../settingsModal";
@@ -139,6 +151,7 @@ import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import { __ } from "@/translation";
 
 const auth = useAuthStore();
+const canSave = useCanSave("TP Exotel Settings");
 const telephonyStore = useTelephonyStore();
 const isDirty = ref({
   twilio: false,

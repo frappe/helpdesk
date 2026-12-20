@@ -136,7 +136,8 @@ def create_contact(doc: dict, invite: bool = False) -> str:
 def edit_contact(name: str, doc: dict):
     """Update a contact's name, image, emails and phones, and return its name.
     `email_ids` and `phone_nos`, when given, replace all rows. Also copies the image and
-    `timezone` to its linked user. Needs write on Contact."""
+    `timezone` to its linked user, and the name when that user is a portal user or the
+    caller may edit them. Needs write on Contact."""
     frappe.has_permission("Contact", "write", throw=True)
     contact_doc = frappe.get_doc("Contact", name)
 
@@ -175,7 +176,14 @@ def edit_contact(name: str, doc: dict):
         user_doc = frappe.get_doc("User", user)
         user_doc.user_image = doc.get("image", user_doc.user_image)
         user_doc.time_zone = doc.get("timezone", user_doc.time_zone)
-        # the caller passed the Contact write check, and only the photo and timezone change
+        # The user's name is copied back to the contact whenever the user changes, so
+        # it has to follow this edit. Contact write alone renames portal users only.
+        if user_doc.user_type == "Website User" or frappe.has_permission(
+            "User", "write", doc=user_doc
+        ):
+            user_doc.first_name = contact_doc.first_name or user_doc.first_name
+            user_doc.last_name = contact_doc.last_name
+        # the caller passed the Contact write check
         user_doc.save(ignore_permissions=True)
 
     return contact_doc.name
@@ -220,7 +228,7 @@ def get_customers_with_image(name: str) -> list[dict]:
 def get_invitation(name: str, email: str | None) -> dict | None:
     if not email:
         return None
-    return frappe.db.get_value(
+    invitation = frappe.db.get_value(
         "User Invitation",
         {
             "contact": name,
@@ -232,3 +240,7 @@ def get_invitation(name: str, email: str | None) -> dict | None:
         as_dict=True,
         order_by="creation desc",
     )
+    # a cancelled invitation is as good as none; an older one must not show in its place
+    if invitation and invitation.status == "Cancelled":
+        return None
+    return invitation

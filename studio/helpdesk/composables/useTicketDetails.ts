@@ -44,8 +44,9 @@ export function useTicketDetails(ticket, thread, statusChanges) {
 
   function templateFields() {
     return (data.value.template?.fields || [])
-      // Subject is the heading; Customer, Team and Priority are listed above.
-      .filter((field) => !['subject', 'customer', 'agent_group', 'priority'].includes(field.fieldname))
+      // Subject is the heading and the contact (an object here) is the identity above it;
+      // Customer, Team and Priority are listed above.
+      .filter((field) => !['subject', 'contact', 'customer', 'agent_group', 'priority'].includes(field.fieldname))
       .map((field) => {
         const value = formatValue(field, data.value[field.fieldname])
         return { label: __(field.label), value, emails: parseEmails(value) }

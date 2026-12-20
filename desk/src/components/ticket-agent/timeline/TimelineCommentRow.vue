@@ -17,7 +17,7 @@
           </Badge>
         </div>
         <div class="flex items-center gap-2">
-          <Tooltip :text="postedAt.format(TOOLTIP_DATE_FORMAT)">
+          <Tooltip :text="dateFormat(activity.timestamp)">
             <span class="whitespace-nowrap text-sm leading-6 text-ink-gray-5">
               {{ postedAt.fromNow() }}
             </span>
@@ -63,7 +63,12 @@ import { useAuthStore } from "@/stores/auth";
 import { useConfigStore } from "@/stores/config";
 import { useUserStore } from "@/stores/user";
 import { __ } from "@/translation";
-import { ConfirmDelete, copyActivityLink, isContentEmpty } from "@/utils";
+import {
+  ConfirmDelete,
+  copyActivityLink,
+  dateFormat,
+  isContentEmpty,
+} from "@/utils";
 import {
   AttachmentChip,
   CommentItem,
@@ -89,8 +94,6 @@ export interface CommentExtras {
 
 // mirrors MAX_PINNED_COMMENTS in helpdesk/extends/comment.py, which enforces it
 const MAX_PINNED_COMMENTS = 5;
-// same as the framework's timeline, so every row's time reads alike
-const TOOLTIP_DATE_FORMAT = "ddd, MMM D, YYYY h:mm A";
 
 const props = defineProps<{
   activity: CommentActivity;

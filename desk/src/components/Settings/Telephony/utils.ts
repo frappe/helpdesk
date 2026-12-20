@@ -1,3 +1,17 @@
+import { computed } from "vue";
+import { createResource } from "frappe-ui";
+
+/** Whether the user may save a provider's settings. Everyone reads them, so
+ *  agents see the fields disabled. True until the server answers. */
+export const useCanSave = (doctype: string) => {
+  const permission = createResource({
+    url: "frappe.client.has_permission",
+    params: { doctype, docname: doctype, perm_type: "write" },
+    auto: true,
+  });
+  return computed(() => permission.data?.has_permission !== false);
+};
+
 export const isDocDirty = (doc: any, originalDoc: any) => {
   if (!doc || !originalDoc) return false;
   return JSON.stringify(doc) !== JSON.stringify(originalDoc);
