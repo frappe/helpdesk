@@ -66,7 +66,7 @@ const SECTIONS = [
   },
 ];
 
-const DOCS_URL = "https://docs.frappe.io/helpdesk/service-level-agreement";
+const DOCS_URL = "https://docs.frappe.io/helpdesk/working-hours";
 
 const open = ref(false);
 
