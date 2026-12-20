@@ -210,7 +210,9 @@ class CustomInboundMail(InboundMail):
     def get_text_as_sent(self, attached) -> str:
         """The parser ends the headers at a line that is not one: writing it back adds a blank line there."""
         text = attached.as_string()
-        if MissingHeaderBodySeparatorDefect in map(type, attached.defects):
+        if any(
+            isinstance(d, MissingHeaderBodySeparatorDefect) for d in attached.defects
+        ):
             return text.replace("\n\n", "\n", 1)
         return text
 
