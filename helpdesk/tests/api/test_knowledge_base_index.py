@@ -99,17 +99,17 @@ class TestKnowledgeBaseIndex(IntegrationTestCase):
         self.assertNotIn("](", text)
 
     def test_the_query_count_does_not_grow_with_the_articles(self) -> None:
-        agent = make_agent(unique_email("agent"))
-        self.get_llms_text(agent)
+        self.enterContext(self.set_user(make_agent(unique_email("agent"))))
+        self.get_page("/llms.txt")
         with self.assertQueryCount(LLMS_TEXT_QUERIES):
-            self.get_llms_text(agent)
+            self.get_page("/llms.txt")
         for label in ("Fixture more", "Fixture extra"):
             category = make_article_category(unique_name(label)).name
             make_article(unique_name(label), category=category)
             make_article(unique_name(label))
 
         with self.assertQueryCount(LLMS_TEXT_QUERIES):
-            self.get_llms_text(agent)
+            self.get_page("/llms.txt")
 
     def get_sitemap_urls(self, user: str = "Guest") -> dict[str, str]:
         with self.set_user(user):

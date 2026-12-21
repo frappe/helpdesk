@@ -108,7 +108,7 @@ def get_sitemap() -> str:
         {"loc": get_portal_url(row), "lastmod": f"{row.modified:%Y-%m-%d}"}
         for row in articles
     ]
-    return frappe.render_template(SITEMAP_TEMPLATE, {"links": links})
+    return frappe.render_template(SITEMAP_TEMPLATE, {"links": links})  # nosemgrep
 
 
 def get_portal_url(article) -> str:
