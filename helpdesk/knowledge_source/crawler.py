@@ -12,14 +12,7 @@ from helpdesk.knowledge_source.fetch import TIME_LIMIT, Fetcher, FetchError
 from helpdesk.knowledge_source.frontier import CrawlFrontier
 from helpdesk.knowledge_source.limits import CrawlLimits
 from helpdesk.knowledge_source.page import CrawledPage, PageParser
-from helpdesk.knowledge_source.scope import (
-    Robots,
-    Scope,
-    SkipRules,
-    contains_in_order,
-    normalize_url,
-    pattern_parts,
-)
+from helpdesk.knowledge_source.scope import Robots, Scope, SkipRules, normalize_url
 from helpdesk.knowledge_source.sources import LlmsTxt, Sitemap, is_sitemap_url
 
 
@@ -32,7 +25,6 @@ class WebCrawler:
         *,
         sitemap: str = "Also",
         limit: int | None = None,
-        include_paths: tuple[str, ...] = (),
         exclude_paths: tuple[str, ...] = (),
         should_stop: Callable[[], bool] | None = None,
         known: dict[str, list[str]] | None = None,
@@ -47,7 +39,6 @@ class WebCrawler:
         self.url = validate_url(url)
         self.index_files = sitemap != "Ignore"
         self.follow_links = sitemap != "Only"
-        self.include_patterns = [pattern_parts(pattern) for pattern in include_paths]
         self.skip_rules = SkipRules(exclude_paths)
         self.should_stop = should_stop
         self.scope = Scope(
@@ -269,13 +260,7 @@ class WebCrawler:
         return (
             self.scope.contains(url)
             and not self.skip_rules.skips(url)
-            and self.is_included(url)
             and self.robots.allows(url)
-        )
-
-    def is_included(self, url: str) -> bool:
-        return not self.include_patterns or any(
-            contains_in_order(url, parts) for parts in self.include_patterns
         )
 
 

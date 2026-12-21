@@ -34,7 +34,7 @@ export const useNotificationStore = defineStore("notification", () => {
     category.value = "";
   }
 
-  // Helpdesk notifications reference the ticket, or a website; the ones about a
+  // Every helpdesk notification references the ticket; the ones about a
   // comment carry it as the source, which is the deep-link target.
   function routeFor(n: NotificationLog): RouteLocationRaw | null {
     if (n.document_type !== "HD Ticket" || !n.document_name) return null;

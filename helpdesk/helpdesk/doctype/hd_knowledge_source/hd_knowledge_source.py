@@ -13,7 +13,6 @@ from helpdesk.knowledge_source.crawler import validate_url
 from helpdesk.knowledge_source.limits import CrawlLimits
 from helpdesk.knowledge_source.scope import normalize_url
 from helpdesk.knowledge_source.source_crawl import SourceCrawl, starting_counts
-from helpdesk.notifications import notify_sync_failed
 
 SOURCE = "HD Knowledge Source"
 RUNNING = ("Queued", "Crawling")
@@ -187,8 +186,6 @@ class HDKnowledgeSource(Document):
             values["pages_crawled"] = self.kept_pages
         self.db_set(values)
         self.publish_progress()
-        if error:
-            notify_sync_failed(self)
 
     @property
     def kept_pages(self) -> int:

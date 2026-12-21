@@ -17,7 +17,6 @@
   "page_limit",
   "auto_sync",
   "column_break_scope",
-  "include_paths",
   "exclude_paths",
   "progress_section",
   "pages_crawled",
@@ -116,12 +115,6 @@
   },
   {
    "description": "One per line. Use * to match the rest.",
-   "fieldname": "include_paths",
-   "fieldtype": "Small Text",
-   "label": "Include paths"
-  },
-  {
-   "description": "One per line. Use * to match the rest.",
    "fieldname": "exclude_paths",
    "fieldtype": "Small Text",
    "label": "Skip paths"
@@ -168,7 +161,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-21 16:10:00.000000",
+ "modified": "2026-12-21 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
  "name": "HD Knowledge Source",

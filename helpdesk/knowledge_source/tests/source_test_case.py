@@ -5,10 +5,8 @@ from frappe.tests import IntegrationTestCase
 
 from helpdesk.api import knowledge_source as api
 from helpdesk.helpdesk.doctype.hd_crawled_page.hd_crawled_page import HDCrawledPage
-from helpdesk.helpdesk.doctype.hd_knowledge_source import hd_knowledge_source
 from helpdesk.helpdesk.doctype.hd_knowledge_source.hd_knowledge_source import run_crawl
 from helpdesk.knowledge_source.tests.fake_site import FakeSite
-from helpdesk.notifications import notify_sync_failed as notify
 from helpdesk.test_utils import make_article_category, make_knowledge_source
 
 HOME = "https://docs.example.com"
@@ -25,9 +23,6 @@ class KnowledgeSourceTestCase(IntegrationTestCase):
         self.enqueue = self.enterContext(patch("frappe.enqueue"))
         # the job commits per page; the test's rollback must still undo it
         self.enterContext(patch.object(frappe.db, "commit"))
-        self.notify = self.enterContext(
-            patch(f"{hd_knowledge_source.__name__}.notify_sync_failed", wraps=notify)
-        )
         self.site.page(f"{HOME}/", '<a href="/guide">Guide</a>', "Home")
         self.site.page(GUIDE, "<p>Install it.</p>", "Guide")
         self.category = make_article_category("Imported").name

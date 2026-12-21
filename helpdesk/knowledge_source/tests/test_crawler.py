@@ -334,11 +334,3 @@ class TestCrawl(IntegrationTestCase):
         )
         self.assertEqual(crawler.pages_found, 5)
         self.assertIsNone(crawler.stopped_reason)
-
-    def test_include_paths_limit_the_links_followed(self):
-        self.site.page("https://example.com/", links("/guide/a", "/blog/b", "/guide/c"))
-        pages = self.crawl(include_paths=("/guide/",), exclude_paths=("/guide/c",))
-        self.assertEqual(
-            [page.url for page in pages],
-            ["https://example.com", "https://example.com/guide/a"],
-        )

@@ -24,14 +24,8 @@ from helpdesk.knowledge_source.tests.source_test_case import (
     HOME,
     KnowledgeSourceTestCase,
 )
-from helpdesk.notifications import notify_sync_failed as notify
 from helpdesk.patches import set_default_crawl_limits
-from helpdesk.setup.comments import add_notification_types
-from helpdesk.test_utils import (
-    create_agent,
-    make_article_category,
-    make_knowledge_source,
-)
+from helpdesk.test_utils import make_article_category, make_knowledge_source
 
 
 class TestKnowledgeSourceSync(KnowledgeSourceTestCase):
@@ -343,30 +337,17 @@ class TestKnowledgeSourceSync(KnowledgeSourceTestCase):
         ]
         self.assertEqual(categories[0], categories[1])
 
-    def test_a_blocked_sync_keeps_the_last_one_and_tells_the_importer_once(self):
-        add_notification_types()
-        importer = create_agent("kb_importer@test.com").name
-        self.source.db_set("owner", importer)
+    def test_a_blocked_sync_keeps_the_last_one(self):
         self.crawl()
         self.source.db_set("last_synced_on", "2026-01-01 00:00:00")
         self.site.add(f"{HOME}/robots.txt", "User-agent: *\nDisallow: /", "text/plain")
-        with patch("frappe.enqueue", side_effect=run_now):
-            self.crawl()
-            self.crawl()
-
+        self.crawl()
         self.assertEqual(
             (self.source.stopped_reason, self.source.pages_crawled),
             ("robots_blocked", 2),
         )
         self.assertEqual(str(self.source.last_synced_on), "2026-01-01 00:00:00")
         self.assertIn("doesn't allow crawlers", self.source.error)
-        [notification] = frappe.get_all(
-            "Notification Log",
-            {"document_name": self.source.name},
-            ["for_user", "title"],
-        )
-        self.assertEqual(notification.for_user, importer)
-        self.assertEqual(notification.title, "Couldn't sync docs.example.com")
 
     def test_a_cancelled_sync_keeps_the_page_count(self):
         self.crawl()
@@ -443,7 +424,6 @@ class TestKnowledgeSourceSync(KnowledgeSourceTestCase):
             self.assertRaises(frappe.ValidationError, second.start_crawl)
             second.start_scheduled_sync()
         self.enqueue.assert_called_once()
-        self.notify.assert_not_called()
 
     def test_a_crawl_whose_job_is_gone_is_marked_failed(self):
         self.source.start_crawl()
@@ -459,7 +439,6 @@ class TestKnowledgeSourceSync(KnowledgeSourceTestCase):
             return_value=False,
         ):
             self.assertEqual(api.get_source(self.source.name)["status"], "Failed")
-        self.notify.assert_called_once()
 
     def test_a_sync_that_reads_no_page_fails_and_keeps_the_last_one(self):
         article = self.import_guide()
@@ -467,7 +446,6 @@ class TestKnowledgeSourceSync(KnowledgeSourceTestCase):
         off_site = {"status": 301, "Location": "https://elsewhere.example.org/"}
         for response in ({"status": 403}, {"status": 404}, {"status": 503}, off_site):
             with self.subTest(response=response):
-                self.notify.reset_mock()
                 self.site.add(f"{HOME}/", **response)
                 self.site.add(GUIDE, **response)
                 self.crawl()
@@ -477,7 +455,6 @@ class TestKnowledgeSourceSync(KnowledgeSourceTestCase):
                     "Couldn't read any page of docs.example.com. No articles were changed.",
                 )
                 self.assertEqual(str(self.source.last_synced_on), "2026-01-01 00:00:00")
-                self.notify.assert_called_once()
         self.assertTrue(frappe.db.exists("HD Article", article))
 
     def test_a_sync_stopped_before_it_read_a_page_is_neither_failed_nor_synced(self):

@@ -1,7 +1,7 @@
 """Helpdesk notifications, written to core Notification Log.
 
-Every row references the ticket, or the website whose sync failed. Comment
-notifications also carry the comment as source so the reader lands on it. Core handles the per-user gate, self-notify
+Every row references the ticket. Comment notifications also carry the comment as
+source so the reader lands on it. Core handles the per-user gate, self-notify
 suppression, dedupe, realtime and email. Mentions and assignments are created by
 core itself.
 """
@@ -13,9 +13,7 @@ from frappe.desk.doctype.notification_log.notification_log import (
     make_notification_logs,
     set_notifications_as_unseen,
 )
-from frappe.utils import escape_html, get_fullname, get_url, get_user_by_email
-
-from helpdesk.knowledge_source.urls import display_url
+from frappe.utils import get_fullname, get_user_by_email
 
 HELPDESK_APP = "helpdesk"
 
@@ -137,24 +135,4 @@ def notify_ticket_reopened(
             "from_user": reopened_by,
             "app": HELPDESK_APP,
         },
-    )
-
-
-def notify_sync_failed(source) -> None:
-    """Tell whoever imported a website that its sync failed, once until they read it."""
-    enqueue_create_notification(
-        [source.owner],
-        {
-            "type": "Website Sync Failed",
-            "document_type": source.doctype,
-            "document_name": source.name,
-            "title": _("Couldn't sync {0}").format(
-                escape_html(display_url(source.url))
-            ),
-            "description": escape_html(source.error),
-            "link": get_url("/helpdesk/kb"),
-            "app": HELPDESK_APP,
-            "read": 0,
-        },
-        dedupe_on=["type", "document_name", "read"],
     )

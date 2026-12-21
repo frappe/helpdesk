@@ -326,7 +326,6 @@ type TabName =
   | "General"
   | "Knowledge Base"
   | "Portal Settings"
-  | "Docs sync"
   | "Agents"
   | "Invite Agents"
   | "Teams"
@@ -361,10 +360,5 @@ export const setActiveSettingsTab = (tabName: TabName, then?: () => void) => {
 
 export function openBillingSettings() {
   setActiveSettingsTab("Billing");
-  showSettingsModal.value = true;
-}
-
-export function openDocsSync() {
-  setActiveSettingsTab("Docs sync");
   showSettingsModal.value = true;
 }

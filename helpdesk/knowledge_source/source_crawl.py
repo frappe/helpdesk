@@ -62,7 +62,6 @@ class SourceCrawl:
             ),
             known=self.known_pages() if self.resume else None,
             revisit=self.pages_to_revisit(),
-            include_paths=tuple((self.source.include_paths or "").split()),
             exclude_paths=tuple((self.source.exclude_paths or "").split()),
             should_stop=lambda: self.source.is_cancel_requested,
         )
