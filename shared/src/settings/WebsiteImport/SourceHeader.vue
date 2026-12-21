@@ -52,7 +52,7 @@
 </template>
 
 <script setup lang="ts">
-import SettingsBackButton from "../../../../studio/helpdesk/components/settings/SettingsBackButton.vue";
+import SettingsBackButton from "../SettingsBackButton.vue";
 import { __ } from "../../translation";
 import { countLabel, timeAgo } from "../../utils";
 import { Button, Tooltip } from "frappe-ui";

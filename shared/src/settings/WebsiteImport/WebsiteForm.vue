@@ -154,7 +154,7 @@
 
 <script setup lang="ts">
 import CategoryIcon from "../../CategoryIcon.vue";
-import SettingsBackButton from "../../../../studio/helpdesk/components/settings/SettingsBackButton.vue";
+import SettingsBackButton from "../SettingsBackButton.vue";
 import { __ } from "../../translation";
 import { getErrorMessage, setValues } from "../../utils";
 import {
