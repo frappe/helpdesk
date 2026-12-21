@@ -71,7 +71,7 @@ def get_llms_text() -> str:
             get_url("/login")
         )
     summary = _(
-        "Help center articles for {0}. Each link below returns the full article as Markdown."
+        "Help center articles for {0}, built on Frappe Helpdesk. Each link below returns the full article as Markdown."
     )
     return f"{title}> {summary.format(get_brand_name())}\n" + "".join(
         get_category_sections()
