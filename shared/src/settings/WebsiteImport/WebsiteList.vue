@@ -36,7 +36,7 @@
     </div>
 
     <SettingsBody v-else>
-      <RecordTable
+      <RecordList
         :columns="columns"
         :items="sources.data"
         :options="options"
@@ -52,13 +52,18 @@
               :label="siteLetter(item.url)"
               aria-hidden="true"
             />
-            <span class="truncate text-base text-ink-gray-8">{{
+            <span class="truncate text-base-medium text-ink-gray-7">{{
               host(item.url)
             }}</span>
-            <span class="min-w-0 flex-1 truncate text-sm text-ink-gray-5">
+            <span class="max-w-[40%] shrink-0 truncate text-sm text-ink-gray-5">
               {{ item.category_name }}
             </span>
           </div>
+        </template>
+        <template #pages="{ item }">
+          <span class="text-sm tabular-nums text-ink-gray-6">
+            {{ item.pages_crawled }}
+          </span>
         </template>
         <template #synced="{ item }">
           <span
@@ -82,12 +87,7 @@
           </Tooltip>
           <span v-else class="text-sm text-ink-gray-5">{{ __("Never") }}</span>
         </template>
-        <template #pages="{ item }">
-          <span class="text-sm tabular-nums text-ink-gray-6">
-            {{ item.pages_crawled }}
-          </span>
-        </template>
-      </RecordTable>
+      </RecordList>
     </SettingsBody>
   </div>
 </template>
@@ -104,7 +104,7 @@ import {
   Tooltip,
 } from "frappe-ui";
 import { ref } from "vue";
-import RecordTable from "./RecordTable.vue";
+import RecordList from "./RecordList.vue";
 import {
   fullDate,
   host,
@@ -125,8 +125,8 @@ const isStarting = ref(false);
 
 const columns = [
   { key: "website", label: __("Website"), width: "minmax(0,1fr)" },
+  { key: "pages", label: __("Pages"), width: "4rem" },
   { key: "synced", label: __("Last synced"), width: "9rem" },
-  { key: "pages", label: __("Pages"), width: "3rem", class: "justify-end" },
 ];
 
 const options = (source: Source) => [

@@ -49,7 +49,7 @@
       </p>
     </div>
 
-    <PageTable v-else :source="data" :pages="pages.data" />
+    <PageList v-else :source="data" :pages="pages.data" />
   </div>
 </template>
 
@@ -64,7 +64,7 @@ import {
   SettingsHeader,
 } from "frappe-ui";
 import { computed, ref } from "vue";
-import PageTable from "./PageTable.vue";
+import PageList from "./PageList.vue";
 import SourceHeader from "./SourceHeader.vue";
 import SyncStatus from "./SyncStatus.vue";
 import {

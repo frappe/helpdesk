@@ -1,9 +1,9 @@
 <template>
   <SettingsBody>
-    <RecordTable :columns="columns" :items="sorted" @open="open">
+    <RecordList :columns="columns" :items="sorted" @open="open">
       <template #page="{ item }">
         <div class="flex min-w-0 items-center gap-2">
-          <span class="truncate text-base text-ink-gray-8">
+          <span class="truncate text-base-medium text-ink-gray-7">
             {{ item.title || pagePath(item.url) }}
           </span>
           <span class="min-w-0 flex-1 truncate text-sm text-ink-gray-5">
@@ -18,7 +18,7 @@
       <template #status="{ item }">
         <Badge variant="subtle" v-bind="pageBadge(item)" />
       </template>
-    </RecordTable>
+    </RecordList>
   </SettingsBody>
 </template>
 
@@ -26,7 +26,7 @@
 import { __ } from "../../translation";
 import { Badge, SettingsBody } from "frappe-ui";
 import { computed } from "vue";
-import RecordTable from "./RecordTable.vue";
+import RecordList from "./RecordList.vue";
 import {
   errorText,
   type Page,
