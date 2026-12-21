@@ -21,14 +21,18 @@
         :docInfo="customerInfo"
       >
         <template #actions>
-          <div v-if="hasPermission()" class="flex gap-2 items-center">
-            <Button variant="subtle" @click="customerDialog = true">
+          <div class="flex gap-2 items-center">
+            <Button
+              v-if="canWrite"
+              variant="subtle"
+              @click="customerDialog = true"
+            >
               <div class="flex gap-1 items-center">
                 <LucideSquarePen class="h-4 w-4" />
                 <span>{{ __("Edit") }}</span>
               </div>
             </Button>
-            <Dropdown :options="dropdownActions" align="end">
+            <Dropdown v-if="canDelete" :options="dropdownActions" align="end">
               <Button icon="lucide-more-horizontal" variant="subtle" />
             </Dropdown>
           </div>
@@ -74,7 +78,10 @@
                   :additionalFilter="contactFilter"
                 />
               </div>
-              <CustomerContactTab v-if="tab.label === __('Contacts')" />
+              <CustomerContactTab
+                v-if="tab.label === __('Contacts')"
+                :can-write="canWrite"
+              />
             </div>
           </template>
         </Tabs>
@@ -113,16 +120,16 @@ import { useCustomer } from "@/composables/customer";
 import { useScreenSize } from "@/composables/screen";
 import { __ } from "@/translation";
 import { CustomerResourceSymbol } from "@/types";
-import { hasPermission } from "@/utils";
 import {
   Badge,
   Breadcrumbs,
   Button,
+  createResource,
   Dropdown,
   Tabs,
   usePageMeta,
 } from "frappe-ui";
-import { computed, h, markRaw, onMounted, provide, ref } from "vue";
+import { computed, h, markRaw, onMounted, provide, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import LucideGlobe from "~icons/lucide/globe";
 import LucideMail from "~icons/lucide/mail";
@@ -160,6 +167,20 @@ const tabs = computed(() => [
 ]);
 const { doc: customer, handleDelete } = useCustomer(props.id);
 provide(CustomerResourceSymbol, customer);
+
+const permissions = createResource({
+  url: "frappe.client.get_doc_permissions",
+  params: { doctype: "HD Customer", docname: props.id },
+  auto: true,
+});
+const canWrite = computed(() => Boolean(permissions.data?.permissions?.write));
+const canDelete = computed(() =>
+  Boolean(permissions.data?.permissions?.delete)
+);
+// the server refuses the pending invites without write permission
+watch(canWrite, (value) => value && customer.getPendingInvites.fetch(), {
+  immediate: true,
+});
 
 const contactFilter = computed(() => {
   const contacts = customer.getContacts.data ?? [];
@@ -242,9 +263,6 @@ const customerInfo = computed(() => [
 ]);
 
 onMounted(() => {
-  if (hasPermission()) {
-    customer.getPendingInvites.fetch();
-  }
   customer.getContacts.fetch();
   ticketsListResource.update({
     filters: {

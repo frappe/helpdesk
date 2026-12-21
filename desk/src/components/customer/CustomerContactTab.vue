@@ -3,7 +3,7 @@
     <div class="flex items-center justify-between pb-4">
       <p class="text-md-semibold">{{ __("Contacts") }}</p>
       <Button
-        v-if="hasPermission()"
+        v-if="canWrite"
         :label="__('Invite')"
         variant="subtle"
         @click="showInviteContact = true"
@@ -36,6 +36,7 @@
         v-for="contact in customer.getContacts?.data"
         :key="contact.contact_name"
         :contact="contact"
+        :can-write="canWrite"
         @update="customer.getContacts?.reload()"
       />
     </div>
@@ -49,7 +50,6 @@
 <script setup lang="ts">
 import { __ } from "@/translation";
 import { CustomerResourceSymbol } from "@/types";
-import { hasPermission } from "@/utils";
 import { Button, LoadingIndicator } from "frappe-ui";
 import { computed, inject, onMounted, ref } from "vue";
 import LucidePlus from "~icons/lucide/plus";
@@ -57,6 +57,10 @@ import LucideUserX from "~icons/lucide/user-x";
 import { agents } from "../Settings/agents";
 import ContactCard from "./ContactCard.vue";
 import InviteContactDialog from "./InviteContactDialog.vue";
+
+defineProps<{
+  canWrite: boolean;
+}>();
 
 const customer = inject(CustomerResourceSymbol)!;
 

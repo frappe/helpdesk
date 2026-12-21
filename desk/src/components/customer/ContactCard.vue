@@ -34,7 +34,7 @@
             <LucideStar class="size-4 fill-ink-amber-5" />
           </span>
         </Tooltip>
-        <Dropdown v-if="hasPermission()" align="end" :options="dropdownOptions">
+        <Dropdown v-if="canWrite" align="end" :options="dropdownOptions">
           <Button
             class="h-6 w-6 p-0 min-w-fit shrink-0"
             variant="ghost"
@@ -74,7 +74,7 @@ import { globalStore } from "@/stores/globalStore";
 import { __ } from "@/translation";
 import { CustomerContact, CustomerResourceSymbol } from "@/types";
 import { HDCustomerMember } from "@/types/doctypes";
-import { getErrorMessage, hasPermission } from "@/utils";
+import { getErrorMessage } from "@/utils";
 import {
   Avatar,
   Badge,
@@ -95,6 +95,7 @@ import ModifiedIcon from "../icons/ModifiedIcon.vue";
 
 const props = defineProps<{
   contact: CustomerContact;
+  canWrite: boolean;
 }>();
 const emit = defineEmits(["update"]);
 const router = useRouter();
