@@ -503,7 +503,10 @@ class TestKnowledgeSourceSync(KnowledgeSourceTestCase):
                 self.site.add(GUIDE, **response)
                 self.crawl()
                 self.assertEqual(self.source.status, "Failed")
-                self.assertIn("Couldn't read any page", self.source.error)
+                self.assertEqual(
+                    self.source.error,
+                    "Couldn't read any page of docs.example.com. Your articles are still here.",
+                )
                 self.assertEqual(str(self.source.last_synced_on), "2026-01-01 00:00:00")
                 self.notify.assert_called_once()
         self.assertTrue(frappe.db.exists("HD Article", article))

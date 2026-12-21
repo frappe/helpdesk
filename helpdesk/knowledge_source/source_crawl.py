@@ -169,7 +169,7 @@ def turned_away_error(stopped_reason: str | None, url: str) -> str | None:
 
 
 def unreadable_error(url: str) -> str:
-    return _("Couldn't read any page of {0}, so nothing changed.").format(
+    return _("Couldn't read any page of {0}. Your articles are still here.").format(
         display_url(url)
     )
 
