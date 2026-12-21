@@ -5,7 +5,6 @@ import hashlib
 
 import frappe
 from frappe.model.document import Document
-from frappe.model.rename_doc import rename_doc
 from frappe.utils import get_datetime, now_datetime, strip_html
 
 from helpdesk.knowledge_source.page import CrawledPage
@@ -13,83 +12,46 @@ from helpdesk.knowledge_source.scope import is_storable_url, normalize_url
 
 PAGE = "HD Crawled Page"
 GONE = ("not_found",)
+IMPORT_FIELDS = ("article", "imported_on", "imported_hash", "content_hash")
 
 
 class HDCrawledPage(Document):
     @classmethod
     def for_crawled(cls, source: str, crawled: CrawledPage) -> "HDCrawledPage":
-        """The source's one page for what was read, new when no crawl has seen it before.
-        A page that moved to another address keeps its record and article, unless the address has an article already.
+        """The source's one page at the address that answered, new when no crawl has seen it before.
+        A page that moved there hands over its article, unless the address has an article already.
         """
-        page = cls.at(source, crawled.address)
-        for earlier in cls.moved_to(source, crawled):
-            if page and page.article:
-                earlier.db_set("change_status", "Removed")
-            elif page or not earlier.is_unmoved(crawled):
-                page = earlier.move(crawled.address, replaced=page)
-            else:
-                page = earlier
-        return page or frappe.new_doc(PAGE, source=source, url=crawled.url)
+        page = (
+            cls.at(source, crawled.address)
+            # a failed read behind a redirect is the failure of the page it leads to
+            or cls.at(source, crawled.final_url)
+            or frappe.new_doc(PAGE, source=source, url=crawled.address)
+        )
+        earlier = cls.at(source, crawled.url)
+        if earlier and earlier.name != page.name:
+            page.replace(earlier)
+        return page
 
     @classmethod
     def at(cls, source: str, url: str) -> "HDCrawledPage | None":
         name = page_name(source, url)
         return frappe.get_doc(PAGE, name) if frappe.db.exists(PAGE, name) else None
 
-    @classmethod
-    def moved_to(cls, source: str, crawled: CrawledPage) -> list["HDCrawledPage"]:
-        """The pages known by another address that now lead to the one read, those with an article first."""
-        if not crawled.ok:
-            return []
-        rows = frappe.get_all(
-            PAGE,
-            filters={
-                "source": source,
-                "name": ("!=", page_name(source, crawled.address)),
-            },
-            or_filters={
-                "name": page_name(source, crawled.url),
-                "final_url": crawled.address,
-            },
-            fields=["name", "url", "final_url", "article"],
-            order_by="creation asc",
-        )
-        # MariaDB also matches a final_url in another case
-        return [
-            frappe.get_doc(PAGE, row.name)
-            for row in sorted(rows, key=lambda row: not row.article)
-            if crawled.address == row.final_url
-            or normalize_url(crawled.url) == normalize_url(row.url)
-        ]
-
-    def is_unmoved(self, crawled: CrawledPage) -> bool:
-        """Its address redirects to where it did before."""
-        return crawled.url == self.url and crawled.address == self.final_url
-
-    def move(
-        self, address: str, replaced: "HDCrawledPage | None" = None
-    ) -> "HDCrawledPage":
-        """Takes a new address, over from a record without an article. Its own article stays as it is."""
-        if replaced:
-            frappe.db.delete(PAGE, replaced.name)
-        self.name = rename_doc(
-            doc=self,
-            new=page_name(self.source, address),
-            force=True,
-            ignore_permissions=True,
-            show_alert=False,
-            rebuild_search=False,
-        )
-        self.reload()
-        self.url = address
+    def replace(self, earlier: "HDCrawledPage"):
+        """Takes over the article of the page that moved here. The article itself stays as it is."""
+        if self.article:
+            return earlier.db_set("change_status", "Removed")
+        self.update({field: earlier.get(field) for field in IMPORT_FIELDS})
+        frappe.db.delete(PAGE, earlier.name)
         self.flags.has_moved = True
-        return self
 
     def autoname(self):
         self.name = page_name(self.source, self.url)
 
     def record(self, crawled: CrawledPage):
-        """Saves a fresh read of the page, and updates an untouched Draft article from it."""
+        """Saves a fresh read of the page, and updates an untouched Draft article from it.
+        Not after a move, as the new address may hold another text.
+        """
         final_url = crawled.final_url or crawled.url
         self.final_url = final_url if is_storable_url(final_url) else None
         self.last_crawled_on = now_datetime()

@@ -1,5 +1,6 @@
 import frappe
 
+from helpdesk.knowledge_source.source_crawl import SourceCrawl
 from helpdesk.knowledge_source.tests.source_test_case import (
     GUIDE,
     HOME,
@@ -50,11 +51,99 @@ class TestMovedPages(KnowledgeSourceTestCase):
 
     def test_a_page_imported_through_a_redirect_is_known_when_linked_directly(self):
         self.move_guide()
-        article = self.import_guide()
-        self.crawl()
-        self.assertEqual(self.page(GUIDE).article, article)
+        article = self.crawl()[NEW].article
+        self.assert_moved(article)
         self.link(NEW)
         self.assert_moved(article)
+
+    def test_a_page_stays_at_its_address_when_a_redirect_to_it_leads_elsewhere(self):
+        self.move_guide()
+        article = self.crawl()[NEW].article
+        self.site.redirect(GUIDE, OTHER)
+        self.site.page(OTHER, "<p>Welcome.</p>", "Welcome")
+        for links in ((GUIDE,), (GUIDE, NEW)):
+            with self.subTest(links=links):
+                self.link(*links)
+                pages = self.crawl()
+                self.assertEqual(set(pages), {HOME, NEW, OTHER})
+                self.assertEqual(
+                    (pages[NEW].article, pages[NEW].change_status),
+                    (article, "Unchanged"),
+                )
+                self.assertEqual(len(self.articles()), 3)
+
+    def test_a_page_keeps_its_address_when_an_older_one_moves_there(self):
+        self.site.page(OTHER, "<p>Set it up.</p>", "Setup")
+        self.move_guide()
+        self.link(OTHER, GUIDE)
+        before = self.crawl()
+        self.site.redirect(OTHER, NEW)
+        pages = self.crawl()
+        self.assertEqual(
+            {url: page.change_status for url, page in pages.items()},
+            {HOME: "Unchanged", NEW: "Unchanged", OTHER: "Removed"},
+        )
+        for url in (NEW, OTHER):
+            self.assertEqual(pages[url].article, before[url].article)
+        self.assertEqual(len(self.articles()), 3)
+
+    def test_a_record_kept_under_a_redirecting_address_moves_to_the_real_one(self):
+        article = self.import_guide()
+        self.page(GUIDE).db_set("final_url", NEW)
+        self.move_guide()
+        self.link(GUIDE, NEW)
+        self.assert_moved(article)
+
+    def test_a_page_that_fails_through_a_redirect_is_the_one_marked(self):
+        self.move_guide()
+        article = self.crawl()[NEW].article
+        for status, change_status in ((503, "Failed"), (404, "Removed")):
+            with self.subTest(status=status):
+                self.site.add(NEW, status=status)
+                pages = self.crawl()
+                self.assertEqual(set(pages), {HOME, NEW})
+                self.assertEqual(
+                    (pages[NEW].change_status, pages[NEW].article),
+                    (change_status, article),
+                )
+
+    def test_a_resumed_crawl_does_not_count_a_redirect_to_a_page_it_read(self):
+        self.move_guide()
+        self.site.page(OTHER, "<p>Other</p>", "Other")
+        for links in ((GUIDE, OTHER), (GUIDE, NEW, OTHER)):
+            with self.subTest(links=links):
+                self.link(*links)
+                self.source.db_set("page_limit", 2)
+                self.crawl()
+                self.assertEqual(self.source.stopped_reason, "page_limit")
+                self.source.db_set("page_limit", 3)
+                self.source.start_crawl(resume=True)
+                pages = self.crawl(resume=True)
+                self.assertEqual(set(pages), {HOME, NEW, OTHER})
+                self.assertEqual(
+                    (self.source.status, self.source.pages_crawled), ("Completed", 3)
+                )
+
+    def test_a_move_does_not_draft_a_deleted_article_again(self):
+        frappe.delete_doc("HD Article", self.import_guide())
+        self.move_guide()
+        for links in ((GUIDE,), (NEW,)):
+            with self.subTest(links=links):
+                self.link(*links)
+                pages = self.crawl()
+                self.assertEqual(set(pages), {HOME, NEW})
+                self.assertIsNone(pages[NEW].article)
+                self.assertEqual(len(self.articles()), 1)
+
+    def test_a_move_keeps_a_stop_that_was_asked_for(self):
+        self.import_guide()
+        self.move_guide()
+        self.source.start_crawl()
+        crawl = SourceCrawl(self.source)
+        page = crawl.make_crawler().read_page(GUIDE)
+        self.source.cancel_crawl()
+        crawl.save_page(page, pages_found=1)
+        self.assertTrue(self.source.is_cancel_requested)
 
     def test_a_moved_page_with_new_text_is_flagged_and_its_article_kept(self):
         article = self.import_guide()

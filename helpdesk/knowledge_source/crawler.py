@@ -143,21 +143,24 @@ class WebCrawler:
         return min(
             batch_size,
             self.limits.max_pages - self.pages_read,
-            2 * self.limits.max_pages - self.requests_sent,
+            # known pages too, as an address that redirects to one is asked for again
+            2 * self.limits.max_pages + len(self.known) - self.requests_sent,
         )
 
     def pop_batch(self, frontier: CrawlFrontier, size: int) -> list[tuple[str, int]]:
         """The next `size` pages to read. Known pages on the way are passed through their stored links."""
         batch = []
         while len(batch) < size and (item := frontier.pop()):
-            url, depth = item
-            links = self.known.get(normalize_url(url))
-            if links is None:
+            if not self.pass_known(frontier, *item):
                 batch.append(item)
-                continue
-            frontier.visit(url, url)
-            self.follow(frontier, links, depth)
         return batch
+
+    def pass_known(self, frontier: CrawlFrontier, url: str, depth: int) -> bool:
+        """Whether a resumed crawl already has the page, found by its link or a redirect. Its stored links are followed once."""
+        links = self.known.get(normalize_url(url))
+        if links is not None and frontier.visit(url, url):
+            self.follow(frontier, links, depth)
+        return links is not None
 
     def read_batch_pages(
         self, frontier: CrawlFrontier, batch: list[tuple[str, int]]
@@ -165,6 +168,7 @@ class WebCrawler:
         # A stop ends the crawl after this batch, so the pages it already read are kept.
         pages = self.read_batch([url for url, _depth in batch])
         for (url, depth), page in zip(batch, pages, strict=True):
+            self.pass_known(frontier, page.final_url, depth)
             if page.error == TIME_LIMIT:
                 self.stopped_reason = self.stopped_reason or TIME_LIMIT
             elif frontier.visit(url, page.final_url or url):

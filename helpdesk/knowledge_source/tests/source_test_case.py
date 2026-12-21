@@ -4,6 +4,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from helpdesk.api import knowledge_source as api
+from helpdesk.helpdesk.doctype.hd_crawled_page.hd_crawled_page import HDCrawledPage
 from helpdesk.helpdesk.doctype.hd_knowledge_source import hd_knowledge_source
 from helpdesk.helpdesk.doctype.hd_knowledge_source.hd_knowledge_source import run_crawl
 from helpdesk.knowledge_source.tests.fake_site import FakeSite
@@ -32,14 +33,15 @@ class KnowledgeSourceTestCase(IntegrationTestCase):
         self.category = make_article_category("Imported").name
         self.source = make_knowledge_source(self.category)
 
-    def crawl(self) -> dict:
-        run_crawl(self.source.name)
+    def crawl(self, resume: bool = False) -> dict:
+        run_crawl(self.source.name, resume)
         self.source.reload()
         pages = frappe.get_all(
             "HD Crawled Page", filters={"source": self.source.name}, pluck="name"
         )
         return {
-            page.url: page
+            # the home page answers at HOME with a slash
+            page.url.rstrip("/"): page
             for page in (frappe.get_doc("HD Crawled Page", name) for name in pages)
         }
 
@@ -55,6 +57,4 @@ class KnowledgeSourceTestCase(IntegrationTestCase):
         )
 
     def page(self, url: str):
-        return frappe.get_doc(
-            "HD Crawled Page", {"source": self.source.name, "url": url}
-        )
+        return HDCrawledPage.at(self.source.name, url)

@@ -318,6 +318,23 @@ class TestCrawl(IntegrationTestCase):
         self.assertNotIn("https://example.com/a", self.site.requested)
         self.assertIsNone(crawler.stopped_reason)
 
+    def test_redirects_to_known_pages_leave_a_resumed_crawl_its_limit(self):
+        old = [f"https://example.com/old-{number}" for number in range(3)]
+        for url in old:
+            self.site.redirect(url, url.replace("old", "new"))
+            self.site.page(url.replace("old", "new"), "<p>Read before</p>")
+        self.site.page("https://example.com/b", "<p>B</p>")
+        known = {normalize_url(url.replace("old", "new")): [] for url in old}
+        known[normalize_url("https://example.com")] = [*old, "https://example.com/b"]
+        crawler = WebCrawler(
+            "https://example.com", sitemap="Ignore", limit=1, known=known
+        )
+        self.assertEqual(
+            [page.url for page in crawler.crawl()], ["https://example.com/b"]
+        )
+        self.assertEqual(crawler.pages_found, 5)
+        self.assertIsNone(crawler.stopped_reason)
+
     def test_include_paths_limit_the_links_followed(self):
         self.site.page("https://example.com/", links("/guide/a", "/blog/b", "/guide/c"))
         pages = self.crawl(include_paths=("/guide/",), exclude_paths=("/guide/c",))

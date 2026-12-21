@@ -56,20 +56,19 @@ class SourceCrawl:
         )
 
     def known_pages(self) -> dict[str, list[str]]:
-        """The pages the stopped crawl read, under each address they answer to, with their links. Unreadable ones are tried again."""
+        """The pages the stopped crawl read, by normalized URL, with their links. Unreadable ones are tried again."""
         pages = frappe.get_all(
             "HD Crawled Page",
             filters={"source": self.source.name},
-            fields=["url", "final_url", "links", "change_status"],
+            fields=["url", "links", "change_status"],
             order_by="last_crawled_on desc",
         )
-        known = {}
-        # the latest ones; the rest were last read by an earlier crawl
-        for page in pages[: self.source.pages_crawled]:
-            if page.change_status != "Failed":
-                for url in filter(None, (page.url, page.final_url)):
-                    known[normalize_url(url)] = (page.links or "").split()
-        return known
+        return {
+            normalize_url(page.url): (page.links or "").split()
+            # the latest ones; the rest were last read by an earlier crawl
+            for page in pages[: self.source.pages_crawled]
+            if page.change_status != "Failed"
+        }
 
     def pages_to_revisit(self) -> list[str]:
         return frappe.get_all(
