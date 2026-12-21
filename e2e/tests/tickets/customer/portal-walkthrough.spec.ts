@@ -129,7 +129,7 @@ test.describe("conversation", () => {
 
     const quote = frame.getByText(`Quoted ${marker}`);
     await expect(quote).toBeHidden();
-    await frame.getByRole("button").filter({ hasText: "..." }).or(frame.getByText("...", { exact: true })).first().click();
+    await page.getByRole("button", { name: "Show quoted text" }).click();
     await expect(quote).toBeVisible();
   });
 
@@ -266,7 +266,9 @@ test.describe("layouts", () => {
     const agent = await apiAs("agent");
     const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
     const name = `chat-${uid()}.png`;
-    const file = await agent.insert("File", { file_name: name, content: PNG, decode: 1, is_private: 0 });
+    // unique bytes: Frappe stores identical files under one URL, the inline image's included
+    const content = Buffer.concat([Buffer.from(PNG, "base64"), Buffer.from(name)]).toString("base64");
+    const file = await agent.insert("File", { file_name: name, content, decode: 1, is_private: 0 });
     const inline = `Inline ${uid()}`;
     await runTicketMethod(agent, ticket.name, "reply_via_agent", {
       message: `<p>${inline}</p><img src="data:image/png;base64,${PNG}" alt="inline">`,
