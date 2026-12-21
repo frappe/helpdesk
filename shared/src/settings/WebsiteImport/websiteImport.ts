@@ -63,9 +63,14 @@ export function host(url: string): string {
   return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 }
 
+/** The address without its path: docs.frappe.io for docs.frappe.io/drive. */
+export function domain(url: string): string {
+  return host(url).split("/")[0];
+}
+
 /** The site's name for a new category: "Mintlify" for docs.mintlify.com. */
 export function siteName(url: string): string {
-  const labels = host(url).split("/")[0].split(".");
+  const labels = domain(url).split(".");
   const name = labels.at(-2) ?? labels[0];
   return name.charAt(0).toUpperCase() + name.slice(1);
 }

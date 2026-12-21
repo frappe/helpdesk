@@ -52,13 +52,18 @@
               :label="siteLetter(item.url)"
               aria-hidden="true"
             />
-            <span class="truncate text-base-medium text-ink-gray-7">{{
-              host(item.url)
-            }}</span>
-            <span class="max-w-[40%] shrink-0 truncate text-sm text-ink-gray-5">
-              {{ item.category_name }}
-            </span>
+            <p class="truncate text-base text-ink-gray-5">
+              <span class="text-base-medium text-ink-gray-7">{{
+                domain(item.url)
+              }}</span
+              >{{ host(item.url).slice(domain(item.url).length) }}
+            </p>
           </div>
+        </template>
+        <template #category="{ item }">
+          <span class="truncate text-sm text-ink-gray-6">
+            {{ item.category_name }}
+          </span>
         </template>
         <template #pages="{ item }">
           <span class="text-sm tabular-nums text-ink-gray-6">
@@ -106,6 +111,7 @@ import {
 import { ref } from "vue";
 import RecordList from "./RecordList.vue";
 import {
+  domain,
   fullDate,
   host,
   progressText,
@@ -125,6 +131,7 @@ const isStarting = ref(false);
 
 const columns = [
   { key: "website", label: __("Website"), width: "minmax(0,1fr)" },
+  { key: "category", label: __("Category"), width: "8rem" },
   { key: "pages", label: __("Pages"), width: "4rem" },
   { key: "synced", label: __("Last synced"), width: "9rem" },
 ];
