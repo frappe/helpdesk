@@ -337,6 +337,8 @@ async function deleteFromMenu(page: Page, menuButton: Locator) {
 }
 
 async function addHoliday(page: Page, dialog: Locator, date: string, description: string) {
+  // a dialog that is closing keeps its own "Add Holiday" button until its exit animation ends
+  await expect(page.getByRole("dialog")).toHaveCount(1);
   await dialog.getByRole("button", { name: "Add Holiday" }).click();
   const modal = page.getByRole("dialog", { name: "Add Holiday" });
   await modal.getByRole("combobox").fill(date);
