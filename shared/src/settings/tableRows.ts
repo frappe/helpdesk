@@ -2,6 +2,15 @@ import type { Ref } from "vue";
 import { __ } from "../translation";
 import { ConfirmDelete } from "../utils";
 
+export type SettingsTableColumn = {
+  key: string;
+  label: string;
+  width: string;
+  class?: string;
+};
+
+export const MENU_COLUMN = { key: "menu", label: "", width: "32px" };
+
 export const DRAG_OPTIONS = {
   animation: 150,
   delay: 200,
