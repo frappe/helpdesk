@@ -72,6 +72,7 @@ class WebCrawler:
 
     def has_markdown(self) -> bool:
         """The site lists its pages in llms.txt, or its start page has a Markdown version. Without one, pages are read from their HTML."""
+        self.limits = self.limits.for_web_request()
         if LlmsTxt(self.fetcher, self.url, self.scope).find():
             return True
         page = self.get_page(self.url)

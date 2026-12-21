@@ -209,6 +209,14 @@ class TestDiscovery(IntegrationTestCase):
         )
         self.assertTrue(WebCrawler("https://example.com/docs").has_markdown())
 
+    def test_the_markdown_check_does_not_keep_a_web_request_waiting(self):
+        self.site.add("https://example.com/llms.txt", status=503)
+        self.site.page("https://example.com/", "<p>Home</p>")
+        crawler = WebCrawler("https://example.com")
+        self.assertFalse(crawler.has_markdown())
+        self.assertEqual(self.site.requested.count("https://example.com/llms.txt"), 1)
+        self.assertLessEqual(crawler.fetcher.deadline - time.monotonic(), 30)
+
     def test_llms_txt_lists_pages_in_order_and_follows_child_indexes(self):
         self.site.add(
             "https://example.com/docs/llms.txt",

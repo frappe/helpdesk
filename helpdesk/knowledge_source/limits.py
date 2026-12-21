@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import frappe
 from frappe import _
@@ -42,6 +42,12 @@ class CrawlLimits:
             concurrent_requests=max(settings.crawl_concurrency, 1),
             max_page_size=settings.crawl_max_page_size * MEGABYTE,
             **overrides,
+        )
+
+    def for_web_request(self) -> "CrawlLimits":
+        """For a look at a site while someone waits: 30 seconds in all, and no retries."""
+        return replace(
+            self, max_crawl_time=30, sitemap_timeout=10, max_retries=0, max_wait=0
         )
 
     def wait_seconds(self, crawl_delay: float | None) -> float:
