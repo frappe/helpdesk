@@ -17,8 +17,9 @@ export function useDockedResize(options: {
   column: Ref<HTMLElement | null>;
   root: Ref<HTMLElement | null>;
   onCollapse: () => void;
+  onReopen: () => void;
 }) {
-  const { windowMode, column, root, onCollapse } = options;
+  const { windowMode, column, root, onCollapse, onReopen } = options;
   const dockedHeight = useStorage("helpdesk-composer-height", 0);
   const { height: viewportHeight } = useWindowSize();
 
@@ -43,6 +44,8 @@ export function useDockedResize(options: {
     startY: number;
     startHeight: number;
     minY: number;
+    // dragged shut while still held: dragging back up reopens it
+    isClosed: boolean;
   } | null>(null);
   const collapsing = ref(false);
   const isResizing = computed(() => resizing.value !== null);
@@ -79,6 +82,7 @@ export function useDockedResize(options: {
 
   /** Grows the just-opened docked window out of the pill to its full height. */
   function growFromPill() {
+    if (resizing.value) return;
     const win = animatedWindow();
     const to = win?.getBoundingClientRect().height;
     if (!win || !to) return;
@@ -103,6 +107,7 @@ export function useDockedResize(options: {
     resizing.value = {
       startY: event.clientY,
       startHeight: currentBodyHeight(),
+      isClosed: false,
       // highest point the handle can be dragged to; CC/BCC rows can already
       // have grown the panel past it, and the drag must not snap it back
       minY: Math.min(
@@ -138,25 +143,27 @@ export function useDockedResize(options: {
 
   useEventListener(window, "pointermove", (event: PointerEvent) => {
     if (!resizing.value) return;
-    const { startY, startHeight, minY } = resizing.value;
-    const next = startHeight + (startY - Math.max(event.clientY, minY));
-    if (next > COLLAPSE_HEIGHT) {
-      dockedHeight.value = clampBodyHeight(next);
-      return;
+    const drag = resizing.value;
+    const next =
+      drag.startHeight + (drag.startY - Math.max(event.clientY, drag.minY));
+    const isShut = next <= COLLAPSE_HEIGHT;
+    if (isShut !== drag.isClosed) {
+      drag.isClosed = isShut;
+      isShut ? onCollapse() : onReopen();
     }
-    // dragged shut: the drag ends here and the window animates the rest
-    endDrag();
-    collapseTo(startHeight);
+    if (!isShut) dockedHeight.value = clampBodyHeight(next);
   });
   useEventListener(window, "pointerup", stopDockedResize);
   useEventListener(window, "pointercancel", stopDockedResize);
 
   function stopDockedResize() {
     if (!resizing.value) return;
-    const { startHeight } = resizing.value;
+    const { startHeight, isClosed } = resizing.value;
     const squeezed = dockedHeight.value < MIN_BODY_HEIGHT;
     endDrag();
-    if (squeezed) collapseTo(startHeight);
+    // released shut: reopening starts where the drag began
+    if (isClosed) dockedHeight.value = clampBodyHeight(startHeight);
+    else if (squeezed) collapseTo(startHeight);
   }
 
   function endDrag() {
