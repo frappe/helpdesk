@@ -120,6 +120,7 @@ import { useCustomer } from "@/composables/customer";
 import { useScreenSize } from "@/composables/screen";
 import { __ } from "@/translation";
 import { CustomerResourceSymbol } from "@/types";
+import { hasPermission } from "@/utils";
 import {
   Badge,
   Breadcrumbs,
@@ -177,10 +178,12 @@ const canWrite = computed(() => Boolean(permissions.data?.permissions?.write));
 const canDelete = computed(() =>
   Boolean(permissions.data?.permissions?.delete)
 );
-// the server refuses the pending invites without write permission
-watch(canWrite, (value) => value && customer.getPendingInvites.fetch(), {
-  immediate: true,
-});
+// for the invite dialog, which only agent managers can use
+watch(
+  canWrite,
+  (value) => value && hasPermission() && customer.getPendingInvites.fetch(),
+  { immediate: true }
+);
 
 const contactFilter = computed(() => {
   const contacts = customer.getContacts.data ?? [];

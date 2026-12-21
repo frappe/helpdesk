@@ -3,7 +3,7 @@
     <div class="flex items-center justify-between pb-4">
       <p class="text-md-semibold">{{ __("Contacts") }}</p>
       <Button
-        v-if="canWrite"
+        v-if="canWrite && hasPermission()"
         :label="__('Invite')"
         variant="subtle"
         @click="showInviteContact = true"
@@ -50,6 +50,7 @@
 <script setup lang="ts">
 import { __ } from "@/translation";
 import { CustomerResourceSymbol } from "@/types";
+import { hasPermission } from "@/utils";
 import { Button, LoadingIndicator } from "frappe-ui";
 import { computed, inject, onMounted, ref } from "vue";
 import LucidePlus from "~icons/lucide/plus";
