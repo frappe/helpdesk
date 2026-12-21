@@ -60,7 +60,6 @@ class Robots:
 
     def __init__(self, fetcher: Fetcher, start_url: str):
         self.user_agent = fetcher.limits.user_agent
-        self.respected = fetcher.limits.respect_robots_txt
         self.parser = RobotFileParser()
         self.too_large = False
         self.parser.parse(
@@ -73,17 +72,17 @@ class Robots:
                 url, fetcher.limits.max_robots_size, fetcher.limits.page_timeout
             ).text
         except FetchError as e:
-            self.too_large = self.respected and e.code == "too_large"
+            self.too_large = e.code == "too_large"
             self.parser.disallow_all = not (
                 e.status and 400 <= e.status < 500 and e.status != 429
             )
             return ""
 
     def allows(self, url: str) -> bool:
-        return not self.respected or self.parser.can_fetch(self.user_agent, url)
+        return self.parser.can_fetch(self.user_agent, url)
 
     def crawl_delay(self) -> float | None:
-        return self.parser.crawl_delay(self.user_agent) if self.respected else None
+        return self.parser.crawl_delay(self.user_agent)
 
     def sitemaps(self) -> list[str]:
         return self.parser.site_maps() or []

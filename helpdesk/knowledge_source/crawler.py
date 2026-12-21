@@ -37,14 +37,13 @@ class WebCrawler:
         include_paths: tuple[str, ...] = (),
         exclude_paths: tuple[str, ...] = (),
         should_stop: Callable[[], bool] | None = None,
-        limits: CrawlLimits | None = None,
         known: dict[str, list[str]] | None = None,
         revisit: list[str] | None = None,
     ):
         """`known`: pages a resumed crawl already has, by normalized URL, with their links. They are not read again and cost no page.
         `revisit`: pages of earlier crawls, read last if nothing leads to them any more, to find the removed ones.
         """
-        self.limits = limits or CrawlLimits.from_settings(limit)
+        self.limits = CrawlLimits.from_settings(limit)
         self.known = known or {}
         self.revisit = revisit or []
         self.url = validate_url(url)

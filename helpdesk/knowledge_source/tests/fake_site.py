@@ -58,12 +58,10 @@ class FakeSite:
             patch.object(CrawlLimits, "from_settings", side_effect=self.from_settings)
         )
 
-    def from_settings(self, max_pages=None, **overrides) -> CrawlLimits:
+    def from_settings(self, max_pages=None) -> CrawlLimits:
         if max_pages and max_pages > self.limits.max_pages:
             frappe.throw("Page limit too high")
-        return replace(
-            self.limits, max_pages=max_pages or self.limits.max_pages, **overrides
-        )
+        return replace(self.limits, max_pages=max_pages or self.limits.max_pages)
 
     @contextmanager
     def settings(self, **settings):

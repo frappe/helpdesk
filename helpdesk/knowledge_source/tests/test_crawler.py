@@ -95,8 +95,6 @@ class TestCrawl(IntegrationTestCase):
             crawler = WebCrawler("https://example.com")
             self.assertEqual(list(crawler.crawl()), [])
             self.assertEqual(crawler.stopped_reason, "robots_too_large")
-        with self.site.settings(**{"max_robots_size": 1, "respect_robots_txt": 0}):
-            self.assertEqual(self.crawl()[0].error, None)
 
     def test_redirect_to_a_page_already_read_costs_no_budget(self):
         self.site.page("https://example.com/", links("/old", "/new", "/other"))

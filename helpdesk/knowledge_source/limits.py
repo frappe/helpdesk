@@ -30,10 +30,9 @@ class CrawlLimits:
     request_delay: float = 1
     max_wait: int = 30
     user_agent: str = USER_AGENT
-    respect_robots_txt: bool = True
 
     @classmethod
-    def from_settings(cls, max_pages: int | None = None, **overrides) -> "CrawlLimits":
+    def from_settings(cls, max_pages: int | None = None) -> "CrawlLimits":
         settings = frappe.get_cached_doc("HD Settings")
         return cls(
             max_pages=at_most(settings.crawl_max_pages, max_pages, _("Page limit")),
@@ -41,7 +40,6 @@ class CrawlLimits:
             max_crawl_time=settings.crawl_max_minutes * 60,
             concurrent_requests=max(settings.crawl_concurrency, 1),
             max_page_size=settings.crawl_max_page_size * MEGABYTE,
-            **overrides,
         )
 
     def for_web_request(self) -> "CrawlLimits":

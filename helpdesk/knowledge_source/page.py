@@ -112,7 +112,7 @@ class PageParser:
         )
 
     def links(self, soup: BeautifulSoup) -> dict[str, str]:
-        """Absolute link URLs and their anchor text, in page order, at most the settings' Maximum links per page."""
+        """Absolute link URLs and their anchor text, in page order, at most `max_links`."""
         links = {}
         for anchor in soup.find_all("a", href=True, limit=self.limits.max_links):
             if url := absolute_url(self.download.final_url, anchor["href"]):

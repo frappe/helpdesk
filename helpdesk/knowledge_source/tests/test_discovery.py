@@ -274,7 +274,7 @@ class TestDiscovery(IntegrationTestCase):
         )
         self.assertEqual(self.find("https://example.com", sitemap="skip"), [])
 
-    def test_robots_txt_disallow_is_honoured_unless_switched_off(self):
+    def test_robots_txt_disallow_is_honoured(self):
         self.site.add(
             "https://example.com/robots.txt",
             "User-agent: *\nDisallow: /private",
@@ -286,8 +286,6 @@ class TestDiscovery(IntegrationTestCase):
             XML,
         )
         self.assertEqual(self.find("https://example.com"), ["https://example.com/a"])
-        with self.site.settings(**{"respect_robots_txt": 0}):
-            self.assertEqual(len(self.find("https://example.com")), 2)
 
     def test_unreachable_robots_txt_allows_nothing_and_a_missing_one_everything(self):
         self.site.add(
