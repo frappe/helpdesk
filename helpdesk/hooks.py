@@ -52,8 +52,10 @@ scheduler_events = {
         "helpdesk.search.download_corpus",
     ],
     "daily": [
-        "helpdesk.helpdesk.doctype.hd_ticket.hd_ticket.close_tickets_after_n_days",
-        "helpdesk.helpdesk.doctype.hd_knowledge_source.hd_knowledge_source.sync_due_sources",
+        "helpdesk.helpdesk.doctype.hd_ticket.hd_ticket.close_tickets_after_n_days"
+    ],
+    "hourly": [
+        "helpdesk.helpdesk.doctype.hd_knowledge_source.hd_knowledge_source.sync_due_source"
     ],
     "hourly_long": [
         "helpdesk.helpdesk.doctype.hd_ticket.hd_ticket.update_sla_status_in_ticket"

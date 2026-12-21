@@ -8,6 +8,7 @@ from frappe.query_builder.functions import IfNull
 from frappe.realtime import get_doctype_room
 from frappe.utils import add_to_date, get_datetime, now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
+from pypika.terms import Criterion
 
 from helpdesk.knowledge_source.crawler import validate_url
 from helpdesk.knowledge_source.limits import CrawlLimits, at_most
@@ -141,12 +142,6 @@ class HDKnowledgeSource(Document):
                 )
             )
 
-    def start_scheduled_sync(self):
-        self.lock_row()
-        self.reset_if_stuck()
-        if not self.is_running:
-            self.start_crawl()
-
     def cancel_crawl(self):
         if self.is_running:
             frappe.cache.set_value(self.cancel_key, 1, expires_in_sec=self.job_timeout)
@@ -212,23 +207,43 @@ def run_crawl(source: str, resume: bool = False):
     SourceCrawl(frappe.get_doc(SOURCE, source), resume).run()
 
 
-def sync_due_sources():
-    """Daily job: queues a crawl of each source whose automatic sync is due."""
-    for every, days in SYNC_EVERY_DAYS.items():
-        for name in due_source_names(every, days):
-            frappe.get_doc(SOURCE, name).start_scheduled_sync()
+def sync_due_source():
+    """Hourly job. One website at a time, as a crawl can hold a long worker for its whole time limit."""
+    reset_stuck_sources()
+    if frappe.db.exists(SOURCE, {"status": ("in", RUNNING)}):
+        return
+    name = longest_due_source()
+    if name:
+        frappe.get_doc(SOURCE, name).start_crawl()
 
 
-def due_source_names(every: str, days: int) -> list[str]:
+def reset_stuck_sources():
+    running = frappe.get_all(SOURCE, filters={"status": ("in", RUNNING)}, pluck="name")
+    for name in running:
+        frappe.get_doc(SOURCE, name).reset_if_stuck()
+
+
+def longest_due_source() -> str | None:
     source = frappe.qb.DocType(SOURCE)
     # a source that never synced counts from when it was added
     last_synced = IfNull(source.last_synced_on, source.creation)
-    # an hour of slack, so a sync that took a while is not pushed a whole day
-    due_by = add_to_date(now_datetime(), days=-days, hours=1)
-    return (
+    names = (
         frappe.qb.from_(source)
         .select(source.name)
-        .where(source.auto_sync == every)
-        .where(last_synced <= due_by)
+        .where(
+            Criterion.any(
+                (source.auto_sync == every) & (last_synced <= days_ago(days))
+                for every, days in SYNC_EVERY_DAYS.items()
+            )
+        )
+        # a crawl touches its source, so one that failed waits a day and lets the others go first
+        .where(source.modified <= days_ago(1))
+        .orderby(last_synced)
+        .limit(1)
         .run(pluck=True)
     )
+    return names[0] if names else None
+
+
+def days_ago(days: int):
+    return add_to_date(now_datetime(), days=-days)

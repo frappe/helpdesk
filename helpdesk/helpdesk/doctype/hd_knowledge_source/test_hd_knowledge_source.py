@@ -381,7 +381,7 @@ class TestKnowledgeSourceSync(KnowledgeSourceTestCase):
 
     def test_a_lowered_cap_limits_a_sync_instead_of_failing_it(self):
         with self.site.settings(max_pages=1):
-            self.source.start_scheduled_sync()
+            self.source.start_crawl()
             self.crawl()
         self.assertEqual(
             (self.source.stopped_reason, self.source.pages_crawled), ("page_limit", 1)
@@ -432,7 +432,6 @@ class TestKnowledgeSourceSync(KnowledgeSourceTestCase):
             return_value=False,
         ):
             self.assertRaises(frappe.ValidationError, second.start_crawl)
-            second.start_scheduled_sync()
         self.enqueue.assert_called_once()
 
     def test_a_crawl_whose_job_is_gone_is_marked_failed(self):

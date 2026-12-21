@@ -5,69 +5,88 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, now_datetime
 
 from helpdesk.helpdesk.doctype.hd_knowledge_source.hd_knowledge_source import (
-    sync_due_sources,
+    sync_due_source,
 )
 from helpdesk.test_utils import make_article_category, make_knowledge_source
+
+SOURCE = "HD Knowledge Source"
+IS_JOB_ENQUEUED = (
+    "helpdesk.helpdesk.doctype.hd_knowledge_source.hd_knowledge_source.is_job_enqueued"
+)
 
 
 class TestScheduledSync(IntegrationTestCase):
     def setUp(self):
         self.enterContext(patch("frappe.enqueue"))
+        # the site's own sources would be due too
+        frappe.db.set_value(SOURCE, {}, {"auto_sync": "Off", "status": "Completed"})
+        self.addCleanup(frappe.db.rollback)
         self.category = make_article_category("Imported").name
-
-    def source(self, auto_sync: str, days_since_sync: int | None, **values):
-        url = f"https://example.com/{frappe.generate_hash()}"
-        source = make_knowledge_source(
-            self.category, url, auto_sync=auto_sync, **values
-        )
-        if days_since_sync is not None:
-            source.db_set("last_synced_on", add_days(now_datetime(), -days_since_sync))
-        return source.name
-
-    def queued(self, *names) -> list[bool]:
-        sync_due_sources()
-        return [
-            frappe.db.get_value("HD Knowledge Source", name, "status") == "Queued"
-            for name in names
-        ]
 
     def test_new_sources_sync_weekly(self):
         self.assertEqual(
-            frappe.get_meta("HD Knowledge Source").get_field("auto_sync").default,
-            "Weekly",
+            frappe.get_meta(SOURCE).get_field("auto_sync").default, "Weekly"
         )
 
     def test_only_sources_due_are_synced(self):
-        names = (
-            self.source("Weekly", 8),
-            self.source("Weekly", 2),
-            self.source("Daily", 2),
-            self.source("Daily", 0),
-            self.source("Off", 30),
-        )
-        self.assertEqual(self.queued(*names), [True, False, True, False, False])
+        for auto_sync, days, is_due in (
+            ("Weekly", 8, True),
+            ("Weekly", 2, False),
+            ("Daily", 2, True),
+            ("Daily", 0, False),
+            ("Off", 30, False),
+        ):
+            with self.subTest(auto_sync=auto_sync, days=days):
+                name = self.source(auto_sync, days)
+                self.assertEqual(self.synced(), name if is_due else None)
+                frappe.db.set_value(SOURCE, name, {"auto_sync": "Off", "status": ""})
+
+    def test_one_source_syncs_at_a_time_the_longest_due_first(self):
+        self.source("Daily", 2)
+        longest = self.source("Weekly", 9)
+        self.assertEqual(self.synced(), longest)
+        with patch(IS_JOB_ENQUEUED, return_value=True):
+            self.assertEqual(self.synced(), longest)
+
+    def test_a_failed_sync_lets_the_others_go_first(self):
+        failed = self.source("Weekly", 9)
+        other = self.source("Daily", 2)
+        self.assertEqual(self.synced(), failed)
+        frappe.get_doc(SOURCE, failed).finish("Failed", error="Blocked")
+        self.assertEqual(self.synced(), other)
+
+    def test_a_crawl_whose_job_is_gone_does_not_hold_up_the_others(self):
+        self.source("Off", 3, status="Crawling", job_id="hd_knowledge_source::x")
+        due = self.source("Weekly", 8)
+        with patch(IS_JOB_ENQUEUED, return_value=False):
+            self.assertEqual(self.synced(), due)
 
     def test_a_source_that_never_synced_waits_a_full_interval(self):
-        fresh = self.source("Weekly", None)
+        self.source("Weekly", None)
+        self.assertIsNone(self.synced())
         old = self.source("Weekly", None)
-        frappe.db.set_value(
-            "HD Knowledge Source",
-            old,
-            "creation",
-            add_days(now_datetime(), -8),
-            update_modified=False,
-        )
-        self.assertEqual(self.queued(fresh, old), [False, True])
+        self.set_unmodified(old, creation=add_days(now_datetime(), -8))
+        self.assertEqual(self.synced(), old)
 
-    def test_a_running_sync_is_left_alone(self):
-        name = self.source(
-            "Daily", 3, status="Crawling", job_id="hd_knowledge_source::x"
+    def synced(self) -> str | None:
+        """The source the hourly job leaves queued."""
+        sync_due_source()
+        return frappe.db.get_value(SOURCE, {"status": "Queued"})
+
+    def source(self, auto_sync: str, days_since_sync: int | None, **values) -> str:
+        url = f"https://example.com/{frappe.generate_hash()}"
+        name = make_knowledge_source(
+            self.category, url, auto_sync=auto_sync, **values
+        ).name
+        synced_on = days_since_sync is not None and add_days(
+            now_datetime(), -days_since_sync
         )
-        with patch(
-            "helpdesk.helpdesk.doctype.hd_knowledge_source.hd_knowledge_source.is_job_enqueued",
-            return_value=True,
-        ):
-            sync_due_sources()
-        self.assertEqual(
-            frappe.db.get_value("HD Knowledge Source", name, "status"), "Crawling"
+        self.set_unmodified(
+            name,
+            last_synced_on=synced_on or None,
+            modified=add_days(now_datetime(), -(days_since_sync or 8)),
         )
+        return name
+
+    def set_unmodified(self, name: str, **values):
+        frappe.db.set_value(SOURCE, name, values, update_modified=False)
