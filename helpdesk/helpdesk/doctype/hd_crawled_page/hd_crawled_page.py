@@ -5,10 +5,10 @@ import hashlib
 
 import frappe
 from frappe.model.document import Document
-from frappe.utils import get_datetime, now_datetime
+from frappe.utils import get_datetime, now_datetime, strip_html
 
 from helpdesk.knowledge_source.page import CrawledPage
-from helpdesk.knowledge_source.scope import normalize_url
+from helpdesk.knowledge_source.scope import is_storable_url, normalize_url
 
 PAGE = "HD Crawled Page"
 GONE = ("not_found",)
@@ -28,7 +28,8 @@ class HDCrawledPage(Document):
 
     def record(self, crawled: CrawledPage):
         """Saves a fresh read of the page, and updates an untouched Draft article from it."""
-        self.final_url = crawled.final_url or crawled.url
+        final_url = crawled.final_url or crawled.url
+        self.final_url = final_url if is_storable_url(final_url) else None
         self.last_crawled_on = now_datetime()
         if crawled.ok:
             self.read_content(crawled)
@@ -46,7 +47,8 @@ class HDCrawledPage(Document):
         self.change_status = self.content_change(crawled.content_hash)
         self.update(
             {
-                "title": crawled.title[: frappe.db.VARCHAR_LEN],
+                # without tags, as closing a cut one makes the title too long
+                "title": strip_html(crawled.title)[: frappe.db.VARCHAR_LEN],
                 "html": crawled.html,
                 "content_hash": crawled.content_hash,
                 "error": None,
@@ -84,7 +86,7 @@ class HDCrawledPage(Document):
         return frappe.get_doc(
             {
                 "doctype": "HD Article",
-                "title": self.title or self.url,
+                "title": self.title or self.url[: frappe.db.VARCHAR_LEN],
                 "content": self.html,
                 "category": category,
                 "status": "Draft",

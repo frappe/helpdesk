@@ -43,12 +43,13 @@ def scalar_values(front_matter: str) -> dict[str, str]:
     """The YAML's scalar values. Lists are dropped: aliases can blow up."""
     try:
         values = yaml.safe_load(front_matter)
-    except (yaml.YAMLError, RecursionError):
+    except Exception:  # odd values raise more than YAMLError: 2024-25-12 a ValueError
         return {}
     if not isinstance(values, dict):
         return {}
     return {
-        key: str(value)
+        # half an emoji, as in "\ud83d", can't be saved
+        key: str(value).encode(errors="ignore").decode()
         for key, value in values.items()
         if isinstance(value, str | int | float | date)
     }

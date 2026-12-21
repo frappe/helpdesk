@@ -15,8 +15,8 @@ ASSET_EXTENSIONS = frozenset(
 )  # fmt: skip
 WEB_SCHEMES = ("http", "https")
 INDEX_FILE = re.compile(r"/index\.(?:html?|php|md)$")
-# What HD Crawled Page has room for.
-MAX_PAGE_URL_LENGTH = 500
+# What the URL fields of HD Knowledge Source and HD Crawled Page have room for.
+MAX_URL_FIELD_LENGTH = 500
 TRACKING_PARAMETERS = re.compile(r"^(?:utm_.*|fbclid|gclid|msclkid|mc_cid|mc_eid)$")
 
 
@@ -32,8 +32,7 @@ class Scope:
         path = urlsplit(normalize_url(url)).path.rstrip("/")
         segments = unquote(parts.path).split("/")
         return (
-            len(url) <= MAX_PAGE_URL_LENGTH
-            and parts.scheme in WEB_SCHEMES
+            is_storable_url(url)
             and bare_host(url) == self.host
             and (path == self.path or path.startswith(f"{self.path}/"))
             and not any(segment in (".", "..") for segment in segments)
@@ -88,6 +87,10 @@ class Robots:
 
     def sitemaps(self) -> list[str]:
         return self.parser.site_maps() or []
+
+
+def is_storable_url(url: str) -> bool:
+    return len(url) <= MAX_URL_FIELD_LENGTH and urlsplit(url).scheme in WEB_SCHEMES
 
 
 def normalize_url(url: str) -> str:

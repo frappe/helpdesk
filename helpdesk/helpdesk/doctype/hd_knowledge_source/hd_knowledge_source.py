@@ -13,7 +13,7 @@ from helpdesk.helpdesk.doctype.hd_crawled_page.hd_crawled_page import HDCrawledP
 from helpdesk.knowledge_source.crawler import WebCrawler, validate_url
 from helpdesk.knowledge_source.limits import CrawlLimits
 from helpdesk.knowledge_source.page import CrawledPage
-from helpdesk.knowledge_source.scope import normalize_url, site_root
+from helpdesk.knowledge_source.scope import is_storable_url, normalize_url, site_root
 from helpdesk.knowledge_source.urls import display_url
 from helpdesk.notifications import notify_sync_failed
 
@@ -236,7 +236,7 @@ class HDKnowledgeSource(Document):
         values = {"pages_crawled": self.pages_crawled + 1}
         if not crawled.ok:
             values["pages_failed"] = self.pages_failed + 1
-        if crawled.icon and not self.favicon:
+        if crawled.icon and is_storable_url(crawled.icon) and not self.favicon:
             values["favicon"] = crawled.icon
         self.db_set(values)
         self.publish_progress(
