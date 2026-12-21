@@ -193,6 +193,44 @@
             "slotName": "prefix"
            }
           }
+         },
+         {
+          "children": [
+           {
+            "componentId": "kb_settings-nav-website-import-label",
+            "componentName": "TextBlock",
+            "componentProps": {
+             "tag": "span",
+             "text": "{{ t('Docs sync') }}"
+            },
+            "componentSlots": {}
+           }
+          ],
+          "componentId": "kb_settings-nav-website-import",
+          "componentName": "SettingsNavItem",
+          "componentProps": {
+           "value": "website-import"
+          },
+          "componentSlots": {
+           "prefix": {
+            "slotContent": [
+             {
+              "classes": [
+               "h-4",
+               "w-4"
+              ],
+              "componentId": "kb_settings-nav-website-import-icon",
+              "componentName": "Icon",
+              "componentProps": {
+               "icon": "lucide-globe"
+              },
+              "componentSlots": {}
+             }
+            ],
+            "slotId": "kb_settings-slot-website-import-prefix",
+            "slotName": "prefix"
+           }
+          }
          }
         ],
         "componentId": "kb_settings-nav-customer-portal",
@@ -1640,6 +1678,32 @@
         ]
        },
        {
+        "blockName": "Docs sync",
+        "children": [
+         {
+          "classes": [
+           "flex-1",
+           "min-h-0"
+          ],
+          "componentId": "kb_settings-website-import",
+          "componentName": "WebsiteImportPanel",
+          "componentProps": {},
+          "componentSlots": {},
+          "isCustomVueComponent": true
+         }
+        ],
+        "classes": [
+         "min-w-0"
+        ],
+        "componentId": "kb_settings-website-import-panel",
+        "componentName": "SettingsPanel",
+        "componentProps": {
+         "value": "website-import"
+        },
+        "componentSlots": {},
+        "visibilityCondition": "{{ canEditSettings }}"
+       },
+       {
         "blockName": "Portal Settings",
         "children": [
          {
@@ -1797,7 +1861,7 @@
  "idx": 0,
  "is_disabled": 0,
  "is_standard": 1,
- "modified": "2026-12-02 12:00:00.000000",
+ "modified": "2026-12-21 16:00:00.000000",
  "modified_by": "Administrator",
  "name": "helpdesk/kb_settings",
  "owner": "Administrator",

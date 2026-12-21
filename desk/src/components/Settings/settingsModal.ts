@@ -37,6 +37,7 @@ import { Avatar } from "frappe-ui";
 import { useAuthStore } from "@/stores/auth";
 import General from "./General/General.vue";
 import KnowledgeBase from "./KnowledgeBase/KnowledgeBase.vue";
+import WebsiteImport from "./WebsiteImport/WebsiteImport.vue";
 import PortalPermissions from "./Customers/PortalPermissions.vue";
 import LucideUserCog from "~icons/lucide/user-cog";
 import LucideBookOpen from "~icons/lucide/book-open";
@@ -241,6 +242,11 @@ export const tabs = computed(() => {
           icon: markRaw(LucideBookOpen),
           component: markRaw(KnowledgeBase),
         },
+        {
+          label: __("Docs sync"),
+          icon: markRaw(LucideGlobe),
+          component: markRaw(WebsiteImport),
+        },
       ],
     },
     {
@@ -320,6 +326,7 @@ type TabName =
   | "General"
   | "Knowledge Base"
   | "Portal Settings"
+  | "Docs sync"
   | "Agents"
   | "Invite Agents"
   | "Teams"
@@ -354,5 +361,10 @@ export const setActiveSettingsTab = (tabName: TabName, then?: () => void) => {
 
 export function openBillingSettings() {
   setActiveSettingsTab("Billing");
+  showSettingsModal.value = true;
+}
+
+export function openDocsSync() {
+  setActiveSettingsTab("Docs sync");
   showSettingsModal.value = true;
 }
