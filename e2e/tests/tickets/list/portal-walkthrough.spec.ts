@@ -151,10 +151,9 @@ test.describe("list", () => {
     await expect(row(page, tickets[1].subject)).toBeVisible();
 
     await page.getByRole("textbox", { name: "Subject" }).fill(`${token} nothing`);
-    await expect(page.getByText("No tickets found")).toBeVisible();
-    await expect(
-      page.getByText("No tickets match the applied filters. Try adjusting or clearing them.")
-    ).toBeVisible();
+    await expect(page.getByText("No matching records")).toBeVisible();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(page.getByRole("textbox", { name: "Subject" })).toHaveValue("");
   });
 
   test("sort flips direction", async ({ page, apiAs }) => {

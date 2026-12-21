@@ -162,9 +162,6 @@ const accessDialog = reactive({
   title: "",
   visibility: null as string | null,
 });
-const hasActiveFilters = computed(
-  () => Object.keys(listViewRef.value?.list?.params?.filters || {}).length > 0
-);
 const generalCategory = createResource({
   url: "helpdesk.api.knowledge_base.get_general_category",
   auto: true,
@@ -184,19 +181,21 @@ const headerOptions = [
   {
     label: __("Article"),
     icon: markRaw(ArticleIcon),
-    onClick: () => {
-      router.push({
-        name: "NewArticle",
-        params: {
-          id: generalCategory.data,
-        },
-        query: {
-          title: "General",
-        },
-      });
-    },
+    onClick: createArticle,
   },
 ];
+
+function createArticle() {
+  router.push({
+    name: "NewArticle",
+    params: {
+      id: generalCategory.data,
+    },
+    query: {
+      title: "General",
+    },
+  });
+}
 
 // General only takes articles and subcategories
 const isNotGeneral = ({ group }) => group.value !== generalCategory.data;
@@ -926,15 +925,10 @@ const options = computed(() => {
       },
     },
     emptyState: {
-      title: "No articles found",
-      icon: h(ArticleIcon, {
-        class: "h-10 w-10",
-      }),
-      description: hasActiveFilters.value
-        ? __(
-            "No articles found for the applied filters. Try adjusting or clearing your filters."
-          )
-        : __("No articles found in the following category."),
+      title: __("No articles found"),
+      icon: ArticleIcon,
+      onCreate: createArticle,
+      documentationLink: "https://docs.frappe.io/helpdesk/knowledge-base",
     },
     rowRoute: {
       name: "Article",
