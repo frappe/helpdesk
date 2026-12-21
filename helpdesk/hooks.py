@@ -75,9 +75,18 @@ website_route_rules = [
         "from_route": "/help/articles/<name>.md",
         "to_route": "help-article-markdown",
     },
+    {
+        "from_route": "/help/sitemap.xml",
+        "to_route": "help-sitemap",
+    },
 ]
 
-page_renderer = ["helpdesk.api.knowledge_base.ArticleMarkdownPage"]
+page_renderer = [
+    "helpdesk.api.knowledge_base.ArticleMarkdownPage",
+    "helpdesk.api.knowledge_base_index.LlmsTextPage",
+    "helpdesk.api.knowledge_base_index.KnowledgeBaseSitemapPage",
+    "helpdesk.api.knowledge_base_index.RobotsTextPage",
+]
 
 # The old customer portal's URLs keep working through these.
 website_redirects = [
