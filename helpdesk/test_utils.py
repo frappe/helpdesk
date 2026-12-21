@@ -985,21 +985,6 @@ def unique_name(prefix: str) -> str:
     return f"{prefix}-{frappe.generate_hash(length=8)}"
 
 
-def get_queries(action) -> list[str]:
-    """The SQL queries `action()` runs, in order."""
-    queries = []
-    run_sql = frappe.db.__class__.sql
-
-    def record_sql(db, *args, **kwargs):
-        result = run_sql(db, *args, **kwargs)
-        queries.append(str(db.last_query))
-        return result
-
-    with patch.object(frappe.db.__class__, "sql", record_sql):
-        action()
-    return queries
-
-
 def unique_email(prefix: str) -> str:
     """A random example.com address starting with `prefix`."""
     return f"{unique_name(prefix)}@example.com"

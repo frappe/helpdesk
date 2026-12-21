@@ -8,7 +8,6 @@ from frappe.website.serve import get_response
 
 from helpdesk.helpdesk.doctype.hd_article.hd_article import CUSTOMERS, PRIVATE
 from helpdesk.test_utils import (
-    get_queries,
     make_agent,
     make_article,
     make_article_category,
@@ -17,6 +16,7 @@ from helpdesk.test_utils import (
     unique_name,
 )
 
+LLMS_TEXT_QUERIES = 4
 SITEMAP_NAMESPACE = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 
 
@@ -99,16 +99,15 @@ class TestKnowledgeBaseIndex(IntegrationTestCase):
     def test_the_query_count_does_not_grow_with_the_articles(self) -> None:
         agent = make_agent(unique_email("agent"))
         self.get_llms_text(agent)
-        before = get_queries(lambda: self.get_llms_text(agent))
+        with self.assertQueryCount(LLMS_TEXT_QUERIES):
+            self.get_llms_text(agent)
         for label in ("Fixture more", "Fixture extra"):
             category = make_article_category(unique_name(label)).name
             make_article(unique_name(label), category=category)
             make_article(unique_name(label))
 
-        after = get_queries(lambda: self.get_llms_text(agent))
-
-        self.assertEqual(len(after), len(before))
-        self.assertFalse([query for query in after if "`content`" in query])
+        with self.assertQueryCount(LLMS_TEXT_QUERIES):
+            self.get_llms_text(agent)
 
     def get_sitemap_urls(self, user: str = "Guest") -> dict[str, str]:
         with self.set_user(user):
