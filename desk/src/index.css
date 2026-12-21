@@ -1,8 +1,5 @@
+/* frappe-ui/style.css carries the @tailwind directives */
 @import "frappe-ui/style.css";
-
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
 
 @layer components {
   .prose-f {
