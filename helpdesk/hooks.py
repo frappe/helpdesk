@@ -79,9 +79,7 @@ website_route_rules = [
 
 page_renderer = [
     "helpdesk.api.knowledge_base.ArticleMarkdownPage",
-    "helpdesk.api.knowledge_base_sitemap.LlmsTextPage",
-    "helpdesk.api.knowledge_base_sitemap.SitemapPage",
-    "helpdesk.api.knowledge_base_sitemap.RobotsTextPage",
+    "helpdesk.api.knowledge_base_sitemap.CrawlerPage",
 ]
 
 # The old customer portal's URLs keep working through these.

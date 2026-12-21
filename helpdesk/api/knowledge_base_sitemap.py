@@ -31,30 +31,26 @@ Sitemap: {sitemap_url}
 """
 
 
-class LlmsTextPage(BaseRenderer):
-    def can_render(self) -> bool:
-        return self.path == "llms.txt"
-
-    def render(self) -> Response:
-        return Response(get_llms_text(), content_type="text/markdown; charset=utf-8")
-
-
-class SitemapPage(BaseRenderer):
-    """The site's /sitemap.xml with the public articles added; the site's own page serves it when there are none."""
+class CrawlerPage(BaseRenderer):
+    """Serves /llms.txt, /sitemap.xml and /robots.txt."""
 
     def can_render(self) -> bool:
-        return self.path == "sitemap.xml" and bool(get_public_articles())
+        # without public articles the site's own sitemap page answers, unchanged
+        if self.path == "sitemap.xml":
+            return bool(get_public_articles())
+        return self.path in get_pages()
 
     def render(self) -> Response:
-        return Response(get_sitemap(), content_type="application/xml; charset=utf-8")
+        get_text, content_type = get_pages()[self.path]
+        return Response(get_text(), content_type=f"{content_type}; charset=utf-8")
 
 
-class RobotsTextPage(BaseRenderer):
-    def can_render(self) -> bool:
-        return self.path == "robots.txt"
-
-    def render(self) -> Response:
-        return Response(get_robots_text(), content_type="text/plain; charset=utf-8")
+def get_pages() -> dict[str, tuple]:
+    return {
+        "llms.txt": (get_llms_text, "text/markdown"),
+        "sitemap.xml": (get_sitemap, "application/xml"),
+        "robots.txt": (get_robots_text, "text/plain"),
+    }
 
 
 def get_llms_text() -> str:
