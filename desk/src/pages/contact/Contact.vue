@@ -269,8 +269,8 @@ const invitationBadge = computed(() => {
 
 const showDeleteDialog = ref(false);
 
-const canWrite = usePermission("Contact", "write", props.id);
-const canDelete = usePermission("Contact", "delete", props.id);
+const canWrite = usePermission("Contact", "write");
+const canDelete = usePermission("Contact", "delete");
 
 const dropdownActions = computed(() => {
   const groups = [];

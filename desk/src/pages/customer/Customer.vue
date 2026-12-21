@@ -166,8 +166,8 @@ const tabs = computed(() => [
 const { doc: customer, handleDelete } = useCustomer(props.id);
 provide(CustomerResourceSymbol, customer);
 
-const canWrite = usePermission("HD Customer", "write", props.id);
-const canDelete = usePermission("HD Customer", "delete", props.id);
+const canWrite = usePermission("HD Customer", "write");
+const canDelete = usePermission("HD Customer", "delete");
 
 const contactFilter = computed(() => {
   const contacts = customer.getContacts.data ?? [];

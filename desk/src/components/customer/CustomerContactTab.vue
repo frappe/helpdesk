@@ -60,7 +60,7 @@ import ContactCard from "./ContactCard.vue";
 import InviteContactDialog from "./InviteContactDialog.vue";
 
 const customer = inject(CustomerResourceSymbol)!;
-const canWrite = usePermission("HD Customer", "write", customer.doc.name);
+const canWrite = usePermission("HD Customer", "write");
 
 const showInviteContact = ref(false);
 

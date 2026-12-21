@@ -102,7 +102,7 @@ const router = useRouter();
 
 const { $dialog } = globalStore();
 const customer = inject(CustomerResourceSymbol)!;
-const canWrite = usePermission("HD Customer", "write", customer.doc.name);
+const canWrite = usePermission("HD Customer", "write");
 
 const ticketCountLabel = computed(() => {
   const count = props.contact.ticket_count;
