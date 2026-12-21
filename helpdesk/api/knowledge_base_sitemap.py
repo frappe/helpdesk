@@ -70,6 +70,7 @@ def get_llms_text() -> str:
 
 
 def get_category_sections() -> list[str]:
+    """One block per category, sorted by category then title: `["\\n## Billing\\n\\n- [Invoices](...)\\n", ...]`."""
     articles = get_public_articles()
     set_category_labels(articles)
     articles.sort(key=attrgetter("category_label", "title"))
@@ -80,17 +81,20 @@ def get_category_sections() -> list[str]:
 
 
 def set_category_labels(articles: list[frappe._dict]) -> None:
+    """Adds the category's display name to each article: `article.category_label = "Billing › Refunds"`."""
     labels = get_category_labels(list({article.category for article in articles}))
     for article in articles:
         article.category_label = labels[article.category]
 
 
 def get_category_section(label: str, articles: Iterable[frappe._dict]) -> str:
+    """A heading and its links: `"\\n## Billing\\n\\n- [Invoices](...)\\n- [Refunds](...)\\n"`."""
     items = "".join(f"{get_markdown_list_item(article)}\n" for article in articles)
     return f"\n## {label}\n\n{items}"
 
 
 def get_markdown_list_item(article: frappe._dict) -> str:
+    """One link line, brackets in the title escaped: `- [Invoices \\[2026\\]](<site>/help/articles/<name>-invoices-2026.md)`."""
     title = article.title.replace("[", "\\[").replace("]", "\\]")
     return f"- [{title}]({get_article_url(article)}.md)"
 
