@@ -22,7 +22,7 @@
     </LayoutHeader>
     <Transition v-bind="FOLD">
       <WebsiteImportCard
-        v-if="websiteImport.current.value"
+        v-if="websiteImport?.current.value"
         :key="websiteImport.current.value.name"
         :current="websiteImport.current.value"
         :phase="websiteImport.phase.value"
@@ -38,6 +38,7 @@
       @row-click="(row) => $router.push(`kb/articles/${row}`)"
     />
     <WebsiteImportDialog
+      v-if="websiteImport"
       v-model="showWebsiteImport"
       :on-start="websiteImport.start"
       :on-sync="websiteImport.sync"
@@ -190,7 +191,10 @@ const generalCategory = createResource({
   cache: ["GeneralCategory"],
 });
 
-const websiteImport = useWebsiteImport(() => listViewRef.value?.reload());
+// only managers may import, stop or sync a website
+const websiteImport = useAuthStore().isManager
+  ? useWebsiteImport(() => listViewRef.value?.reload())
+  : null;
 const showWebsiteImport = ref(false);
 
 const importOption = {
@@ -219,7 +223,7 @@ const headerOptions = computed(() => [
     icon: markRaw(ArticleIcon),
     onClick: createArticle,
   },
-  ...(useAuthStore().isManager ? [importOption] : []),
+  ...(websiteImport ? [importOption] : []),
 ]);
 
 function createArticle() {
