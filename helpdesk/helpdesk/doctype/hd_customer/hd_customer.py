@@ -17,7 +17,13 @@ from helpdesk.integrations.erpnext.utils import (
     sync_related_fields,
     validate_rename_conflict,
 )
-from helpdesk.utils import CUSTOMER_PORTAL_ROOT, agent_only, get_customers, is_agent
+from helpdesk.utils import (
+    CUSTOMER_PORTAL_ROOT,
+    agent_manager_only,
+    agent_only,
+    get_customers,
+    is_agent,
+)
 
 MANAGER_ROLE = "HD Customer Manager"
 CUSTOMER_ROLES = ("HD Customer", MANAGER_ROLE)
@@ -356,10 +362,10 @@ class HDCustomer(Document):
         return result
 
     @frappe.whitelist()
+    @agent_manager_only
     def get_pending_invites(self):
         """Pending helpdesk invitations to this customer: email, inviter, date, roles.
-        Needs write permission on the customer."""
-        self.check_permission("write")
+        Agent managers only."""
         return self.list_pending_invitations()
 
     def list_pending_invitations(self) -> list[dict]:

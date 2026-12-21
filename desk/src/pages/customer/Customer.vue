@@ -127,7 +127,7 @@ import {
   Tabs,
   usePageMeta,
 } from "frappe-ui";
-import { computed, h, markRaw, onMounted, provide, ref, watch } from "vue";
+import { computed, h, markRaw, onMounted, provide, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import LucideGlobe from "~icons/lucide/globe";
 import LucideMail from "~icons/lucide/mail";
@@ -168,12 +168,6 @@ provide(CustomerResourceSymbol, customer);
 
 const canWrite = usePermission("HD Customer", "write", props.id);
 const canDelete = usePermission("HD Customer", "delete", props.id);
-// for the invite dialog, which only agent managers can use
-watch(
-  canWrite,
-  (value) => value && hasPermission() && customer.getPendingInvites.fetch(),
-  { immediate: true }
-);
 
 const contactFilter = computed(() => {
   const contacts = customer.getContacts.data ?? [];
@@ -256,6 +250,9 @@ const customerInfo = computed(() => [
 ]);
 
 onMounted(() => {
+  if (hasPermission()) {
+    customer.getPendingInvites.fetch();
+  }
   customer.getContacts.fetch();
   ticketsListResource.update({
     filters: {
