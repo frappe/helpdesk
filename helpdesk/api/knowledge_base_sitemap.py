@@ -1,4 +1,5 @@
 from collections.abc import Iterable
+from html import unescape
 from itertools import groupby
 from operator import attrgetter
 from urllib.parse import quote
@@ -20,6 +21,7 @@ from helpdesk.helpdesk.doctype.hd_article_category.hd_article_category import (
 from helpdesk.helpdesk.hooks.studio_app import get_brand_name
 
 ARTICLE_FIELDS = ["name", "title", "category", "modified"]
+PUBLIC_CACHE_CONTROL = "public, max-age=300"
 # kb-public stays crawlable: its old article URLs redirect to /help
 DEFAULT_ROBOTS_TEXT = """User-agent: *
 Allow: /
@@ -42,7 +44,10 @@ class CrawlerPage(BaseRenderer):
 
     def render(self) -> Response:
         get_text, content_type = get_pages()[self.path]
-        return Response(get_text(), content_type=f"{content_type}; charset=utf-8")
+        response = Response(get_text(), content_type=f"{content_type}; charset=utf-8")
+        # the same for every reader, so browsers and CDNs may reuse it
+        response.headers["Cache-Control"] = PUBLIC_CACHE_CONTROL
+        return response
 
 
 def get_pages() -> dict[str, tuple]:
@@ -92,7 +97,8 @@ def get_category_section(label: str, articles: Iterable[frappe._dict]) -> str:
 def get_markdown_list_item(article: frappe._dict) -> str:
     """One link line, brackets in the title escaped: `- [Invoices \\[2026\\]](<site>/help/articles/<name>-invoices-2026.md)`."""
     # one line: a line break in a title would start a new Markdown block
-    title = " ".join(article.title.split())
+    # titles are stored HTML-escaped: `&amp;` for `&`
+    title = " ".join(unescape(article.title).split())
     title = title.replace("[", "\\[").replace("]", "\\]")
     return f"- [{title}]({get_article_url(article)}.md)"
 

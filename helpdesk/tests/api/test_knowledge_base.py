@@ -457,6 +457,15 @@ class TestPublicReads(IntegrationTestCase):
         set_request(method="GET", path=f"/help/articles/{name}.md")
         return get_response()
 
+    def test_the_md_heading_is_not_html_escaped(self) -> None:
+        name = self.make_article("Fixture this & that")
+        with self.set_user("Guest"):
+            response = self.get_markdown_page(name)
+
+        self.assertTrue(
+            response.get_data(as_text=True).startswith("# Fixture this & that\n")
+        )
+
     def test_the_md_link_takes_the_title_slug(self) -> None:
         with self.set_user("Guest"):
             response = self.get_markdown_page(f"{self.published}-any-title")

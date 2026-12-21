@@ -95,6 +95,11 @@ class TestKnowledgeBaseCrawlers(IntegrationTestCase):
             [url for url in self.get_sitemap_urls() if "/help/articles/" in url]
         )
 
+    def test_an_ampersand_in_a_title_is_not_html_escaped(self) -> None:
+        self.make_article("Fixture retries & signatures")
+
+        self.assertIn("- [Fixture retries & signatures](", self.get_llms_text())
+
     def test_a_line_break_in_a_title_stays_on_one_line(self) -> None:
         article = self.make_article("Fixture line\n## Fake heading")
 
@@ -122,6 +127,15 @@ class TestKnowledgeBaseCrawlers(IntegrationTestCase):
 
         with self.assertQueryCount(LLMS_TEXT_QUERIES):
             self.get_page("/llms.txt")
+
+    def test_the_pages_may_be_cached_by_browsers_and_cdns(self) -> None:
+        for path in ("/llms.txt", "/sitemap.xml", "/robots.txt"):
+            with self.subTest(path), self.set_user("Guest"):
+                response = self.get_page(path)
+
+                self.assertEqual(
+                    response.headers["Cache-Control"], "public, max-age=300"
+                )
 
     def get_sitemap_urls(self, user: str = "Guest") -> dict[str, str]:
         with self.set_user(user):

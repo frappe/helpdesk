@@ -1,4 +1,5 @@
 from contextlib import suppress
+from html import unescape
 from pathlib import Path
 
 import frappe
@@ -717,7 +718,7 @@ def _get_article_markdown(name: str) -> str:
     """Title as the heading. Guests only when the knowledge base is public."""
     article = _get_viewable_article(name, ["title", "content"])
     body = html2text(expand_relative_urls(article.content or ""), wrap=False)
-    return f"# {article.title}\n\n{body.strip()}\n"
+    return f"# {unescape(article.title)}\n\n{body.strip()}\n"
 
 
 class ArticleMarkdownPage(BaseRenderer):
