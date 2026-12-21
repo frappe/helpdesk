@@ -53,6 +53,8 @@ class WebCrawler:
         self.scope = Scope(
             self.url.rsplit("/", 1)[0] if is_sitemap_url(self.url) else self.url
         )
+        # pages of earlier crawls whose address leads to a page this one had already read
+        self.redirected: list[CrawledPage] = []
         self.stopped_reason: str | None = None
         self.last_request_at = 0.0
         # Redirects to a page already read cost no page, so they get a request budget of their own.
@@ -170,6 +172,8 @@ class WebCrawler:
                 self.follow_page(frontier, page, depth)
                 self.pages_found = frontier.pages_found
                 yield page
+            elif normalize_url(url) in map(normalize_url, self.revisit):
+                self.redirected.append(page)
 
     def read_batch(self, urls: list[str]) -> list[CrawledPage]:
         """The pages of `urls`, fetched at the same time."""

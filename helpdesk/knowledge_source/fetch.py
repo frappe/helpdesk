@@ -6,6 +6,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from email.message import Message
 from functools import cache
+from urllib.parse import urldefrag
 
 import requests
 from urllib3.exceptions import HTTPError, ReadTimeoutError
@@ -126,7 +127,12 @@ class Fetcher:
         content = read_capped(response, deadline, max_bytes)
         charset = known_charset(header.get_content_charset())
         return Download(
-            url, response.url, status, header.get_content_type(), charset, content
+            url,
+            urldefrag(response.url).url,
+            status,
+            header.get_content_type(),
+            charset,
+            content,
         )
 
 

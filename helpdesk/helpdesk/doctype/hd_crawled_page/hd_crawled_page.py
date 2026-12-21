@@ -5,6 +5,7 @@ import hashlib
 
 import frappe
 from frappe.model.document import Document
+from frappe.model.rename_doc import rename_doc
 from frappe.utils import get_datetime, now_datetime, strip_html
 
 from helpdesk.knowledge_source.page import CrawledPage
@@ -16,12 +17,73 @@ GONE = ("not_found",)
 
 class HDCrawledPage(Document):
     @classmethod
-    def for_url(cls, source: str, url: str) -> "HDCrawledPage":
-        """The source's page for `url`, new when the crawl has not seen it before."""
+    def for_crawled(cls, source: str, crawled: CrawledPage) -> "HDCrawledPage":
+        """The source's one page for what was read, new when no crawl has seen it before.
+        A page that moved to another address keeps its record and article, unless the address has an article already.
+        """
+        page = cls.at(source, crawled.address)
+        for earlier in cls.moved_to(source, crawled):
+            if page and page.article:
+                earlier.db_set("change_status", "Removed")
+            elif page or not earlier.is_unmoved(crawled):
+                page = earlier.move(crawled.address, replaced=page)
+            else:
+                page = earlier
+        return page or frappe.new_doc(PAGE, source=source, url=crawled.url)
+
+    @classmethod
+    def at(cls, source: str, url: str) -> "HDCrawledPage | None":
         name = page_name(source, url)
-        if frappe.db.exists(PAGE, name):
-            return frappe.get_doc(PAGE, name)
-        return frappe.new_doc(PAGE, source=source, url=url)
+        return frappe.get_doc(PAGE, name) if frappe.db.exists(PAGE, name) else None
+
+    @classmethod
+    def moved_to(cls, source: str, crawled: CrawledPage) -> list["HDCrawledPage"]:
+        """The pages known by another address that now lead to the one read, those with an article first."""
+        if not crawled.ok:
+            return []
+        rows = frappe.get_all(
+            PAGE,
+            filters={
+                "source": source,
+                "name": ("!=", page_name(source, crawled.address)),
+            },
+            or_filters={
+                "name": page_name(source, crawled.url),
+                "final_url": crawled.address,
+            },
+            fields=["name", "url", "final_url", "article"],
+            order_by="creation asc",
+        )
+        # MariaDB also matches a final_url in another case
+        return [
+            frappe.get_doc(PAGE, row.name)
+            for row in sorted(rows, key=lambda row: not row.article)
+            if crawled.address == row.final_url
+            or normalize_url(crawled.url) == normalize_url(row.url)
+        ]
+
+    def is_unmoved(self, crawled: CrawledPage) -> bool:
+        """Its address redirects to where it did before."""
+        return crawled.url == self.url and crawled.address == self.final_url
+
+    def move(
+        self, address: str, replaced: "HDCrawledPage | None" = None
+    ) -> "HDCrawledPage":
+        """Takes a new address, over from a record without an article. Its own article stays as it is."""
+        if replaced:
+            frappe.db.delete(PAGE, replaced.name)
+        self.name = rename_doc(
+            doc=self,
+            new=page_name(self.source, address),
+            force=True,
+            ignore_permissions=True,
+            show_alert=False,
+            rebuild_search=False,
+        )
+        self.reload()
+        self.url = address
+        self.flags.has_moved = True
+        return self
 
     def autoname(self):
         self.name = page_name(self.source, self.url)
@@ -39,6 +101,7 @@ class HDCrawledPage(Document):
         if (
             self.change_status == "Changed"
             and self.article
+            and not self.flags.has_moved
             and self.is_article_untouched()
         ):
             self.update_article()

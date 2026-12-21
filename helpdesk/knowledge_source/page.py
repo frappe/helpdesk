@@ -42,6 +42,11 @@ class CrawledPage:
     def ok(self) -> bool:
         return self.error is None
 
+    @property
+    def address(self) -> str:
+        """Where the page answers. An unreadable one is still at the address asked for."""
+        return self.final_url if self.ok else self.url
+
     @cached_property
     def content_hash(self) -> str | None:
         """Changes only when the page's main content changes."""

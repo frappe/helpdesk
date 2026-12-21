@@ -34,6 +34,8 @@ class SourceCrawl:
         for page in crawler.crawl():
             self.save_page(page, crawler.pages_found)
             frappe.db.commit()  # nosemgrep: each page is kept if the job dies later
+        for page in crawler.redirected:
+            self.save_redirected_page(page)
         return crawler
 
     def make_crawler(self) -> WebCrawler:
@@ -82,7 +84,7 @@ class SourceCrawl:
         )
 
     def save_page(self, crawled: CrawledPage, pages_found: int):
-        HDCrawledPage.for_url(self.source.name, crawled.url).record(crawled)
+        HDCrawledPage.for_crawled(self.source.name, crawled).record(crawled)
         values = {"pages_crawled": self.source.pages_crawled + 1}
         if not crawled.ok:
             values["pages_failed"] = self.source.pages_failed + 1
@@ -93,6 +95,12 @@ class SourceCrawl:
             pages_found=max(pages_found, self.source.pages_crawled),
             page={"title": crawled.title, "url": crawled.url, "error": crawled.error},
         )
+
+    def save_redirected_page(self, crawled: CrawledPage):
+        """The page it leads to is already saved, so only a move or a failure is news."""
+        page = HDCrawledPage.for_crawled(self.source.name, crawled)
+        if page.flags.has_moved or not crawled.ok:
+            page.record(crawled)
 
     def fail_crawl(self):
         frappe.db.rollback()

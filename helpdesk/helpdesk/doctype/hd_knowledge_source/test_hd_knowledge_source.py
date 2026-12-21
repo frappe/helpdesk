@@ -19,7 +19,11 @@ from helpdesk.helpdesk.doctype.hd_knowledge_source.hd_knowledge_source import (
     run_crawl,
 )
 from helpdesk.knowledge_source.source_crawl import SourceCrawl
-from helpdesk.knowledge_source.tests.fake_site import FakeSite
+from helpdesk.knowledge_source.tests.source_test_case import (
+    GUIDE,
+    HOME,
+    KnowledgeSourceTestCase,
+)
 from helpdesk.notifications import notify_sync_failed as notify
 from helpdesk.patches import set_default_crawl_limits
 from helpdesk.setup.comments import add_notification_types
@@ -29,53 +33,8 @@ from helpdesk.test_utils import (
     make_knowledge_source,
 )
 
-HOME = "https://docs.example.com"
-GUIDE = "https://docs.example.com/guide"
 
-
-class TestKnowledgeSourceSync(IntegrationTestCase):
-    def setUp(self):
-        # a website is imported once, so each test starts without the last one's
-        self.addCleanup(frappe.db.rollback)
-        self.site = FakeSite(self)
-        self.enqueue = self.enterContext(patch("frappe.enqueue"))
-        # the job commits per page; the test's rollback must still undo it
-        self.enterContext(patch.object(frappe.db, "commit"))
-        self.notify = self.enterContext(
-            patch(f"{hd_knowledge_source.__name__}.notify_sync_failed", wraps=notify)
-        )
-        self.site.page(f"{HOME}/", '<a href="/guide">Guide</a>', "Home")
-        self.site.page(GUIDE, "<p>Install it.</p>", "Guide")
-        self.category = make_article_category("Imported").name
-        self.source = make_knowledge_source(self.category)
-
-    def crawl(self) -> dict:
-        run_crawl(self.source.name)
-        self.source.reload()
-        pages = frappe.get_all(
-            "HD Crawled Page", filters={"source": self.source.name}, pluck="name"
-        )
-        return {
-            page.url: page
-            for page in (frappe.get_doc("HD Crawled Page", name) for name in pages)
-        }
-
-    def import_guide(self) -> str:
-        self.crawl()
-        return self.page(GUIDE).article
-
-    def needs_review(self, url: str) -> bool:
-        return next(
-            page.needs_review
-            for page in api.get_pages(self.source.name)
-            if page.url == url
-        )
-
-    def page(self, url: str):
-        return frappe.get_doc(
-            "HD Crawled Page", {"source": self.source.name, "url": url}
-        )
-
+class TestKnowledgeSourceSync(KnowledgeSourceTestCase):
     def test_first_crawl_finds_new_pages(self):
         pages = self.crawl()
         self.assertEqual(
