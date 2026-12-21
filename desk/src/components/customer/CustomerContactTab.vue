@@ -36,7 +36,6 @@
         v-for="contact in customer.getContacts?.data"
         :key="contact.contact_name"
         :contact="contact"
-        :can-write="canWrite"
         @update="customer.getContacts?.reload()"
       />
     </div>
@@ -48,6 +47,7 @@
 </template>
 
 <script setup lang="ts">
+import { usePermission } from "@/composables/permissions";
 import { __ } from "@/translation";
 import { CustomerResourceSymbol } from "@/types";
 import { hasPermission } from "@/utils";
@@ -59,11 +59,8 @@ import { agents } from "../Settings/agents";
 import ContactCard from "./ContactCard.vue";
 import InviteContactDialog from "./InviteContactDialog.vue";
 
-defineProps<{
-  canWrite: boolean;
-}>();
-
 const customer = inject(CustomerResourceSymbol)!;
+const canWrite = usePermission("HD Customer", "write", customer.doc.name);
 
 const showInviteContact = ref(false);
 

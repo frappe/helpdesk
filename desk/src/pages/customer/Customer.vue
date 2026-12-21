@@ -78,10 +78,7 @@
                   :additionalFilter="contactFilter"
                 />
               </div>
-              <CustomerContactTab
-                v-if="tab.label === __('Contacts')"
-                :can-write="canWrite"
-              />
+              <CustomerContactTab v-if="tab.label === __('Contacts')" />
             </div>
           </template>
         </Tabs>
@@ -117,6 +114,7 @@ import TicketHashIcon from "@/components/icons/TicketHashIcon.vue";
 import LayoutHeader from "@/components/LayoutHeader.vue";
 import PageInfo from "@/components/PageInfo.vue";
 import { useCustomer } from "@/composables/customer";
+import { usePermission } from "@/composables/permissions";
 import { useScreenSize } from "@/composables/screen";
 import { __ } from "@/translation";
 import { CustomerResourceSymbol } from "@/types";
@@ -125,7 +123,6 @@ import {
   Badge,
   Breadcrumbs,
   Button,
-  createResource,
   Dropdown,
   Tabs,
   usePageMeta,
@@ -169,15 +166,8 @@ const tabs = computed(() => [
 const { doc: customer, handleDelete } = useCustomer(props.id);
 provide(CustomerResourceSymbol, customer);
 
-const permissions = createResource({
-  url: "frappe.client.get_doc_permissions",
-  params: { doctype: "HD Customer", docname: props.id },
-  auto: true,
-});
-const canWrite = computed(() => Boolean(permissions.data?.permissions?.write));
-const canDelete = computed(() =>
-  Boolean(permissions.data?.permissions?.delete)
-);
+const canWrite = usePermission("HD Customer", "write", props.id);
+const canDelete = usePermission("HD Customer", "delete", props.id);
 // for the invite dialog, which only agent managers can use
 watch(
   canWrite,

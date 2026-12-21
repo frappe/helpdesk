@@ -70,6 +70,7 @@
 </template>
 
 <script setup lang="ts">
+import { usePermission } from "@/composables/permissions";
 import { globalStore } from "@/stores/globalStore";
 import { __ } from "@/translation";
 import { CustomerContact, CustomerResourceSymbol } from "@/types";
@@ -95,13 +96,13 @@ import ModifiedIcon from "../icons/ModifiedIcon.vue";
 
 const props = defineProps<{
   contact: CustomerContact;
-  canWrite: boolean;
 }>();
 const emit = defineEmits(["update"]);
 const router = useRouter();
 
 const { $dialog } = globalStore();
 const customer = inject(CustomerResourceSymbol)!;
+const canWrite = usePermission("HD Customer", "write", customer.doc.name);
 
 const ticketCountLabel = computed(() => {
   const count = props.contact.ticket_count;

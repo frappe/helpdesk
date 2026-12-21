@@ -31,21 +31,14 @@ import LayoutHeader from "@/components/LayoutHeader.vue";
 import ListViewBuilder from "@/components/ListViewBuilder.vue";
 import NewCustomerDialog from "@/components/customer/NewCustomerDialog.vue";
 import { OrganizationsIcon, PhoneIcon } from "@/components/icons";
+import { usePermission } from "@/composables/permissions";
 import { __ } from "@/translation";
-import { Avatar, createResource, usePageMeta } from "frappe-ui";
+import { Avatar, usePageMeta } from "frappe-ui";
 import { computed, h, ref } from "vue";
 
 const isDialogVisible = ref(false);
 
-// an empty docname checks the permission on the doctype
-const createPermission = createResource({
-  url: "frappe.client.has_permission",
-  params: { doctype: "HD Customer", docname: "", perm_type: "create" },
-  auto: true,
-});
-const canCreate = computed(() =>
-  Boolean(createPermission.data?.has_permission)
-);
+const canCreate = usePermission("HD Customer", "create");
 
 // const emptyMessage = "No Customers Found";
 

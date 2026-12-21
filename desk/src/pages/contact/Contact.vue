@@ -133,6 +133,7 @@ import {
   useContactInvite,
   useContactResetPassword,
 } from "@/composables/contact";
+import { usePermission } from "@/composables/permissions";
 import { useSenderBlock } from "@/composables/senderBlock";
 import { useScreenSize } from "@/composables/screen";
 import { __ } from "@/translation";
@@ -142,7 +143,6 @@ import {
   Button,
   Dropdown,
   Tabs,
-  createResource,
   dayjs,
   usePageMeta,
 } from "frappe-ui";
@@ -269,15 +269,8 @@ const invitationBadge = computed(() => {
 
 const showDeleteDialog = ref(false);
 
-const permissions = createResource({
-  url: "frappe.client.get_doc_permissions",
-  params: { doctype: "Contact", docname: props.id },
-  auto: true,
-});
-const canWrite = computed(() => Boolean(permissions.data?.permissions?.write));
-const canDelete = computed(() =>
-  Boolean(permissions.data?.permissions?.delete)
-);
+const canWrite = usePermission("Contact", "write", props.id);
+const canDelete = usePermission("Contact", "delete", props.id);
 
 const dropdownActions = computed(() => {
   const groups = [];
