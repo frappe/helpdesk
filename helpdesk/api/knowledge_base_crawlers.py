@@ -1,4 +1,6 @@
+from collections.abc import Iterable
 from itertools import groupby
+from operator import attrgetter
 from urllib.parse import quote
 
 import frappe
@@ -18,12 +20,15 @@ from helpdesk.utils import can_read_knowledge_base
 
 LLMS_TEXT_PATH = "llms.txt"
 SITEMAP_PATH = "help/sitemap.xml"
+# a route rule maps SITEMAP_PATH here: matching the path itself does not render
 SITEMAP_ENDPOINT = "help-sitemap"
 ROBOTS_PATH = "robots.txt"
 SITEMAP_TEMPLATE = "frappe/www/sitemap.xml"
 ARTICLE_FIELDS = ["name", "title", "category", "modified"]
+# kb-public stays crawlable: its old article URLs redirect to /help
 DEFAULT_ROBOTS_TEXT = """User-agent: *
 Allow: /
+Allow: /helpdesk/kb-public
 Disallow: /helpdesk/
 
 Sitemap: {sitemap_url}
@@ -55,79 +60,75 @@ class RobotsTextPage(BaseRenderer):
         return Response(get_robots_text(), content_type="text/plain; charset=utf-8")
 
 
-def add_llms_text_link(response, request) -> None:
-    """Lets LLMs find the index from any portal page, whose HTML the Studio renderer owns."""
-    if request.path == "/help" or request.path.startswith("/help/"):
-        response.headers.add(
-            "Link",
-            f'<{get_url(f"/{LLMS_TEXT_PATH}")}>; rel="describedby"; type="text/markdown"',
-        )
-
-
 def get_llms_text() -> str:
-    title = f"# {get_brand_name()}\n\n"
+    brand_name = get_brand_name()
+    title = f"# {brand_name}\n\n"
     if not can_read_knowledge_base():
-        return title + _("Sign in at {0} to read the knowledge base.").format(
-            get_url("/login")
-        )
+        sign_in = _("Sign in at {0} to read the knowledge base.")
+        return title + sign_in.format(get_url("/login"))
     summary = _(
         "Help center articles for {0}, built on Frappe Helpdesk. Each link below returns the full article as Markdown."
-    )
-    return f"{title}> {summary.format(get_brand_name())}\n" + "".join(
-        get_category_sections()
-    )
+    ).format(brand_name)
+    return f"{title}> {summary}\n" + "".join(get_category_sections())
 
 
 def get_category_sections() -> list[str]:
     articles = get_readable_articles()
-    if not articles:
-        return []
-    labels = get_category_labels(
-        list({row.category for row in articles if row.category})
-    )
-    other = _("Other")
-    articles.sort(
-        key=lambda row: (not row.category, labels.get(row.category, other), row.title)
-    )
+    set_category_labels(articles)
+    articles.sort(key=attrgetter("category_label", "title"))
     return [
-        f"\n## {label}\n\n" + "".join(f"{get_article_link(row)}\n" for row in rows)
-        for label, rows in groupby(
-            articles, key=lambda row: labels.get(row.category, other)
-        )
+        get_category_section(label, group)
+        for label, group in groupby(articles, key=attrgetter("category_label"))
     ]
 
 
-def get_article_link(article) -> str:
+def set_category_labels(articles: list[frappe._dict]) -> None:
+    labels = get_category_labels(list({article.category for article in articles}))
+    for article in articles:
+        article.category_label = labels[article.category]
+
+
+def get_category_section(label: str, articles: Iterable[frappe._dict]) -> str:
+    items = "".join(f"{get_markdown_list_item(article)}\n" for article in articles)
+    return f"\n## {label}\n\n{items}"
+
+
+def get_markdown_list_item(article: frappe._dict) -> str:
     title = article.title.replace("[", "\\[").replace("]", "\\]")
     return f"- [{title}]({get_url(f'/help/articles/{article.name}.md')})"
 
 
 def get_sitemap() -> str:
-    articles = get_readable_articles() if can_read_knowledge_base() else []
     links = [
-        {"loc": get_portal_url(row), "lastmod": f"{row.modified:%Y-%m-%d}"}
-        for row in articles
+        {"loc": get_article_url(article), "lastmod": f"{article.modified:%Y-%m-%d}"}
+        for article in get_readable_articles()
     ]
-    return frappe.render_template(SITEMAP_TEMPLATE, {"links": links})  # nosemgrep
+    return frappe.render_template(
+        SITEMAP_TEMPLATE, {"links": links}
+    )  # nosemgrep: fixed template path, URLs are quoted
 
 
-def get_portal_url(article) -> str:
+def get_article_url(article: frappe._dict) -> str:
     return get_url(
         quote(f"/help/articles/{article.name}-{cleanup_page_name(article.title)}")
     )
 
 
 def get_robots_text() -> str:
-    return robots.get_context(frappe._dict())[
-        "robots_txt"
-    ] or DEFAULT_ROBOTS_TEXT.format(
+    admin_text = robots.get_context(frappe._dict())["robots_txt"]
+    if admin_text:
+        return admin_text
+    return DEFAULT_ROBOTS_TEXT.format(
         sitemap_url=get_url(f"/{SITEMAP_PATH}"),
         llms_text_url=get_url(f"/{LLMS_TEXT_PATH}"),
     )
 
 
 def get_readable_articles() -> list[frappe._dict]:
-    # make_article_filters limits the rows to what the caller may read
+    if not can_read_knowledge_base():
+        return []
     return frappe.get_all(
-        "HD Article", filters=make_article_filters(), fields=ARTICLE_FIELDS
+        "HD Article",
+        filters=make_article_filters(category=["is", "set"]),
+        fields=ARTICLE_FIELDS,
     )

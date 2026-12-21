@@ -83,12 +83,10 @@ website_route_rules = [
 
 page_renderer = [
     "helpdesk.api.knowledge_base.ArticleMarkdownPage",
-    "helpdesk.api.knowledge_base_index.LlmsTextPage",
-    "helpdesk.api.knowledge_base_index.KnowledgeBaseSitemapPage",
-    "helpdesk.api.knowledge_base_index.RobotsTextPage",
+    "helpdesk.api.knowledge_base_crawlers.LlmsTextPage",
+    "helpdesk.api.knowledge_base_crawlers.KnowledgeBaseSitemapPage",
+    "helpdesk.api.knowledge_base_crawlers.RobotsTextPage",
 ]
-
-after_request = ["helpdesk.api.knowledge_base_index.add_llms_text_link"]
 
 # The old customer portal's URLs keep working through these.
 website_redirects = [

@@ -5,9 +5,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import change_settings
 from frappe.utils import get_url, set_request
 from frappe.website.serve import get_response
-from werkzeug.wrappers import Response
 
-from helpdesk.api.knowledge_base_index import add_llms_text_link
 from helpdesk.helpdesk.doctype.hd_article.hd_article import CUSTOMERS, PRIVATE
 from helpdesk.test_utils import (
     make_agent,
@@ -22,10 +20,10 @@ LLMS_TEXT_QUERIES = 4
 SITEMAP_NAMESPACE = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 
 
-class TestKnowledgeBaseIndex(IntegrationTestCase):
+class TestKnowledgeBaseCrawlers(IntegrationTestCase):
     def setUp(self) -> None:
         self.enterContext(change_settings("HD Settings", public_knowledge_base=1))
-        self.category = make_article_category(unique_name("Fixture Index"))
+        self.category = make_article_category(unique_name("Fixture Crawlers"))
         self.public = self.make_article("Fixture public")
 
     def make_article(self, title: str, status="Published", **values) -> str:
@@ -152,26 +150,9 @@ class TestKnowledgeBaseIndex(IntegrationTestCase):
 
         text = self.get_robots_text()
 
-        self.assertIn("User-agent: *\nAllow: /\nDisallow: /helpdesk/\n", text)
+        self.assertIn("Allow: /helpdesk/kb-public\nDisallow: /helpdesk/\n", text)
         self.assertIn(f"Sitemap: {get_url()}/help/sitemap.xml\n", text)
         self.assertIn(f"{get_url()}/llms.txt", text)
-
-    def test_portal_pages_link_to_llms_text(self) -> None:
-        response = Response()
-
-        add_llms_text_link(response, frappe._dict(path="/help/articles/x.md"))
-
-        self.assertIn(
-            f'<{get_url()}/llms.txt>; rel="describedby"; type="text/markdown"',
-            response.headers["Link"],
-        )
-
-    def test_other_paths_get_no_llms_text_link(self) -> None:
-        response = Response()
-
-        add_llms_text_link(response, frappe._dict(path="/helpdesk"))
-
-        self.assertNotIn("Link", response.headers)
 
     def test_robots_text_an_admin_wrote_is_served_unchanged(self) -> None:
         written = "User-agent: *\nDisallow: /help/ & <private>\n"

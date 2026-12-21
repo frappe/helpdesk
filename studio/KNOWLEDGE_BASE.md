@@ -50,8 +50,7 @@ The `General` category is reserved. It cannot be renamed or deleted.
 `helpdesk/api/knowledge_base.py` has the KB endpoints.
 
 - **Reads** (guests allowed, `GET`): `get_categories`, `get_articles`, `get_featured_articles`, `get_subcategory_articles`, `get_kb_sidebar`, `get_article`, `search_articles`. `/help/articles/<name>.md` serves an article as plain Markdown (`ArticleMarkdownPage`), the link Copy for LLM and Open in Claude/ChatGPT use.
-- **Crawler and LLM routes** (`helpdesk/api/knowledge_base_index.py`, page renderers, never cached): `/llms.txt` lists the articles the caller may read as Markdown links grouped by category; `/help/sitemap.xml` lists their portal URLs with `lastmod`. Both use `make_article_filters()` and list nothing while the knowledge base needs sign-in. `/robots.txt` serves Frappe's value (Website Settings, then `conf.robots_txt`) unchanged, and only when that is empty a default that allows all and names the KB sitemap and `/llms.txt`.
-- **Open in Claude** was not tried live: the harness has no claude.ai session and its site is not public. The likely gap with ChatGPT is that its link adds `hints=search` and Claude's has no such flag, and Claude can only fetch a page the public internet can reach and robots.txt allows.
+- **Crawler and LLM routes** (`helpdesk/api/knowledge_base_crawlers.py`, page renderers, never cached): `/llms.txt` lists the articles the caller may read as Markdown links grouped by category; `/help/sitemap.xml` lists their portal URLs with `lastmod`. Both use `make_article_filters()` and list nothing while the knowledge base needs sign-in. `/robots.txt` serves Frappe's value (Website Settings, then `conf.robots_txt`) unchanged, and only when that is empty a default that blocks the desk (`/helpdesk/`) but not the old `/helpdesk/kb-public` URLs, which redirect to `/help`, and names the KB sitemap and `/llms.txt`.
 - **Guest writes** (`POST`, rate limited): `vote_on_article`, `increment_views`. A guest voter is known by the `hd_visitor` cookie.
 - **Agent only**:
   - Categories: `create_category`, `merge_category`, `delete_category`, `get_category_delete_summary`, `get_category_options`, `get_category_visibility`, `set_category_visibility`, `get_category_access`, `get_general_category`.
@@ -112,7 +111,7 @@ The KB look and feel (banner, pinned categories and articles, header links, foot
 
 ## Tests
 
-- Backend: `helpdesk/tests/api/test_knowledge_base.py` (public reads, customer-only articles, permissions, category access, search), `helpdesk/tests/api/test_knowledge_base_index.py` (`/llms.txt`, KB sitemap, robots.txt), `helpdesk/tests/api/test_article.py`, `helpdesk/tests/test_search.py`, and the DocType tests in `hd_article` and `hd_article_category`.
+- Backend: `helpdesk/tests/api/test_knowledge_base.py` (public reads, customer-only articles, permissions, category access, search), `helpdesk/tests/api/test_knowledge_base_crawlers.py` (`/llms.txt`, KB sitemap, robots.txt), `helpdesk/tests/api/test_article.py`, `helpdesk/tests/test_search.py`, and the DocType tests in `hd_article` and `hd_article_category`.
 - End to end: `e2e/tests/knowledge-base/` has the portal walkthrough and the agent spec. `e2e/helpers/portal.ts` makes categories and articles over REST.
 
 When you add a guest endpoint, add a test that a guest is refused while `public_knowledge_base` is off.
