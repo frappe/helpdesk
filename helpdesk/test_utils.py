@@ -367,6 +367,22 @@ def make_article_category(label: str, **values):
     ).insert()
 
 
+def make_knowledge_source(
+    category: str, url: str = "https://docs.example.com", **values
+):
+    """A source that reads only linked pages, so a test's FakeSite needs no sitemap."""
+    return frappe.get_doc(
+        {
+            "doctype": "HD Knowledge Source",
+            "url": url,
+            "category": category,
+            "sitemap": "Ignore",
+            "page_limit": 10,
+            **values,
+        }
+    ).insert()
+
+
 def make_subcategory(parent: str, label: str = "Sub", **values):
     """A uniquely named Subcategory of `parent`."""
     return make_article_category(

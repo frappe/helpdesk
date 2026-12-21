@@ -1,0 +1,210 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-12-03 15:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "url",
+  "category",
+  "favicon",
+  "column_break_crawl",
+  "status",
+  "stopped_reason",
+  "error",
+  "scope_section",
+  "sitemap",
+  "page_limit",
+  "auto_sync",
+  "column_break_scope",
+  "include_paths",
+  "exclude_paths",
+  "progress_section",
+  "pages_crawled",
+  "pages_failed",
+  "column_break_progress",
+  "last_synced_on",
+  "job_id"
+ ],
+ "fields": [
+  {
+   "fieldname": "url",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Website",
+   "options": "URL",
+   "reqd": 1,
+   "length": 500
+  },
+  {
+   "fieldname": "category",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Category",
+   "options": "HD Article Category",
+   "reqd": 1
+  },
+  {
+   "fieldname": "favicon",
+   "fieldtype": "Data",
+   "label": "Favicon",
+   "options": "URL",
+   "read_only": 1,
+   "length": 500
+  },
+  {
+   "fieldname": "column_break_crawl",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Idle",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Idle\nQueued\nCrawling\nCompleted\nStopped\nFailed",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.status=='Stopped'",
+   "fieldname": "stopped_reason",
+   "fieldtype": "Select",
+   "label": "Stopped reason",
+   "options": "\npage_limit\ntime_limit\ncancelled\nrate_limited\nrobots_blocked\nrobots_too_large",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.status=='Failed'",
+   "fieldname": "error",
+   "fieldtype": "Small Text",
+   "label": "Error",
+   "read_only": 1
+  },
+  {
+   "fieldname": "scope_section",
+   "fieldtype": "Section Break",
+   "label": "What to crawl"
+  },
+  {
+   "default": "Also",
+   "description": "Only: pages in the sitemap. Also: the sitemap and linked pages. Ignore: linked pages only.",
+   "fieldname": "sitemap",
+   "fieldtype": "Select",
+   "label": "Pages",
+   "options": "Only\nAlso\nIgnore"
+  },
+  {
+   "default": "50",
+   "fieldname": "page_limit",
+   "fieldtype": "Int",
+   "label": "Page limit",
+   "non_negative": 1
+  },
+  {
+   "default": "Weekly",
+   "description": "Crawls the site again on its own, so changed pages are flagged.",
+   "fieldname": "auto_sync",
+   "fieldtype": "Select",
+   "label": "Sync automatically",
+   "options": "Off\nDaily\nWeekly"
+  },
+  {
+   "fieldname": "column_break_scope",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "One per line. Use * to match the rest.",
+   "fieldname": "include_paths",
+   "fieldtype": "Small Text",
+   "label": "Include paths"
+  },
+  {
+   "description": "One per line. Use * to match the rest.",
+   "fieldname": "exclude_paths",
+   "fieldtype": "Small Text",
+   "label": "Skip paths"
+  },
+  {
+   "fieldname": "progress_section",
+   "fieldtype": "Section Break",
+   "label": "Progress"
+  },
+  {
+   "fieldname": "pages_crawled",
+   "fieldtype": "Int",
+   "label": "Pages crawled",
+   "read_only": 1
+  },
+  {
+   "fieldname": "pages_failed",
+   "fieldtype": "Int",
+   "label": "Pages failed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_progress",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "last_synced_on",
+   "fieldtype": "Datetime",
+   "label": "Last synced on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "job_id",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Job ID",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-14 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Helpdesk",
+ "name": "HD Knowledge Source",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Agent Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Agent",
+   "share": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "url",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "url"
+}

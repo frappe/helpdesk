@@ -34,6 +34,13 @@
   "footer_copyright",
   "footer_items",
   "social_links",
+  "web_crawl_limits_section",
+  "crawl_max_pages",
+  "crawl_max_minutes",
+  "crawl_max_depth",
+  "column_break_crawl",
+  "crawl_concurrency",
+  "crawl_max_page_size",
   "portal_tab",
   "access_section",
   "prefer_knowledge_base",
@@ -715,12 +722,61 @@
    "default": "0",
    "label": "Allow customer managers to manage their organization",
    "description": "If enabled, customer managers can promote members of their organization to managers, demote them back, remove them, and change the organization's logo."
+  },
+  {
+   "fieldname": "web_crawl_limits_section",
+   "fieldtype": "Section Break",
+   "label": "Web crawl limits"
+  },
+  {
+   "fieldname": "crawl_max_pages",
+   "fieldtype": "Int",
+   "label": "Pages per crawl",
+   "default": "200",
+   "description": "No crawl reads more pages than this.",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "crawl_max_minutes",
+   "fieldtype": "Int",
+   "label": "Minutes per crawl",
+   "default": "30",
+   "description": "A crawl stops after this long.",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "crawl_max_depth",
+   "fieldtype": "Int",
+   "label": "Link depth",
+   "default": "3",
+   "description": "How many clicks away from the start page to follow.",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "column_break_crawl",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "crawl_concurrency",
+   "fieldtype": "Int",
+   "label": "Pages read at once",
+   "default": "4",
+   "description": "More than 5 can trip a site's bot protection.",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "crawl_max_page_size",
+   "fieldtype": "Int",
+   "label": "Largest page (MB)",
+   "default": "5",
+   "description": "Bigger pages are skipped.",
+   "non_negative": 1
   }
  ],
  "grid_page_length": 50,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-18 16:00:00.000000",
+ "modified": "2026-12-21 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
  "name": "HD Settings",
