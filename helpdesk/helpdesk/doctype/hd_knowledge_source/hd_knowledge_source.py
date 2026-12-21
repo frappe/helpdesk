@@ -36,6 +36,7 @@ class HDKnowledgeSource(Document):
         if self.has_value_changed("url"):
             self.url = validate_url(self.url)
             self.validate_not_imported()
+        self.validate_value("page_limit", ">=", 1)
         # raises when the limit is over the HD Settings cap
         CrawlLimits.from_settings(self.page_limit)
 

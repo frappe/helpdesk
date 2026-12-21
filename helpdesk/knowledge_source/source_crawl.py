@@ -138,10 +138,21 @@ class SourceCrawl:
         """Drafts the pages that never were, and shows each draft as it is made."""
         drafts_created = 0
         self.show_drafting(drafts_created)
-        for drafts_created, name in enumerate(self.new_pages(), start=1):
-            frappe.get_doc("HD Crawled Page", name).create_article(self.source.category)
+        for name in self.new_pages():
+            drafts_created += self.draft_page(frappe.get_doc("HD Crawled Page", name))
             self.show_drafting(drafts_created)
         return drafts_created
+
+    def draft_page(self, page: HDCrawledPage) -> bool:
+        """Whether the page became a draft. One that can't fails alone, and the next sync tries it again."""
+        frappe.db.savepoint("draft_page")
+        try:
+            page.create_article(self.source.category)
+        except frappe.ValidationError:
+            frappe.db.rollback(save_point="draft_page")
+            page.fail_draft()
+            return False
+        return True
 
     def show_drafting(self, drafts_created: int):
         self.source.publish_progress(phase="drafting", drafts_created=drafts_created)

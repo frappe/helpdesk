@@ -107,6 +107,10 @@ class HDCrawledPage(Document):
         self.mark_imported()
         return self.article
 
+    def fail_draft(self):
+        self.log_error("Couldn't draft an imported page")
+        self.db_set({"change_status": "Failed", "error": "not_drafted"})
+
     def new_article(self, category: str) -> Document:
         return frappe.get_doc(
             {

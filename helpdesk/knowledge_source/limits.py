@@ -66,7 +66,7 @@ class CrawlLimits:
 
 def at_most(ceiling: int, requested: int | None, label: str) -> int:
     """`requested`, or the settings' `ceiling` when none is asked for. Only a manager can raise the ceiling."""
-    if not requested:
+    if requested is None:
         return ceiling
     if requested > ceiling:
         frappe.throw(

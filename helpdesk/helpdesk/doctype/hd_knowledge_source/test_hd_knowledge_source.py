@@ -13,7 +13,7 @@ from helpdesk.api.knowledge_base import (
     get_general_category,
     merge_category,
 )
-from helpdesk.helpdesk.doctype.hd_knowledge_source import hd_knowledge_source
+from helpdesk.helpdesk.doctype.hd_article.hd_article import HDArticle
 from helpdesk.helpdesk.doctype.hd_knowledge_source.hd_knowledge_source import (
     HDKnowledgeSource,
     run_crawl,
@@ -469,9 +469,32 @@ class TestKnowledgeSourceSync(KnowledgeSourceTestCase):
         self.assertIsNone(self.source.error)
         self.assertIsNone(self.source.last_synced_on)
 
-    def test_page_limit_over_the_settings_cap_is_refused(self):
-        self.source.page_limit = 500
-        self.assertRaises(frappe.ValidationError, self.source.save)
+    def test_page_limit_under_one_or_over_the_settings_cap_is_refused(self):
+        for page_limit in (0, 500):
+            with self.subTest(page_limit=page_limit):
+                self.source.page_limit = page_limit
+                self.assertRaises(frappe.ValidationError, self.source.save)
+
+    def test_a_resumed_job_run_again_at_its_limit_reads_nothing_more(self):
+        self.source.db_set("page_limit", 1)
+        self.crawl()
+        pages = self.crawl(resume=True)
+        self.assertEqual((len(pages), self.source.pages_crawled), (1, 1))
+
+    def test_a_page_that_cannot_be_drafted_does_not_stop_the_others(self):
+        self.site.page(f"{HOME}/bad", "<p>Bad</p>", "Bad")
+        self.site.page(f"{HOME}/", '<a href="/bad">Bad</a><a href="/guide">Guide</a>')
+        with patch.object(HDArticle, "validate", refuse_bad_article):
+            pages = self.crawl()
+        bad = pages[f"{HOME}/bad"]
+        self.assertEqual(
+            (bad.change_status, bad.error, bad.article), ("Failed", "not_drafted", None)
+        )
+        self.assertTrue(pages[GUIDE].article)
+        self.assertEqual(
+            (self.source.status, self.source.drafts_created), ("Completed", 2)
+        )
+        self.assertTrue(self.crawl()[f"{HOME}/bad"].article)
 
     def test_internal_address_is_refused(self):
         self.assertRaises(
@@ -490,6 +513,6 @@ class TestKnowledgeSourceSync(KnowledgeSourceTestCase):
         self.assertTrue(frappe.db.exists("HD Article", article))
 
 
-def run_now(method, **kwargs):
-    if "notification_log" in method:
-        frappe.get_attr(method)(doc=kwargs["doc"], users=kwargs["users"])
+def refuse_bad_article(article):
+    if article.title == "Bad":
+        raise frappe.ValidationError

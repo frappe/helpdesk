@@ -4,10 +4,9 @@ from dataclasses import replace
 from io import BytesIO
 from unittest.mock import patch
 
-import frappe
 from urllib3.response import HTTPResponse
 
-from helpdesk.knowledge_source.limits import KILOBYTE, MEGABYTE, CrawlLimits
+from helpdesk.knowledge_source.limits import KILOBYTE, MEGABYTE, CrawlLimits, at_most
 
 PUBLIC_ADDRESS = "93.184.216.34"
 HTML = "text/html; charset=utf-8"
@@ -59,9 +58,8 @@ class FakeSite:
         )
 
     def from_settings(self, max_pages=None) -> CrawlLimits:
-        if max_pages and max_pages > self.limits.max_pages:
-            raise frappe.ValidationError
-        return replace(self.limits, max_pages=max_pages or self.limits.max_pages)
+        limit = at_most(self.limits.max_pages, max_pages, "Page limit")
+        return replace(self.limits, max_pages=limit)
 
     @contextmanager
     def settings(self, **settings):

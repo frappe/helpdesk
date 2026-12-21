@@ -98,6 +98,7 @@ export function errorText(code?: string): string {
     not_html: __("Not a web page"),
     empty: __("No text on the page"),
     off_scope: __("Redirected off the site"),
+    not_drafted: __("Couldn't turn it into an article"),
   };
   return errors[code || ""] || __("Couldn't read the page");
 }
