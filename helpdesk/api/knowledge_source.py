@@ -76,14 +76,13 @@ def cancel_crawl(source: str):
 @frappe.whitelist()
 @agent_only
 def get_source(source: str) -> dict:
-    """The source with its status, and its pages counted by change status."""
+    """The source with its status and category name."""
     doc = get_source_doc(source, "read")
     doc.reset_if_stuck()
     return {
         **doc.as_dict(no_default_fields=True),
         "name": doc.name,
         "category_name": frappe.db.get_value(CATEGORY, doc.category, "category_name"),
-        "counts": doc.page_counts(),
     }
 
 

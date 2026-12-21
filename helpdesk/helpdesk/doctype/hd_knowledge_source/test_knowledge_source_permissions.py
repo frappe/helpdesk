@@ -34,7 +34,7 @@ class TestKnowledgeSourceAPI(IntegrationTestCase):
 
     def test_an_agent_can_read_but_not_crawl(self):
         frappe.set_user(self.agent)
-        self.assertEqual(api.get_source(self.source)["counts"], {})
+        self.assertEqual(api.get_source(self.source)["name"], self.source)
         self.assertEqual(api.get_pages(self.source), [])
         for call in (
             lambda: api.create_source("https://docs.example.com", "Imported"),

@@ -26,6 +26,7 @@ PROGRESS_FIELDS = (
     "page_limit",
     "pages_crawled",
     "pages_failed",
+    "drafts_created",
     "last_synced_on",
     "favicon",
 )
@@ -166,16 +167,6 @@ class HDKnowledgeSource(Document):
         has_settled = get_datetime(self.modified) < add_to_date(None, minutes=-1)
         return self.is_running and has_settled and not is_job_enqueued(self.job_id)
 
-    def page_counts(self) -> dict[str, int]:
-        """The source's pages, counted by change status."""
-        rows = frappe.get_all(
-            "HD Crawled Page",
-            filters={"source": self.name},
-            fields=["change_status", {"COUNT": "*", "as": "count"}],
-            group_by="change_status",
-        )
-        return {row.change_status: row.count for row in rows}
-
     def finish(
         self,
         status: str,
@@ -183,14 +174,19 @@ class HDKnowledgeSource(Document):
         error: str | None = None,
         drafts_created: int = 0,
     ):
-        values = {"status": status, "stopped_reason": stopped_reason, "error": error}
+        values = {
+            "status": status,
+            "stopped_reason": stopped_reason,
+            "error": error,
+            "drafts_created": drafts_created,
+        }
         if self.pages_crawled > self.pages_failed and not error:
             values["last_synced_on"] = now_datetime()
         if error or stopped_reason == "cancelled":
             # not the few it got to: the pages of earlier syncs are still here
             values["pages_crawled"] = self.kept_pages
         self.db_set(values)
-        self.publish_progress(drafts_created=drafts_created)
+        self.publish_progress()
         if error:
             notify_sync_failed(self)
 

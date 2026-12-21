@@ -23,8 +23,9 @@ export type Source = {
   /** Only in progress updates. */
   pages_found?: number;
   pages_failed: number;
+  /** By the last crawl, once it ended. */
+  drafts_created: number;
   last_synced_on?: string;
-  counts?: Record<string, number>;
 };
 
 export type Page = {

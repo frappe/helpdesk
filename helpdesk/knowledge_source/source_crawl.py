@@ -176,5 +176,6 @@ def unreadable_error(url: str) -> str:
 
 
 def starting_counts(resume: bool) -> dict[str, int]:
-    """A resumed crawl counts on from where it stopped."""
-    return {} if resume else {"pages_crawled": 0, "pages_failed": 0}
+    """A resumed crawl counts its pages on from where it stopped."""
+    pages = {} if resume else {"pages_crawled": 0, "pages_failed": 0}
+    return {"drafts_created": 0, **pages}

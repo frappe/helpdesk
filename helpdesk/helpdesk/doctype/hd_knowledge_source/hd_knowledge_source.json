@@ -22,6 +22,7 @@
   "progress_section",
   "pages_crawled",
   "pages_failed",
+  "drafts_created",
   "column_break_progress",
   "last_synced_on",
   "job_id"
@@ -143,6 +144,12 @@
    "read_only": 1
   },
   {
+   "fieldname": "drafts_created",
+   "fieldtype": "Int",
+   "label": "Drafts created",
+   "read_only": 1
+  },
+  {
    "fieldname": "column_break_progress",
    "fieldtype": "Column Break"
   },
@@ -161,7 +168,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-14 12:00:00.000000",
+ "modified": "2026-12-21 16:10:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
  "name": "HD Knowledge Source",

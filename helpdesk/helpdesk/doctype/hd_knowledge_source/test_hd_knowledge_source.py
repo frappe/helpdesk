@@ -256,7 +256,7 @@ class TestKnowledgeSourceSync(KnowledgeSourceTestCase):
         shown = []
 
         def publish(event, message=None, **kwargs):
-            if event == "helpdesk:knowledge-source" and "drafts_created" in message:
+            if message.get("phase") or message.get("status") == "Completed":
                 shown.append(
                     (
                         message.get("phase") or message["status"],
@@ -284,6 +284,23 @@ class TestKnowledgeSourceSync(KnowledgeSourceTestCase):
                 ("Completed", 2),
             ],
         )
+
+    def test_a_source_tells_how_many_drafts_its_last_crawl_made(self):
+        self.source.db_set("page_limit", 1)
+        self.crawl()
+        self.assertEqual(api.get_source(self.source.name)["drafts_created"], 1)
+
+        # reading on makes more drafts, and counts only those
+        self.source.db_set("page_limit", 10)
+        self.site.page(f"{HOME}/more", "<p>More.</p>", "More")
+        self.site.page(GUIDE, '<a href="/more">More</a>', "Guide")
+        self.source.start_crawl(resume=True)
+        self.assertEqual(self.source.drafts_created, 0)
+        run_crawl(self.source.name, resume=True)
+        self.assertEqual(self.source.reload().drafts_created, 2)
+
+        self.crawl()
+        self.assertEqual(self.source.drafts_created, 0)
 
     def test_progress_counts_the_pages_past_the_limit(self):
         self.source.db_set("page_limit", 1)

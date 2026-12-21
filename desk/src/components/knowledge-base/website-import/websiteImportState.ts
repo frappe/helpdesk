@@ -17,9 +17,8 @@ export type ReadPage = { title: string; url: string; error?: string };
 export type WebsiteImport = Partial<Source> & {
   name: string;
   phase?: "drafting";
-  drafts_created?: number;
   /** What was already done when this import read on from a limit. */
-  before?: { pages: number; failed: number; drafts: number };
+  before?: { pages: number; failed: number };
   pages: ReadPage[];
 };
 
@@ -80,7 +79,7 @@ export function useWebsiteImport(onEnd: () => void) {
     receive({
       name: asked.name,
       phase: asked.phase,
-      ...sourceProgress(source, asked.before),
+      ...sourceProgress(source),
     });
   }
 
@@ -135,25 +134,18 @@ function nextRun(last: ImportedSite, resume: boolean): WebsiteImport {
 
 /** The server counts on from the pages already read, so the new ones start at `before`. */
 function readingOn(last: Partial<WebsiteImport>): Partial<WebsiteImport> {
-  const { pages_crawled = 0, pages_failed = 0, drafts_created = 0 } = last;
+  const { pages_crawled = 0, pages_failed = 0 } = last;
   return {
     pages_crawled,
     pages_failed,
-    before: {
-      pages: pages_crawled,
-      failed: pages_failed,
-      drafts: (last.before?.drafts ?? 0) + drafts_created,
-    },
+    before: { pages: pages_crawled, failed: pages_failed },
   };
 }
 
-/** What a source itself tells of its import; a first import drafts every new page. */
-function sourceProgress(
-  source: Source,
-  before: WebsiteImport["before"]
-): Partial<WebsiteImport> {
+/** What a source itself tells of its import. It stores its drafts only once the crawl ended. */
+function sourceProgress(source: Source): Partial<WebsiteImport> {
   const { status, stopped_reason, error, page_limit } = source;
-  const { pages_crawled, pages_failed } = source;
+  const { pages_crawled, pages_failed, drafts_created } = source;
   const progress = {
     status,
     stopped_reason,
@@ -162,9 +154,7 @@ function sourceProgress(
     pages_crawled,
     pages_failed,
   };
-  if (RUNNING.includes(status)) return progress;
-  const drafts = source.counts?.New ?? 0;
-  return { ...progress, drafts_created: drafts - (before?.drafts ?? 0) };
+  return RUNNING.includes(status) ? progress : { ...progress, drafts_created };
 }
 
 async function runningImport(): Promise<WebsiteImport | null> {
