@@ -4,7 +4,7 @@ import frappe
 from frappe.desk.search import search_link, search_widget
 from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import change_settings
-from frappe.utils import set_request
+from frappe.utils import get_url, set_request
 from frappe.website.serve import get_response
 from redis.exceptions import ResponseError
 
@@ -463,6 +463,10 @@ class TestPublicReads(IntegrationTestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.mimetype, "text/markdown")
+        self.assertEqual(
+            response.headers["Link"],
+            f'<{get_url()}/help/articles/{self.published}-fixture-published>; rel="canonical"',
+        )
 
     def test_the_md_link_serves_the_article_as_markdown(self) -> None:
         with self.set_user("Guest"):

@@ -1,3 +1,4 @@
+from unittest.mock import patch
 from xml.etree import ElementTree
 
 import frappe
@@ -7,12 +8,12 @@ from frappe.utils import get_url, set_request
 from frappe.website.serve import get_response
 from frappe.website.utils import cleanup_page_name
 
+from helpdesk.api.knowledge_base_sitemap import get_public_articles
 from helpdesk.helpdesk.doctype.hd_article.hd_article import CUSTOMERS, PRIVATE
 from helpdesk.test_utils import (
     make_agent,
     make_article,
     make_article_category,
-    make_contact,
     unique_email,
     unique_name,
 )
@@ -26,6 +27,7 @@ class TestKnowledgeBaseCrawlers(IntegrationTestCase):
         self.enterContext(change_settings("HD Settings", public_knowledge_base=1))
         self.category = make_article_category(unique_name("Fixture Crawlers"))
         self.public = self.make_article("Fixture public")
+        get_public_articles.clear_cache()
 
     def make_article(self, title: str, status="Published", **values) -> str:
         return make_article(title, status, category=self.category.name, **values)
@@ -56,38 +58,32 @@ class TestKnowledgeBaseCrawlers(IntegrationTestCase):
             text,
         )
 
-    def test_customers_also_read_customer_articles(self) -> None:
+    def test_signed_in_readers_get_the_guest_list(self) -> None:
         customers_only = self.make_article("Fixture customers", visibility=CUSTOMERS)
-        customer = make_contact()["user"]
-
-        self.assertNotIn(customers_only, self.get_llms_text())
-        self.assertIn(customers_only, self.get_llms_text(customer))
-
-    def test_agents_read_every_published_article(self) -> None:
         private = self.make_article("Fixture private", visibility=PRIVATE)
-        agent = make_agent(unique_email("agent"))
 
-        self.assertNotIn(private, self.get_llms_text(make_contact()["user"]))
-        self.assertIn(private, self.get_llms_text(agent))
+        text = self.get_llms_text(make_agent(unique_email("agent")))
+
+        self.assertIn(self.public, text)
+        self.assertNotIn(customers_only, text)
+        self.assertNotIn(private, text)
 
     def test_drafts_and_archived_articles_never_appear(self) -> None:
         draft = self.make_article("Fixture draft", "Draft")
         archived = self.make_article("Fixture archived", "Archived")
-        agent = make_agent(unique_email("agent"))
 
-        text = self.get_llms_text(agent)
+        text = self.get_llms_text()
 
         self.assertNotIn(draft, text)
         self.assertNotIn(archived, text)
 
-    def test_publishing_and_unpublishing_show_on_the_next_request(self) -> None:
-        article = frappe.get_doc("HD Article", self.public)
+    def test_unpublishing_shows_once_the_cached_list_expires(self) -> None:
         self.get_llms_text()
 
-        article.db_set("status", "Draft")
-        self.assertNotIn(self.public, self.get_llms_text())
-        article.db_set("status", "Published")
+        frappe.db.set_value("HD Article", self.public, "status", "Draft")
         self.assertIn(self.public, self.get_llms_text())
+        get_public_articles.clear_cache()
+        self.assertNotIn(self.public, self.get_llms_text())
 
     def test_a_private_knowledge_base_lists_nothing_for_guests(self) -> None:
         self.enterContext(change_settings("HD Settings", public_knowledge_base=0))
@@ -99,21 +95,18 @@ class TestKnowledgeBaseCrawlers(IntegrationTestCase):
         self.assertNotIn("](", text)
 
     def test_the_query_count_does_not_grow_with_the_articles(self) -> None:
-        self.enterContext(self.set_user(make_agent(unique_email("agent"))))
         self.get_page("/llms.txt")
-        with self.assertQueryCount(LLMS_TEXT_QUERIES):
-            self.get_page("/llms.txt")
         for label in ("Fixture more", "Fixture extra"):
             category = make_article_category(unique_name(label)).name
             make_article(unique_name(label), category=category)
-            make_article(unique_name(label))
+        get_public_articles.clear_cache()
 
         with self.assertQueryCount(LLMS_TEXT_QUERIES):
             self.get_page("/llms.txt")
 
     def get_sitemap_urls(self, user: str = "Guest") -> dict[str, str]:
         with self.set_user(user):
-            response = self.get_page("/help/sitemap.xml")
+            response = self.get_page("/sitemap.xml")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.mimetype, "application/xml")
         root = ElementTree.fromstring(response.get_data())
@@ -135,10 +128,23 @@ class TestKnowledgeBaseCrawlers(IntegrationTestCase):
         self.assertEqual(urls[public_url], f"{modified:%Y-%m-%d}")
         self.assertFalse([url for url in urls if customers_only in url or draft in url])
 
-    def test_the_sitemap_is_empty_on_a_private_knowledge_base(self) -> None:
+    def test_the_sitemap_lists_no_articles_on_a_private_knowledge_base(self) -> None:
         self.enterContext(change_settings("HD Settings", public_knowledge_base=0))
+        get_public_articles.clear_cache()
 
-        self.assertEqual(self.get_sitemap_urls(), {})
+        self.assertFalse(
+            [url for url in self.get_sitemap_urls() if "/help/articles/" in url]
+        )
+
+    def test_the_sitemap_keeps_the_links_of_the_site(self) -> None:
+        website_link = {"loc": f"{get_url()}/about", "lastmod": "2026-01-01"}
+        with patch(
+            "helpdesk.api.knowledge_base_sitemap.get_website_links",
+            return_value=[website_link],
+        ):
+            urls = self.get_sitemap_urls()
+
+        self.assertEqual(urls[website_link["loc"]], "2026-01-01")
 
     def get_robots_text(self) -> str:
         with self.set_user("Guest"):
@@ -153,7 +159,7 @@ class TestKnowledgeBaseCrawlers(IntegrationTestCase):
         text = self.get_robots_text()
 
         self.assertIn("Allow: /helpdesk/kb-public\nDisallow: /helpdesk/\n", text)
-        self.assertIn(f"Sitemap: {get_url()}/help/sitemap.xml\n", text)
+        self.assertIn(f"Sitemap: {get_url()}/sitemap.xml\n", text)
         self.assertIn(f"{get_url()}/llms.txt", text)
 
     def test_robots_text_an_admin_wrote_is_served_unchanged(self) -> None:

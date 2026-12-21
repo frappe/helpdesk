@@ -6,7 +6,9 @@ from urllib.parse import quote
 import frappe
 from frappe import _
 from frappe.utils import get_url
+from frappe.utils.caching import redis_cache
 from frappe.website.page_renderers.base_renderer import BaseRenderer
+from frappe.website.page_renderers.template_page import TemplatePage
 from frappe.website.utils import cleanup_page_name
 from frappe.www import robots
 from werkzeug.wrappers import Response
@@ -16,14 +18,7 @@ from helpdesk.helpdesk.doctype.hd_article_category.hd_article_category import (
     get_category_labels,
 )
 from helpdesk.helpdesk.hooks.studio_app import get_brand_name
-from helpdesk.utils import can_read_knowledge_base
 
-LLMS_TEXT_PATH = "llms.txt"
-SITEMAP_PATH = "help/sitemap.xml"
-# a route rule maps SITEMAP_PATH here: matching the path itself does not render
-SITEMAP_ENDPOINT = "help-sitemap"
-ROBOTS_PATH = "robots.txt"
-SITEMAP_TEMPLATE = "frappe/www/sitemap.xml"
 ARTICLE_FIELDS = ["name", "title", "category", "modified"]
 # kb-public stays crawlable: its old article URLs redirect to /help
 DEFAULT_ROBOTS_TEXT = """User-agent: *
@@ -38,15 +33,17 @@ Sitemap: {sitemap_url}
 
 class LlmsTextPage(BaseRenderer):
     def can_render(self) -> bool:
-        return self.path == LLMS_TEXT_PATH
+        return self.path == "llms.txt"
 
     def render(self) -> Response:
         return Response(get_llms_text(), content_type="text/markdown; charset=utf-8")
 
 
-class KnowledgeBaseSitemapPage(BaseRenderer):
+class SitemapPage(BaseRenderer):
+    """The site's /sitemap.xml with the public articles added; the site's own page serves it when there are none."""
+
     def can_render(self) -> bool:
-        return self.path == SITEMAP_ENDPOINT
+        return self.path == "sitemap.xml" and bool(get_public_articles())
 
     def render(self) -> Response:
         return Response(get_sitemap(), content_type="application/xml; charset=utf-8")
@@ -54,7 +51,7 @@ class KnowledgeBaseSitemapPage(BaseRenderer):
 
 class RobotsTextPage(BaseRenderer):
     def can_render(self) -> bool:
-        return self.path == ROBOTS_PATH
+        return self.path == "robots.txt"
 
     def render(self) -> Response:
         return Response(get_robots_text(), content_type="text/plain; charset=utf-8")
@@ -63,7 +60,7 @@ class RobotsTextPage(BaseRenderer):
 def get_llms_text() -> str:
     brand_name = get_brand_name()
     title = f"# {brand_name}\n\n"
-    if not can_read_knowledge_base():
+    if not is_knowledge_base_public():
         sign_in = _("Sign in at {0} to read the knowledge base.")
         return title + sign_in.format(get_url("/login"))
     summary = _(
@@ -73,7 +70,7 @@ def get_llms_text() -> str:
 
 
 def get_category_sections() -> list[str]:
-    articles = get_readable_articles()
+    articles = get_public_articles()
     set_category_labels(articles)
     articles.sort(key=attrgetter("category_label", "title"))
     return [
@@ -99,13 +96,22 @@ def get_markdown_list_item(article: frappe._dict) -> str:
 
 
 def get_sitemap() -> str:
-    links = [
+    article_links = [
         {"loc": get_article_url(article), "lastmod": f"{article.modified:%Y-%m-%d}"}
-        for article in get_readable_articles()
+        for article in get_public_articles()
     ]
     return frappe.render_template(
-        SITEMAP_TEMPLATE, {"links": links}
-    )  # nosemgrep: fixed template path, URLs are quoted
+        "frappe/www/sitemap.xml", {"links": get_website_links() + article_links}
+    )  # nosemgrep: fixed template path, article URLs are quoted
+
+
+def get_website_links() -> list[dict]:
+    """What /sitemap.xml lists without Helpdesk: Frappe's page, or an app's override of it."""
+    page = TemplatePage("sitemap.xml")
+    if not page.can_render():
+        return []
+    page.set_pymodule()
+    return frappe.get_module(page.pymodule_name).get_context(frappe._dict())["links"]
 
 
 def get_article_url(article: frappe._dict) -> str:
@@ -119,16 +125,22 @@ def get_robots_text() -> str:
     if admin_text:
         return admin_text
     return DEFAULT_ROBOTS_TEXT.format(
-        sitemap_url=get_url(f"/{SITEMAP_PATH}"),
-        llms_text_url=get_url(f"/{LLMS_TEXT_PATH}"),
+        sitemap_url=get_url("/sitemap.xml"),
+        llms_text_url=get_url("/llms.txt"),
     )
 
 
-def get_readable_articles() -> list[frappe._dict]:
-    if not can_read_knowledge_base():
+@redis_cache(ttl=5 * 60)
+def get_public_articles() -> list[frappe._dict]:
+    """What a guest may read: crawlers never sign in, so one cached list serves everyone."""
+    if not is_knowledge_base_public():
         return []
     return frappe.get_all(
         "HD Article",
-        filters=make_article_filters(category=["is", "set"]),
+        filters=make_article_filters("Guest", category=["is", "set"]),
         fields=ARTICLE_FIELDS,
     )
+
+
+def is_knowledge_base_public() -> bool:
+    return bool(frappe.db.get_single_value("HD Settings", "public_knowledge_base"))

@@ -75,16 +75,12 @@ website_route_rules = [
         "from_route": "/help/articles/<name>.md",
         "to_route": "help-article-markdown",
     },
-    {
-        "from_route": "/help/sitemap.xml",
-        "to_route": "help-sitemap",
-    },
 ]
 
 page_renderer = [
     "helpdesk.api.knowledge_base.ArticleMarkdownPage",
     "helpdesk.api.knowledge_base_sitemap.LlmsTextPage",
-    "helpdesk.api.knowledge_base_sitemap.KnowledgeBaseSitemapPage",
+    "helpdesk.api.knowledge_base_sitemap.SitemapPage",
     "helpdesk.api.knowledge_base_sitemap.RobotsTextPage",
 ]
 
