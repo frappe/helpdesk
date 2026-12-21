@@ -8,7 +8,6 @@ from frappe import _
 from frappe.utils import get_url
 from frappe.utils.caching import redis_cache
 from frappe.website.page_renderers.base_renderer import BaseRenderer
-from frappe.website.page_renderers.template_page import TemplatePage
 from frappe.website.utils import cleanup_page_name
 from frappe.www import robots
 from werkzeug.wrappers import Response
@@ -26,7 +25,7 @@ Allow: /
 Allow: /helpdesk/kb-public
 Disallow: /helpdesk/
 
-Sitemap: {sitemap_url}
+{sitemap_line}
 # An index of the knowledge base for LLMs: {llms_text_url}
 """
 
@@ -40,10 +39,9 @@ class LlmsTextPage(BaseRenderer):
 
 
 class SitemapPage(BaseRenderer):
-    """The site's /sitemap.xml with the public articles added; the site's own page serves it when there are none."""
-
     def can_render(self) -> bool:
-        return self.path == "sitemap.xml" and bool(get_public_articles())
+        # a route rule maps /help/sitemap.xml here: matching that path does not render
+        return self.path == "help-sitemap"
 
     def render(self) -> Response:
         return Response(get_sitemap(), content_type="application/xml; charset=utf-8")
@@ -96,22 +94,13 @@ def get_markdown_list_item(article: frappe._dict) -> str:
 
 
 def get_sitemap() -> str:
-    article_links = [
+    links = [
         {"loc": get_article_url(article), "lastmod": f"{article.modified:%Y-%m-%d}"}
         for article in get_public_articles()
     ]
     return frappe.render_template(
-        "frappe/www/sitemap.xml", {"links": get_website_links() + article_links}
-    )  # nosemgrep: fixed template path, article URLs are quoted
-
-
-def get_website_links() -> list[dict]:
-    """What /sitemap.xml lists without Helpdesk: Frappe's page, or an app's override of it."""
-    page = TemplatePage("sitemap.xml")
-    if not page.can_render():
-        return []
-    page.set_pymodule()
-    return frappe.get_module(page.pymodule_name).get_context(frappe._dict())["links"]
+        "frappe/www/sitemap.xml", {"links": links}
+    )  # nosemgrep: fixed template path, URLs are quoted
 
 
 def get_article_url(article: frappe._dict) -> str:
@@ -121,13 +110,16 @@ def get_article_url(article: frappe._dict) -> str:
 
 
 def get_robots_text() -> str:
+    """Crawlers only find /help/sitemap.xml through its line here, so robots.txt an admin wrote gains it too."""
+    sitemap_line = f"Sitemap: {get_url('/help/sitemap.xml')}"
     admin_text = robots.get_context(frappe._dict())["robots_txt"]
-    if admin_text:
+    if not admin_text:
+        return DEFAULT_ROBOTS_TEXT.format(
+            sitemap_line=sitemap_line, llms_text_url=get_url("/llms.txt")
+        )
+    if sitemap_line in admin_text:
         return admin_text
-    return DEFAULT_ROBOTS_TEXT.format(
-        sitemap_url=get_url("/sitemap.xml"),
-        llms_text_url=get_url("/llms.txt"),
-    )
+    return f"{admin_text.rstrip()}\n\n{sitemap_line}\n"
 
 
 @redis_cache(ttl=5 * 60)
