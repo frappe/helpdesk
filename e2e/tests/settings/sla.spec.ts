@@ -171,6 +171,8 @@ test("a holiday list gets a recurring weekend and its holidays are edited", asyn
   await editRecurring.getByRole("checkbox", { name: "Every week", exact: true }).uncheck();
   await editRecurring.getByRole("checkbox", { name: "Every first week" }).check();
   await editRecurring.getByRole("button", { name: "Update Holiday" }).click();
+  // the closing dialog still holds a "Saturday" for the length of its exit animation
+  await expect(editRecurring).toBeHidden();
   await expect(recurringRow(dialog, "Saturday")).toContainText("Every first");
   await expect(dialog.getByText("There are in total 13 holidays")).toBeVisible();
 
