@@ -63,6 +63,7 @@ const sources = createListResource({
 useSourceProgress(props.socket, (update) => {
   const row = sources.data?.find((source) => source.name === update.name);
   if (row) Object.assign(row, update);
+  else sources.reload();
 });
 
 function showList() {

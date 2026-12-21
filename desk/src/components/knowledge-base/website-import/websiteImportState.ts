@@ -83,41 +83,45 @@ export function useWebsiteImport(onEnd: () => void) {
     });
   }
 
-  async function start(url: string, categoryName: string) {
-    const name = await call(`${API}.create_source`, {
-      url,
-      category_name: categoryName,
-    });
-    current.value = {
-      name,
-      url,
-      category_name: categoryName,
-      status: "Queued",
-      pages: [],
-    };
-  }
-
-  /** Reads the site again, or with `resume` goes on where the import stopped. */
-  async function sync(resume: boolean, last: ImportedSite = current.value!) {
-    await call(`${API}.start_crawl`, { source: last.name, resume });
-    current.value = nextRun(last, resume);
-  }
-
   async function raiseLimit(limit: number) {
     await setValues(SOURCE, current.value!.name, { page_limit: limit });
-    await sync(true);
+    await syncImport(true);
   }
 
   return {
     current,
     phase,
     isRunning,
-    start,
-    sync,
+    start: startImport,
+    sync: syncImport,
     raiseLimit,
     stop: () => call(`${API}.cancel_crawl`, { source: current.value?.name }),
     dismiss: () => (current.value = null),
   };
+}
+
+/** Creates the source and reads it. The knowledge base page follows the import started last. */
+export async function startImport(url: string, categoryName: string) {
+  const name = await call(`${API}.create_source`, {
+    url,
+    category_name: categoryName,
+  });
+  current.value = {
+    name,
+    url,
+    category_name: categoryName,
+    status: "Queued",
+    pages: [],
+  };
+}
+
+/** Reads the site again, or with `resume` goes on where the import stopped. */
+export async function syncImport(
+  resume: boolean,
+  last: ImportedSite = current.value!
+) {
+  await call(`${API}.start_crawl`, { source: last.name, resume });
+  current.value = nextRun(last, resume);
 }
 
 /** The same site, about to be read again, or on from where it stopped with `resume`. */

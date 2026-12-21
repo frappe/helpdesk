@@ -118,6 +118,8 @@ export type WebsiteImportHost = {
   openArticle: (name: string) => void;
   /** Told when the settings form gains or loses unsaved changes. */
   onDirty?: (isDirty: boolean) => void;
+  /** Starts a new import, where the app can. */
+  onNew?: () => void;
 };
 
 const HOST: InjectionKey<WebsiteImportHost> = Symbol("websiteImportHost");

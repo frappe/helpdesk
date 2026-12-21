@@ -8,7 +8,16 @@
           'Sites you\'ve imported. Open one to change its settings, or sync it from its menu.'
         )
       "
-    />
+    >
+      <template v-if="importHost.onNew" #actions>
+        <Button
+          variant="solid"
+          icon-left="lucide-plus"
+          :label="__('New')"
+          @click="importHost.onNew"
+        />
+      </template>
+    </SettingsHeader>
     <div
       v-if="!sources.data"
       class="flex flex-1 items-center justify-center pb-16"
@@ -28,9 +37,11 @@
       </p>
       <p class="mt-1.5 max-w-80 text-p-base text-ink-gray-6">
         {{
-          __(
-            "Start one from the Knowledge Base page in the agent app: choose Create, then From a website."
-          )
+          importHost.onNew
+            ? __("Choose New to turn your docs site into draft articles.")
+            : __(
+                "Start one from the Knowledge Base page in the agent app: choose Create, then From a website."
+              )
         }}
       </p>
     </div>
@@ -102,6 +113,7 @@ import { __ } from "../../translation";
 import { ConfirmDelete, runAction, timeAgo } from "../../utils";
 import {
   Avatar,
+  Button,
   call,
   LoadingIndicator,
   SettingsBody,
@@ -118,6 +130,7 @@ import {
   RUNNING,
   SOURCE,
   type Source,
+  useWebsiteImportHost,
 } from "./websiteImport";
 
 const props = defineProps<{ sources: any }>();
@@ -126,6 +139,7 @@ const emit = defineEmits<{
   edit: [source: Source];
 }>();
 
+const importHost = useWebsiteImportHost();
 const isConfirmingDelete = ref(false);
 const isStarting = ref(false);
 
