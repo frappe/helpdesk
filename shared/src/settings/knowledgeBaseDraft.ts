@@ -19,7 +19,7 @@ import {
   CUSTOMER_PORTAL_ROOT,
   getErrorMessage,
   linkError,
-  saveToggle,
+  saveSetting,
 } from "../utils";
 
 type Draft = Required<KnowledgeBasePreview>;
@@ -353,7 +353,7 @@ function createDraft() {
 
   // Saves at once, bypassing the draft.
   function setToggle(fieldname: string, value: boolean) {
-    saveToggle(settings, fieldname, value);
+    saveSetting(settings, fieldname, value);
   }
 
   function discard() {

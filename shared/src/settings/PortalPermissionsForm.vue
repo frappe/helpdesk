@@ -54,7 +54,7 @@ import {
 } from "frappe-ui";
 import { computed } from "vue";
 import SettingsFormSkeleton from "./SettingsFormSkeleton.vue";
-import { saveToggle } from "../utils";
+import { saveSetting } from "../utils";
 
 // The portal mounts all panels at once; re-creating a cached doc refetches.
 const hdSettings =
@@ -150,6 +150,6 @@ const sections = computed(() => [
 ]);
 
 function save(toggle, value: boolean) {
-  saveToggle(toggle.settings, toggle.fieldname, value);
+  saveSetting(toggle.settings, toggle.fieldname, value);
 }
 </script>

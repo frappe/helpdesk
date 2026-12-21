@@ -13,7 +13,7 @@
         type="number"
         :model-value="settings.doc?.[limit.fieldname]"
         :aria-label="limit.label"
-        @change="(event) => save(limit.fieldname, event.target.value)"
+        @change="(event) => save(limit.fieldname, event.target)"
       />
     </div>
   </SettingsRow>
@@ -21,6 +21,7 @@
 
 <script setup lang="ts">
 import { __ } from "../../translation";
+import { saveSetting } from "../../utils";
 import { useKnowledgeBaseDraft } from "../knowledgeBaseDraft";
 import { SettingsRow, TextInput, toast } from "frappe-ui";
 import { computed } from "vue";
@@ -56,15 +57,13 @@ const limits = computed(() => [
   },
 ]);
 
-function save(fieldname: string, value: string) {
-  const number = Number(value);
+function save(fieldname: string, input: HTMLInputElement) {
+  const number = Number(input.value);
   if (!Number.isInteger(number) || number < 1) {
     toast.error(__("Enter a whole number of at least 1"));
     return;
   }
-  settings.setValue.submit(
-    { [fieldname]: number },
-    { onSuccess: () => toast.success(__("Settings updated")) }
-  );
+  if (!saveSetting(settings, fieldname, number))
+    input.value = settings.doc[fieldname];
 }
 </script>

@@ -74,13 +74,18 @@ export function linkError(url?: string) {
     : "";
 }
 
-/** Saves one switch; a click while a save is running is dropped, as a second save would fail on the stale timestamp. */
-export function saveToggle(settings, fieldname: string, value: boolean) {
-  if (settings.setValue.loading) return;
+/** Saves one setting. False when dropped: a second save while one is running would fail on the stale timestamp. */
+export function saveSetting(
+  settings,
+  fieldname: string,
+  value: boolean | number
+): boolean {
+  if (settings.setValue.loading) return false;
   settings.setValue.submit(
     { [fieldname]: value },
     { onSuccess: () => toast.success(__("Settings updated")) }
   );
+  return true;
 }
 
 export function linkTarget(openInNewTab?: boolean | number) {
