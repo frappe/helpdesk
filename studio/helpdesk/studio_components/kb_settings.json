@@ -1796,8 +1796,10 @@
  "doctype": "Studio Component",
  "idx": 0,
  "is_disabled": 0,
- "modified": "2026-11-24 20:00:00.000000",
+ "is_standard": 1,
+ "modified": "2026-12-02 12:00:00.000000",
  "modified_by": "Administrator",
- "name": "kb_settings",
- "owner": "Administrator"
+ "name": "helpdesk/kb_settings",
+ "owner": "Administrator",
+ "studio_app": "helpdesk"
 }

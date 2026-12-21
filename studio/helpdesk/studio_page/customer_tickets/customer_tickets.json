@@ -12,9 +12,17 @@
       "currentView": "{{ currentView }}",
       "viewActions": "{{ viewActions }}",
       "viewLabel": "{{ t('Tickets') }}",
-      "viewOptions": "{{ viewOptions }}"
+      "viewOptions": "{{ viewOptions }}",
+      "actionLabel": "{{ pageActionLabel }}"
      },
-     "isStudioComponent": true
+     "isStudioComponent": true,
+     "componentEvents": {
+      "action": {
+       "action": "Run Script",
+       "event": "action",
+       "script": "onPageAction()"
+      }
+     }
     },
     {
      "blockName": "toolbar",
@@ -349,7 +357,7 @@
  "frappe_app": "helpdesk",
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-10-24 02:08:00.000000",
+ "modified": "2026-12-02 12:00:00.000000",
  "modified_by": "Administrator",
  "name": "customer_tickets",
  "owner": "Administrator",
