@@ -348,6 +348,15 @@ class TestKnowledgeSourceSync(IntegrationTestCase):
             "Example",
         )
 
+    def test_a_cap_below_the_default_limit_does_not_refuse_a_new_import(self):
+        for cap, page_limit in ((20, 20), (200, 50)):
+            with self.subTest(cap=cap), self.site.settings(max_pages=cap):
+                name = api.create_source(f"{GUIDE}/{cap}", "Example")
+                self.assertEqual(
+                    frappe.db.get_value("HD Knowledge Source", name, "page_limit"),
+                    page_limit,
+                )
+
     def test_two_imports_share_a_category_of_the_same_name(self):
         name = api.create_source(GUIDE, "Example")
         other = api.create_source("https://two-imports.example.org", "Example")

@@ -29,9 +29,9 @@ def create_source(url: str, category_name: str) -> str:
     for earlier in sources_for_url(url):
         if not earlier.is_in_use:
             earlier.delete()
-    source = frappe.get_doc(
-        {"doctype": SOURCE, "url": url, "category": category_named(category_name)}
-    ).insert()
+    source = frappe.new_doc(SOURCE, url=url, category=category_named(category_name))
+    source.page_limit = source.allowed_pages
+    source.insert()
     source.start_crawl()
     return source.name
 
