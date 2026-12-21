@@ -43,6 +43,7 @@
           variant="solid"
           icon-left="lucide-refresh-cw"
           :label="__('Sync')"
+          :loading="starting"
           @click="emit('sync')"
         />
       </template>
@@ -62,6 +63,7 @@ defineProps<{
   source?: Source;
   url: string;
   isRunning: boolean;
+  starting: boolean;
   cancelling: boolean;
 }>();
 const emit = defineEmits<{

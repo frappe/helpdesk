@@ -5,6 +5,7 @@
         :source="data"
         :url="url"
         :is-running="isRunning"
+        :starting="starting"
         :cancelling="cancelling"
         @back="emit('back')"
         @stop="stop"
@@ -92,6 +93,7 @@ const pages = createResource({
 });
 const data = computed<Source | undefined>(() => source.data);
 const isRunning = computed(() => RUNNING.includes(data.value?.status ?? ""));
+const starting = ref(false);
 const cancelling = ref(false);
 
 // Pages stream in while a crawl runs; reload them at most once a second.
@@ -124,10 +126,9 @@ async function sync() {
     () =>
       call("helpdesk.api.knowledge_source.start_crawl", {
         source: props.name,
-      }),
-    { fallback: __("Couldn't sync this website") }
+      }).finally(() => source.reload()),
+    { busy: starting, fallback: __("Couldn't sync this website") }
   );
-  await source.reload();
 }
 
 /** Stops after the current batch; pages read so far are kept. */

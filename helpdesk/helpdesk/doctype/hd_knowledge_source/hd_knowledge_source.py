@@ -6,7 +6,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.query_builder.functions import IfNull
 from frappe.realtime import get_doctype_room
-from frappe.utils import add_to_date, now_datetime
+from frappe.utils import add_to_date, get_datetime, now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
 
 from helpdesk.helpdesk.doctype.hd_crawled_page.hd_crawled_page import HDCrawledPage
@@ -107,6 +107,7 @@ class HDKnowledgeSource(Document):
 
     def start_crawl(self, resume: bool = False):
         """Queues a crawl of the site. `resume` reads on from a crawl stopped at a limit."""
+        self.lock_row()
         self.validate_can_start(resume)
         frappe.cache.delete_value(self.cancel_key)
         job_id = f"hd_knowledge_source::{self.name}"
@@ -128,6 +129,11 @@ class HDKnowledgeSource(Document):
             enqueue_after_commit=True,
         )
 
+    def lock_row(self):
+        """Holds the source until the commit, so a second start waits and then finds it queued."""
+        self.flags.for_update = True
+        self.reload()
+
     def validate_can_start(self, resume: bool):
         self.reset_if_stuck()
         if self.is_running:
@@ -140,6 +146,7 @@ class HDKnowledgeSource(Document):
             )
 
     def start_scheduled_sync(self):
+        self.lock_row()
         self.reset_if_stuck()
         if not self.is_running:
             self.start_crawl()
@@ -151,10 +158,16 @@ class HDKnowledgeSource(Document):
 
     def reset_if_stuck(self):
         """A crawl whose job is gone, say after a worker restart, is marked Failed."""
-        if self.is_running and not is_job_enqueued(self.job_id):
+        if self.is_stuck:
             self.finish(
                 "Failed", error=_("The crawl stopped unexpectedly. Sync to try again.")
             )
+
+    @property
+    def is_stuck(self) -> bool:
+        # a crawl gets its job only after the commit, so one queued just now has none yet
+        has_settled = get_datetime(self.modified) < add_to_date(None, minutes=-1)
+        return self.is_running and has_settled and not is_job_enqueued(self.job_id)
 
     def page_counts(self) -> dict[str, int]:
         """The source's pages, counted by change status."""

@@ -5,7 +5,7 @@ from unittest.mock import PropertyMock, patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_days, now_datetime
+from frappe.utils import add_days, add_to_date, now_datetime
 
 from helpdesk.api import knowledge_source as api
 from helpdesk.api.knowledge_base import (
@@ -488,8 +488,28 @@ class TestKnowledgeSourceSync(IntegrationTestCase):
         ):
             self.assertRaises(frappe.ValidationError, self.source.start_crawl)
 
+    def test_overlapping_starts_queue_one_crawl(self):
+        second = frappe.get_doc("HD Knowledge Source", self.source.name)
+        self.source.start_crawl()
+        # the first one's job is not there yet, as its request only just committed
+        with patch(
+            "helpdesk.helpdesk.doctype.hd_knowledge_source.hd_knowledge_source.is_job_enqueued",
+            return_value=False,
+        ):
+            self.assertRaises(frappe.ValidationError, second.start_crawl)
+            second.start_scheduled_sync()
+        self.enqueue.assert_called_once()
+        self.notify.assert_not_called()
+
     def test_a_crawl_whose_job_is_gone_is_marked_failed(self):
         self.source.start_crawl()
+        frappe.db.set_value(
+            "HD Knowledge Source",
+            self.source.name,
+            "modified",
+            add_to_date(None, minutes=-2),
+            update_modified=False,
+        )
         with patch(
             "helpdesk.helpdesk.doctype.hd_knowledge_source.hd_knowledge_source.is_job_enqueued",
             return_value=False,

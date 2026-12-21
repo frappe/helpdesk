@@ -121,6 +121,7 @@ const emit = defineEmits<{
 }>();
 
 const isConfirmingDelete = ref(false);
+const isStarting = ref(false);
 
 const columns = [
   { key: "website", label: __("Website"), width: "minmax(0,1fr)" },
@@ -132,6 +133,7 @@ const options = (source: Source) => [
   {
     label: __("Sync"),
     icon: "lucide-refresh-cw",
+    disabled: isStarting.value,
     onClick: () => sync(source),
   },
   {
@@ -155,10 +157,9 @@ async function sync(source: Source) {
     () =>
       call("helpdesk.api.knowledge_source.start_crawl", {
         source: source.name,
-      }),
-    { fallback: __("Couldn't sync this website") }
+      }).finally(() => props.sources.reload()),
+    { busy: isStarting, fallback: __("Couldn't sync this website") }
   );
-  props.sources.reload();
 }
 
 // The site's own name, not a common prefix like www or docs, gives the letter.
