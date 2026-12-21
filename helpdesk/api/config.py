@@ -29,6 +29,7 @@ AGENT_FIELDS = [
     "disable_saved_replies_global_scope",
     "enable_comment_reactions",
     "allow_resolution_with_open_tasks",
+    "enable_agent_shifts",
 ]
 FOOTER_ROW_FIELDS = ["label", "url", "parent_label", "open_in_new_tab"]
 

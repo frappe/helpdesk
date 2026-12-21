@@ -1708,6 +1708,17 @@ class TestCategoryDelete(IntegrationTestCase):
         }
         self.assertTrue(labels[self.sub].startswith(f"{parent_name} › "))
 
+    def test_a_customer_can_search_categories_in_a_link_field(self) -> None:
+        make_article(category=self.parent)
+        customer = make_contact("kb-link-search")["user"]
+        # System Users skip the check; the role's desk access varies by site
+        frappe.db.set_value("User", customer, "user_type", "Website User")
+
+        with self.set_user(customer):
+            rows = search_link("HD Article Category", self.parent)
+
+        self.assertEqual([row["value"] for row in rows], [self.parent])
+
     def test_bulk_delete_leaves_nothing_changed_when_an_archive_is_refused(
         self,
     ) -> None:

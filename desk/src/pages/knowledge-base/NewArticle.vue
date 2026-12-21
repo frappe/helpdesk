@@ -86,13 +86,11 @@ import {
 import { buildEditorExtensions, fullToolbar } from "@/components/editor/config";
 import { ARTICLE_IMAGE_CLASSES } from "@helpdesk/shared/tiptap";
 const extensions = buildEditorExtensions();
-import { useOnboarding } from "@framework/ui";
 import Link from "@/components/frappe-ui/Link.vue";
 import { computed, ref } from "vue";
 import { __ } from "@/translation";
 
 import { LayoutHeader, UserAvatar } from "@/components";
-import { useAuthStore } from "@/stores/auth";
 import { globalStore } from "@/stores/globalStore";
 import { newArticle } from "@/stores/knowledgeBase";
 import { useUserStore } from "@/stores/user";
@@ -105,8 +103,6 @@ const user = userStore.getUser();
 const { $dialog } = globalStore();
 const router = useRouter();
 const route = useRoute();
-const { updateOnboardingStep } = useOnboarding("helpdesk") ?? {};
-const { isManager } = useAuthStore();
 
 const title = ref("");
 const content = ref("");
@@ -127,9 +123,6 @@ function handleCreateArticle() {
     {
       onSuccess: (article: Article) => {
         toast.success(__("Article created successfully."));
-        if (isManager) {
-          updateOnboardingStep?.("first_article");
-        }
         resetState();
         router.push({
           name: "Article",

@@ -5,7 +5,7 @@ import random
 import sys
 import unittest
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, time
 from typing import Any, Iterator
 from unittest.mock import MagicMock, patch
 
@@ -22,6 +22,7 @@ from frappe.utils import (
     add_to_date,
     get_email_address,
     get_user_by_email,
+    get_weekdays,
     getdate,
     now_datetime,
     random_string,
@@ -38,6 +39,7 @@ from helpdesk.integrations.whatsapp.account import APP, TICKET_DOCTYPE
 from helpdesk.integrations.whatsapp.api import get_messages
 from helpdesk.integrations.whatsapp.outgoing import NEW_TICKET_BUTTON
 from helpdesk.integrations.whatsapp.setup import WHATSAPP_APP, is_whatsapp_installed
+from helpdesk.patches.link_sla_working_hours import DAY_FIELDS, OLD_ROWS
 from helpdesk.utils import CUSTOMER_PORTAL_ROOT, get_customers, is_frappe_version
 
 if is_frappe_version("16", above=True):
@@ -69,19 +71,14 @@ def make_new_sla():
     condition = "doc.priority in ['High', 'Urgent', 'Low']"
     sla_doc = make_sla(SLA_PRIORITY_NAME, condition)
     sla_doc = sla_doc.reload()
-    sla_doc.holiday_list = TEST_HOLIDAY_LIST_NAME
-
-    sla_doc.support_and_resolution = []
-    for day in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]:
-        service_day = frappe.get_doc(
-            {
-                "doctype": "HD Service Day",
-                "workday": day,
-                "start_time": "10:00:00",
-                "end_time": "18:00:00",
-            }
-        )
-        sla_doc.append("support_and_resolution", service_day)
+    # the default SLA's hours (Mon-Fri 10:00-18:00); a rerun's insert adds them again
+    sla_doc.working_hours = sla_doc.working_hours[:1]
+    frappe.db.set_value(
+        "HD Working Hours",
+        sla_doc.working_hours[0].working_hours,
+        "holiday_list",
+        TEST_HOLIDAY_LIST_NAME,
+    )
 
     low_priority = frappe.get_doc(
         {
@@ -1716,3 +1713,166 @@ def make_suspended_email(
 def get_suspended_email_names(filters: list | None = None) -> list[str]:
     """The names on the first page of suspended emails matching `filters`."""
     return [row.name for row in get_suspended_emails(filters)["data"]]
+
+
+SHIFT_WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
+
+
+def shift_monday_at(hour: int, minute: int = 0) -> datetime:
+    """A moment on Monday 2025-01-06, the only workday of the shifts below."""
+    return datetime(2025, 1, 6, hour, minute)
+
+
+def make_shift(start: str, end: str, days: tuple[str, ...] = ("Monday",), **row) -> str:
+    """`row` adds fields to every day, such as break_start and break_end."""
+    return (
+        frappe.get_doc(
+            {
+                "doctype": "HD Working Hours",
+                "working_hours_name": unique_name("Shift"),
+                "hours": [
+                    {"workday": day, "start_time": start, "end_time": end, **row}
+                    for day in days
+                ],
+            }
+        )
+        .insert()
+        .name
+    )
+
+
+def link_shifts(agent: str, *shifts: str):
+    doc = frappe.get_doc("HD Agent", {"user": agent})
+    doc.set("working_hours", [{"working_hours": shift} for shift in shifts])
+    doc.save(ignore_permissions=True)
+
+
+def set_agent_shifts(test: IntegrationTestCase, value: int):
+    """Set the "Enable agent shifts" switch; the cleanup puts the site's old value back."""
+    old = frappe.db.get_single_value("HD Settings", "enable_agent_shifts")
+    frappe.db.set_single_value("HD Settings", "enable_agent_shifts", value)
+    test.addCleanup(
+        frappe.db.set_single_value, "HD Settings", "enable_agent_shifts", old
+    )
+
+
+def team_of_rule(rule) -> str:
+    return frappe.db.get_value("HD Team", {"assignment_rule": rule.name})
+
+
+def open_assignee(ticket: str) -> str | None:
+    return next(
+        iter(
+            frappe.get_all(
+                "ToDo",
+                filters={"reference_name": ticket, "status": "Open"},
+                pluck="allocated_to",
+            )
+        ),
+        None,
+    )
+
+
+def make_working_hours(rows: list[tuple], insert: bool = True):
+    """rows: (workday, start, end) or (workday, start, end, break_start, break_end)."""
+    keys = ("workday", "start_time", "end_time", "break_start", "break_end")
+    doc = frappe.get_doc(
+        {
+            "doctype": "HD Working Hours",
+            "working_hours_name": unique_name("Shift"),
+            "hours": [dict(zip(keys, row)) for row in rows],
+        }
+    )
+    return doc.insert() if insert else doc
+
+
+def week_moment(day: int, hour: int, minute: int = 0) -> datetime:
+    """A moment `day` days after MONDAY."""
+    return datetime(2025, 1, 6 + day, hour, minute)
+
+
+def linked_hours(agent: str) -> list[str]:
+    return [
+        row.working_hours for row in frappe.get_doc("HD Agent", agent).working_hours
+    ]
+
+
+def set_sla_working_hours(sla, links):
+    sla.working_hours = []
+    for name in links:
+        sla.append("working_hours", {"working_hours": name})
+    return sla
+
+
+def make_working_hours_from_rows(rows, name=None, holiday_list=None):
+    return frappe.get_doc(
+        {
+            "doctype": "HD Working Hours",
+            "working_hours_name": name or f"Shift {frappe.generate_hash(length=8)}",
+            "holiday_list": holiday_list,
+            "hours": rows,
+        }
+    ).insert()
+
+
+def add_old_sla_day_rows(sla_name: str, rows: list[dict]):
+    """Rows of the removed day table, which the patch still reads."""
+    for idx, row in enumerate(rows, 1):
+        frappe.get_doc(
+            {
+                "doctype": "HD Service Day",
+                "parent": sla_name,
+                "idx": idx,
+                **OLD_ROWS,
+                **row,
+            }
+        ).db_insert()
+
+
+def get_sla_before_patch(name: str, holiday_list: str | None):
+    """The policy with the clock it had before the patch: its day rows, off on its holidays."""
+    sla = frappe.get_doc("HD Service Level Agreement", name)
+    rows = frappe.get_all(
+        "HD Service Day", filters={**OLD_ROWS, "parent": name}, fields=DAY_FIELDS
+    )
+    week = {
+        row.workday: frappe.get_doc(
+            {"doctype": "HD Service Day", **row}
+        ).get_working_intervals()
+        for row in rows
+    }
+    holidays = (
+        {
+            getdate(row.holiday_date)
+            for row in frappe.get_doc("HD Service Holiday List", holiday_list).holidays
+        }
+        if holiday_list
+        else set()
+    )
+
+    def get_intervals(day):
+        if day in holidays:
+            return []
+        midnight = datetime.combine(day, time())
+        weekday = get_weekdays()[day.weekday()]
+        return [
+            (midnight + start, midnight + end) for start, end in week.get(weekday, [])
+        ]
+
+    sla.get_intervals = get_intervals
+    # the patch deleted the links, and the clock refuses a policy without any
+    sla.get_linked_hours = lambda: ["old day rows"]
+    return sla
+
+
+def weekday_rows(start, end, break_start=None, break_end=None):
+    return [
+        {
+            "workday": workday,
+            "start_time": start,
+            "end_time": end,
+            "break_start": break_start,
+            "break_end": break_end,
+        }
+        for workday in SHIFT_WEEKDAYS
+    ]

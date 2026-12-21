@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { Api } from "../../helpers/api";
-import { expect, skipGettingStarted, test } from "../../helpers/fixtures";
+import { expect, test } from "../../helpers/fixtures";
 import { TicketList } from "../../helpers/list";
 import { openSettings } from "../../helpers/settings";
 import { siteHeader } from "../../helpers/site";
@@ -30,7 +30,6 @@ test.beforeEach(async ({ page }) => {
     form: { usr: "Administrator", pwd: ADMIN_PASSWORD },
     headers: siteHeader(),
   });
-  await skipGettingStarted(page, "Administrator");
 });
 
 for (const viewport of [

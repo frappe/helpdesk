@@ -38,6 +38,11 @@ export const useConfigStore = defineStore("config", () => {
     () => !!parseInt(config.value.allow_resolution_with_open_tasks)
   );
 
+  // Off hides the agent and working hours links in Settings.
+  const agentShifts = computed(
+    () => !!parseInt(config.value.enable_agent_shifts)
+  );
+
   $socket.on("helpdesk:settings-updated", () => configResource.reload());
 
   return {
@@ -53,5 +58,6 @@ export const useConfigStore = defineStore("config", () => {
     disableGlobalScopeForSavedReplies,
     enableCommentReactions,
     allowResolutionWithOpenTasks,
+    agentShifts,
   };
 });

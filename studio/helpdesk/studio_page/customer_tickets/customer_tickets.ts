@@ -7,6 +7,7 @@ import {
   resolutionCell, responseCell, statusCell, subjectCell, textCell,
 } from '@app/components/list/ticketCells'
 import { ROUTES } from '@helpdesk/shared/portalRoutes'
+import { postDownload } from '@helpdesk/shared/utils'
 import { usePage } from '@app/composables/usePage'
 import { navigateTo } from '@app/stores/router'
 import { useSession } from '@app/stores/session'
@@ -151,16 +152,29 @@ export default function setup(context) {
 
   const emptyState = computed(() => ({
     title: __('No tickets found'),
-    description: view.filters.conditions.value.length
-      ? __('No tickets match the applied filters. Try adjusting or clearing them.')
-      : __('Tickets you raise will show up here.'),
+    description: __('Tickets you raise will show up here.'),
+    actions: pageActionLabel.value
+      ? [{ label: pageActionLabel.value, iconLeft: 'lucide-plus', onClick: raiseTicket }]
+      : [],
+    onClearFilters: view.filters.conditions.value.length ? clearFilters : undefined,
   }))
 
-  // get_list's permission query limits the export to readable tickets.
+  const pageActionLabel = computed(() =>
+    session.canCreateTicket.value ? session.raiseTicketLabel.value : '',
+  )
+
+  function raiseTicket() {
+    navigateTo(ROUTES.newTicket({ from: 'ticket-list' }))
+  }
+
+  function clearFilters() {
+    view.filters.conditions.value = []
+  }
+
+  // The ticket permission query limits the export to readable tickets.
   function exportTickets({ exportType, names }) {
     const filters = names ? [...view.filters.wire.value, ['name', 'in', names]] : view.filters.wire.value
-    const params = new URLSearchParams({
-      doctype: DOCTYPE,
+    postDownload('/api/method/helpdesk.helpdesk.doctype.hd_ticket.api.export_tickets', {
       title: DOCTYPE,
       file_format_type: exportType,
       fields: JSON.stringify(view.columns.wire.value.map((column) => column.key)),
@@ -168,7 +182,6 @@ export default function setup(context) {
       order_by: view.sort.orderBy.value || 'creation desc',
       view: 'Report',
     })
-    window.location.href = `/api/method/frappe.desk.reportview.export_query?${params}`
   }
 
   function openTicket(row) {
@@ -231,8 +244,8 @@ export default function setup(context) {
     emptyState,
     openTicket,
     exportTickets,
-    pageActionLabel: computed(() => (session.canCreateTicket.value ? session.raiseTicketLabel.value : '')),
-    onPageAction: () => navigateTo(ROUTES.newTicket({ from: 'ticket-list' })),
+    pageActionLabel,
+    onPageAction: raiseTicket,
     rows: data.rows,
     listLoading: data.loading,
     rowCount: data.rowCount,

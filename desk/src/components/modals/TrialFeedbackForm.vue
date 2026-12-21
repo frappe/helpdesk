@@ -81,6 +81,7 @@
           variant="solid"
           :label="sendLabel"
           :disabled="!canSend"
+          :loading="sending"
           @click="send"
         />
       </footer>
@@ -100,7 +101,7 @@
 import { __ } from "@/translation";
 import { isMac } from "@helpdesk/shared/utils";
 import { useEventListener } from "@vueuse/core";
-import { Button, Checkbox, Textarea } from "frappe-ui";
+import { Button, Checkbox, Textarea, toast } from "frappe-ui";
 import { computed, nextTick, ref, useTemplateRef } from "vue";
 import TrialFeedbackThanks from "./TrialFeedbackThanks.vue";
 
@@ -110,7 +111,7 @@ export interface TrialFeedback {
   contact_requested: boolean;
 }
 
-// `value` is what the event carries, in English whatever the display language
+// `value` is what is sent, in English whatever the display language
 const REASONS = [
   {
     value: "My support emails are not turning into tickets",
@@ -138,11 +139,15 @@ const sendLabel = isMac
   ? __("Send feedback (⌘ + ⏎)")
   : __("Send feedback (Ctrl + ⏎)");
 
-const emit = defineEmits<{ submit: [feedback: TrialFeedback]; close: [] }>();
+const props = defineProps<{
+  submit: (feedback: TrialFeedback) => Promise<void>;
+}>();
+const emit = defineEmits<{ close: [] }>();
 
 const picked = ref<string[]>([]);
 const note = ref("");
 const contact = ref(false);
+const sending = ref(false);
 const sent = ref(false);
 const root = useTemplateRef<HTMLElement>("root");
 
@@ -164,12 +169,24 @@ function onKey(event: KeyboardEvent) {
 }
 
 async function send() {
-  if (!canSend.value || sent.value || !root.value) return;
-  emit("submit", {
-    reasons: picked.value,
-    note: note.value.trim(),
-    contact_requested: contact.value,
-  });
+  if (!canSend.value || sending.value || sent.value) return;
+  sending.value = true;
+  try {
+    await props.submit({
+      reasons: picked.value,
+      note: note.value.trim(),
+      contact_requested: contact.value,
+    });
+    await showThanks();
+  } catch {
+    toast.error(__("Could not send your feedback. Please try again."));
+  } finally {
+    sending.value = false;
+  }
+}
+
+async function showThanks() {
+  if (!root.value) return;
   const from = root.value.offsetHeight;
   sent.value = true;
   await nextTick();

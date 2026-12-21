@@ -1,21 +1,19 @@
 from collections.abc import Iterator
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import (
-    add_to_date,
-    cint,
-    get_datetime,
-    get_weekdays,
-    getdate,
-    now_datetime,
-    to_timedelta,
-)
+from frappe.utils import cint, get_datetime, getdate, now_datetime
 
-from helpdesk.utils import capture_event, get_context, is_json_valid, publish_event
+from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
+    get_working_hours as get_union_of_hours,
+)
+from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import is_working
+from helpdesk.utils import capture_event, get_context, is_json_valid
+
+DOCTYPE = "HD Service Level Agreement"
 
 
 class HDServiceLevelAgreement(Document):
@@ -24,7 +22,7 @@ class HDServiceLevelAgreement(Document):
     def validate(self):
         self.validate_default_sla()
         self.validate_priorities()
-        self.validate_support_and_resolution()
+        self.validate_working_hours()
         self.validate_condition()
         self.warn_removed_priorities()
         self.warn_detach_on_untick("default_sla", _("Default SLA turned off"))
@@ -116,49 +114,15 @@ class HDServiceLevelAgreement(Document):
             {"sla": self.name, "status_category": ["!=", "Resolved"], **filters},
         )
 
-    def validate_support_and_resolution(self):
-        week = get_weekdays()
-        support_days = []
-
-        for support_and_resolution in self.support_and_resolution:
-            if to_timedelta(support_and_resolution.start_time) >= to_timedelta(
-                support_and_resolution.end_time
-            ):
-                frappe.throw(
-                    _(
-                        "Start Time can't be greater than or equal to End Time in row <u>{0}</u>."
-                    ).format(support_and_resolution.idx)
-                )
-            self.validate_break(support_and_resolution)
-
-            support_days.append(support_and_resolution.workday)
-
-        # Check for repeated workday
-        # flake8: noqa
-        if not len(set(support_days)) == len(support_days):
-            repeated_days = get_repeated(support_days)
-            frappe.throw(_("Workday {0} has been repeated.").format(repeated_days))
-
-    def validate_break(self, workday: Document):
-        """A break is optional, but needs both ends and must sit inside the workday."""
-        if not workday.break_start and not workday.break_end:
-            return
-        if not (workday.break_start and workday.break_end):
-            frappe.throw(
-                _(
-                    "Set both Break Start and Break End in row <u>{0}</u>, or neither."
-                ).format(workday.idx)
-            )
-        times = [
-            to_timedelta(workday.get(fieldname))
-            for fieldname in ("start_time", "break_start", "break_end", "end_time")
-        ]
-        if not all(earlier < later for earlier, later in zip(times, times[1:])):
-            frappe.throw(
-                _(
-                    "Break must start after Start Time, end after it starts and end before End Time in row <u>{0}</u>."
-                ).format(workday.idx)
-            )
+    def validate_working_hours(self):
+        # before Frappe's own mandatory check, so the form shows this message
+        if not self.working_hours:
+            frappe.throw(_("Select at least one working hours."))
+        # Remove duplicate working hours, keeping the first row of each.
+        unique = {}
+        for row in self.working_hours:
+            unique.setdefault(row.working_hours, row)
+        self.set("working_hours", list(unique.values()))
 
     def validate_default_sla(self):
         default_sla_exists = frappe.db.exists(
@@ -390,76 +354,46 @@ class HDServiceLevelAgreement(Document):
     ) -> Iterator[tuple[datetime, datetime]]:
         """
         Yield each working interval as (start, end) datetimes, day by day from
-        from_datetime's date, skipping holidays and non-workdays. Endless
-        without to_datetime, so callers stop once they have what they need.
+        from_datetime's date. Endless without to_datetime, so callers stop once
+        they have what they need; raises then if the policy has no working hours.
         """
-        holidays = set(self.get_holidays())
-        workdays = self.get_workdays()
+        if not self.get_linked_hours() and not to_datetime:
+            # with no end date the loop below runs to year 9999, then overflows
+            frappe.throw(_("SLA policy {0} has no working hours.").format(self.name))
         day = getdate(from_datetime)
         last_day = getdate(to_datetime) if to_datetime else None
         while not last_day or day <= last_day:
-            workday = workdays.get(get_weekdays()[day.weekday()])
-            if workday and day not in holidays:
-                midnight = datetime.combine(day, time())
-                for start, end in self.get_working_intervals(workday):
-                    yield midnight + start, midnight + end
+            yield from self.get_intervals(day)
             day += timedelta(days=1)
 
-    def get_working_intervals(
-        self, workday: Document
-    ) -> list[tuple[timedelta, timedelta]]:
+    def get_intervals(self, day: date) -> list[tuple[datetime, datetime]]:
         """
-        A workday's working time as (start, end) offsets from midnight: one
-        interval, or two around its break. The only place that reads a workday's
-        hours, so every SLA calculation skips the break the same way.
+        Working intervals on `day`: the union of the linked Working Hours, each
+        minus its break and its holidays.
         """
-        start, end = to_timedelta(workday.start_time), to_timedelta(workday.end_time)
-        if not (workday.break_start and workday.break_end):
-            return [(start, end)]
+        return get_union_of_hours(self.get_records(), day)
+
+    def get_records(self) -> list[Document]:
         return [
-            (start, to_timedelta(workday.break_start)),
-            (to_timedelta(workday.break_end), end),
+            frappe.get_cached_doc("HD Working Hours", link)
+            for link in self.get_linked_hours()
         ]
 
-    def get_working_hours(self) -> dict[str, list[tuple[timedelta, timedelta]]]:
-        """Working intervals per weekday name, for is_working_time."""
-        return {
-            row.workday: self.get_working_intervals(row)
-            for row in self.support_and_resolution
-        }
+    def get_linked_hours(self) -> list[str]:
+        return [row.working_hours for row in self.working_hours]
 
-    def is_working_time(self, date_time: datetime, working_hours: dict) -> bool:
-        """True when date_time falls in one of its weekday's working intervals."""
-        day_of_week = get_weekdays()[date_time.weekday()]
-        time_of_day = timedelta(
-            hours=date_time.hour, minutes=date_time.minute, seconds=date_time.second
-        )
-        return any(
-            start <= time_of_day < end
-            for start, end in working_hours.get(day_of_week, [])
-        )
+    def is_working(self, at: datetime) -> bool:
+        return is_working(self.get_records(), at)
 
-    def get_next_working_day_start(self, from_date):
-        """Start of the first working day after from_date, skipping holidays."""
-        working_hours = self.get_working_hours()
-        holidays = set(self.get_holidays())
+    def get_next_working_day_start(self, from_date) -> datetime | None:
+        """Start of the first working day after from_date."""
+        day = getdate(from_date)
         # a year of lookahead is plenty; None means the calendar has no working day
         for offset in range(1, 366):
-            next_date = getdate(add_to_date(from_date, days=offset, as_datetime=True))
-            day_name = next_date.strftime("%A")
-            if day_name in working_hours and next_date not in holidays:
+            if intervals := self.get_intervals(day + timedelta(days=offset)):
                 # the day's start, not the end of its break
-                return get_datetime(next_date) + working_hours[day_name][0][0]
+                return intervals[0][0]
         return None
-
-    def get_holidays(self):
-        res = []
-        if not self.holiday_list:
-            return res
-        holiday_list = frappe.get_doc("HD Service Holiday List", self.holiday_list)
-        for row in holiday_list.holidays:
-            res.append(row.holiday_date)
-        return res
 
     def get_priorities(self):
         """
@@ -468,15 +402,6 @@ class HDServiceLevelAgreement(Document):
         res = {}
         for row in self.priorities:
             res[row.priority] = row
-        return res
-
-    def get_workdays(self) -> dict[str, dict]:
-        """
-        Return workdays related info as a dict. With `workday` as key
-        """
-        res = {}
-        for row in self.support_and_resolution:
-            res[row.workday] = row
         return res
 
     def after_insert(self):

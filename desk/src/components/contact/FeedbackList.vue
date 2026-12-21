@@ -1,5 +1,5 @@
 <template>
-  <div class="flex-1 min-w-0">
+  <div class="flex min-w-0 flex-1 flex-col">
     <!-- Header: title + sort tabs -->
     <div class="flex items-center justify-between pb-4">
       <h4 class="font-semibold text-ink-gray-8">
@@ -20,14 +20,9 @@
     <!-- Empty state -->
     <div
       v-else-if="!feedbackListResource.data?.length"
-      class="flex flex-col items-center justify-center gap-3 py-16 text-center h-full flex-1"
+      class="relative min-h-48 grow"
     >
-      <LucideMessageSquare class="h-10 w-10 text-ink-gray-4" />
-      <div>
-        <p class="text-md-medium text-ink-gray-7">
-          {{ __("No reviews found") }}
-        </p>
-      </div>
+      <EmptyState :icon="LucideMessageSquare" :title="__('No reviews found')" />
     </div>
 
     <!-- List -->
@@ -88,6 +83,7 @@
 </template>
 
 <script setup lang="ts">
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import { useContactFeedback } from "@/composables/contact";
 import { __ } from "@/translation";
 import { dayjs, LoadingIndicator, TabButtons, Tooltip } from "frappe-ui";

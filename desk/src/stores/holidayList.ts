@@ -10,10 +10,6 @@ import { ref } from "vue";
 export const holidayListActiveScreen = ref<{
   screen: "list" | "view";
   data: Record<string, any> | null;
-  previousScreen?: {
-    screen: "list" | "view";
-    data: string;
-  };
 }>({ screen: "list", data: null });
 
 export const holidayDataErrors = ref<HolidayErrors>({

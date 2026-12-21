@@ -1,11 +1,9 @@
-import { expect, skipGettingStarted, test, uid, usePersona } from "../../helpers/fixtures";
+import { expect, test, uid, usePersona } from "../../helpers/fixtures";
 import { expectDenied } from "../../helpers/api";
 import { openSettings } from "../../helpers/settings";
 import { FakeMeta, makeWhatsAppAccount } from "../../helpers/whatsapp";
 
 usePersona("admin");
-
-test.beforeEach(({ page }) => skipGettingStarted(page, "Administrator"));
 
 test("a new account creates tickets until an admin unticks Create tickets", async ({ page, api }) => {
   const name = `E2E Sales ${uid()}`;

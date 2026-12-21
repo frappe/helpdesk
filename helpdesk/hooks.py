@@ -59,7 +59,8 @@ scheduler_events = {
     ],
     "cron": {
         "*/5 * * * *": [
-            "helpdesk.helpdesk.doctype.hd_agent.hd_agent.reset_expired_availability"
+            "helpdesk.helpdesk.doctype.hd_agent.hd_agent.reset_expired_availability",
+            "helpdesk.overrides.assignment_rule.assign_waiting_tickets",
         ]
     },
 }
@@ -242,6 +243,9 @@ override_whitelisted_methods = {
     "frappe.desk.form.load.get_communications": "helpdesk.overrides.activity.get_communications",
     "frappe.core.doctype.communication.email.make": "helpdesk.extends.communication.make",
 }
+
+# Website Users reach only methods with allow_website_user=True or allow_guest=True
+enforce_website_user_check = True
 
 # The article search index; frappe.clear_cache() would otherwise empty it until the next rebuild
 persistent_cache_keys = ["search_doc:*", "search_doc_sections:*"]

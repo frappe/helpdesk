@@ -218,13 +218,9 @@ import HolidaysTableView from "./HolidaysTableView.vue";
 import RecurringHolidaysList from "./RecurringHolidaysList.vue";
 
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
-import { slaActiveScreen } from "@/stores/sla";
 import { getDateFormat, htmlToText } from "@/utils";
 import { dayjs, FormLabel } from "frappe-ui";
-import {
-  disableSettingModalOutsideClick,
-  setActiveSettingsTab,
-} from "../settingsModal";
+import { disableSettingModalOutsideClick } from "../settingsModal";
 import HolidaysCalendarView from "./HolidaysCalendarView.vue";
 import AddHolidayModal from "./Modals/AddHolidayModal.vue";
 import { __ } from "@/translation";
@@ -298,15 +294,6 @@ const goBack = () => {
   if (isDirty.value && !showConfirmDialog.value) {
     showConfirmDialog.value = true;
     return;
-  }
-  if (holidayListActiveScreen.value.previousScreen) {
-    setActiveSettingsTab("SLA Policies");
-
-    slaActiveScreen.value = {
-      screen: "view",
-      data: { name: holidayListActiveScreen.value.previousScreen.data },
-      fetchData: false,
-    };
   }
   showConfirmDialog.value = false;
   // Workaround fix for settings modal not closing after going back
