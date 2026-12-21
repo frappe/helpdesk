@@ -129,6 +129,16 @@ class TestKnowledgeSourceSync(KnowledgeSourceTestCase):
         self.assertTrue(self.needs_review(GUIDE))
         self.assertEqual(article.reload().content, "<p>Our own words.</p>")
 
+    def test_a_changed_page_whose_article_row_is_gone_still_syncs(self):
+        frappe.db.delete("HD Article", self.import_guide())
+        self.site.page(GUIDE, "<p>Install it with one command.</p>", "Guide")
+
+        self.crawl()
+        self.assertEqual(
+            (self.source.status, self.page(GUIDE).change_status),
+            ("Completed", "Changed"),
+        )
+
     def test_a_sync_does_not_bring_back_a_deleted_article(self):
         article = self.import_guide()
         frappe.delete_doc("HD Article", article)

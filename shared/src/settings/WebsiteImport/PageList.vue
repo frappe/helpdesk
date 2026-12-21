@@ -2,7 +2,7 @@
   <SettingsBody>
     <RecordList
       :columns="columns"
-      :items="sorted"
+      :items="failedFirst"
       :options="options"
       @open="open"
     >
@@ -34,17 +34,16 @@ import RecordTitle from "./RecordTitle.vue";
 import {
   errorText,
   type Page,
-  path,
+  urlPath,
   RUNNING,
   type Source,
   useWebsiteImportHost,
 } from "./websiteImport";
 
-/** Every page the source read, and how that went. A page opens its article. */
 const props = defineProps<{ source: Source; pages: Page[] }>();
 const emit = defineEmits<{ retried: [] }>();
 const importHost = useWebsiteImportHost();
-const retrying = ref("");
+const retryingPage = ref("");
 
 const columns = [
   { key: "page", label: __("Page"), width: "minmax(0,1fr)" },
@@ -53,13 +52,13 @@ const columns = [
 
 const isRead = (page: Page) =>
   !["Failed", "Removed"].includes(page.change_status);
-// the ones that need a look come first
-const sorted = computed(() =>
-  [...props.pages].sort((a, b) => Number(isRead(a)) - Number(isRead(b)))
-);
+const failedFirst = computed(() => [
+  ...props.pages.filter((page) => !isRead(page)),
+  ...props.pages.filter(isRead),
+]);
 
 function pageBadge(page: Page) {
-  if (page.name === retrying.value)
+  if (page.name === retryingPage.value)
     return { label: __("Retrying"), theme: "gray" };
   if (page.change_status === "Failed")
     return { label: __("Failed"), theme: "red" };
@@ -74,7 +73,8 @@ const options = (page: Page) => [
     label: __("Retry"),
     icon: "lucide-refresh-cw",
     condition: () => page.change_status === "Failed",
-    disabled: Boolean(retrying.value) || RUNNING.includes(props.source.status),
+    disabled:
+      Boolean(retryingPage.value) || RUNNING.includes(props.source.status),
     onClick: () => retry(page),
   },
   {
@@ -91,11 +91,11 @@ const options = (page: Page) => [
 ];
 
 async function retry(page: Page) {
-  retrying.value = page.name;
+  retryingPage.value = page.name;
   await runAction(() => readAgain(page), {
     fallback: __("Couldn't read the page"),
   });
-  retrying.value = "";
+  retryingPage.value = "";
 }
 
 async function readAgain(page: Page) {
@@ -118,8 +118,8 @@ function openOriginal(page: Page) {
 
 // Paths below the website's own path, e.g. /helpdesk/sla shows as /sla.
 function pagePath(url: string) {
-  const page = path(url);
-  const base = path(props.source.url).replace(/\/$/, "");
+  const page = urlPath(url);
+  const base = urlPath(props.source.url).replace(/\/$/, "");
   return base && page.startsWith(`${base}/`) ? page.slice(base.length) : page;
 }
 </script>

@@ -47,7 +47,6 @@ import type { Step, StepState } from "./importDisplay";
 
 defineProps<{ steps: Step[] }>();
 
-/** Done is a quiet gray tick, the running step a solid disc with its number. */
 const DISC: Record<StepState, string> = {
   done: "bg-surface-gray-2 text-ink-gray-6",
   active: "bg-surface-gray-10 text-ink-base",

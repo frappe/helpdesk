@@ -16,7 +16,7 @@
                   aria-hidden="true"
                 />
                 <span class="truncate text-ink-gray-8">
-                  {{ host(current.url ?? "") }}
+                  {{ displayUrl(current.url ?? "") }}
                 </span>
                 <span class="truncate text-ink-gray-5">
                   {{ __("to {0}", [current.category_name]) }}
@@ -80,7 +80,7 @@ import { __ } from "@/translation";
 import { getErrorMessage } from "@/utils";
 import {
   FOLD,
-  host,
+  displayUrl,
 } from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
 import { Button, toast } from "frappe-ui";
 import { computed, ref, watch } from "vue";

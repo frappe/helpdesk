@@ -52,7 +52,6 @@ PAGE_CLEANER = nh3.Cleaner(
 
 
 def main_content(soup: BeautifulSoup) -> Tag:
-    """The page's only article, else its main element. A listing page has many articles."""
     for tag in soup.select(NOISE):
         tag.decompose()
     articles = soup.select("article")
@@ -69,7 +68,6 @@ def page_title(soup: BeautifulSoup) -> str:
 
 
 def without_page_tools(main: Tag) -> Tag:
-    """`main` without its title, widgets, icons and site menus."""
     for tag in main.select(PAGE_TOOLS):
         tag.decompose()
     for image in main.select("img[width][height]"):
@@ -87,7 +85,6 @@ def is_icon(image: Tag) -> bool:
 
 
 def without_link_menus(main: Tag):
-    """Drops the outermost blocks that hold only short links and labels."""
     counts = text_counts(main)
     stack = child_tags(main)
     while stack:
@@ -99,7 +96,6 @@ def without_link_menus(main: Tag):
 
 
 def text_counts(main: Tag) -> dict[int, "TextCounts"]:
-    """The counts of every tag under `main`, in one pass, children first."""
     counts = {}
     tags = [tag for tag in main.descendants if isinstance(tag, Tag)]
     for tag in reversed(tags):
@@ -113,8 +109,6 @@ def child_tags(tag: Tag) -> list[Tag]:
 
 @dataclass(frozen=True)
 class TextCounts:
-    """The words and links in a tag, and whether any text in it is longer than a label."""
-
     words: int = 0
     links: int = 0
     has_long_text: bool = False
@@ -147,7 +141,6 @@ class TextCounts:
 
 
 def plain_text(element: Tag) -> str:
-    """The visible text, a line per block."""
     text = WHITESPACE.sub(" ", "".join(text_parts(element)))
     lines = (line.strip().replace(KEPT_SPACE, " ") for line in text.split(LINE_BREAK))
     return "\n".join(line for line in lines if line)
@@ -167,13 +160,11 @@ def text_parts(element: Tag):
 
 
 def child_nodes(tag: Tag, in_pre: bool) -> list:
-    """`tag`'s children for the stack, last first, between line breaks when it is a block."""
     edge = [(LINE_BREAK, in_pre)] if tag.name in NEW_LINE_TAGS else []
     return edge + [(child, in_pre) for child in reversed(tag.contents)] + edge
 
 
 def preformatted(text: str) -> str:
-    """Text whose line breaks and spaces survive the whitespace collapse."""
     return text.replace("\n", LINE_BREAK).replace(" ", KEPT_SPACE)
 
 
@@ -215,7 +206,6 @@ def card_paragraph(builder: BeautifulSoup, href: str, lines: list[str]) -> Tag:
 
 
 def without_empty_tags(element: Tag) -> Tag:
-    """`element` without layout wrappers left empty, which would show as blank lines."""
     for tag in reversed(element.find_all(True)):
         if is_empty(tag):
             tag.decompose()

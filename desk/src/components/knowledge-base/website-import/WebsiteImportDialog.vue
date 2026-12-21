@@ -4,7 +4,7 @@
       {{
         __(
           "{0} is in {1}. Sync it to get its new and changed pages, without a second copy.",
-          [host(existing.url), existing.category_name]
+          [displayUrl(existing.url), existing.category_name]
         )
       }}
     </p>
@@ -36,7 +36,7 @@ import { __ } from "@/translation";
 import { getErrorMessage } from "@/utils";
 import {
   fullUrl,
-  host,
+  displayUrl,
   siteName,
   urlError,
 } from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
@@ -97,7 +97,8 @@ async function start() {
     // closed meanwhile, or asking first
     else return;
     open.value = false;
-    url.value = categoryName.value = "";
+    url.value = "";
+    categoryName.value = "";
   } catch (error) {
     serverError.value = getErrorMessage(error);
   } finally {
@@ -105,7 +106,6 @@ async function start() {
   }
 }
 
-/** Checks the site first, and shows what to know before it is read. */
 async function isReady(): Promise<boolean> {
   existing.value = await call("helpdesk.api.knowledge_source.find_source", {
     url: address.value,

@@ -16,10 +16,7 @@
         </template>
       </span>
     </div>
-    <Progress
-      class="mt-3.5"
-      :value="(100 * source.pages_crawled) / pagesToRead(source)"
-    />
+    <Progress class="mt-3.5" :value="progressPercent(source)" />
   </div>
 
   <Alert v-else-if="source.error" theme="red" :title="source.error" />
@@ -29,19 +26,18 @@
 import { __ } from "../../translation";
 import { Alert, LoadingIndicator, Progress } from "frappe-ui";
 import { computed } from "vue";
-import { pagesToRead, type Source } from "./websiteImport";
+import { pagesToRead, progressPercent, type Source } from "./websiteImport";
 
-/** A running crawl's progress, or why the last one could not read the site. */
 const props = defineProps<{
   source: Source;
   isRunning: boolean;
-  cancelling: boolean;
+  isCancelling: boolean;
 }>();
 
 const progressLabel = computed(() => {
   const { status, pages_crawled: read } = props.source;
   const limit = pagesToRead(props.source);
-  if (props.cancelling) return __("Finishing this batch");
+  if (props.isCancelling) return __("Finishing this batch");
   if (status === "Queued") return __("Preparing for import");
   if (!read) return __("Looking for pages");
   if (read >= limit * 0.9) return __("Almost done");

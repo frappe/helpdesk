@@ -25,8 +25,6 @@ MARKDOWN_TYPES = ("text/markdown", "text/x-markdown")
 
 @dataclass
 class CrawledPage:
-    """One fetched page. A failed page has `error` set to a reason code and no content."""
-
     url: str
     final_url: str = ""
     status: int | None = None
@@ -49,13 +47,10 @@ class CrawledPage:
 
     @cached_property
     def content_hash(self) -> str | None:
-        """Changes only when the page's main content changes."""
         return get_content_hash(self.text) if self.ok else None
 
 
 class PageParser:
-    """Turns a download into a CrawledPage: main content, text, title, icon and links."""
-
     def __init__(self, download: Download, limits: CrawlLimits):
         self.download = download
         self.limits = limits
@@ -117,7 +112,6 @@ class PageParser:
         )
 
     def links(self, soup: BeautifulSoup) -> dict[str, str]:
-        """Absolute link URLs and their anchor text, in page order, at most `max_links`."""
         links = {}
         for anchor in soup.find_all("a", href=True, limit=self.limits.max_links):
             if url := absolute_url(self.download.final_url, anchor["href"]):
@@ -125,17 +119,17 @@ class PageParser:
         return links
 
     def head_link(self, soup: BeautifulSoup, rel: str, **attributes) -> str | None:
-        """The absolute URL of a `<link rel>`, such as the favicon or the page's Markdown version."""
         tag = soup.find(
             "link",
             rel=lambda value: (value or "").lower() == rel,
             href=True,
             **attributes,
         )
-        return tag and absolute_url(self.download.final_url, tag["href"])
+        if not tag:
+            return None
+        return absolute_url(self.download.final_url, tag["href"])
 
     def absolute_links(self, main: Tag) -> str:
-        """`main` with its first `max_links` links made absolute, and the rest and malformed ones removed."""
         for count, tag in enumerate(main.select("a[href], img[src]")):
             attribute = "href" if tag.name == "a" else "src"
             if tag[attribute].startswith("#"):

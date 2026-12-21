@@ -4,7 +4,7 @@
       {{
         __(
           "{0} doesn't offer a clean copy of its pages, so we'll read them as they appear on the web.",
-          [host(url)]
+          [displayUrl(url)]
         )
       }}
     </p>
@@ -25,9 +25,8 @@
 
 <script setup lang="ts">
 import { __ } from "@/translation";
-import { host } from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
+import { displayUrl } from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
 
-/** What to expect from a site that only has HTML. */
 defineProps<{ url: string }>();
 
 const POINTS = [

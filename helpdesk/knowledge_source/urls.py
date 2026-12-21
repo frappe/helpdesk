@@ -9,7 +9,6 @@ MAX_URL_LENGTH = 2048
 
 
 def absolute_url(base: str, href: str) -> str | None:
-    """`href` resolved against `base` as requests sends it. None when malformed or too long."""
     request = PreparedRequest()
     try:
         request.prepare_url(urljoin(base, href.strip()), None)
@@ -19,7 +18,6 @@ def absolute_url(base: str, href: str) -> str | None:
 
 
 def display_url(url: str) -> str:
-    """The address as people write it, without its scheme."""
     return url.split("://", 1)[-1].rstrip("/")
 
 

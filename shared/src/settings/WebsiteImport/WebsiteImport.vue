@@ -22,6 +22,8 @@
 </template>
 
 <script setup lang="ts">
+import { __ } from "../../translation";
+import { runAction } from "../../utils";
 import { call, createListResource } from "frappe-ui";
 import { ref } from "vue";
 import WebsiteForm from "./WebsiteForm.vue";
@@ -84,9 +86,15 @@ function leaveForm() {
 }
 
 async function edit(source: Source) {
+  await runAction(() => openForm(source.name), {
+    fallback: __("Couldn't open this website"),
+  });
+}
+
+async function openForm(name: string) {
   // list rows lack the form's fields, so the form gets the whole source
   editing.value = await call("helpdesk.api.knowledge_source.get_source", {
-    source: source.name,
+    source: name,
   });
   step.value = "form";
 }

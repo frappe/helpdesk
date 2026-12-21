@@ -29,7 +29,7 @@ class HDCrawledPage(Document):
         )
         earlier = cls.at(source, crawled.url)
         if earlier and earlier.name != page.name:
-            page.replace(earlier)
+            page.take_over(earlier)
         return page
 
     @classmethod
@@ -37,10 +37,10 @@ class HDCrawledPage(Document):
         name = page_name(source, url)
         return frappe.get_doc(PAGE, name) if frappe.db.exists(PAGE, name) else None
 
-    def replace(self, earlier: "HDCrawledPage"):
-        """Takes over the article of the page that moved here. The article itself stays as it is."""
+    def take_over(self, earlier: "HDCrawledPage"):
         if self.imported_on:
-            return earlier.db_set("change_status", "Removed")
+            earlier.db_set("change_status", "Removed")
+            return
         self.update({field: earlier.get(field) for field in IMPORT_FIELDS})
         frappe.db.delete(PAGE, earlier.name)
         self.flags.has_moved = True
@@ -49,26 +49,23 @@ class HDCrawledPage(Document):
         self.name = page_name(self.source, self.url)
 
     def record(self, crawled: CrawledPage):
-        """Saves a fresh read of the page, and updates an untouched Draft article from it.
-        Not after a move, as the new address may hold another text.
-        """
         final_url = crawled.final_url or crawled.url
         self.final_url = final_url if is_storable_url(final_url) else None
         self.last_crawled_on = now_datetime()
         if crawled.ok:
-            self.read_content(crawled)
+            self.store_content(crawled)
         else:
-            self.read_failure(crawled)
+            self.store_failure(crawled)
         self.save(ignore_permissions=True)
-        if (
-            self.change_status == "Changed"
-            and self.article
-            and not self.flags.has_moved
-            and self.is_article_untouched()
-        ):
+        if self.can_update_article():
             self.update_article()
 
-    def read_content(self, crawled: CrawledPage):
+    def can_update_article(self) -> bool:
+        has_changed = self.change_status == "Changed" and bool(self.article)
+        # after a move, the new address may hold another text
+        return has_changed and not self.flags.has_moved and self.is_article_untouched()
+
+    def store_content(self, crawled: CrawledPage):
         self.change_status = self.content_change(crawled.content_hash)
         self.update(
             {
@@ -86,23 +83,21 @@ class HDCrawledPage(Document):
             return "New"
         return "Unchanged" if self.content_hash == content_hash else "Changed"
 
-    def read_failure(self, crawled: CrawledPage):
+    def store_failure(self, crawled: CrawledPage):
         # a failed read keeps the last good content
         is_gone = crawled.error in GONE and self.content_hash
         self.change_status = "Removed" if is_gone else "Failed"
         self.error = crawled.error
 
     def is_article_untouched(self) -> bool:
-        """A Draft nobody edited since it was imported, so a sync may overwrite it."""
-        status, modified = frappe.db.get_value(
-            "HD Article", self.article, ["status", "modified"]
+        article = frappe.db.get_value(
+            "HD Article", self.article, ["status", "modified"], as_dict=True
         )
-        return status == "Draft" and get_datetime(modified) <= get_datetime(
-            self.imported_on
-        )
+        if not article or article.status != "Draft":
+            return False
+        return get_datetime(article.modified) <= get_datetime(self.imported_on)
 
     def create_article(self, category: str) -> str:
-        """A Draft article from this page."""
         self.article = self.new_article(category).insert().name
         self.mark_imported()
         return self.article
@@ -123,7 +118,6 @@ class HDCrawledPage(Document):
         )
 
     def update_article(self):
-        """Replaces the article's content with the page's, keeping its title and status."""
         article = frappe.get_doc("HD Article", self.article)
         article.content = self.html
         article.save()
@@ -142,6 +136,5 @@ def forget_deleted_article(doc, method=None):
 
 
 def page_name(source: str, url: str) -> str:
-    """One name per source and page, however its URL is spelled, so a crawl updates the page in place."""
     key = f"{source}\n{normalize_url(url)}"
     return hashlib.sha256(key.encode()).hexdigest()[:20]

@@ -10,15 +10,13 @@ from frappe import _
 
 from helpdesk.knowledge_source.fetch import TIME_LIMIT, Fetcher, FetchError
 from helpdesk.knowledge_source.frontier import CrawlFrontier
+from helpdesk.knowledge_source.index_files import LlmsTxt, Sitemap, is_sitemap_url
 from helpdesk.knowledge_source.limits import CrawlLimits
 from helpdesk.knowledge_source.page import CrawledPage, PageParser
 from helpdesk.knowledge_source.scope import Robots, Scope, SkipRules, normalize_url
-from helpdesk.knowledge_source.sources import LlmsTxt, Sitemap, is_sitemap_url
 
 
 class WebCrawler:
-    """Reads one site within the HD Settings caps. `sitemap`: "Also", "Only" or "Ignore" (links only), as on HD Knowledge Source."""
-
     def __init__(
         self,
         url: str,
@@ -36,9 +34,10 @@ class WebCrawler:
         self.limits = CrawlLimits.from_settings(limit)
         self.known = known or {}
         self.revisit = revisit or []
+        self.revisit_keys = {normalize_url(url) for url in self.revisit}
         self.url = validate_url(url)
-        self.index_files = sitemap != "Ignore"
-        self.follow_links = sitemap != "Only"
+        self.reads_index_files = sitemap != "Ignore"
+        self.follows_links = sitemap != "Only"
         self.skip_rules = SkipRules(exclude_paths)
         self.should_stop = should_stop
         self.scope = Scope(
@@ -49,12 +48,11 @@ class WebCrawler:
         self.stopped_reason: str | None = None
         self.last_request_at = 0.0
         # Redirects to a page already read cost no page, so they get a request budget of their own.
-        self.pages_read = self.requests_sent = 0
-        # also counts those past the page limit
+        self.pages_read = 0
+        self.requests_sent = 0
         self.pages_found = 0
 
     def has_markdown(self) -> bool:
-        """The site lists its pages in llms.txt, or its start page has a Markdown version. Without one, pages are read from their HTML."""
         self.limits = self.limits.for_web_request()
         if LlmsTxt(self.fetcher, self.url, self.scope).find():
             return True
@@ -68,13 +66,11 @@ class WebCrawler:
         return self.has_markdown_version(page)
 
     def read_now(self, url: str) -> CrawledPage:
-        """One page, while someone waits."""
         self.limits = self.limits.for_web_request()
         return self.read_page(url)
 
     def index_urls(self) -> list[str]:
-        """llms.txt pages first, as the site picked them, then the sitemap's."""
-        if not self.index_files:
+        if not self.reads_index_files:
             return []
         llms_txt = LlmsTxt(self.fetcher, self.url, self.scope)
         sitemap = Sitemap(self.fetcher, self.url, self.scope, self.robots)
@@ -101,11 +97,10 @@ class WebCrawler:
         return Robots(self.fetcher, self.url)
 
     def frontier(self) -> CrawlFrontier:
-        """The start page, plus its links and the index files' pages when enabled."""
         frontier = CrawlFrontier()
-        if self.follow_links or not self.index_files:
+        if self.follows_links or not self.reads_index_files:
             frontier.add([self.url], 0)
-        if not self.follow_links or self.limits.max_depth:
+        if not self.follows_links or self.limits.max_depth:
             frontier.add(self.index_urls(), 1)
         return frontier
 
@@ -134,7 +129,6 @@ class WebCrawler:
         return batch
 
     def next_batch_size(self) -> int:
-        """Pages to read at once: one under a Crawl-delay, never past the page or request budget."""
         batch_size = 1 if self.robots.crawl_delay() else self.limits.concurrent_requests
         return min(
             batch_size,
@@ -144,15 +138,13 @@ class WebCrawler:
         )
 
     def pop_batch(self, frontier: CrawlFrontier, size: int) -> list[tuple[str, int]]:
-        """The next `size` pages to read. Known pages on the way are passed through their stored links."""
         batch = []
         while len(batch) < size and (item := frontier.pop()):
-            if not self.pass_known(frontier, *item):
+            if not self.skip_known_page(frontier, *item):
                 batch.append(item)
         return batch
 
-    def pass_known(self, frontier: CrawlFrontier, url: str, depth: int) -> bool:
-        """Whether a resumed crawl already has the page, found by its link or a redirect. Its stored links are followed once."""
+    def skip_known_page(self, frontier: CrawlFrontier, url: str, depth: int) -> bool:
         links = self.known.get(normalize_url(url))
         if links is not None and frontier.visit(url, url):
             self.follow(frontier, links, depth)
@@ -161,10 +153,9 @@ class WebCrawler:
     def read_batch_pages(
         self, frontier: CrawlFrontier, batch: list[tuple[str, int]]
     ) -> Iterator[CrawledPage]:
-        # A stop ends the crawl after this batch, so the pages it already read are kept.
         pages = self.read_batch([url for url, _depth in batch])
         for (url, depth), page in zip(batch, pages, strict=True):
-            self.pass_known(frontier, page.final_url, depth)
+            self.skip_known_page(frontier, page.final_url, depth)
             if page.error == TIME_LIMIT:
                 self.stopped_reason = self.stopped_reason or TIME_LIMIT
             elif frontier.visit(url, page.final_url or url):
@@ -172,11 +163,10 @@ class WebCrawler:
                 self.follow_page(frontier, page, depth)
                 self.pages_found = frontier.pages_found
                 yield page
-            elif normalize_url(url) in [normalize_url(old) for old in self.revisit]:
+            elif normalize_url(url) in self.revisit_keys:
                 self.redirected.append(page)
 
     def read_batch(self, urls: list[str]) -> list[CrawledPage]:
-        """The pages of `urls`, fetched at the same time."""
         self.wait()
         with ThreadPoolExecutor(len(urls)) as pool:
             return list(pool.map(self.read_page, urls))
@@ -196,7 +186,6 @@ class WebCrawler:
         return page
 
     def fetch(self, url: str) -> CrawledPage:
-        """One page, wherever its redirects lead, with the content of its Markdown version when it has one."""
         page = self.get_page(url)
         if not self.has_markdown_version(page):
             return page
@@ -221,7 +210,6 @@ class WebCrawler:
         return PageParser(download, self.limits).parse()
 
     def has_markdown_version(self, page: CrawledPage) -> bool:
-        """A Markdown version on the page's own host, which robots.txt lets the crawl read."""
         markdown_url = page.markdown_url
         return bool(
             markdown_url
@@ -244,11 +232,10 @@ class WebCrawler:
         )
 
     def follow(self, frontier: CrawlFrontier, links: list[str], depth: int):
-        if self.follow_links and depth < self.limits.max_depth:
+        if self.follows_links and depth < self.limits.max_depth:
             frontier.add(self.filter_urls(links), depth + 1)
 
     def filter_urls(self, urls: list[str]) -> list[str]:
-        """In-scope URLs that robots.txt and the path rules allow, one per page."""
         allowed = {}
         for url in urls:
             url = urldefrag(url).url
@@ -265,7 +252,6 @@ class WebCrawler:
 
 
 def validate_url(url: str) -> str:
-    """A public http(s) address this server may reach, or a ValidationError."""
     url = (url or "").strip()
     if not frappe.utils.validate_url(url, valid_schemes=("http", "https")):
         frappe.throw(

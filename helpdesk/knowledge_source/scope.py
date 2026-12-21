@@ -21,8 +21,6 @@ TRACKING_PARAMETERS = re.compile(r"^(?:utm_.*|fbclid|gclid|msclkid|mc_cid|mc_eid
 
 
 class Scope:
-    """The pages a crawl may read: the start URL's host (`www.` ignored), under its path."""
-
     def __init__(self, start_url: str):
         self.host = bare_host(start_url)
         self.path = urlsplit(normalize_url(start_url)).path.rstrip("/")
@@ -40,8 +38,6 @@ class Scope:
 
 
 class SkipRules:
-    """URLs never worth fetching: non-web schemes, asset files and the caller's patterns."""
-
     def __init__(self, patterns=()):
         self.patterns = [pattern_parts(pattern) for pattern in patterns]
 
@@ -62,21 +58,18 @@ class Robots:
         self.user_agent = fetcher.limits.user_agent
         self.parser = RobotFileParser()
         self.too_large = False
-        self.parser.parse(
-            self.read(fetcher, f"{site_root(start_url)}/robots.txt").splitlines()
-        )
+        self.load(fetcher, f"{site_root(start_url)}/robots.txt")
 
-    def read(self, fetcher: Fetcher, url: str) -> str:
+    def load(self, fetcher: Fetcher, url: str):
+        limits = fetcher.limits
         try:
-            return fetcher.get(
-                url, fetcher.limits.max_robots_size, fetcher.limits.page_timeout
-            ).text
+            robots_txt = fetcher.get(url, limits.max_robots_size, limits.page_timeout)
         except FetchError as e:
             self.too_large = e.code == "too_large"
-            self.parser.disallow_all = not (
-                e.status and 400 <= e.status < 500 and e.status != 429
-            )
-            return ""
+            self.parser.allow_all = is_missing(e.status)
+            self.parser.disallow_all = not self.parser.allow_all
+        else:
+            self.parser.parse(robots_txt.text.splitlines())
 
     def allows(self, url: str) -> bool:
         return self.parser.can_fetch(self.user_agent, url)
@@ -88,12 +81,15 @@ class Robots:
         return self.parser.site_maps() or []
 
 
+def is_missing(status: int | None) -> bool:
+    return bool(status) and 400 <= status < 500 and status != 429
+
+
 def is_storable_url(url: str) -> bool:
     return len(url) <= MAX_URL_FIELD_LENGTH and urlsplit(url).scheme in WEB_SCHEMES
 
 
 def normalize_url(url: str) -> str:
-    """One key for every spelling of a page: scheme, `www.`, slash, index.html, its Markdown version, fragment, tracking params."""
     parts = urlsplit(url.strip())
     scheme = "https" if parts.scheme.lower() in WEB_SCHEMES else parts.scheme.lower()
     host = canonical_host(parts.netloc.rsplit("@", 1)[-1]).removeprefix("www.")
@@ -122,7 +118,6 @@ def bare_host(url: str) -> str:
 
 
 def pattern_parts(pattern: str) -> tuple[str, ...]:
-    """The literal parts of a skip pattern, where `*` stands for any text."""
     return tuple(part for part in pattern.split("*") if part)
 
 

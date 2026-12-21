@@ -60,12 +60,12 @@
               shape="square"
               size="xl"
               :image="item.favicon"
-              :label="siteLetter(item.url)"
+              :label="avatarLabel(item.url)"
               aria-hidden="true"
             />
             <RecordTitle
               :title="item.category_name"
-              :subtitle="host(item.url)"
+              :subtitle="displayUrl(item.url)"
             />
           </div>
         </template>
@@ -118,7 +118,7 @@ import RecordList from "./RecordList.vue";
 import RecordTitle from "./RecordTitle.vue";
 import {
   fullDate,
-  host,
+  displayUrl,
   progressText,
   RUNNING,
   SOURCE,
@@ -176,8 +176,8 @@ async function sync(source: Source) {
 }
 
 // The site's own name, not a common prefix like www or docs, gives the letter.
-function siteLetter(url: string) {
-  return host(url).replace(/^(www|docs|help|support|kb|api)\./, "");
+function avatarLabel(url: string) {
+  return displayUrl(url).replace(/^(www|docs|help|support|kb|api)\./, "");
 }
 
 async function remove(source: Source) {

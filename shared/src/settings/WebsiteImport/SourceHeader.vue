@@ -2,7 +2,7 @@
   <div class="flex items-start justify-between gap-4">
     <div class="flex min-w-0 flex-col gap-1">
       <SettingsBackButton
-        :label="host(source?.url || url)"
+        :label="displayUrl(source?.url || url)"
         @click="emit('back')"
       />
       <p
@@ -30,7 +30,7 @@
         theme="red"
         icon-left="lucide-x"
         :label="__('Stop sync')"
-        :loading="cancelling"
+        :loading="isCancelling"
         @click="emit('stop')"
       />
       <template v-else>
@@ -43,7 +43,7 @@
           variant="solid"
           icon-left="lucide-refresh-cw"
           :label="__('Sync')"
-          :loading="starting"
+          :loading="isStarting"
           @click="emit('sync')"
         />
       </template>
@@ -56,15 +56,14 @@ import SettingsBackButton from "../SettingsBackButton.vue";
 import { __ } from "../../translation";
 import { countLabel, timeAgo } from "../../utils";
 import { Button, Tooltip } from "frappe-ui";
-import { fullDate, host, type Source } from "./websiteImport";
+import { displayUrl, fullDate, type Source } from "./websiteImport";
 
-/** The source's name, what it read, and its settings and sync. */
 defineProps<{
   source?: Source;
   url: string;
   isRunning: boolean;
-  starting: boolean;
-  cancelling: boolean;
+  isStarting: boolean;
+  isCancelling: boolean;
 }>();
 const emit = defineEmits<{
   back: [];

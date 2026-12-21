@@ -10,8 +10,6 @@ USER_AGENT = "Frappe-Helpdesk-Crawler"
 
 @dataclass(frozen=True)
 class CrawlLimits:
-    """What one crawl may do. The HD Settings caps are ceilings: a source may ask for less, not more."""
-
     max_pages: int
     max_depth: int
     max_crawl_time: int
@@ -43,22 +41,18 @@ class CrawlLimits:
         )
 
     def for_web_request(self) -> "CrawlLimits":
-        """For a look at a site while someone waits: 30 seconds in all, and no retries."""
         return replace(
             self, max_crawl_time=30, sitemap_timeout=10, max_retries=0, max_wait=0
         )
 
     def wait_seconds(self, crawl_delay: float | None) -> float:
-        """The pause between two batches: the default or the site's Crawl-delay, whichever is longer."""
         return min(max(self.request_delay, crawl_delay or 0), self.max_wait)
 
-    def request_seconds(self, timeout: float) -> float:
-        """The longest one request can take: every attempt times out, each after the longest wait."""
+    def longest_request_seconds(self, timeout: float) -> float:
         return (self.max_retries + 1) * (timeout + self.max_wait)
 
     def job_timeout(self) -> int:
-        """The crawl time, plus the worst case of the request still running when it ends."""
-        slowest_request = self.request_seconds(
+        slowest_request = self.longest_request_seconds(
             max(self.page_timeout, self.sitemap_timeout)
         )
         return int(self.max_crawl_time + slowest_request + self.max_wait + 60)

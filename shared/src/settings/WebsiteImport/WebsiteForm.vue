@@ -2,7 +2,7 @@
   <div class="flex h-full w-full flex-col">
     <SettingsHeader class="pb-6">
       <div class="flex items-start justify-between gap-4">
-        <SettingsBackButton :label="host(source.url)" @click="leave" />
+        <SettingsBackButton :label="displayUrl(source.url)" @click="leave" />
         <Button
           class="shrink-0"
           variant="solid"
@@ -176,7 +176,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import {
   FOLD,
   fullUrl,
-  host,
+  displayUrl,
   SOURCE,
   type Source,
   urlError as urlErrorOf,

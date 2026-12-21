@@ -20,7 +20,6 @@ REPEATED_PUNCTUATION = re.compile(r"([^\w\s]|_)\1{9,}")
 
 
 def markdown_to_html(text: str) -> tuple[str, str]:
-    """A Markdown page's title, and its body as HTML."""
     front_matter, markdown = split_front_matter(text)
     title = markdown_title(front_matter, markdown)
     markdown = FENCE_INFO.sub(r"\1\2", without_title_heading(markdown, title))
@@ -32,7 +31,6 @@ def markdown_to_html(text: str) -> tuple[str, str]:
 
 
 def split_front_matter(text: str) -> tuple[dict[str, str], str]:
-    """Scalar front matter values, and the page without it."""
     match = FRONT_MATTER.match(text)
     if not match:
         return {}, text
@@ -61,7 +59,6 @@ def markdown_title(front_matter: dict[str, str], markdown: str) -> str:
 
 
 def without_title_heading(markdown: str, title: str) -> str:
-    """`markdown` from after its `# Title`, with the summary quoted under it as a plain paragraph."""
     match = TITLE_HEADING.match(markdown)
     if not match or match[1].strip() != title:
         return markdown

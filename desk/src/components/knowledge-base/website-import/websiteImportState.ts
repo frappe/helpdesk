@@ -13,7 +13,6 @@ import { PHASE, useShownPhase } from "./importDisplay";
 
 export type ReadPage = { title: string; url: string; error?: string };
 
-/** A source as its progress events describe it, with the last pages read. */
 export type WebsiteImport = Partial<Source> & {
   name: string;
   phase?: "drafting";
@@ -45,15 +44,15 @@ export function useWebsiteImport(onEnd: () => void) {
   watch(phase, (now, before) => {
     if (before < PHASE.finished && now >= PHASE.finished) onEnd();
   });
-  useSourceProgress(globalStore().$socket, receive);
+  useSourceProgress(globalStore().$socket, applyProgress);
   // progress sent while the connection was down, or another page was open, is lost
-  useIntervalFn(refresh, 3000);
+  useIntervalFn(pollProgress, 3000);
   onMounted(async () => {
-    if (current.value) await refresh();
+    if (current.value) await pollProgress();
     else current.value = await runningImport();
   });
 
-  async function receive({ page, ...values }: Update) {
+  async function applyProgress({ page, ...values }: Update) {
     // started from the settings, or by someone else
     if (!current.value && RUNNING.includes(values.status ?? "")) {
       const running = await runningImport();
@@ -70,15 +69,15 @@ export function useWebsiteImport(onEnd: () => void) {
       current.value.pages = [...current.value.pages, page].slice(-FEED_SIZE);
   }
 
-  async function refresh() {
-    const asked = current.value;
-    if (!asked || !isRunning.value) return;
-    const source = await call(`${API}.get_source`, { source: asked.name });
-    const isOutdated = source.pages_crawled < (asked.pages_crawled ?? 0);
-    if (current.value !== asked || !isRunning.value || isOutdated) return;
-    receive({
-      name: asked.name,
-      phase: asked.phase,
+  async function pollProgress() {
+    const polled = current.value;
+    if (!polled || !isRunning.value) return;
+    const source = await call(`${API}.get_source`, { source: polled.name });
+    const isOutdated = source.pages_crawled < (polled.pages_crawled ?? 0);
+    if (current.value !== polled || !isRunning.value || isOutdated) return;
+    applyProgress({
+      name: polled.name,
+      phase: polled.phase,
       ...sourceProgress(source),
     });
   }
@@ -100,7 +99,6 @@ export function useWebsiteImport(onEnd: () => void) {
   };
 }
 
-/** Creates the source and reads it. The knowledge base page follows the import started last. */
 export async function startImport(url: string, categoryName: string) {
   const name = await call(`${API}.create_source`, {
     url,
@@ -115,7 +113,6 @@ export async function startImport(url: string, categoryName: string) {
   };
 }
 
-/** Reads the site again, or with `resume` goes on where the import stopped. */
 export async function syncImport(
   resume: boolean,
   last: ImportedSite = current.value!
@@ -124,7 +121,6 @@ export async function syncImport(
   current.value = nextRun(last, resume);
 }
 
-/** The same site, about to be read again, or on from where it stopped with `resume`. */
 function nextRun(last: ImportedSite, resume: boolean): WebsiteImport {
   return {
     name: last.name,
@@ -132,12 +128,12 @@ function nextRun(last: ImportedSite, resume: boolean): WebsiteImport {
     category_name: last.category_name,
     status: "Queued",
     pages: [],
-    ...(resume ? readingOn(last) : {}),
+    ...(resume ? countsSoFar(last) : {}),
   };
 }
 
 /** The server counts on from the pages already read, so the new ones start at `before`. */
-function readingOn(last: Partial<WebsiteImport>): Partial<WebsiteImport> {
+function countsSoFar(last: Partial<WebsiteImport>): Partial<WebsiteImport> {
   const { pages_crawled = 0, pages_failed = 0 } = last;
   return {
     pages_crawled,

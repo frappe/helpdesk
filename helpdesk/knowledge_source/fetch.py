@@ -1,3 +1,4 @@
+import codecs
 import socket
 import threading
 import time
@@ -27,8 +28,6 @@ TIME_LIMIT = "time_limit"
 
 
 class FetchError(Exception):
-    """A request that gave no usable body. `code` is the reason code a Crawled Page carries."""
-
     def __init__(
         self, code: str, status: int | None = None, final_url: str | None = None
     ):
@@ -82,8 +81,7 @@ class Fetcher:
         )
 
     def get(self, url: str, max_bytes: int, timeout: float) -> Download:
-        """The body of `url`, within `timeout` seconds per attempt and the crawl's deadline. Raises FetchError."""
-        allowed = self.limits.request_seconds(timeout)
+        allowed = self.limits.longest_request_seconds(timeout)
         if self.deadline:
             allowed = min(allowed, self.deadline - time.monotonic())
         if allowed <= 0:
@@ -137,8 +135,6 @@ class Fetcher:
 
 
 class CappedRetry(Retry):
-    """Retry that honours Retry-After, but never waits longer than `max_wait` seconds."""
-
     def __init__(self, *args, max_wait: float = 0, **kwargs):
         super().__init__(*args, **kwargs)
         self.max_wait = max_wait
@@ -263,8 +259,10 @@ def read_capped(response: requests.Response, deadline: float, max_bytes: int) ->
 
 
 def known_charset(charset: str | None) -> str | None:
-    """The charset when Python can decode it, so an unknown one falls back to UTF-8."""
+    if not charset:
+        return None
     try:
-        return charset and b"a".decode(charset, errors="replace") and charset
+        codecs.lookup(charset)
     except LookupError:
         return None
+    return charset

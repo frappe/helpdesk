@@ -52,7 +52,6 @@ import {
 } from "frappe-ui/list";
 import { computed } from "vue";
 
-/** The list the other settings pages show: rows open, with a ⋯ menu. */
 const props = defineProps<{
   columns: { key: string; label: string; width: string }[];
   items: T[];

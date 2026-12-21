@@ -10,16 +10,14 @@ from helpdesk.knowledge_source.urls import display_url
 
 
 class SourceCrawl:
-    """The background job of an HD Knowledge Source: one crawl of its site, and drafts of the new pages."""
-
     def __init__(self, source: Document, resume: bool = False):
         self.source = source
         self.resume = resume
 
     def run(self):
-        """Reads the site and saves each page as it is read."""
         if self.source.is_cancel_requested:
-            return self.source.finish("Stopped", "cancelled")
+            self.source.finish("Stopped", "cancelled")
+            return
         # again, as a retry of the job finds the failed run's counts
         self.source.update_status("Crawling", **starting_counts(self.resume))
         frappe.db.commit()  # progress shows while the crawl runs  # nosemgrep
@@ -30,7 +28,6 @@ class SourceCrawl:
             raise
 
     def retry_page(self, url: str) -> str | None:
-        """Reads one page again, and drafts it if it never was. Returns why it still can't be read."""
         crawled = WebCrawler(self.source.url).read_now(url)
         # only now, so nothing is locked during the wait for the site
         self.source.lock_row()
@@ -54,20 +51,21 @@ class SourceCrawl:
         return WebCrawler(
             self.source.url,
             sitemap=self.source.sitemap,
-            # a resumed crawl keeps its count, so only the raise is left to read
-            limit=(
-                self.source.allowed_pages - self.source.pages_crawled
-                if self.resume
-                else self.source.allowed_pages
-            ),
+            limit=self.pages_left,
             known=self.known_pages() if self.resume else None,
             revisit=self.pages_to_revisit(),
             exclude_paths=tuple((self.source.exclude_paths or "").split()),
             should_stop=lambda: self.source.is_cancel_requested,
         )
 
+    @property
+    def pages_left(self) -> int:
+        if not self.resume:
+            return self.source.allowed_pages
+        # a resumed crawl keeps its count, so only the raise is left to read
+        return max(self.source.allowed_pages - self.source.pages_crawled, 0)
+
     def known_pages(self) -> dict[str, list[str]]:
-        """The pages the stopped crawl read, by normalized URL, with their links. Unreadable ones are tried again."""
         pages = frappe.get_all(
             "HD Crawled Page",
             filters={"source": self.source.name},
@@ -124,10 +122,11 @@ class SourceCrawl:
             self.source.db_set("favicon", f"{site_root(crawler.url)}/favicon.ico")
         drafts_created = self.draft_new_pages()
         reason = crawler.stopped_reason
-        status = "Stopped" if reason else "Completed"
         error = turned_away_error(reason, self.source.url)
         if self.has_only_failures and not error and reason != "cancelled":
-            status, reason, error = "Failed", None, unreadable_error(self.source.url)
+            self.source.finish("Failed", error=unreadable_error(self.source.url))
+            return
+        status = "Stopped" if reason else "Completed"
         self.source.finish(status, reason, error, drafts_created)
 
     @property
@@ -135,11 +134,11 @@ class SourceCrawl:
         return 0 < self.source.pages_crawled <= self.source.pages_failed
 
     def draft_new_pages(self) -> int:
-        """Drafts the pages that never were, and shows each draft as it is made."""
         drafts_created = 0
         self.show_drafting(drafts_created)
         for name in self.new_pages():
-            drafts_created += self.draft_page(frappe.get_doc("HD Crawled Page", name))
+            if self.draft_page(frappe.get_doc("HD Crawled Page", name)):
+                drafts_created += 1
             self.show_drafting(drafts_created)
         return drafts_created
 
@@ -174,7 +173,6 @@ class SourceCrawl:
 
 
 def turned_away_error(stopped_reason: str | None, url: str) -> str | None:
-    """Why the site itself ended the crawl, when it did."""
     errors = {
         "rate_limited": _(
             "{0} asked us to slow down, so the crawl stopped. Try again later."
@@ -186,8 +184,9 @@ def turned_away_error(stopped_reason: str | None, url: str) -> str | None:
             "The robots.txt of {0} is too large to read, so nothing was read."
         ),
     }
-    error = errors.get(stopped_reason)
-    return error and error.format(display_url(url))
+    if stopped_reason not in errors:
+        return None
+    return errors[stopped_reason].format(display_url(url))
 
 
 def unreadable_error(url: str) -> str:
@@ -197,6 +196,5 @@ def unreadable_error(url: str) -> str:
 
 
 def starting_counts(resume: bool) -> dict[str, int]:
-    """A resumed crawl counts its pages on from where it stopped."""
     pages = {} if resume else {"pages_crawled": 0, "pages_failed": 0}
     return {"drafts_created": 0, **pages}

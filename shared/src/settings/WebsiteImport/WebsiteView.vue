@@ -5,8 +5,8 @@
         :source="data"
         :url="url"
         :is-running="isRunning"
-        :starting="starting"
-        :cancelling="cancelling"
+        :is-isStarting="isStarting"
+        :is-isCancelling="isCancelling"
         @back="emit('back')"
         @stop="stop"
         @edit="data && emit('edit', data)"
@@ -17,7 +17,7 @@
         <SyncStatus
           :source="data"
           :is-running="isRunning"
-          :cancelling="cancelling"
+          :is-isCancelling="isCancelling"
         />
       </div>
     </SettingsHeader>
@@ -98,8 +98,8 @@ const pages = createResource({
 });
 const data = computed<Source | undefined>(() => source.data);
 const isRunning = computed(() => RUNNING.includes(data.value?.status ?? ""));
-const starting = ref(false);
-const cancelling = ref(false);
+const isStarting = ref(false);
+const isCancelling = ref(false);
 
 // Pages stream in while a crawl runs; reload them at most once a second.
 const reloadPages = useDebounceFn(() => pages.reload(), 1000, {
@@ -118,11 +118,11 @@ useIntervalFn(async () => {
   if (!isRunning.value || importHost.socket.connected) return;
   await source.reload();
   pages.reload();
-  if (!isRunning.value) cancelling.value = false;
+  if (!isRunning.value) isCancelling.value = false;
 }, 3000);
 
 function afterCrawl() {
-  cancelling.value = false;
+  isCancelling.value = false;
   source.reload();
 }
 
@@ -132,21 +132,21 @@ async function sync() {
       call("helpdesk.api.knowledge_source.start_crawl", {
         source: props.name,
       }).finally(() => source.reload()),
-    { busy: starting, fallback: __("Couldn't sync this website") }
+    { busy: isStarting, fallback: __("Couldn't sync this website") }
   );
 }
 
-/** Stops after the current batch; pages read so far are kept. */
 async function stop() {
-  cancelling.value = true;
-  try {
-    await call("helpdesk.api.knowledge_source.cancel_crawl", {
-      source: props.name,
-    });
-  } finally {
-    // The crawl may have ended already; show where it stands.
-    await source.reload();
-    if (!isRunning.value) cancelling.value = false;
-  }
+  isCancelling.value = true;
+  const isAsked = await runAction(
+    () =>
+      call("helpdesk.api.knowledge_source.cancel_crawl", {
+        source: props.name,
+      }),
+    { fallback: __("Couldn't stop the sync") }
+  );
+  // the crawl may have ended already
+  await source.reload();
+  if (!isAsked || !isRunning.value) isCancelling.value = false;
 }
 </script>

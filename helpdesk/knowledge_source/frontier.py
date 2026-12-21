@@ -4,8 +4,6 @@ from helpdesk.knowledge_source.scope import normalize_url
 
 
 class CrawlFrontier:
-    """The queue of a link-following crawl: shallowest first, then the order found."""
-
     def __init__(self):
         self.queue: list[tuple[int, int, str]] = []
         self.queued: set[str] = set()
@@ -22,7 +20,6 @@ class CrawlFrontier:
 
     @property
     def pages_found(self) -> int:
-        """Pages read or still queued. A redirect and the page it leads to are one."""
         return self.pages_read + len(self.queued - self.visited)
 
     def pop(self) -> tuple[str, int] | None:
@@ -37,5 +34,6 @@ class CrawlFrontier:
         final_url = normalize_url(final_url)
         is_new = final_url not in self.visited
         self.visited.update((normalize_url(url), final_url))
-        self.pages_read += is_new
+        if is_new:
+            self.pages_read += 1
         return is_new

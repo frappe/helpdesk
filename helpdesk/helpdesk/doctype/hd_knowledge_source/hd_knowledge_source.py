@@ -10,7 +10,7 @@ from frappe.utils import add_to_date, get_datetime, now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
 
 from helpdesk.knowledge_source.crawler import validate_url
-from helpdesk.knowledge_source.limits import CrawlLimits
+from helpdesk.knowledge_source.limits import CrawlLimits, at_most
 from helpdesk.knowledge_source.scope import normalize_url
 from helpdesk.knowledge_source.source_crawl import SourceCrawl, starting_counts
 
@@ -36,9 +36,12 @@ class HDKnowledgeSource(Document):
         if self.has_value_changed("url"):
             self.url = validate_url(self.url)
             self.validate_not_imported()
-        self.validate_value("page_limit", ">=", 1)
-        # raises when the limit is over the HD Settings cap
-        CrawlLimits.from_settings(self.page_limit)
+        self.validate_page_limit()
+
+    def validate_page_limit(self):
+        if self.page_limit < 1:
+            frappe.throw(_("Page limit must be at least 1."))
+        at_most(CrawlLimits.from_settings().max_pages, self.page_limit, _("Page limit"))
 
     def validate_not_imported(self):
         if set(self.names_for_url(self.url)) - {self.name}:
@@ -48,7 +51,6 @@ class HDKnowledgeSource(Document):
 
     @staticmethod
     def names_for_url(url: str) -> list[str]:
-        """The imports of a website, newest first, however its address is spelled."""
         sources = frappe.get_all(
             SOURCE, fields=["name", "url"], order_by="creation desc"
         )
@@ -69,7 +71,6 @@ class HDKnowledgeSource(Document):
 
     @property
     def is_in_use(self) -> bool:
-        """Whether it is being read, or has articles left that a sync would keep up to date."""
         return self.is_running or bool(
             frappe.db.exists(
                 "HD Crawled Page", {"source": self.name, "article": ("is", "set")}
@@ -87,7 +88,6 @@ class HDKnowledgeSource(Document):
 
     @property
     def can_resume(self) -> bool:
-        """The last crawl ran out of time, or out of pages and the limit was raised since."""
         return (
             self.status == "Stopped"
             and self.stopped_reason in ("page_limit", "time_limit")
@@ -96,7 +96,6 @@ class HDKnowledgeSource(Document):
 
     @property
     def allowed_pages(self) -> int:
-        """Its page limit, or the HD Settings cap when that was lowered since."""
         return min(self.page_limit, CrawlLimits.from_settings().max_pages)
 
     @property
@@ -104,7 +103,6 @@ class HDKnowledgeSource(Document):
         return CrawlLimits.from_settings(self.allowed_pages).job_timeout()
 
     def start_crawl(self, resume: bool = False):
-        """Queues a crawl of the site. `resume` reads on from a crawl stopped at a limit."""
         self.lock_row()
         self.validate_can_start(resume)
         frappe.cache.delete_value(self.cancel_key)
@@ -150,12 +148,10 @@ class HDKnowledgeSource(Document):
             self.start_crawl()
 
     def cancel_crawl(self):
-        """Asks the crawl to stop after its current batch. A crawl that already ended is left as it is."""
         if self.is_running:
             frappe.cache.set_value(self.cancel_key, 1, expires_in_sec=self.job_timeout)
 
     def reset_if_stuck(self):
-        """A crawl whose job is gone, say after a worker restart, is marked Failed."""
         if self.is_stuck:
             self.finish(
                 "Failed", error=_("The crawl stopped unexpectedly. Sync to try again.")
@@ -180,7 +176,8 @@ class HDKnowledgeSource(Document):
             "error": error,
             "drafts_created": drafts_created,
         }
-        if self.pages_crawled > self.pages_failed and not error:
+        has_read_a_page = self.pages_crawled > self.pages_failed
+        if has_read_a_page and not error:
             values["last_synced_on"] = now_datetime()
         if error or stopped_reason == "cancelled":
             # not the few it got to: the pages of earlier syncs are still here
@@ -199,7 +196,6 @@ class HDKnowledgeSource(Document):
         self.publish_progress()
 
     def publish_progress(self, **details):
-        """The source's progress fields, plus `details` of this moment, such as the page just read."""
         frappe.publish_realtime(
             PROGRESS_EVENT,
             {
@@ -213,7 +209,6 @@ class HDKnowledgeSource(Document):
 
 
 def run_crawl(source: str, resume: bool = False):
-    """The enqueued job."""
     SourceCrawl(frappe.get_doc(SOURCE, source), resume).run()
 
 

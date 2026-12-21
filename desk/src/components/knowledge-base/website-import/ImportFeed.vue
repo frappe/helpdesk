@@ -8,7 +8,7 @@
       leave-to-class="opacity-0"
     >
       <TransitionGroup
-        :key="list"
+        :key="shownPhase"
         tag="ul"
         class="relative"
         enter-active-class="transition-[opacity,filter] duration-500 ease-out motion-reduce:transition-none"
@@ -24,28 +24,10 @@
         >
           <span
             class="size-4 shrink-0"
-            :class="[
-              line.icon,
-              line.isFailed
-                ? 'text-ink-red-5'
-                : line.isDone
-                ? 'text-ink-green-6'
-                : isNewest(index)
-                ? 'text-ink-gray-8'
-                : 'text-ink-gray-5',
-            ]"
+            :class="[line.icon, iconColor(line, index)]"
             aria-hidden="true"
           />
-          <span
-            class="min-w-0 truncate"
-            :class="
-              line.isDone
-                ? 'text-ink-green-6'
-                : isNewest(index)
-                ? 'text-ink-gray-9'
-                : 'text-ink-gray-6'
-            "
-          >
+          <span class="min-w-0 truncate" :class="textColor(line, index)">
             {{ line.text }}
           </span>
           <span
@@ -73,8 +55,8 @@
 import { __ } from "@/translation";
 import {
   errorText,
-  host,
-  path,
+  displayUrl,
+  urlPath,
 } from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
 import { useIntervalFn } from "@vueuse/core";
 import { LoadingIndicator, Skeleton } from "frappe-ui";
@@ -98,24 +80,35 @@ type Line = {
 const props = defineProps<{ current: WebsiteImport; phase: number }>();
 
 // the finished line joins the drafting ones
-const list = computed(() => Math.min(props.phase, PHASE.draft));
-const lines = ref(linesNow().slice(0, 1));
-watch(list, () => (lines.value = linesNow().slice(0, 1)));
+const shownPhase = computed(() => Math.min(props.phase, PHASE.draft));
+const lines = ref(currentLines().slice(0, 1));
+watch(shownPhase, () => (lines.value = currentLines().slice(0, 1)));
 watch(() => props.phase === PHASE.finished, showNextLine);
 // pages are read in batches, but show one by one
 useIntervalFn(showNextLine, 600);
 const isNewest = (index: number) => index === lines.value.length - 1;
 
+function iconColor(line: Line, index: number) {
+  if (line.isFailed) return "text-ink-red-5";
+  if (line.isDone) return "text-ink-green-6";
+  return isNewest(index) ? "text-ink-gray-8" : "text-ink-gray-5";
+}
+
+function textColor(line: Line, index: number) {
+  if (line.isDone) return "text-ink-green-6";
+  return isNewest(index) ? "text-ink-gray-9" : "text-ink-gray-6";
+}
+
 function showNextLine() {
-  const latest = linesNow();
-  const shown = latest.findIndex(
+  const latest = currentLines();
+  const lastShown = latest.findIndex(
     (line) => line.key === lines.value.at(-1)?.key
   );
-  const next = latest[shown + 1];
+  const next = latest[lastShown + 1];
   if (next) lines.value = [...lines.value, next].slice(-FEED_SIZE);
 }
 
-function linesNow(): Line[] {
+function currentLines(): Line[] {
   if (props.phase === PHASE.find) return findingLines();
   if (props.phase === PHASE.read) return props.current.pages.map(pageLine);
   if (props.phase === PHASE.draft) return draftingLines();
@@ -123,7 +116,7 @@ function linesNow(): Line[] {
 }
 
 function findingLines(): Line[] {
-  const site = host(props.current.url ?? "");
+  const site = displayUrl(props.current.url ?? "");
   const { before } = props.current;
   if (!before)
     return [
@@ -152,8 +145,8 @@ function pageLine(page: ReadPage): Line {
   return {
     key: page.url,
     icon: page.error ? "lucide-file-x" : "lucide-file-text",
-    text: page.title || path(page.url),
-    detail: page.error ? errorText(page.error) : path(page.url),
+    text: page.title || urlPath(page.url),
+    detail: page.error ? errorText(page.error) : urlPath(page.url),
     isFailed: Boolean(page.error),
   };
 }

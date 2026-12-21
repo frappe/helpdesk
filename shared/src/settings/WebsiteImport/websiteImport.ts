@@ -38,15 +38,18 @@ export type Page = {
   needs_review: boolean;
 };
 
-/** How far a running crawl is. */
 export function progressText(source: Source): string {
   if (source.status === "Queued") return __("Queued");
   return __("Reading {0} of {1}", [source.pages_crawled, pagesToRead(source)]);
 }
 
-/** The pages it will read: all it found, up to its limit. */
 export function pagesToRead(source: Source): number {
   return Math.min(source.pages_found ?? Infinity, source.page_limit);
+}
+
+export function progressPercent(source: Source): number {
+  const total = pagesToRead(source);
+  return total ? Math.min((100 * source.pages_crawled) / total, 100) : 0;
 }
 
 /** Eases a grid's height open and shut, from grid rows 0fr to 1fr. */
@@ -59,18 +62,17 @@ export const FOLD = {
   leaveToClass: "!grid-rows-[0fr] opacity-0",
 };
 
-export function host(url: string): string {
+export function displayUrl(url: string): string {
   return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 }
 
 /** The site's name for a new category: "Mintlify" for docs.mintlify.com. */
 export function siteName(url: string): string {
-  const labels = host(url).split("/")[0].split(".");
+  const labels = displayUrl(url).split("/")[0].split(".");
   const name = labels.at(-2) ?? labels[0];
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-/** The address as typed, with the https:// people leave out. */
 export function fullUrl(url: string): string {
   const address = url.trim();
   return /^https?:/.test(address) ? address : `https://${address}`;
@@ -82,11 +84,14 @@ export function urlError(url: string): string | undefined {
     : __("Enter an address like docs.example.com");
 }
 
-export function path(url: string): string {
-  return new URL(url).pathname;
+export function urlPath(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url;
+  }
 }
 
-// Reason codes from the crawler, as people read them.
 export function errorText(code?: string): string {
   const errors: Record<string, string> = {
     not_found: __("Not found (404)"),
@@ -112,9 +117,7 @@ export type WebsiteImportHost = {
     off: (event: string, handler: (data: any) => void) => void;
   };
   openArticle: (name: string) => void;
-  /** Told when the settings form gains or loses unsaved changes. */
   onDirty?: (isDirty: boolean) => void;
-  /** Starts a new import, where the app can. */
   onNew?: () => void;
 };
 
@@ -130,12 +133,10 @@ export function useWebsiteImportHost(): WebsiteImportHost {
   return host;
 }
 
-/** A date with its time, for tooltips on relative dates. */
 export function fullDate(date: string) {
   return dayjsLocal(date).format("D MMM YYYY, HH:mm");
 }
 
-/** Calls `onProgress` with each crawl update of any source, until the component unmounts. */
 export function useSourceProgress(
   socket: WebsiteImportHost["socket"],
   onProgress: (update: Partial<Source>) => void

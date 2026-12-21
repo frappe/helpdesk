@@ -12,9 +12,7 @@ LLMS_LINK = re.compile(r"^[ \t]*[-*] \[([^\]\n]+)\]\(([^)\s]+)\)", re.M)
 LLMS_CHILD_INDEX = re.compile(r"/llms\.txt$|/_llms/.+\.txt$")
 
 
-class Source:
-    """Finds a site's page URLs from one index file, without reading the pages."""
-
+class IndexFile:
     def __init__(self, fetcher: Fetcher, start_url: str, scope: Scope):
         self.fetcher = fetcher
         self.start_url = start_url.rstrip("/")
@@ -24,7 +22,6 @@ class Source:
         raise NotImplementedError
 
     def read(self, url: str) -> Download | None:
-        """An index file, or None when it is missing, unreadable or an HTML page."""
         limits = self.fetcher.limits
         try:
             download = self.fetcher.get(
@@ -39,9 +36,7 @@ class Source:
         return list(urls)[: self.fetcher.limits.max_sitemap_pages]
 
 
-class Sitemap(Source):
-    """sitemap.xml under the start path, the site root, and robots.txt; indexes one level deep."""
-
+class Sitemap(IndexFile):
     def __init__(self, fetcher: Fetcher, start_url: str, scope: Scope, robots: Robots):
         super().__init__(fetcher, start_url, scope)
         self.robots = robots
@@ -60,7 +55,6 @@ class Sitemap(Source):
         return list(dict.fromkeys(candidates + self.robots_sitemaps(root)))
 
     def robots_sitemaps(self, root: str) -> list[str]:
-        """The sitemaps robots.txt names on this site."""
         return [
             url
             for href in self.robots.sitemaps()
@@ -80,9 +74,7 @@ class Sitemap(Source):
         return locations
 
 
-class LlmsTxt(Source):
-    """llms.txt under the start path: its page links in order, child indexes one level deep."""
-
+class LlmsTxt(IndexFile):
     def find(self) -> list[str]:
         pages, children = self.parse(f"{self.start_url}/llms.txt")
         for child in children[: self.fetcher.limits.max_child_sitemaps]:

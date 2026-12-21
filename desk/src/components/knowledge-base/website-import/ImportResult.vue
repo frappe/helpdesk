@@ -35,7 +35,6 @@ import { draftsReadyText } from "./importDisplay";
 import RaiseLimitDialog from "./RaiseLimitDialog.vue";
 import type { WebsiteImport } from "./websiteImportState";
 
-/** How an import ended, and the way to go on from there. */
 const props = defineProps<{
   current: WebsiteImport;
   onSync: (resume: boolean) => Promise<void>;

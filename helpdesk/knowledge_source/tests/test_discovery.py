@@ -3,8 +3,8 @@ import time
 from frappe.tests import IntegrationTestCase, UnitTestCase
 
 from helpdesk.knowledge_source.crawler import WebCrawler
+from helpdesk.knowledge_source.index_files import LLMS_LINK
 from helpdesk.knowledge_source.scope import Scope, SkipRules, normalize_url
-from helpdesk.knowledge_source.sources import LLMS_LINK
 from helpdesk.knowledge_source.tests.fake_site import FakeSite
 from helpdesk.knowledge_source.urls import canonical_host
 
