@@ -36,6 +36,11 @@ const categories = [
     value: "Ticket Reopened",
     icon: "lucide-rotate-ccw",
   },
+  {
+    label: __("Failed syncs"),
+    value: "Website Sync Failed",
+    icon: "lucide-globe",
+  },
 ];
 const categoryOptions = categories.map((c) => ({
   label: c.label,

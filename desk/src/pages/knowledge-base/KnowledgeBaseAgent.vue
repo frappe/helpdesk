@@ -20,10 +20,27 @@
         </Dropdown>
       </template>
     </LayoutHeader>
+    <Transition v-bind="FOLD">
+      <WebsiteImportCard
+        v-if="websiteImport.current.value"
+        :key="websiteImport.current.value.name"
+        :current="websiteImport.current.value"
+        :phase="websiteImport.phase.value"
+        :on-stop="websiteImport.stop"
+        :on-sync="websiteImport.sync"
+        :on-raise-limit="websiteImport.raiseLimit"
+        @dismiss="websiteImport.dismiss"
+      />
+    </Transition>
     <ListViewBuilder
       ref="listViewRef"
       :options="options"
       @row-click="(row) => $router.push(`kb/articles/${row}`)"
+    />
+    <WebsiteImportDialog
+      v-model="showWebsiteImport"
+      :on-start="websiteImport.start"
+      :on-sync="websiteImport.sync"
     />
     <CategoryModal
       :edit="editTitle"
@@ -98,6 +115,10 @@ import CategoryModal from "@/components/knowledge-base/CategoryModal.vue";
 import DeleteCategoryModal from "@/components/knowledge-base/DeleteCategoryModal.vue";
 import MergeCategoryModal from "@/components/knowledge-base/MergeCategoryModal.vue";
 import MoveToCategoryModal from "@/components/knowledge-base/MoveToCategoryModal.vue";
+import WebsiteImportCard from "@/components/knowledge-base/website-import/WebsiteImportCard.vue";
+import WebsiteImportDialog from "@/components/knowledge-base/website-import/WebsiteImportDialog.vue";
+import { useWebsiteImport } from "@/components/knowledge-base/website-import/websiteImportState";
+import { useAuthStore } from "@/stores/auth";
 import { globalStore } from "@/stores/globalStore";
 import {
   deleteCategory,
@@ -111,6 +132,7 @@ import { Error } from "@/types";
 import { citedMessage, CUSTOMER_PORTAL_ROOT, getErrorMessage } from "@/utils";
 import { copyToClipboard, countLabel } from "@helpdesk/shared/utils";
 import { ROUTES } from "@helpdesk/shared/portalRoutes";
+import { FOLD } from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
 import { categoryAccess } from "@helpdesk/shared/settings/categoryAccess.ts";
 import {
   Badge,
@@ -168,7 +190,21 @@ const generalCategory = createResource({
   cache: ["GeneralCategory"],
 });
 
-const headerOptions = [
+const websiteImport = useWebsiteImport(() => listViewRef.value?.reload());
+const showWebsiteImport = ref(false);
+
+const importOption = {
+  label: __("From a website"),
+  icon: "lucide-globe",
+  onClick: () => {
+    if (websiteImport.isRunning.value)
+      toast.warning(
+        __("An import is running. Stop it or let it finish first.")
+      );
+    else showWebsiteImport.value = true;
+  },
+};
+const headerOptions = computed(() => [
   {
     label: __("Category"),
     icon: "lucide-folder",
@@ -183,7 +219,8 @@ const headerOptions = [
     icon: markRaw(ArticleIcon),
     onClick: createArticle,
   },
-];
+  ...(useAuthStore().isManager ? [importOption] : []),
+]);
 
 function createArticle() {
   router.push({

@@ -47,6 +47,7 @@
 </template>
 
 <script setup lang="ts">
+import { openDocsSync } from "@/components/Settings/settingsModal";
 import { useNotificationStore } from "@/stores/notification";
 import { useSidebarStore } from "@/stores/sidebar";
 import { __ } from "@/translation";
@@ -94,6 +95,7 @@ function handleNotificationClick(n: NotificationLog) {
   const route = notificationStore.routeFor(n);
   notificationStore.toggle();
   if (route) router.push(route);
+  else if (n.document_type === "HD Knowledge Source") openDocsSync();
 }
 </script>
 <style lang="css">
