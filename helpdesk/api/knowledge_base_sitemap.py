@@ -108,9 +108,9 @@ def get_sitemap() -> str:
         {"loc": get_article_url(article), "lastmod": f"{article.modified:%Y-%m-%d}"}
         for article in get_public_articles()
     ]
-    return frappe.render_template(
-        "frappe/www/sitemap.xml", {"links": get_website_links() + article_links}
-    )  # nosemgrep: fixed template path, article URLs are quoted
+    links = get_website_links() + article_links
+    # nosemgrep: fixed template path, article URLs are quoted
+    return frappe.render_template("frappe/www/sitemap.xml", {"links": links})
 
 
 def get_website_links() -> list[dict]:
