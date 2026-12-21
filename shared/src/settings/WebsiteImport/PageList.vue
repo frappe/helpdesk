@@ -1,19 +1,21 @@
 <template>
   <SettingsBody>
-    <RecordList :columns="columns" :items="sorted" @open="open">
+    <RecordList
+      :columns="columns"
+      :items="sorted"
+      :options="options"
+      @open="open"
+    >
       <template #page="{ item }">
-        <div class="flex min-w-0 items-center gap-2">
-          <span class="truncate text-base-medium text-ink-gray-7">
-            {{ item.title || pagePath(item.url) }}
-          </span>
-          <span class="min-w-0 flex-1 truncate text-sm text-ink-gray-5">
-            {{
-              item.change_status === "Failed"
-                ? errorText(item.error)
-                : pagePath(item.url)
-            }}
-          </span>
-        </div>
+        <RecordTitle
+          class="py-2.5"
+          :title="item.title || pagePath(item.url)"
+          :subtitle="
+            item.change_status === 'Failed'
+              ? errorText(item.error)
+              : pagePath(item.url)
+          "
+        />
       </template>
       <template #status="{ item }">
         <Badge variant="subtle" v-bind="pageBadge(item)" />
@@ -27,6 +29,7 @@ import { __ } from "../../translation";
 import { Badge, SettingsBody } from "frappe-ui";
 import { computed } from "vue";
 import RecordList from "./RecordList.vue";
+import RecordTitle from "./RecordTitle.vue";
 import {
   errorText,
   type Page,
@@ -60,9 +63,27 @@ function pageBadge(page: Page) {
   return { label: __("Read"), theme: "green" };
 }
 
+const options = (page: Page) => [
+  {
+    label: __("Open article"),
+    icon: "lucide-file-text",
+    condition: () => Boolean(page.article),
+    onClick: () => open(page),
+  },
+  {
+    label: __("Open original page"),
+    icon: "lucide-external-link",
+    onClick: () => openOriginal(page),
+  },
+];
+
 function open(page: Page) {
   if (page.article) importHost.openArticle(page.article);
-  else window.open(page.url, "_blank", "noopener");
+  else openOriginal(page);
+}
+
+function openOriginal(page: Page) {
+  window.open(page.url, "_blank", "noopener");
 }
 
 // Paths below the website's own path, e.g. /helpdesk/sla shows as /sla.

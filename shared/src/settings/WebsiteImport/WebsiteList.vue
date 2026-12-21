@@ -63,14 +63,10 @@
               :label="siteLetter(item.url)"
               aria-hidden="true"
             />
-            <div class="min-w-0">
-              <p class="truncate text-base-medium text-ink-gray-8">
-                {{ item.category_name }}
-              </p>
-              <p class="mt-0.5 truncate text-sm text-ink-gray-5">
-                {{ host(item.url) }}
-              </p>
-            </div>
+            <RecordTitle
+              :title="item.category_name"
+              :subtitle="host(item.url)"
+            />
           </div>
         </template>
         <template #pages="{ item }">
@@ -119,6 +115,7 @@ import {
 } from "frappe-ui";
 import { ref } from "vue";
 import RecordList from "./RecordList.vue";
+import RecordTitle from "./RecordTitle.vue";
 import {
   fullDate,
   host,

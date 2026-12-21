@@ -23,7 +23,7 @@
       >
         <slot :name="column.key" :item="item" />
       </ListCell>
-      <ListCell v-if="options">
+      <ListCell>
         <Dropdown
           align="end"
           :options="options(item)"
@@ -52,16 +52,16 @@ import {
 } from "frappe-ui/list";
 import { computed } from "vue";
 
-/** The list the other settings pages show: rows open, with an optional ⋯ menu. */
+/** The list the other settings pages show: rows open, with a ⋯ menu. */
 const props = defineProps<{
   columns: { key: string; label: string; width: string }[];
   items: T[];
-  options?: (item: T) => object[];
+  options: (item: T) => object[];
 }>();
 const emit = defineEmits<{ open: [item: T]; menuOpen: [] }>();
 
 const tracks = computed(() => [
   ...props.columns.map((column) => column.width),
-  ...(props.options ? ["1.75rem"] : []),
+  "1.75rem",
 ]);
 </script>
