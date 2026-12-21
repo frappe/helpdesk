@@ -127,7 +127,8 @@
                  "componentName": "PortalCopyForLLM",
                  "componentProps": {
                   "isPublic": "{{ isPublicArticle }}",
-                  "name": "{{ article.data.name }}"
+                  "name": "{{ article.data.name }}",
+                  "titleSlug": "{{ article.data.title_slug }}"
                  },
                  "isCustomVueComponent": true,
                  "classes": [
@@ -317,7 +318,8 @@
                  "componentProps": {
                   "compact": true,
                   "isPublic": "{{ isPublicArticle }}",
-                  "name": "{{ article.data.name }}"
+                  "name": "{{ article.data.name }}",
+                  "titleSlug": "{{ article.data.title_slug }}"
                  },
                  "isCustomVueComponent": true
                 }
