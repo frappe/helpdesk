@@ -95,7 +95,7 @@ def get_category_section(label: str, articles: Iterable[frappe._dict]) -> str:
 
 def get_markdown_list_item(article: frappe._dict) -> str:
     title = article.title.replace("[", "\\[").replace("]", "\\]")
-    return f"- [{title}]({get_url(f'/help/articles/{article.name}.md')})"
+    return f"- [{title}]({get_article_url(article)}.md)"
 
 
 def get_sitemap() -> str:

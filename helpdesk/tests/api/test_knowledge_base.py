@@ -457,6 +457,13 @@ class TestPublicReads(IntegrationTestCase):
         set_request(method="GET", path=f"/help/articles/{name}.md")
         return get_response()
 
+    def test_the_md_link_takes_the_title_slug(self) -> None:
+        with self.set_user("Guest"):
+            response = self.get_markdown_page(f"{self.published}-any-title")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, "text/markdown")
+
     def test_the_md_link_serves_the_article_as_markdown(self) -> None:
         with self.set_user("Guest"):
             response = self.get_markdown_page(self.published)

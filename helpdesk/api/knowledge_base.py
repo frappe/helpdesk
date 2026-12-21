@@ -725,7 +725,7 @@ class ArticleMarkdownPage(BaseRenderer):
 
     def render(self) -> Response:
         return Response(
-            _get_article_markdown(frappe.form_dict.name),
+            _get_article_markdown(_get_article_name(frappe.form_dict.name)),
             content_type="text/markdown; charset=utf-8",
         )
 

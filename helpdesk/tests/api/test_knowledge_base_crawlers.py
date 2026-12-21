@@ -5,6 +5,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import change_settings
 from frappe.utils import get_url, set_request
 from frappe.website.serve import get_response
+from frappe.website.utils import cleanup_page_name
 
 from helpdesk.helpdesk.doctype.hd_article.hd_article import CUSTOMERS, PRIVATE
 from helpdesk.test_utils import (
@@ -41,7 +42,8 @@ class TestKnowledgeBaseCrawlers(IntegrationTestCase):
         return response.get_data(as_text=True)
 
     def article_link(self, title: str, name: str) -> str:
-        return f"- [{title}]({get_url()}/help/articles/{name}.md)"
+        slug = cleanup_page_name(title)
+        return f"- [{title}]({get_url()}/help/articles/{name}-{slug}.md)"
 
     def test_llms_text_lists_public_articles_under_their_category(self) -> None:
         text = self.get_llms_text()
