@@ -18,6 +18,7 @@ from helpdesk.helpdesk.doctype.hd_knowledge_source.hd_knowledge_source import (
     HDKnowledgeSource,
     run_crawl,
 )
+from helpdesk.knowledge_source.source_crawl import SourceCrawl
 from helpdesk.knowledge_source.tests.fake_site import FakeSite
 from helpdesk.notifications import notify_sync_failed as notify
 from helpdesk.patches import set_default_crawl_limits
@@ -403,9 +404,7 @@ class TestKnowledgeSourceSync(IntegrationTestCase):
 
     def test_pages_of_a_crawl_that_died_are_drafted_by_the_next_sync(self):
         with (
-            patch.object(
-                HDKnowledgeSource, "draft_new_pages", side_effect=RuntimeError
-            ),
+            patch.object(SourceCrawl, "draft_new_pages", side_effect=RuntimeError),
             patch.object(frappe.db, "rollback"),
         ):
             self.assertRaises(RuntimeError, self.crawl)

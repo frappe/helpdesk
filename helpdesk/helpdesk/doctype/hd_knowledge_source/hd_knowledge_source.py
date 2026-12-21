@@ -9,12 +9,10 @@ from frappe.realtime import get_doctype_room
 from frappe.utils import add_to_date, get_datetime, now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
 
-from helpdesk.helpdesk.doctype.hd_crawled_page.hd_crawled_page import HDCrawledPage
-from helpdesk.knowledge_source.crawler import WebCrawler, validate_url
+from helpdesk.knowledge_source.crawler import validate_url
 from helpdesk.knowledge_source.limits import CrawlLimits
-from helpdesk.knowledge_source.page import CrawledPage
-from helpdesk.knowledge_source.scope import is_storable_url, normalize_url, site_root
-from helpdesk.knowledge_source.urls import display_url
+from helpdesk.knowledge_source.scope import normalize_url
+from helpdesk.knowledge_source.source_crawl import SourceCrawl, starting_counts
 from helpdesk.notifications import notify_sync_failed
 
 SOURCE = "HD Knowledge Source"
@@ -178,133 +176,6 @@ class HDKnowledgeSource(Document):
         )
         return {row.change_status: row.count for row in rows}
 
-    def crawl(self, resume: bool = False):
-        """The background job: reads the site and saves each page as it is read."""
-        if self.is_cancel_requested:
-            return self.finish("Stopped", "cancelled")
-        # again, as a retry of the job finds the failed run's counts
-        self.update_status("Crawling", **starting_counts(resume))
-        frappe.db.commit()  # nosemgrep: progress shows while the crawl runs
-        try:
-            self.finish_crawl(self.read_site(resume))
-        except Exception:
-            self.fail_crawl()
-            raise
-
-    def read_site(self, resume: bool) -> WebCrawler:
-        crawler = self.make_crawler(resume)
-        for page in crawler.crawl():
-            self.save_page(page, crawler.pages_found)
-            frappe.db.commit()  # nosemgrep: each page is kept if the job dies later
-        return crawler
-
-    def make_crawler(self, resume: bool) -> WebCrawler:
-        return WebCrawler(
-            self.url,
-            sitemap=self.sitemap,
-            # a resumed crawl keeps its count, so only the raise is left to read
-            limit=(
-                self.allowed_pages - self.pages_crawled
-                if resume
-                else self.allowed_pages
-            ),
-            known=self.known_pages() if resume else None,
-            revisit=self.pages_to_revisit(),
-            include_paths=tuple((self.include_paths or "").split()),
-            exclude_paths=tuple((self.exclude_paths or "").split()),
-            should_stop=lambda: self.is_cancel_requested,
-        )
-
-    def known_pages(self) -> dict[str, list[str]]:
-        """The pages the stopped crawl read, under each address they answer to, with their links. Unreadable ones are tried again."""
-        pages = frappe.get_all(
-            "HD Crawled Page",
-            filters={"source": self.name},
-            fields=["url", "final_url", "links", "change_status"],
-            order_by="last_crawled_on desc",
-        )
-        known = {}
-        # the latest ones; the rest were last read by an earlier crawl
-        for page in pages[: self.pages_crawled]:
-            if page.change_status != "Failed":
-                for url in filter(None, (page.url, page.final_url)):
-                    known[normalize_url(url)] = (page.links or "").split()
-        return known
-
-    def pages_to_revisit(self) -> list[str]:
-        return frappe.get_all(
-            "HD Crawled Page",
-            filters={
-                "source": self.name,
-                "content_hash": ("is", "set"),
-                "change_status": ("!=", "Removed"),
-            },
-            pluck="url",
-            order_by="last_crawled_on asc",
-        )
-
-    def save_page(self, crawled: CrawledPage, pages_found: int):
-        HDCrawledPage.for_url(self.name, crawled.url).record(crawled)
-        values = {"pages_crawled": self.pages_crawled + 1}
-        if not crawled.ok:
-            values["pages_failed"] = self.pages_failed + 1
-        if crawled.icon and is_storable_url(crawled.icon) and not self.favicon:
-            values["favicon"] = crawled.icon
-        self.db_set(values)
-        self.publish_progress(
-            pages_found=max(pages_found, self.pages_crawled),
-            page={"title": crawled.title, "url": crawled.url, "error": crawled.error},
-        )
-
-    def fail_crawl(self):
-        frappe.db.rollback()
-        self.finish(
-            "Failed", error=_("The crawl failed. The Error Log has the details.")
-        )
-        frappe.db.commit()  # nosemgrep: the job rolls back for the re-raised error; Failed must stay
-
-    def finish_crawl(self, crawler: WebCrawler):
-        if not self.favicon:
-            self.db_set("favicon", f"{site_root(crawler.url)}/favicon.ico")
-        drafts_created = self.draft_new_pages()
-        reason = crawler.stopped_reason
-        status = "Stopped" if reason else "Completed"
-        error = turned_away_error(reason, self.url)
-        if self.has_only_failures and not error and reason != "cancelled":
-            status, reason, error = "Failed", None, unreadable_error(self.url)
-        self.finish(status, reason, error, drafts_created)
-
-    @property
-    def has_only_failures(self) -> bool:
-        return 0 < self.pages_crawled <= self.pages_failed
-
-    def draft_new_pages(self) -> int:
-        """Drafts the pages that never were, and shows each draft as it is made."""
-        drafts_created = 0
-        self.show_drafting(drafts_created)
-        for drafts_created, name in enumerate(self.new_pages(), start=1):
-            frappe.get_doc("HD Crawled Page", name).create_article(self.category)
-            self.show_drafting(drafts_created)
-        return drafts_created
-
-    def show_drafting(self, drafts_created: int):
-        self.publish_progress(phase="drafting", drafts_created=drafts_created)
-        frappe.db.commit()  # nosemgrep: progress is only sent on commit
-
-    def new_pages(self) -> list[str]:
-        """Readable pages never drafted, also when an earlier crawl died before it could. One whose article was deleted keeps its import date, so it is not drafted again."""
-        return frappe.get_all(
-            "HD Crawled Page",
-            filters={
-                "source": self.name,
-                "imported_on": ("is", "not set"),
-                "content_hash": ("is", "set"),
-                "change_status": ("!=", "Removed"),
-            },
-            pluck="name",
-            order_by="url asc",
-        )
-
     def finish(
         self,
         status: str,
@@ -347,37 +218,9 @@ class HDKnowledgeSource(Document):
         )
 
 
-def turned_away_error(stopped_reason: str | None, url: str) -> str | None:
-    """Why the site itself ended the crawl, when it did."""
-    errors = {
-        "rate_limited": _(
-            "{0} asked us to slow down, so the crawl stopped. Try again later."
-        ),
-        "robots_blocked": _(
-            "{0} doesn't allow crawlers or didn't answer, so nothing was read."
-        ),
-        "robots_too_large": _(
-            "The robots.txt of {0} is too large to read, so nothing was read."
-        ),
-    }
-    error = errors.get(stopped_reason)
-    return error and error.format(display_url(url))
-
-
-def unreadable_error(url: str) -> str:
-    return _("Couldn't read any page of {0}, so nothing changed.").format(
-        display_url(url)
-    )
-
-
-def starting_counts(resume: bool) -> dict[str, int]:
-    """A resumed crawl counts on from where it stopped."""
-    return {} if resume else {"pages_crawled": 0, "pages_failed": 0}
-
-
 def run_crawl(source: str, resume: bool = False):
     """The enqueued job."""
-    frappe.get_doc(SOURCE, source).crawl(resume)
+    SourceCrawl(frappe.get_doc(SOURCE, source), resume).run()
 
 
 def sync_due_sources():
