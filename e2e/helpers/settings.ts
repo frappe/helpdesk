@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import type { Api } from "./api";
+import { test } from "./fixtures";
 
 /** Open the settings modal from the user menu and switch to a tab. */
 export async function openSettings(page: Page, tab: string | RegExp) {
@@ -22,6 +23,19 @@ export async function snapshotSettings(api: Api, fields: string[]) {
     }),
   );
   return () => api.update("HD Settings", "HD Settings", saved);
+}
+
+/** Turn agent shifts on for each test in the file and put the old value back after:
+ * with them off, Settings hides the agents of working hours and the hours of agents. */
+export function useAgentShifts() {
+  let restore: (() => Promise<unknown>) | undefined;
+  test.beforeEach(async ({ api }) => {
+    restore = await snapshotSettings(api, ["enable_agent_shifts"]);
+    await api.update("HD Settings", "HD Settings", { enable_agent_shifts: 1 });
+  });
+  test.afterEach(async () => {
+    await restore?.();
+  });
 }
 
 /**

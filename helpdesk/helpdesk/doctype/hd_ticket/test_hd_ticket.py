@@ -2891,6 +2891,25 @@ class TestEmailRecipientsStayWithAgents(IntegrationTestCase):
         bccs = [email.get("bcc") for email in self.timeline_emails()]
         self.assertIn("boss@example.com", bccs)
 
+    def test_a_customer_gets_only_the_ticket_emails(self) -> None:
+        from helpdesk.overrides import activity
+
+        frappe.set_user(self.customer)
+        result = activity.get_activity_timeline("HD Ticket", self.ticket.name)
+        self.assertEqual({row["type"] for row in result["activities"]}, {"email"})
+
+    def test_a_customer_gets_no_timeline_outside_tickets(self) -> None:
+        from helpdesk.overrides import activity
+
+        frappe.set_user(self.customer)
+        loaders = (
+            lambda: activity.get_activity_timeline("User", self.customer),
+            lambda: activity.get_more_email_activities("User", self.customer, 0),
+        )
+        for load in loaders:
+            with self.assertRaises(frappe.PermissionError):
+                load()
+
     def test_a_customer_cannot_load_the_desk_form(self) -> None:
         from helpdesk.overrides import activity
 

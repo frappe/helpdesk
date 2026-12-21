@@ -10,6 +10,7 @@ execute:frappe.delete_doc("DocType", "HD Service Level Agreement Fulfilled On St
 helpdesk.patches.rename_canned_response_to_saved_reply
 
 [post_model_sync]
+helpdesk.patches.link_sla_working_hours
 execute:frappe.delete_doc("Workspace", "Frappe Desk", force=True)
 helpdesk.patches.template_remove_default_fields
 helpdesk.helpdesk.doctype.hd_ticket.patches.fallback_ticket_type

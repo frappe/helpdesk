@@ -3,27 +3,6 @@ import frappe
 
 @frappe.whitelist()
 @frappe.read_only()
-def get_first_ticket(ticket: str | None = None):
-    """Get first ticket created except the default ticket"""
-    # If a cached ticket ID was passed, verify it still exists
-    if ticket and frappe.db.exists("HD Ticket", ticket):
-        return ticket
-
-    result = frappe.get_all(
-        "HD Ticket",
-        filters={
-            "subject": ["!=", "Welcome to Helpdesk"],
-            "owner": ["=", frappe.session.user],
-        },
-        fields=["name"],
-        order_by="creation asc",
-        limit=1,
-    )
-    return result[0].name if result else None
-
-
-@frappe.whitelist()
-@frappe.read_only()
 def get_general_category_id():
     """Get the id of the general category"""
     category = frappe.get_all(

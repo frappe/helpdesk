@@ -5,6 +5,7 @@ from frappe.core.api.user_invitation import invite_by_email
 from frappe.desk.reportview import delete_bulk
 from frappe.utils import validate_phone_number_with_country_code
 
+from helpdesk.overrides.email_account import is_blocked
 from helpdesk.utils import (
     CUSTOMER_PORTAL_ROOT,
     get_country_from_timezone,
@@ -184,7 +185,7 @@ def edit_contact(name: str, doc: dict):
 @frappe.whitelist(methods=["GET"])
 @frappe.read_only()
 def get_contact_info(name: str) -> dict:
-    """A contact's organizations, last active time, time zone and country.
+    """A contact's organizations, last active time, time zone, country and whether it is blocked.
     Organizations come with images. Last active, time zone and country come from its
     user; without one, its unaccepted portal invitation is returned. Needs read."""
     frappe.has_permission("Contact", "read", doc=name, throw=True)
@@ -194,6 +195,7 @@ def get_contact_info(name: str) -> dict:
     result = {
         "customers": get_customers_with_image(name),
         "last_seen": None,
+        "blocked": is_blocked(contact.email_id),
     }
     if not contact.user and (invite := get_invitation(name, primary_email)):
         result["invitation"] = invite

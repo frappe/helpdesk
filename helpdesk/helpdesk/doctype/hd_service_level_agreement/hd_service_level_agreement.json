@@ -29,9 +29,8 @@
   "default_ticket_status",
   "column_break_baqo",
   "ticket_reopen_status",
-  "support_and_resolution_section_break",
-  "holiday_list",
-  "support_and_resolution"
+  "working_hours_section",
+  "working_hours"
  ],
  "fields": [
   {
@@ -45,10 +44,11 @@
    "unique": 1
   },
   {
-   "fieldname": "holiday_list",
-   "fieldtype": "Link",
-   "label": "Holiday List",
-   "options": "HD Service Holiday List",
+   "description": "The clock runs when any linked record works. Each record's holiday list stops it on its holidays.",
+   "fieldname": "working_hours",
+   "fieldtype": "Table MultiSelect",
+   "label": "Working Hours",
+   "options": "HD SLA Working Hours",
    "reqd": 1
   },
   {
@@ -80,16 +80,9 @@
    "label": "Response and Resolution"
   },
   {
-   "fieldname": "support_and_resolution_section_break",
+   "fieldname": "working_hours_section",
    "fieldtype": "Section Break",
-   "label": "Working Hours"
-  },
-  {
-   "fieldname": "support_and_resolution",
-   "fieldtype": "Table",
-   "label": "Working Hours",
-   "options": "HD Service Day",
-   "reqd": 1
+   "label": "Work Schedule"
   },
   {
    "fieldname": "priorities",
@@ -190,7 +183,7 @@
   }
  ],
  "links": [],
- "modified": "2026-04-30 20:00:06.247098",
+ "modified": "2026-12-18 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
  "name": "HD Service Level Agreement",

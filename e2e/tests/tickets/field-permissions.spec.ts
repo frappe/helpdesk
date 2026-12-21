@@ -36,6 +36,8 @@ test.describe("field permission notice", () => {
     const banner = page.getByText(text);
     await expect(banner).toBeVisible();
 
+    // the folded notice stack shows only the title row until hovered
+    await page.getByText("Ticket fields update", { exact: true }).hover();
     await page.getByRole("button", { name: "Learn more" }).click();
     const dialog = page.getByRole("dialog", { name: "Ticket fields have changed" });
     await expect(dialog.getByRole("link", { name: "See how" })).toHaveAttribute(

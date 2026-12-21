@@ -121,15 +121,11 @@ import {
   createResource,
   toast,
 } from "frappe-ui";
-import { useOnboarding } from "@framework/ui";
 import { computed, ref } from "vue";
 import LucideChevronDown from "~icons/lucide/chevron-down";
 
 const authStore = useAuthStore();
 const { isAdmin, isManager } = authStore;
-
-// @ts-expect-error
-const { updateOnboardingStep } = useOnboarding("helpdesk") ?? {};
 
 const emails = ref("");
 
@@ -219,7 +215,6 @@ const inviteByEmailResource = createResource({
     resetInputValues();
     handleInviteUserSuccess(data);
     pendingInvitesResource.reload();
-    updateOnboardingStep?.("invite_agents");
     capture("agents_invited", {
       data: {
         role: role.value,

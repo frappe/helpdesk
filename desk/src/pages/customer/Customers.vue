@@ -20,7 +20,7 @@
         </Button>
       </template>
     </LayoutHeader>
-    <ListViewBuilder ref="listViewRef" :options="options" />
+    <ListViewBuilder :options="options" />
     <NewCustomerDialog v-model="isDialogVisible" />
   </div>
 </template>
@@ -35,13 +35,8 @@ import { Avatar, usePageMeta } from "frappe-ui";
 import { computed, h, ref } from "vue";
 
 const isDialogVisible = ref(false);
-const listViewRef = ref(null);
 
 // const emptyMessage = "No Customers Found";
-
-const hasActiveFilters = computed(
-  () => Object.keys(listViewRef.value?.list?.params?.filters || {}).length > 0
-);
 
 const options = computed(() => {
   return {
@@ -64,15 +59,10 @@ const options = computed(() => {
       },
     },
     emptyState: {
-      title: "No customers found",
-      description: hasActiveFilters.value
-        ? __(
-            "No customers found for the applied filters. Try adjusting or clearing your filters."
-          )
-        : undefined,
-      icon: h(OrganizationsIcon, {
-        class: "h-10 w-10",
-      }),
+      title: __("No customers found"),
+      icon: OrganizationsIcon,
+      onCreate: () => (isDialogVisible.value = true),
+      documentationLink: "https://docs.frappe.io/helpdesk/customer",
     },
     rowRoute: {
       name: "Customer",

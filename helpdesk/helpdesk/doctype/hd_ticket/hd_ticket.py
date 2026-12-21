@@ -898,7 +898,7 @@ class HDTicket(Document, CustomerEditController):
 
         return communication.name
 
-    @frappe.whitelist()
+    @frappe.whitelist(allow_website_user=True)
     # flake8: noqa
     def create_communication_via_contact(
         self,
@@ -1145,13 +1145,11 @@ class HDTicket(Document, CustomerEditController):
         }
 
     def is_currently_outside_working_hours(self):
-        """Return True if today is a holiday or now is outside this SLA's working hours."""
+        """Return True if now is outside this SLA's working hours, holidays included."""
         sla = self.get_sla()
         if not sla:
             return False
-        if getdate() in sla.get_holidays():
-            return True
-        return not sla.is_working_time(now_datetime(), sla.get_working_hours())
+        return not sla.is_working(now_datetime())
 
     def set_default_status(self):
         if self.is_new():

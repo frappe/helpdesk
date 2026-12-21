@@ -284,7 +284,7 @@ def _is_plain_field(meta, fieldname: str) -> bool:
     return bool(field) and field.fieldtype not in frappe.model.table_fields
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 @frappe.read_only()
 def get_filterable_fields(
     doctype: str,

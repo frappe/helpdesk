@@ -63,10 +63,7 @@
     </div>
   </div>
   <hr v-if="!props.isLast" />
-  <WorkDayModal
-    v-model="dialog"
-    :workDaysList="slaData.support_and_resolution"
-  />
+  <WorkDayModal v-model="dialog" :workDaysList="props.rows" />
 </template>
 
 <script setup lang="ts">
@@ -78,8 +75,8 @@ import {
   getGridTemplateColumnsForTable,
   getTimeFormat,
 } from "@/utils";
-import { slaData } from "@/stores/sla";
 import { __ } from "@/translation";
+import { applyToAllWorkdays } from "@/stores/sla";
 
 interface Column {
   key: string;
@@ -88,7 +85,7 @@ interface Column {
 }
 
 interface WorkDay {
-  id: string;
+  id?: string;
   workday: string;
   start_time: string;
   end_time: string;
@@ -99,6 +96,7 @@ interface WorkDay {
 const props = defineProps<{
   columns: Column[];
   row: WorkDay;
+  rows: WorkDay[];
   isLast?: boolean;
 }>();
 
@@ -126,17 +124,26 @@ const hasBreakColumn = computed(() =>
   props.columns.some((column) => column.key === "break")
 );
 
-const dropdownOptions = [
+const dropdownOptions = computed(() => [
   {
-    label: "Edit",
+    label: __("Edit"),
     onClick: () => editWorkDay(),
     icon: "lucide-edit",
   },
+  ...(props.rows.length > 1
+    ? [
+        {
+          label: __("Apply to all workdays"),
+          onClick: () => applyToAllWorkdays(props.rows, props.row),
+          icon: "lucide-replace-all",
+        },
+      ]
+    : []),
   ...ConfirmDelete({
     onConfirmDelete: () => deleteWorkDay(),
     isConfirmingDelete,
   }),
-];
+]);
 
 const deleteWorkDay = () => {
   if (!isConfirmingDelete.value) {
@@ -144,10 +151,8 @@ const deleteWorkDay = () => {
     return;
   }
 
-  const item = slaData.value.support_and_resolution.indexOf(props.row);
-  if (item !== -1) {
-    slaData.value.support_and_resolution.splice(item, 1);
-  }
+  const item = props.rows.indexOf(props.row);
+  if (item !== -1) props.rows.splice(item, 1);
 };
 
 const editWorkDay = () => {

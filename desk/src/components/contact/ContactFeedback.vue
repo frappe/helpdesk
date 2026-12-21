@@ -1,36 +1,30 @@
 <template>
-  <div>
+  <div class="flex grow flex-col">
     <!-- Loading -->
     <div v-if="loading" class="flex items-center justify-center py-16">
       <LoadingIndicator class="size-10" />
     </div>
 
     <!-- Empty -->
-    <div
-      v-else-if="!feedbackCount.data"
-      class="flex flex-col items-center justify-center gap-3 py-16 text-center"
-    >
-      <LucideStar class="h-7.5 w-7.5 text-ink-gray-4" />
-      <div class="flex flex-col gap-1 max-w-[282px] m-auto">
-        <p class="text-base-medium text-ink-gray-7">
-          {{ __("No feedback yet") }}
-        </p>
-        <p class="text-ink-gray-6 text-base">
-          {{
-            __("Feedback from this contact will appear here once available.")
-          }}
-        </p>
-      </div>
+    <div v-else-if="!feedbackCount.data" class="relative min-h-48 grow">
+      <EmptyState
+        :icon="LucideStar"
+        :title="__('No feedback yet')"
+        :description="
+          __('Feedback from this contact will appear here once available.')
+        "
+      />
     </div>
 
     <!-- Content -->
-    <section v-else>
+    <section v-else class="flex grow flex-col">
       <FeedbackList :name="name" />
     </section>
   </div>
 </template>
 
 <script setup lang="ts">
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import { useContactFeedback } from "@/composables/contact";
 import { __ } from "@/translation";
 import { LoadingIndicator } from "frappe-ui";

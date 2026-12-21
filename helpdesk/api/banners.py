@@ -9,6 +9,7 @@ BANNERS = {
     "customer_portal_permission": "show_customer_portal_permission_notice",
     "ticket_field_permission": "show_ticket_field_permission_notice",
     "ticket_source": "show_ticket_source_notice",
+    "sla_working_hours": "show_sla_working_hours_notice",
 }
 # doctype -> (code fields, filters) that can still mention the dropped field
 CODE_DOCTYPES = {
@@ -39,8 +40,9 @@ OLD_FIELD_LIKE = r"%via\_customer\_portal%"
 @frappe.whitelist()
 def get_banners() -> list[dict]:
     """Sidebar notices as `{"name": ...}`; one that needs data carries it under its own key.
-    "customer_portal_permission", "ticket_field_permission", "ticket_source" (with `scripts`)
-    or "trial" (with `trial`). Always empty for anyone but agent managers and admins."""
+    "customer_portal_permission", "ticket_field_permission", "ticket_source" (with `scripts`),
+    "sla_working_hours" or "trial" (with `trial`). Always empty for anyone but agent managers and admins.
+    """
     if not is_agent_manager():
         return []
 

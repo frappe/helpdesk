@@ -60,9 +60,8 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
     picker = await openSidebar(page, ticket.name, phone);
     await expect(picker.getByTitle(created)).toBeVisible();
     await expect(picker.getByTitle(existing)).toBeVisible();
-    await expect(picker.getByTitle(created).locator("xpath=preceding-sibling::span")).toHaveClass(
-      /bg-surface-purple-6/
-    );
+    // only the created tag is purple
+    await expect(picker.locator(".bg-surface-purple-6")).toBeVisible();
 
     await picker.getByTitle(created).click();
     await page.getByRole("option", { name: created, exact: true }).click();

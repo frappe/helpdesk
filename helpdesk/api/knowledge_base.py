@@ -412,7 +412,7 @@ def get_category_options() -> list[dict]:
     return sorted(options, key=lambda option: category_label_sort_key(option["label"]))
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 @frappe.validate_and_sanitize_search_inputs
 def search_categories(
     doctype: str,

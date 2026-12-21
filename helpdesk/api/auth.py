@@ -6,7 +6,7 @@ from helpdesk.utils import agent_only, get_agent_name, get_agents_team, get_user
 from helpdesk.utils import is_agent as _is_agent
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 @frappe.read_only()
 def get_user():
     """The session user's profile and role flags, loaded when the app boots.
@@ -93,7 +93,7 @@ def get_user():
     }
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def update_profile(
     first_name: str | None = None,
     last_name: str | None = None,

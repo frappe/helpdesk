@@ -77,6 +77,7 @@ import { globalStore } from "@/stores/globalStore";
 import { useTicketStatusStore } from "@/stores/ticketStatus";
 import { __ } from "@/translation";
 import { resolutionBadge, responseBadge } from "@helpdesk/shared/ticketCells";
+import { postDownload } from "@helpdesk/shared/utils";
 import WhatsAppIcon from "@/components/whatsapp/WhatsAppIcon.vue";
 import { Badge, Tooltip, usePageMeta } from "frappe-ui";
 import LucideGlobe from "~icons/lucide/globe";
@@ -90,8 +91,12 @@ const route = useRoute();
 const { findView } = useView("HD Ticket");
 
 const activeView = computed(() => findView(route.query.view as string).value);
-const hasActiveFilters = computed(
-  () => Object.keys(listViewRef.value?.list?.params?.filters || {}).length > 0
+const viewDescription = computed(() =>
+  activeView.value?.public || activeView.value?.pinned
+    ? __(
+        "No tickets found for this view. Try adjusting your filters or creating a new view."
+      )
+    : undefined
 );
 
 const { $socket } = globalStore();
@@ -237,19 +242,11 @@ const options = computed(() => ({
   selectBannerActions,
   emptyState: {
     title: __("No tickets found"),
-    icon: h(TicketIcon, {
-      class: "h-10 w-10",
-    }),
-    description:
-      activeView.value?.public || activeView.value?.pinned
-        ? __(
-            "No tickets found for this view. Try adjusting your filters or creating a new view."
-          )
-        : hasActiveFilters.value
-        ? __(
-            "No tickets found for the applied filters. Try adjusting or clearing your filters."
-          )
-        : undefined,
+    icon: TicketIcon,
+    description: viewDescription.value,
+    filteredDescription: viewDescription.value,
+    onCreate: () => router.push({ name: "TicketAgentNew" }),
+    documentationLink: "https://docs.frappe.io/helpdesk/ticket",
   },
   rowRoute: {
     name: "TicketAgent",
@@ -302,24 +299,6 @@ async function exportRows(
   showExportModal.value = false;
 }
 
-/** `export_query` takes POST only, so submit a form and let the browser download. */
-function postDownload(url: string, params: Record<string, string>) {
-  const form = document.createElement("form");
-  form.method = "POST";
-  form.action = url;
-  const fields = { ...params, csrf_token: window.csrf_token ?? "" };
-  for (const [name, value] of Object.entries(fields)) {
-    const input = document.createElement("input");
-    input.type = "hidden";
-    input.name = name;
-    input.value = value;
-    form.append(input);
-  }
-  document.body.append(form);
-  form.submit();
-  form.remove();
-}
-
 function reset(reload = false) {
   listViewRef.value?.unselectAll();
   listSelections.value?.clear();
@@ -342,10 +321,12 @@ onMounted(() => {
     };
   }
   $socket.on("helpdesk:new-ticket", reloadList);
+  $socket.on("helpdesk:ticket-deleted", reloadList);
 });
 
 onUnmounted(() => {
   $socket.off("helpdesk:new-ticket", reloadList);
+  $socket.off("helpdesk:ticket-deleted", reloadList);
 });
 
 function reloadList() {

@@ -444,18 +444,6 @@ class TestAgentHome(IntegrationTestCase):
         # Configure SLA with priority settings
         sla.reload()
 
-        # Clear and set support days to avoid duplicate workday validation errors
-        sla.support_and_resolution = []
-        for day in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]:
-            sla.append(
-                "support_and_resolution",
-                {
-                    "workday": day,
-                    "start_time": "10:00:00",
-                    "end_time": "18:00:00",
-                },
-            )
-
         sla.priorities = []
         sla.append(
             "priorities",

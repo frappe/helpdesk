@@ -3,6 +3,7 @@ import { personas } from "../../helpers/personas";
 import {
   createThrowawayAgent,
   openSettings,
+  useAgentShifts,
 } from "../../helpers/settings";
 import type { Locator, Page } from "@playwright/test";
 import type { Api } from "../../helpers/api";
@@ -56,26 +57,6 @@ test("inviting an agent shows it pending, and accepting creates the agent", asyn
   expect(await api.exists("HD Agent", { user: await api.userId(accepted) })).toBeTruthy();
 });
 
-test("inviting an agent ticks the invite onboarding step", async ({ page, api }) => {
-  const steps = [{ name: "invite_agents", completed: false }];
-  await api.call("frappe.onboarding.update_user_onboarding_status", {
-    steps: JSON.stringify(steps),
-    appName: "helpdesk",
-  });
-  await page.addInitScript(() => localStorage.clear());
-  await page.goto("/helpdesk/tickets");
-  const dialog = await openSettings(page, "Invite Agents");
-  await dialog.getByRole("textbox", { name: /Invite by email/ }).fill(`e2e-step-${uid()}@example.com`);
-  await page.waitForTimeout(300);
-  await dialog.getByRole("button", { name: "Send Invites" }).click();
-  await expect
-    .poll(async () => {
-      const status = await api.call("frappe.onboarding.get_onboarding_status");
-      return status.helpdesk_onboarding_status?.find((step) => step.name === "invite_agents")?.completed;
-    })
-    .toBe(true);
-});
-
 test("a disabled agent disappears from the assignee list", async ({ page, api }) => {
   const email = `e2e-disable-${uid()}@example.com`;
   const agent = await createThrowawayAgent(api, email);
@@ -87,8 +68,7 @@ test("a disabled agent disappears from the assignee list", async ({ page, api })
   const dialog = await openSettings(page, "Agents");
   // the search is on the agent's name
   await dialog.getByRole("textbox", { name: "Search" }).fill(agent.agent_name);
-  const row = dialog.locator("div.group").filter({ hasText: email });
-  await row.getByRole("button").last().click();
+  await dialog.getByRole("button", { name: `More for ${agent.agent_name}` }).click();
   await page.getByRole("menuitem", { name: "Disable Agent" }).click();
   await expect.poll(async () => (await api.get("HD Agent", agent.name)).is_active).toBe(0);
 
@@ -128,6 +108,104 @@ test("teams can be created, staffed, renamed, disabled and deleted", async ({ pa
   await page.getByRole("menuitem", { name: "Confirm Delete" }).click();
   await expect.poll(() => api.exists("HD Team", { name: renamed })).toBeFalsy();
 });
+
+test.describe("working hours pills", () => {
+  useAgentShifts();
+  // One agent for the whole describe: the site throttles new users to 60 an hour.
+  let agent: { name: string; agent_name: string } | undefined;
+  let morning = "";
+  let evening = "";
+  let team = "";
+
+  test.beforeEach(async ({ api }) => {
+    agent ??= (await createThrowawayAgent(api, `pills-${uid()}@example.com`)) as typeof agent;
+    morning = await workingHours(api, "Morning", "Blue");
+    evening = await workingHours(api, "Evening", "Violet");
+    await api.update("HD Agent", agent!.name, { is_active: 1, working_hours: [{ working_hours: evening }] });
+    team = (await api.insert("HD Team", { team_name: `E2E Pills ${uid()}`, users: [{ user: agent!.name }] })).name;
+  });
+
+  test.afterEach(async ({ api }) => {
+    // inactive and unlinked, so other specs never assign to this agent and the records can go
+    await api.update("HD Agent", agent!.name, { is_active: 0, working_hours: [] });
+    await api.delete("HD Team", team);
+    for (const name of [morning, evening]) await api.delete("HD Working Hours", name);
+  });
+
+  // Settings has no entry point below 640px (MobileLayout mounts no SettingsModal).
+  for (const [label, viewport] of [
+    ["desktop", null],
+    ["phone", { width: 640, height: 900 }],
+  ] as const) {
+    test(`the add agents dialog shows an agent's hours as a pill (${label})`, async ({ page }) => {
+      if (viewport) await page.setViewportSize(viewport);
+      await page.goto("/helpdesk/tickets");
+      const dialog = await openSettings(page, "Working Hours");
+      await dialog.getByRole("button", { name: new RegExp(morning) }).click();
+      await dialog.getByRole("tab", { name: /^Agents/ }).click();
+      await dialog.getByRole("button", { name: "Add agents" }).click();
+      const add = page.getByRole("dialog", { name: "Add agents" });
+      await add.getByLabel("Search agents").fill(agent!.agent_name);
+      const row = add.locator("label").filter({ hasText: agent!.agent_name });
+      await expect(row.getByTitle(evening, { exact: true })).toBeVisible();
+      await expect(row.locator(".rounded-3.border")).toHaveCount(0);
+      await row.getByTitle(evening, { exact: true }).hover();
+      // reka hides its role="tooltip" copy from the a11y tree, so read the visible popper
+      const tooltip = page.locator("[data-reka-popper-content-wrapper]");
+      await expect(tooltip).toContainText(evening);
+      await expect(tooltip).toContainText("Mon 09:00–17:00");
+    });
+
+    test(`a team member row shows and edits its working hours only while shifts are on (${label})`, async ({ page, api }) => {
+      test.slow(); // two full page loads
+      if (viewport) await page.setViewportSize(viewport);
+      // off first, on a fresh page, so no earlier page can send the hours request
+      await api.update("HD Settings", "HD Settings", { enable_agent_shifts: 0 });
+      const hoursRequests: string[] = [];
+      page.on("request", (request) => {
+        const sent = `${request.url()} ${request.postData() ?? ""}`;
+        if (/HD(%20|\+| )Agent/.test(sent) && sent.includes("working_hours")) hoursRequests.push(sent);
+      });
+      const row = await openTeamMember(page, team, agent!.agent_name);
+      await expect(row).toBeVisible();
+      await expect(row.getByTitle(evening, { exact: true })).toHaveCount(0);
+      await expect(page.getByText("Working hours", { exact: true })).toHaveCount(0);
+      expect(hoursRequests).toEqual([]);
+
+      await api.update("HD Settings", "HD Settings", { enable_agent_shifts: 1 });
+      await openTeamMember(page, team, agent!.agent_name);
+      await expect(row).toBeVisible();
+      await expect(row.getByTitle(evening, { exact: true })).toBeVisible();
+      // the column header shows from md; below it the pills sit under the name
+      await expect(page.getByText("Working hours", { exact: true })).toBeVisible({ visible: !viewport });
+
+      // the pills edit the member's hours, as in Settings › Agents
+      await row.getByRole("group", { name: `Working hours of ${agent!.agent_name}` }).getByRole("button").click();
+      await page.getByRole("checkbox", { name: morning }).check();
+      await expect
+        .poll(async () => ((await api.get("HD Agent", agent!.name)).working_hours as { working_hours: string }[]).map((row) => row.working_hours).sort())
+        .toEqual([morning, evening].sort());
+      await page.keyboard.press("Escape");
+      await expect(row.getByTitle(morning, { exact: true })).toBeVisible();
+    });
+  }
+});
+
+async function openTeamMember(page: Page, team: string, agentName: string) {
+  await page.goto("/helpdesk/tickets");
+  const dialog = await openSettings(page, "Teams");
+  await dialog.getByText(team, { exact: true }).click();
+  return dialog.getByRole("listitem", { name: agentName, exact: true });
+}
+
+async function workingHours(api: Api, prefix: string, color: string) {
+  const saved = await api.insert("HD Working Hours", {
+    working_hours_name: `${prefix} ${uid()}`,
+    color,
+    hours: [{ workday: "Monday", start_time: "09:00:00", end_time: "17:00:00" }],
+  });
+  return saved.name as string;
+}
 
 async function pickAgent(page: Page, dialog: Locator, agentName: string) {
   await dialog.getByPlaceholder("Type agent name or email").fill(agentName);

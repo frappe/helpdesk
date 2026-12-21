@@ -90,8 +90,7 @@ test("an unsaved new account keeps Settings open, and switching to another scree
   await expect(accountName).toHaveValue(name);
 
   const teams = dialog.getByRole("button", { name: "Teams", exact: true });
-  // SettingsModal's always-mounted confirm stays under the aria-hidden that opening Settings set.
-  const confirm = page.getByRole("dialog", { name: "Unsaved changes", includeHidden: true });
+  const confirm = page.getByRole("dialog", { name: "Unsaved changes" });
   await teams.click();
   await expect(confirm).toContainText("Are you sure you want to change tabs? Unsaved changes will be lost.");
   await page.keyboard.press("Escape");

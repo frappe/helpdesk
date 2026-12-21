@@ -126,7 +126,7 @@ def search(query: str) -> list:
     return ret
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_related(query: str) -> list[dict]:
     """Up to 3 readable articles related to `query`, as {name, title, title_slug}.
     A query of only stopwords matches titles. Empty without the search index."""

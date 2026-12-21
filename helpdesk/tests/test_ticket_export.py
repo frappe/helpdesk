@@ -5,9 +5,9 @@ import csv
 import io
 
 import frappe
-from frappe.desk.reportview import export_query
 from frappe.tests import IntegrationTestCase
 
+from helpdesk.helpdesk.doctype.hd_ticket.api import export_tickets
 from helpdesk.test_utils import (
     create_contact,
     create_customer,
@@ -41,16 +41,16 @@ class TestTicketExport(IntegrationTestCase):
         ticket.db_set("customer", customer, update_modified=False)
         return ticket.name
 
-    def exported(self, user: str) -> set[str]:
+    def exported(self, user: str, **form) -> set[str]:
         with self.set_user(user):
             # set after switching user, which resets the request
             frappe.local.form_dict = frappe._dict(
-                doctype="HD Ticket",
                 file_format_type="CSV",
                 fields='["name"]',
                 filters="[]",
+                **form,
             )
-            export_query()
+            export_tickets()
         rows = list(csv.reader(io.StringIO(frappe.response["filecontent"].decode())))
         # the export adds a serial number before and the owner after the asked fields
         return {row[1] for row in rows[1:]}
@@ -66,3 +66,7 @@ class TestTicketExport(IntegrationTestCase):
         self.assertIn(self.member_ticket, exported)
         self.assertIn(self.owner_ticket, exported)
         self.assertNotIn(self.outsider_ticket, exported)
+
+    def test_the_export_is_always_of_tickets(self) -> None:
+        exported = self.exported(self.member["user"], doctype="Contact")
+        self.assertEqual(exported, {self.member_ticket})
