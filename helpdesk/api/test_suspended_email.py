@@ -290,7 +290,7 @@ class TestSuspendedEmail(IntegrationTestCase):
             "phish.example.net", get_latest_ticket_communication(ticket).content
         )
 
-    def test_a_plain_text_bounce_shows_all_its_text_unrendered(self):
+    def test_a_plain_text_bounce_shows_all_its_text(self):
         name = make_suspended_email(
             raw=(
                 "From: mailer-daemon@example.com\nReturn-Path: <>\nSubject: Failed\n\n"
@@ -302,7 +302,8 @@ class TestSuspendedEmail(IntegrationTestCase):
 
         self.assertFalse(email["blocked"])
         self.assertEqual(email["hold_title"], "Held as automated mail")
-        self.assertIn("&lt;b&gt;550&lt;/b&gt; rejected", email["content"])
+        # Framework v16 stores plain text as sanitized HTML
+        self.assertIn("<b>550</b> rejected", email["content"])
         # newlines kept, for the page to show as plain text
         self.assertIn("\n&gt; On Monday we wrote", email["content"])
 

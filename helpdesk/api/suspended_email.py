@@ -242,6 +242,8 @@ def get_list_filters(filters: list) -> tuple[dict, list]:
 def get_held_as_filters(held_as: str) -> dict:
     """The same order as the panel: a block first, then an agent's mark, else a machine."""
     blocked = frappe.get_all("Email Rule", {"is_spam": 1}, pluck="email_id")
+    # an empty list matches mail with no sender on Framework v16, so give it a value no sender has
+    blocked = blocked or [BLOCKED_SENDER]
     if held_as == BLOCKED_SENDER:
         return {"sender": ["in", blocked]}
     if held_as not in (MARKED_AS_SPAM, AUTOMATED_MAIL):
