@@ -135,6 +135,35 @@ class TestMovedPages(KnowledgeSourceTestCase):
                 self.assertIsNone(pages[NEW].article)
                 self.assertEqual(len(self.articles()), 1)
 
+    def test_a_page_that_moves_to_one_with_a_deleted_article_is_marked_removed(self):
+        pages = self.crawl()
+        article = pages[GUIDE].article
+        frappe.delete_doc("HD Article", pages[HOME].article)
+        before = frappe.db.get_value("HD Article", article, ["content", "modified"])
+        self.site.redirect(GUIDE, f"{HOME}/")
+        for body in ('<a href="/guide">Guide</a>', "<p>Welcome.</p>"):
+            with self.subTest(body=body):
+                self.site.page(f"{HOME}/", body, "Home")
+                pages = self.crawl()
+                self.assertEqual(
+                    (pages[GUIDE].change_status, pages[GUIDE].article),
+                    ("Removed", article),
+                )
+                self.assertIsNone(pages[HOME].article)
+                self.assertEqual(self.articles(), [article])
+                self.assertEqual(
+                    frappe.db.get_value("HD Article", article, ["content", "modified"]),
+                    before,
+                )
+
+    def test_a_page_never_read_does_not_bring_back_a_deleted_article(self):
+        self.site.add(GUIDE, status=503)
+        self.site.page(NEW, "<p>Install it.</p>", "Guide")
+        self.link(GUIDE, NEW)
+        frappe.delete_doc("HD Article", self.crawl()[NEW].article)
+        self.move_guide()
+        self.assertIsNone(self.crawl()[NEW].article)
+
     def test_a_move_keeps_a_stop_that_was_asked_for(self):
         self.import_guide()
         self.move_guide()

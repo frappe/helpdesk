@@ -19,7 +19,7 @@ class HDCrawledPage(Document):
     @classmethod
     def for_crawled(cls, source: str, crawled: CrawledPage) -> "HDCrawledPage":
         """The source's one page at the address that answered, new when no crawl has seen it before.
-        A page that moved there hands over its article, unless the address has an article already.
+        A page that moved there hands over its article, unless the address had one already, even if deleted since.
         """
         page = (
             cls.at(source, crawled.address)
@@ -39,7 +39,7 @@ class HDCrawledPage(Document):
 
     def replace(self, earlier: "HDCrawledPage"):
         """Takes over the article of the page that moved here. The article itself stays as it is."""
-        if self.article:
+        if self.imported_on:
             return earlier.db_set("change_status", "Removed")
         self.update({field: earlier.get(field) for field in IMPORT_FIELDS})
         frappe.db.delete(PAGE, earlier.name)
