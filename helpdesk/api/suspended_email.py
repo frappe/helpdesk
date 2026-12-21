@@ -1,3 +1,5 @@
+import re
+
 import frappe
 from bs4 import BeautifulSoup
 from frappe import _
@@ -9,7 +11,7 @@ from frappe.utils.html_utils import sanitize_html
 from helpdesk.api.ticket import assign_ticket_to_agent
 from helpdesk.helpdesk.utils.email import get_helpdesk_inboxes
 from helpdesk.overrides.email_account import is_blocked
-from helpdesk.utils import agent_manager_only, agent_only
+from helpdesk.utils import agent_manager_only, agent_only, publish_event
 
 SUSPENDED_EMAIL_LIST_FIELDS = (
     "name",
@@ -28,6 +30,8 @@ AUTOMATED_MAIL = "Automated mail"
 SPAM_MARK = "Marked As Spam"
 SENDER_FIELDS = ("sender", "sender_full_name")
 SORT_FIELDS = ("sender", "subject", "creation")
+# 300px and up, which the panel or a phone would cut off
+WIDE_WIDTH = re.compile(r"(?<!max-)width\s*:\s*(?:[3-9]\d\d|\d{4,})(?:\.\d+)?px")
 
 
 @frappe.whitelist()
@@ -136,8 +140,11 @@ def delete_suspended_emails(names: list[str]) -> None:
 
 @frappe.whitelist(methods=["POST"])
 @agent_manager_only
-def mark_ticket_as_spam(ticket: str, block_sender: bool = False) -> None:
-    """Hold a ticket's mail in Suspended emails again, delete the ticket, and maybe block its sender."""
+def mark_ticket_as_spam(ticket: str, block_sender: bool = False) -> list[str]:
+    """Hold a ticket's mail in Suspended emails again, delete the ticket, and maybe block its sender.
+
+    Returns the held mail, newest first.
+    """
     # locked, so a reply cannot land on the ticket while it goes
     sender = frappe.db.get_value("HD Ticket", ticket, "raised_by", for_update=True)
     if sender is None:
@@ -149,7 +156,10 @@ def mark_ticket_as_spam(ticket: str, block_sender: bool = False) -> None:
         "sent_or_received": "Received",
         "email_account": ["in", get_helpdesk_inboxes()],
     }
-    if not frappe.db.exists("Communication", received):
+    emails = frappe.get_all(
+        "Communication", received, pluck="name", order_by="creation desc"
+    )
+    if not emails:
         frappe.throw(_("This ticket has no received emails to mark as spam."))
     frappe.db.set_value(
         "Communication",
@@ -164,6 +174,8 @@ def mark_ticket_as_spam(ticket: str, block_sender: bool = False) -> None:
     frappe.delete_doc("HD Ticket", ticket, force=True)
     if block_sender:
         block(sender)
+    publish_event("helpdesk:ticket-deleted")
+    return emails
 
 
 @frappe.whitelist()
@@ -268,20 +280,20 @@ def get_hold_note(blocked: bool, marked_as_spam: bool) -> dict:
         return {
             "hold_title": _("Held from a blocked sender"),
             "hold_description": _(
-                "The sender is blocked, so no ticket was created and no reply was sent. Images and attachments are blocked."
+                "The sender is blocked, so no ticket was created and no reply was sent. Links and attachments are blocked."
             ),
         }
     if marked_as_spam:
         return {
             "hold_title": _("Marked as spam"),
             "hold_description": _(
-                "An agent marked this as spam, so its ticket was deleted. Images and attachments are blocked."
+                "An agent marked this as spam, so its ticket was deleted. Links and attachments are blocked."
             ),
         }
     return {
         "hold_title": _("Held as automated mail"),
         "hold_description": _(
-            "A machine sent this, such as an alert or a delivery failure, so no ticket was created and no reply was sent. Images and attachments are blocked."
+            "A machine sent this, such as an alert or a delivery failure, so no ticket was created and no reply was sent. Links and attachments are blocked."
         ),
     }
 
@@ -317,15 +329,26 @@ def get_files(email) -> list:
 
 
 def get_stripped_content(email) -> str:
-    """stripped content for suspended emails recieved from communication into plaintext"""
+    """The mail's content, safe to show and fitted to the panel."""
     soup = BeautifulSoup(
         sanitize_html(email.content or "", always_sanitize=True), "html.parser"
     )
-    # an image keeps its alt text, so the agent still sees what it was
     for tag in soup.find_all(True):
-        for attribute in ("src", "background", "poster"):
+        # the mail's own picture is an attachment, which opens once recovered
+        if tag.get("src", "").startswith("/private/"):
+            del tag["src"]
+        # held mail is often phishing; its links work once recovered
+        for attribute in ("href", "xlink:href"):
             tag.attrs.pop(attribute, None)
-        # url(), image-set() and the like load too
-        if "(" in tag.get("style", ""):
-            del tag["style"]
+        panel_cleanup(tag)
     return str(soup)
+
+
+def panel_cleanup(tag) -> None:
+    """Drop wide fixed widths, and the lines the page draws between rows of a layout table."""
+    if WIDE_WIDTH.fullmatch(f"width:{tag.get('width')}px"):
+        del tag["width"]
+    if "style" in tag.attrs:
+        tag["style"] = WIDE_WIDTH.sub("width:auto", tag["style"])
+    if tag.name == "tr" and tag.find_parent("table", cellpadding=True):
+        tag["style"] = f"border-width:0;{tag.get('style', '')}"

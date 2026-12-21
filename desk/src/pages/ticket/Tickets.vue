@@ -338,10 +338,12 @@ onMounted(() => {
     };
   }
   $socket.on("helpdesk:new-ticket", reloadList);
+  $socket.on("helpdesk:ticket-deleted", reloadList);
 });
 
 onUnmounted(() => {
   $socket.off("helpdesk:new-ticket", reloadList);
+  $socket.off("helpdesk:ticket-deleted", reloadList);
 });
 
 function reloadList() {
