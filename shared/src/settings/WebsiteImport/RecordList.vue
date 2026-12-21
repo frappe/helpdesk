@@ -11,12 +11,12 @@
     <ListRow
       v-for="item in items"
       :key="item.name"
-      class="h-12.5 cursor-pointer rounded-4 hover:bg-surface-sidebar"
+      class="min-h-12.5 cursor-pointer rounded-4 hover:bg-surface-sidebar"
     >
       <ListCell
         v-for="(column, index) in columns"
         :key="column.key"
-        class="h-full"
+        class="self-stretch"
         :tabindex="index ? undefined : 0"
         @click="emit('open', item)"
         @keydown.enter="emit('open', item)"

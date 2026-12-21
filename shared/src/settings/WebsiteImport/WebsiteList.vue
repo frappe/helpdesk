@@ -55,26 +55,23 @@
         @menu-open="isConfirmingDelete = false"
       >
         <template #website="{ item }">
-          <div class="flex min-w-0 items-center gap-2">
+          <div class="flex min-w-0 items-center gap-x-2.5 py-2.5">
             <Avatar
               shape="square"
-              size="sm"
+              size="xl"
               :image="item.favicon"
               :label="siteLetter(item.url)"
               aria-hidden="true"
             />
-            <p class="truncate text-base text-ink-gray-5">
-              <span class="text-base-medium text-ink-gray-7">{{
-                domain(item.url)
-              }}</span
-              >{{ host(item.url).slice(domain(item.url).length) }}
-            </p>
+            <div class="min-w-0">
+              <p class="truncate text-base-medium text-ink-gray-8">
+                {{ item.category_name }}
+              </p>
+              <p class="mt-0.5 truncate text-sm text-ink-gray-5">
+                {{ host(item.url) }}
+              </p>
+            </div>
           </div>
-        </template>
-        <template #category="{ item }">
-          <span class="truncate text-sm text-ink-gray-6">
-            {{ item.category_name }}
-          </span>
         </template>
         <template #pages="{ item }">
           <span class="text-sm tabular-nums text-ink-gray-6">
@@ -123,7 +120,6 @@ import {
 import { ref } from "vue";
 import RecordList from "./RecordList.vue";
 import {
-  domain,
   fullDate,
   host,
   progressText,
@@ -145,7 +141,6 @@ const isStarting = ref(false);
 
 const columns = [
   { key: "website", label: __("Website"), width: "minmax(0,1fr)" },
-  { key: "category", label: __("Category"), width: "8rem" },
   { key: "pages", label: __("Pages"), width: "4rem" },
   { key: "synced", label: __("Last synced"), width: "9rem" },
 ];
