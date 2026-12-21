@@ -1,3 +1,4 @@
+from unittest.mock import patch
 from xml.etree import ElementTree
 
 import frappe
@@ -105,7 +106,7 @@ class TestKnowledgeBaseCrawlers(IntegrationTestCase):
 
     def get_sitemap_urls(self, user: str = "Guest") -> dict[str, str]:
         with self.set_user(user):
-            response = self.get_page("/help/sitemap.xml")
+            response = self.get_page("/sitemap.xml")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.mimetype, "application/xml")
         root = ElementTree.fromstring(response.get_data())
@@ -127,11 +128,23 @@ class TestKnowledgeBaseCrawlers(IntegrationTestCase):
         self.assertEqual(urls[public_url], f"{modified:%Y-%m-%d}")
         self.assertFalse([url for url in urls if customers_only in url or draft in url])
 
-    def test_the_sitemap_is_empty_on_a_private_knowledge_base(self) -> None:
+    def test_the_sitemap_lists_no_articles_on_a_private_knowledge_base(self) -> None:
         self.enterContext(change_settings("HD Settings", public_knowledge_base=0))
         get_public_articles.clear_cache()
 
-        self.assertEqual(self.get_sitemap_urls(), {})
+        self.assertFalse(
+            [url for url in self.get_sitemap_urls() if "/help/articles/" in url]
+        )
+
+    def test_the_sitemap_keeps_the_links_of_the_site(self) -> None:
+        website_link = {"loc": f"{get_url()}/about", "lastmod": "2026-01-01"}
+        with patch(
+            "helpdesk.api.knowledge_base_sitemap.get_website_links",
+            return_value=[website_link],
+        ):
+            urls = self.get_sitemap_urls()
+
+        self.assertEqual(urls[website_link["loc"]], "2026-01-01")
 
     def get_robots_text(self) -> str:
         with self.set_user("Guest"):
@@ -146,18 +159,11 @@ class TestKnowledgeBaseCrawlers(IntegrationTestCase):
         text = self.get_robots_text()
 
         self.assertIn("Allow: /helpdesk/kb-public\nDisallow: /helpdesk/\n", text)
-        self.assertIn(f"Sitemap: {get_url()}/help/sitemap.xml\n", text)
+        self.assertIn(f"Sitemap: {get_url()}/sitemap.xml\n", text)
         self.assertIn(f"{get_url()}/llms.txt", text)
 
-    def test_robots_text_an_admin_wrote_gains_the_sitemap_line(self) -> None:
+    def test_robots_text_an_admin_wrote_is_served_unchanged(self) -> None:
         written = "User-agent: *\nDisallow: /help/ & <private>\n"
-        self.enterContext(change_settings("Website Settings", robots_txt=written))
-        sitemap_line = f"Sitemap: {get_url()}/help/sitemap.xml\n"
-
-        self.assertEqual(self.get_robots_text(), f"{written}\n{sitemap_line}")
-
-    def test_robots_text_that_names_the_sitemap_is_served_unchanged(self) -> None:
-        written = f"User-agent: *\nSitemap: {get_url()}/help/sitemap.xml\n"
         self.enterContext(change_settings("Website Settings", robots_txt=written))
 
         self.assertEqual(self.get_robots_text(), written)

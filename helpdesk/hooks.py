@@ -75,10 +75,6 @@ website_route_rules = [
         "from_route": "/help/articles/<name>.md",
         "to_route": "help-article-markdown",
     },
-    {
-        "from_route": "/help/sitemap.xml",
-        "to_route": "help-sitemap",
-    },
 ]
 
 page_renderer = [
