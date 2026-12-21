@@ -91,7 +91,9 @@ def get_category_section(label: str, articles: Iterable[frappe._dict]) -> str:
 
 def get_markdown_list_item(article: frappe._dict) -> str:
     """One link line, brackets in the title escaped: `- [Invoices \\[2026\\]](<site>/help/articles/<name>-invoices-2026.md)`."""
-    title = article.title.replace("[", "\\[").replace("]", "\\]")
+    # one line: a line break in a title would start a new Markdown block
+    title = " ".join(article.title.split())
+    title = title.replace("[", "\\[").replace("]", "\\]")
     return f"- [{title}]({get_article_url(article)}.md)"
 
 
@@ -140,6 +142,13 @@ def get_public_articles() -> list[frappe._dict]:
         filters=make_article_filters("Guest", category=["is", "set"]),
         fields=ARTICLE_FIELDS,
     )
+
+
+def clear_public_articles(doc=None, method=None) -> None:
+    """An article that is unpublished or hidden leaves the crawler pages at once, not when the cache expires."""
+    get_public_articles.clear_cache()
+    # a request that ran before this commit may have cached the old list again
+    frappe.db.after_commit.add(get_public_articles.clear_cache)
 
 
 def is_knowledge_base_public() -> bool:

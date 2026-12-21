@@ -77,13 +77,32 @@ class TestKnowledgeBaseCrawlers(IntegrationTestCase):
         self.assertNotIn(draft, text)
         self.assertNotIn(archived, text)
 
-    def test_unpublishing_shows_once_the_cached_list_expires(self) -> None:
+    def test_hiding_an_article_shows_on_the_next_request(self) -> None:
         self.get_llms_text()
 
-        frappe.db.set_value("HD Article", self.public, "status", "Draft")
-        self.assertIn(self.public, self.get_llms_text())
-        get_public_articles.clear_cache()
+        article = frappe.get_doc("HD Article", self.public)
+        article.visibility = PRIVATE
+        article.save()
+
         self.assertNotIn(self.public, self.get_llms_text())
+
+    def test_a_knowledge_base_made_private_leaves_the_sitemap_at_once(self) -> None:
+        self.get_sitemap_urls()
+
+        self.enterContext(change_settings("HD Settings", public_knowledge_base=0))
+
+        self.assertFalse(
+            [url for url in self.get_sitemap_urls() if "/help/articles/" in url]
+        )
+
+    def test_a_line_break_in_a_title_stays_on_one_line(self) -> None:
+        article = self.make_article("Fixture line\n## Fake heading")
+
+        text = self.get_llms_text()
+
+        self.assertIn(f"- [Fixture line ## Fake heading]({get_url()}", text)
+        self.assertNotIn("\n## Fake heading", text)
+        self.assertIn(article, text)
 
     def test_a_private_knowledge_base_lists_nothing_for_guests(self) -> None:
         self.enterContext(change_settings("HD Settings", public_knowledge_base=0))
