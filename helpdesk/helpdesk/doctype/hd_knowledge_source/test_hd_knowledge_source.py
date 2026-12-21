@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies and Contributors
 # See license.txt
 
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -13,11 +13,13 @@ from helpdesk.api.knowledge_base import (
     get_general_category,
     merge_category,
 )
+from helpdesk.helpdesk.doctype.hd_knowledge_source import hd_knowledge_source
 from helpdesk.helpdesk.doctype.hd_knowledge_source.hd_knowledge_source import (
     HDKnowledgeSource,
     run_crawl,
 )
 from helpdesk.knowledge_source.tests.fake_site import FakeSite
+from helpdesk.notifications import notify_sync_failed as notify
 from helpdesk.patches import set_default_crawl_limits
 from helpdesk.setup.comments import add_notification_types
 from helpdesk.test_utils import (
@@ -38,6 +40,9 @@ class TestKnowledgeSourceSync(IntegrationTestCase):
         self.enqueue = self.enterContext(patch("frappe.enqueue"))
         # the job commits per page; the test's rollback must still undo it
         self.enterContext(patch.object(frappe.db, "commit"))
+        self.notify = self.enterContext(
+            patch(f"{hd_knowledge_source.__name__}.notify_sync_failed", wraps=notify)
+        )
         self.site.page(f"{HOME}/", '<a href="/guide">Guide</a>', "Home")
         self.site.page(GUIDE, "<p>Install it.</p>", "Guide")
         self.category = make_article_category("Imported").name
@@ -454,6 +459,35 @@ class TestKnowledgeSourceSync(IntegrationTestCase):
             return_value=False,
         ):
             self.assertEqual(api.get_source(self.source.name)["status"], "Failed")
+        self.notify.assert_called_once()
+
+    def test_a_sync_that_reads_no_page_fails_and_keeps_the_last_one(self):
+        article = self.import_guide()
+        self.source.db_set("last_synced_on", "2026-01-01 00:00:00")
+        off_site = {"status": 301, "Location": "https://elsewhere.example.org/"}
+        for response in ({"status": 403}, {"status": 404}, {"status": 503}, off_site):
+            with self.subTest(response=response):
+                self.notify.reset_mock()
+                self.site.add(f"{HOME}/", **response)
+                self.site.add(GUIDE, **response)
+                self.crawl()
+                self.assertEqual(self.source.status, "Failed")
+                self.assertIn("Couldn't read any page", self.source.error)
+                self.assertEqual(str(self.source.last_synced_on), "2026-01-01 00:00:00")
+                self.notify.assert_called_once()
+        self.assertTrue(frappe.db.exists("HD Article", article))
+
+    def test_a_sync_stopped_before_it_read_a_page_is_neither_failed_nor_synced(self):
+        self.site.add(f"{HOME}/", status=403)
+        with patch.object(
+            HDKnowledgeSource,
+            "is_cancel_requested",
+            PropertyMock(side_effect=[False, False, True]),
+        ):
+            self.crawl()
+        self.assertEqual(self.source.stopped_reason, "cancelled")
+        self.assertIsNone(self.source.error)
+        self.assertIsNone(self.source.last_synced_on)
 
     def test_favicon_comes_from_the_page_or_the_site_root(self):
         self.crawl()

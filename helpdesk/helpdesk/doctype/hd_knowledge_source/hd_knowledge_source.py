@@ -152,7 +152,7 @@ class HDKnowledgeSource(Document):
     def reset_if_stuck(self):
         """A crawl whose job is gone, say after a worker restart, is marked Failed."""
         if self.is_running and not is_job_enqueued(self.job_id):
-            self.update_status(
+            self.finish(
                 "Failed", error=_("The crawl stopped unexpectedly. Sync to try again.")
             )
 
@@ -255,9 +255,16 @@ class HDKnowledgeSource(Document):
         if not self.favicon:
             self.db_set("favicon", f"{site_root(crawler.url)}/favicon.ico")
         drafts_created = self.draft_new_pages()
-        status = "Stopped" if crawler.stopped_reason else "Completed"
-        error = turned_away_error(crawler.stopped_reason, self.url)
-        self.finish(status, crawler.stopped_reason, error, drafts_created)
+        reason = crawler.stopped_reason
+        status = "Stopped" if reason else "Completed"
+        error = turned_away_error(reason, self.url)
+        if self.has_only_failures and not error and reason != "cancelled":
+            status, reason, error = "Failed", None, unreadable_error(self.url)
+        self.finish(status, reason, error, drafts_created)
+
+    @property
+    def has_only_failures(self) -> bool:
+        return 0 < self.pages_crawled <= self.pages_failed
 
     def draft_new_pages(self) -> int:
         """Drafts the pages that never were, and shows each draft as it is made."""
@@ -294,7 +301,7 @@ class HDKnowledgeSource(Document):
         drafts_created: int = 0,
     ):
         values = {"status": status, "stopped_reason": stopped_reason, "error": error}
-        if self.pages_crawled and not error:
+        if self.pages_crawled > self.pages_failed and not error:
             values["last_synced_on"] = now_datetime()
         if error or stopped_reason == "cancelled":
             # not the few it got to: the pages of earlier syncs are still here
@@ -343,6 +350,12 @@ def turned_away_error(stopped_reason: str | None, url: str) -> str | None:
     }
     error = errors.get(stopped_reason)
     return error and error.format(display_url(url))
+
+
+def unreadable_error(url: str) -> str:
+    return _("Couldn't read any page of {0}, so nothing changed.").format(
+        display_url(url)
+    )
 
 
 def starting_counts(resume: bool) -> dict[str, int]:
