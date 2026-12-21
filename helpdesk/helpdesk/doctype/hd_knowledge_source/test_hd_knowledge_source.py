@@ -474,7 +474,7 @@ class TestKnowledgeSourceSync(KnowledgeSourceTestCase):
                 self.assertEqual(self.source.status, "Failed")
                 self.assertEqual(
                     self.source.error,
-                    "Couldn't read any page of docs.example.com. Your articles are still here.",
+                    "Couldn't read any page of docs.example.com. No articles were changed.",
                 )
                 self.assertEqual(str(self.source.last_synced_on), "2026-01-01 00:00:00")
                 self.notify.assert_called_once()
