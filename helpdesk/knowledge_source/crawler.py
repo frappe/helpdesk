@@ -176,7 +176,7 @@ class WebCrawler:
                 self.follow_page(frontier, page, depth)
                 self.pages_found = frontier.pages_found
                 yield page
-            elif normalize_url(url) in map(normalize_url, self.revisit):
+            elif normalize_url(url) in [normalize_url(old) for old in self.revisit]:
                 self.redirected.append(page)
 
     def read_batch(self, urls: list[str]) -> list[CrawledPage]:

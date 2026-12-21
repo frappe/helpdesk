@@ -22,7 +22,7 @@ class SourceCrawl:
             return self.source.finish("Stopped", "cancelled")
         # again, as a retry of the job finds the failed run's counts
         self.source.update_status("Crawling", **starting_counts(self.resume))
-        frappe.db.commit()  # nosemgrep: progress shows while the crawl runs
+        frappe.db.commit()  # progress shows while the crawl runs  # nosemgrep
         try:
             self.finish_crawl(self.read_site())
         except Exception:
@@ -33,7 +33,7 @@ class SourceCrawl:
         crawler = self.make_crawler()
         for page in crawler.crawl():
             self.save_page(page, crawler.pages_found)
-            frappe.db.commit()  # nosemgrep: each page is kept if the job dies later
+            frappe.db.commit()  # each page is kept if the job dies later  # nosemgrep
         for page in crawler.redirected:
             self.save_redirected_page(page)
         return crawler
@@ -106,7 +106,7 @@ class SourceCrawl:
         self.source.finish(
             "Failed", error=_("The crawl failed. The Error Log has the details.")
         )
-        frappe.db.commit()  # nosemgrep: the job rolls back for the re-raised error; Failed must stay
+        frappe.db.commit()  # the job rolls back for the re-raised error; Failed must stay  # nosemgrep
 
     def finish_crawl(self, crawler: WebCrawler):
         if not self.source.favicon:
@@ -134,7 +134,7 @@ class SourceCrawl:
 
     def show_drafting(self, drafts_created: int):
         self.source.publish_progress(phase="drafting", drafts_created=drafts_created)
-        frappe.db.commit()  # nosemgrep: progress is only sent on commit
+        frappe.db.commit()  # progress is only sent on commit  # nosemgrep
 
     def new_pages(self) -> list[str]:
         """Readable pages never drafted, also when an earlier crawl died before it could. One whose article was deleted keeps its import date, so it is not drafted again."""

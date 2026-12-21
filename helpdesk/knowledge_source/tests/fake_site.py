@@ -60,7 +60,7 @@ class FakeSite:
 
     def from_settings(self, max_pages=None) -> CrawlLimits:
         if max_pages and max_pages > self.limits.max_pages:
-            frappe.throw("Page limit too high")
+            raise frappe.ValidationError
         return replace(self.limits, max_pages=max_pages or self.limits.max_pages)
 
     @contextmanager
