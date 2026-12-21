@@ -24,6 +24,7 @@ SITEMAP_TEMPLATE = "frappe/www/sitemap.xml"
 ARTICLE_FIELDS = ["name", "title", "category", "modified"]
 DEFAULT_ROBOTS_TEXT = """User-agent: *
 Allow: /
+Disallow: /helpdesk/
 
 Sitemap: {sitemap_url}
 # An index of the knowledge base for LLMs: {llms_text_url}
@@ -52,6 +53,15 @@ class RobotsTextPage(BaseRenderer):
 
     def render(self) -> Response:
         return Response(get_robots_text(), content_type="text/plain; charset=utf-8")
+
+
+def add_llms_text_link(response, request) -> None:
+    """Lets LLMs find the index from any portal page, whose HTML the Studio renderer owns."""
+    if request.path == "/help" or request.path.startswith("/help/"):
+        response.headers.add(
+            "Link",
+            f'<{get_url(f"/{LLMS_TEXT_PATH}")}>; rel="describedby"; type="text/markdown"',
+        )
 
 
 def get_llms_text() -> str:

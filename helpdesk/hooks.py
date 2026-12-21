@@ -88,6 +88,8 @@ page_renderer = [
     "helpdesk.api.knowledge_base_index.RobotsTextPage",
 ]
 
+after_request = ["helpdesk.api.knowledge_base_index.add_llms_text_link"]
+
 # The old customer portal's URLs keep working through these.
 website_redirects = [
     {
