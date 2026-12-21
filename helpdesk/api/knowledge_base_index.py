@@ -70,8 +70,12 @@ def get_llms_text() -> str:
         return title + _("Sign in at {0} to read the knowledge base.").format(
             get_url("/login")
         )
-    summary = _("Help articles from the knowledge base, each linked as Markdown.")
-    return f"{title}> {summary}\n" + "".join(get_category_sections())
+    summary = _(
+        "Help center articles for {0}. Each link below returns the full article as Markdown."
+    )
+    return f"{title}> {summary.format(get_brand_name())}\n" + "".join(
+        get_category_sections()
+    )
 
 
 def get_category_sections() -> list[str]:
