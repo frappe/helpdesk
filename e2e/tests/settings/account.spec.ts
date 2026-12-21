@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { Api } from "../../helpers/api";
-import { expect, skipGettingStarted, test, uid, usePersona } from "../../helpers/fixtures";
+import { expect, test, uid, usePersona } from "../../helpers/fixtures";
 import { PASSWORD, personas } from "../../helpers/personas";
 import { createThrowawayAgent, openSettings, snapshotSettings } from "../../helpers/settings";
 
@@ -245,7 +245,6 @@ async function loginAsNewAgent(page: Page, api: Api) {
   const email = `e2e-profile-${uid()}@example.com`;
   const { user } = await createThrowawayAgent(api, email, PASSWORD);
   await page.request.post("/api/method/login", { form: { usr: email, pwd: PASSWORD } });
-  await skipGettingStarted(page, user);
   await page.goto("/helpdesk/tickets");
   return { email, user };
 }

@@ -56,26 +56,6 @@ test("inviting an agent shows it pending, and accepting creates the agent", asyn
   expect(await api.exists("HD Agent", { user: await api.userId(accepted) })).toBeTruthy();
 });
 
-test("inviting an agent ticks the invite onboarding step", async ({ page, api }) => {
-  const steps = [{ name: "invite_agents", completed: false }];
-  await api.call("frappe.onboarding.update_user_onboarding_status", {
-    steps: JSON.stringify(steps),
-    appName: "helpdesk",
-  });
-  await page.addInitScript(() => localStorage.clear());
-  await page.goto("/helpdesk/tickets");
-  const dialog = await openSettings(page, "Invite Agents");
-  await dialog.getByRole("textbox", { name: /Invite by email/ }).fill(`e2e-step-${uid()}@example.com`);
-  await page.waitForTimeout(300);
-  await dialog.getByRole("button", { name: "Send Invites" }).click();
-  await expect
-    .poll(async () => {
-      const status = await api.call("frappe.onboarding.get_onboarding_status");
-      return status.helpdesk_onboarding_status?.find((step) => step.name === "invite_agents")?.completed;
-    })
-    .toBe(true);
-});
-
 test("a disabled agent disappears from the assignee list", async ({ page, api }) => {
   const email = `e2e-disable-${uid()}@example.com`;
   const agent = await createThrowawayAgent(api, email);

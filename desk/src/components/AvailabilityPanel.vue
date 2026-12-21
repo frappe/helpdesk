@@ -152,6 +152,10 @@ import {
 import { List, ListCell, ListRow, ListRows } from "frappe-ui/list";
 import { computed, ref, useTemplateRef } from "vue";
 
+const props = defineProps<{
+  /** Opens on the custom date and time fields. */
+  startCustom?: boolean;
+}>();
 const emit = defineEmits<{ close: [] }>();
 
 const expandTransition = {
@@ -182,7 +186,7 @@ const today = computed(() => localNow.value.format(DATE_FORMAT));
 const nowTime = computed(() => localNow.value.format(TIME_FORMAT));
 
 // keeps the fields open after "Custom" is picked until the save lands
-const isCustomPicked = ref(false);
+const isCustomPicked = ref(props.startCustom);
 const isCustom = computed(
   () => isCustomPicked.value || agentStatusStore.isExpiryPicked(CUSTOM)
 );

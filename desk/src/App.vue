@@ -1,6 +1,14 @@
 <template>
   <FrappeUIProvider>
-    <router-view />
+    <router-view v-slot="{ Component }">
+      <!-- Setup stays on top while the desk mounts and its email bodies size, then fades. -->
+      <Transition
+        leave-active-class="pointer-events-none fixed inset-0 z-50 transition-opacity delay-300 duration-200 motion-reduce:transition-none"
+        leave-to-class="opacity-0"
+      >
+        <component :is="Component" />
+      </Transition>
+    </router-view>
   </FrappeUIProvider>
   <Dialogs />
 </template>
