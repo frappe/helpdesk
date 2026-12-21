@@ -354,8 +354,8 @@ class TestKnowledgeSourceSync(IntegrationTestCase):
 
     def test_a_blocked_sync_keeps_the_last_one_and_tells_the_importer_once(self):
         add_notification_types()
-        create_agent("kb_importer@test.com")
-        self.source.db_set("owner", "kb_importer@test.com")
+        importer = create_agent("kb_importer@test.com").name
+        self.source.db_set("owner", importer)
         self.crawl()
         self.source.db_set("last_synced_on", "2026-01-01 00:00:00")
         self.site.add(f"{HOME}/robots.txt", "User-agent: *\nDisallow: /", "text/plain")
@@ -374,7 +374,7 @@ class TestKnowledgeSourceSync(IntegrationTestCase):
             {"document_name": self.source.name},
             ["for_user", "title"],
         )
-        self.assertEqual(notification.for_user, "kb_importer@test.com")
+        self.assertEqual(notification.for_user, importer)
         self.assertEqual(notification.title, "Couldn't sync docs.example.com")
 
     def test_a_cancelled_sync_keeps_the_page_count(self):
