@@ -114,8 +114,12 @@ function handleSelectFieldUpdate(
     f.options = filters.join("\n");
     f.disabled = false;
   }
-  // reset dependent field
-  doc[fieldname] = "";
+  resetUnlessAllowed(doc, fieldname, filters);
+}
+
+// Clears the dependent field, unless its value is one the new filter allows.
+function resetUnlessAllowed(doc: any, fieldname: string, filters: any) {
+  if (!filters?.includes(doc[fieldname])) doc[fieldname] = "";
 }
 
 function handleLinkFieldUpdate(
@@ -133,8 +137,7 @@ function handleLinkFieldUpdate(
   f.link_filters = JSON.stringify([[f.options, "name", "in", filters]]);
   f.disabled = false;
 
-  // reset dependent field
-  doc[fieldname] = "";
+  resetUnlessAllowed(doc, fieldname, filters);
 }
 
 // Backs form scripts' `applyFilters(fieldname, values)`.

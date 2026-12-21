@@ -115,12 +115,12 @@
 
               <!-- First Response -->
               <div v-if="!isMobileView" class="text-ink-gray-6">
-                {{ dayjsLocal(ticket.response_by).fromNow() }}
+                <ResponseCell :ticket="ticket" />
               </div>
 
               <!-- Resolution -->
               <div v-if="!isMobileView" class="text-ink-gray-6">
-                {{ dayjsLocal(ticket.resolution_by).fromNow() }}
+                <ResolutionCell :ticket="ticket" />
               </div>
 
               <!-- Assigned To -->
@@ -166,7 +166,8 @@ import { __ } from "@/translation";
 import type { ListResource, Resource } from "@/types";
 import type { HDTicket } from "@/types/doctypes";
 import { watchDebounced } from "@vueuse/core";
-import { dayjsLocal, FormControl, LoadingIndicator } from "frappe-ui";
+import { resolutionBadge, responseBadge } from "@helpdesk/shared/ticketCells";
+import { FormControl, LoadingIndicator } from "frappe-ui";
 import { computed, onBeforeUnmount, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import LucideSearch from "~icons/lucide/search";
@@ -191,6 +192,18 @@ const { ticketsListResource, ticketsCountResource, baseFilter } = props;
 
 const router = useRouter();
 const { isMobileView } = useScreenSize();
+
+// Same SLA cells as the main ticket list
+const ResponseCell = ({ ticket }: { ticket: HDTicket }) =>
+  responseBadge(ticket, ticket.response_by);
+ResponseCell.props = ["ticket"];
+const ResolutionCell = ({ ticket }: { ticket: HDTicket }) =>
+  resolutionBadge(
+    ticket,
+    ticket.resolution_by,
+    getStatus(ticket.status)?.category === "Paused"
+  );
+ResolutionCell.props = ["ticket"];
 
 const search = ref("");
 const sort = reactive<{ field: string | null; order: "asc" | "desc" }>({

@@ -27,9 +27,9 @@
           :disabled="editorRef?.isUploading"
           @click="handleSubmit"
           :label="
-            props.selections.size === 1
+            targets.length === 1
               ? __('Send Reply')
-              : __('Send to {0} tickets', String(props.selections.size))
+              : __('Send to {0} tickets', String(targets.length))
           "
         />
       </div>
@@ -44,7 +44,7 @@ import { Resource } from "@/types";
 import { uploadFunction } from "@/utils";
 import { useStorage } from "@vueuse/core";
 import { createResource, Dialog, toast, UploadedFile } from "frappe-ui";
-import { ref } from "vue";
+import { computed, ref, watch } from "vue";
 
 const open = defineModel<boolean>();
 
@@ -59,12 +59,18 @@ const content = useStorage<string>("bulk-reply", "");
 const attachments = useStorage<UploadedFile[]>("bulk-attachments", []);
 const editorRef = ref<InstanceType<typeof CompactEditor> | null>(null);
 
+// after some replies fail, a retry goes only to the tickets that failed
+const failedTickets = ref<string[] | null>(null);
+const targets = computed(
+  () => failedTickets.value ?? Array.from(props.selections)
+);
+watch(
+  () => props.selections,
+  () => (failedTickets.value = null)
+);
+
 const bulkReplyResource: Resource = createResource({
   url: "helpdesk.api.ticket.bulk_reply",
-  onSuccess() {
-    clearDraft();
-    open.value = false;
-  },
 });
 
 function clearDraft() {
@@ -93,20 +99,36 @@ function handleSubmit() {
   if (editorRef.value?.isEmpty()) return;
   bulkReplyResource.submit(
     {
-      ticket_ids: Array.from(props.selections),
+      ticket_ids: targets.value,
       message: content.value,
       attachments: (attachments.value ?? []).map((a) => a.name),
     },
     {
-      onSuccess() {
+      onSuccess(data?: {
+        sent: string[];
+        failed: { ticket: string; reason: string }[];
+      }) {
+        const sent = data?.sent.length ?? 0;
+        const failed = data?.failed ?? [];
+        if (failed.length) {
+          // keep the draft and the modal, so the reply can be sent again
+          failedTickets.value = failed.map((f) => f.ticket);
+          toast.error(
+            __("Reply sent to {0} of {1} tickets. Failed: {2}", [
+              String(sent),
+              String(sent + failed.length),
+              failed.map((f) => `#${f.ticket} (${f.reason})`).join(", "),
+            ])
+          );
+          return;
+        }
         const msg =
-          props.selections.size === 1
+          sent === 1
             ? __("Bulk reply sent successfully to 1 ticket.")
-            : __(
-                "Bulk reply sent successfully to {0} tickets.",
-                String(props.selections.size)
-              );
+            : __("Bulk reply sent successfully to {0} tickets.", String(sent));
         toast.success(msg);
+        clearDraft();
+        open.value = false;
         emit("success");
       },
     }

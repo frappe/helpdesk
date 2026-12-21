@@ -58,8 +58,8 @@ def get_dashboard(reset_layout: bool = False):
 
 
 def _resolve_window(period: str):
-    """Returns (current_from, current_to, prev_from, prev_to) using a rolling
-    window via date_diff (matches dashboard.py)."""
+    """Returns (current_from, current_to, prev_from, prev_to): a rolling window
+    ending today and the same number of days before it (matches dashboard.py)."""
     periods = {
         "last 7 days": 7,
         "last week": 7,
@@ -71,10 +71,8 @@ def _resolve_window(period: str):
     current_to = frappe.utils.nowdate()
     current_from = frappe.utils.add_days(current_to, -(days - 1))
 
-    diff = frappe.utils.date_diff(current_to, current_from)
-    if diff == 0:
-        diff = 1
-    previous_from = frappe.utils.add_days(current_from, -diff)
+    # the previous window is as long as this one, and ends the day before it starts
+    previous_from = frappe.utils.add_days(current_from, -days)
     previous_to = frappe.utils.add_days(current_from, -1)
 
     return current_from, current_to, previous_from, previous_to

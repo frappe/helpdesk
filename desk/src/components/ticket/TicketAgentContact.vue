@@ -3,15 +3,15 @@
     class="flex items-center justify-start gap-5 border-b p-5"
     data-testid="ticket-contact-card"
   >
-    <Avatar size="3xl" :image="contact.image" :label="contact.name" />
+    <Avatar size="3xl" :image="contact.image" :label="contactLabel" />
     <div class="flex items-center justify-between flex-1">
-      <Tooltip :text="contact.name">
+      <Tooltip :text="contactLabel">
         <div class="w-full truncate text-2xl-medium">
-          {{ contact.name }}
+          {{ contactLabel }}
         </div>
       </Tooltip>
       <div class="flex gap-1.5">
-        <Tooltip :text="`Call ${contact.name}`" v-if="isCallingEnabled">
+        <Tooltip :text="`Call ${contactLabel}`" v-if="isCallingEnabled">
           <Button @click="callContact">
             <template #icon>
               <PhoneIcon class="size-4" />
@@ -41,7 +41,7 @@
               }
             "
           >
-            <Tooltip text="Show Contact Tickets">
+            <Tooltip :text="__('Show Contact Tickets')">
               <TicketIcon class="h-4 w-4" />
             </Tooltip>
           </Button>
@@ -62,7 +62,7 @@ import { useTelephonyStore } from "@/stores/telephony";
 import { Avatar, Tooltip, Button } from "frappe-ui";
 import { storeToRefs } from "pinia";
 import SetContactPhoneModal from "./SetContactPhoneModal.vue";
-import { inject, ref } from "vue";
+import { computed, inject, ref } from "vue";
 
 const telephonyStore = useTelephonyStore();
 const { isCallingEnabled } = storeToRefs(telephonyStore);
@@ -83,6 +83,15 @@ const props = defineProps({
     default: false,
   },
 });
+
+// the record name is fixed at creation; the full name follows later edits
+const contactLabel = computed(
+  () =>
+    props.contact.full_name ||
+    props.contact.name ||
+    props.contact.email_id ||
+    ""
+);
 
 const callContact = () => {
   if (!props.contact.mobile_no && !props.contact.phone) {

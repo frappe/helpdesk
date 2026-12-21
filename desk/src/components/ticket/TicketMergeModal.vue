@@ -1,5 +1,5 @@
 <template>
-  <Dialog title="Merge with another ticket" v-model:open="showDialog">
+  <Dialog :title="__('Merge with another ticket')" v-model:open="showDialog">
     <template #default>
       <div class="flex flex-col gap-4">
         <p class="text-p-base text-ink-gray-8">
@@ -134,26 +134,32 @@ const isRtl = document.documentElement.dir === "rtl";
 
 const mergeConditions = [
   {
-    text: "Ticket must be Open or Paused.",
+    text: __("Ticket must be Open or Paused."),
     code: "status_category in ['Open', 'Paused']",
   },
   {
-    text: "Ticket must not already be merged.",
+    text: __("Ticket must not already be merged."),
     code: "is_merged === 0",
   },
   {
-    text: "Ticket must not be a WhatsApp ticket.",
+    text: __("Ticket must not be a WhatsApp ticket."),
     code: "source !== 'WhatsApp'",
   },
   {
-    text: "Source and target tickets which are to be merged cannot be the same.",
+    text: __(
+      "Source and target tickets which are to be merged cannot be the same."
+    ),
   },
   {
-    text: "If source ticket has a customer, target must belong to the same customer.",
+    text: __(
+      "If source ticket has a customer, target must belong to the same customer."
+    ),
     code: "customer === source.customer",
   },
   {
-    text: "If source ticket has a raised_by, target must share the same raised_by.",
+    text: __(
+      "If source ticket has a raised_by, target must share the same raised_by."
+    ),
     code: "raised_by === source.raised_by",
   },
 ];

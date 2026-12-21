@@ -55,6 +55,56 @@ class TestGroupedList(IntegrationTestCase):
         subjects = [row.subject for row in first + second]
         self.assertEqual(subjects, sorted([self.subject_a, self.subject_b]))
 
+    def test_a_filter_on_a_field_since_deleted_is_ignored(self) -> None:
+        with self.set_user(self.agent):
+            rows = get_grouped_list(
+                "HD Ticket",
+                fields=["subject", {"COUNT": "name", "as": "count"}],
+                filters=[*self.filters, ["field_since_deleted", "=", "x"]],
+                group_by="subject",
+                order_by="count desc, field_since_deleted asc",
+            )
+
+        self.assertEqual([row.count for row in rows], [2, 1])
+
+    def test_list_export_resolves_assigned_on_and_at_me(self) -> None:
+        """The ticket list posts its own filters, e.g. Recently Assigned Tickets."""
+        assigned = frappe.get_all(
+            "HD Ticket",
+            {
+                "subject": ["in", [self.subject_a, self.subject_b]],
+                "_assign": ["like", f"%{self.agent}%"],
+            },
+            pluck="name",
+        )
+        filters = [
+            ["__assigned_on", "timespan", "last 7 days"],
+            ["_assign", "like", "%@me%"],
+            ["name", "in", assigned[:2]],
+        ]
+        with self.set_user(self.agent):
+            frappe.local.form_dict = frappe._dict(
+                doctype="HD Ticket",
+                title="HD Ticket",
+                file_format_type="CSV",
+                fields=json.dumps(["name", "subject"]),
+                filters=json.dumps(filters),
+                order_by="modified desc",
+                page_length="2",
+                start="0",
+                view="Report",
+                with_comment_count="1",
+            )
+            # as the request handler calls it for the form the list posts
+            frappe.call(export_grouped_list, **frappe.local.form_dict)
+
+        content = frappe.response["filecontent"]
+        if isinstance(content, bytes):
+            content = content.decode()
+        rows = list(csv.DictReader(io.StringIO(content)))
+        self.assertEqual(len(assigned), 3)
+        self.assertCountEqual([row["ID"] for row in rows], map(str, assigned[:2]))
+
     def test_export_has_the_same_groups(self) -> None:
         with self.set_user(self.agent):
             frappe.local.form_dict = frappe._dict(

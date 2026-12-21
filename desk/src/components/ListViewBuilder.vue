@@ -22,7 +22,7 @@
           v-if="isViewUpdated && canSaveView"
           @click="handleViewUpdate"
         />
-        <Reload @click="handleReload" :loading="list.loading" />
+        <Reload @click="reload()" :loading="list.loading" />
         <Filter />
         <!-- a grouped list sorts and sizes from its own column headers -->
         <SortBy v-if="!groupBy" :hide-label="isMobileView" />
@@ -44,7 +44,7 @@
       <div v-else class="flex justify-between items-center w-full">
         <Filter />
         <div class="flex items-center gap-2">
-          <Reload @click="handleReload" :loading="list.loading" />
+          <Reload @click="reload()" :loading="list.loading" />
           <SortBy v-if="!groupBy" :hide-label="isMobileView" />
           <GroupBy
             v-if="options.groupBy"
@@ -412,6 +412,7 @@ const defaultOptions = reactive({
     {
       label: __("Delete"),
       icon: "lucide-trash-2",
+      theme: "red",
       onClick: (selections: Set<string>) => {
         $dialog({
           title: __("Delete"),
@@ -745,8 +746,24 @@ function listCell(column: any, row: any, item: any, idx: number) {
   return h("span", {
     class: "truncate flex-1",
     textContent:
-      item && isUserField(column.key) ? getUser(item).full_name : item,
+      linkTitle(column, item) ||
+      (item && isUserField(column.key) ? getUser(item).full_name : item),
   });
+}
+
+// `link_titles` is keyed by the linked doctype. `fields` (sent for HD Ticket
+// only) names a column's doctype; without it, the value is looked up in each.
+function linkTitle(column: any, item: any): string | undefined {
+  const titles: Record<string, Record<string, string>> | undefined =
+    list.data?.link_titles;
+  if (!titles || !item || column.type !== "Link") return undefined;
+  const doctype = list.data.fields?.find(
+    (field) => field.value === column.key
+  )?.options;
+  const known = doctype
+    ? titles[doctype]
+    : Object.values(titles).find((names) => item in names);
+  return known?.[item] || undefined;
 }
 
 function isUserField(fieldname: string): boolean {
@@ -1017,11 +1034,6 @@ const canSaveView = computed(() => {
   }
   return false;
 });
-
-function handleReload() {
-  handleViewChanges();
-  isViewUpdated.value = false;
-}
 
 function handleViewChanges() {
   if (!switchToView(route.query.view as string)) return;

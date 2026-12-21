@@ -2,7 +2,15 @@ from datetime import datetime
 
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
-from frappe.permissions import add_permission, update_permission_property
+from frappe.permissions import (
+    add_permission,
+    setup_custom_perms,
+    update_permission_property,
+)
+from frappe.website.doctype.website_settings.website_settings import (
+    add_signup_role,
+    remove_signup_role,
+)
 
 from helpdesk.consts import DEFAULT_ARTICLE_CATEGORY, DEFAULT_SLA
 from helpdesk.helpdesk.doctype.hd_customer.hd_customer import CUSTOMER_ROLES
@@ -21,6 +29,8 @@ from .welcome_ticket import create_welcome_ticket
 def before_uninstall():
     # The portal's route goes with the app
     clear_website_home_page()
+    clear_customer_role_home_page()
+    remove_signup_role("HD Customer")
 
 
 def after_install():
@@ -33,6 +43,7 @@ def after_install():
     add_default_agent_groups()
     update_agent_role_permissions()
     add_agent_manager_permissions()
+    grant_own_telephony_agent_access()
     setup_comments_and_notifications()
     setup_customer_role()
     add_default_assignment_rule()
@@ -214,41 +225,82 @@ def add_agent_manager_permissions():
         add_permission(dt, "Agent Manager")
         for p in doc_to_permissions[dt]:
             update_permission_property(dt, "Agent Manager", 0, p, 1)
+    grant_email_domain_read()
+
+
+def grant_email_domain_read():
+    """The email account form looks up the account's Email Domain. Read only:
+    domains are still created and edited by a System Manager."""
+    add_permission("Email Domain", "Agent Manager")
+    # a new permission row exports by default
+    update_permission_property("Email Domain", "Agent Manager", 0, "export", 0)
+
+
+def grant_own_telephony_agent_access():
+    """Settings → Telephony loads and saves the user's own TP Telephony Agent, which
+    only telephony's roles may open. Agents get the record they created (the page
+    creates it for them) and no one else's."""
+    doctype = "TP Telephony Agent"
+    if not frappe.db.exists("DocType", doctype):
+        return
+    setup_custom_perms(doctype)
+    for role in ("Agent", "Agent Manager"):
+        if not frappe.db.exists("Role", role) or frappe.db.exists(
+            "Custom DocPerm", {"parent": doctype, "role": role}
+        ):
+            continue
+        frappe.get_doc(
+            {
+                "doctype": "Custom DocPerm",
+                "parent": doctype,
+                "parenttype": "DocType",
+                "parentfield": "permissions",
+                "role": role,
+                "permlevel": 0,
+                "if_owner": 1,
+                "read": 1,
+                "write": 1,
+                "export": 0,
+            }
+        ).insert(ignore_permissions=True)
 
 
 def setup_customer_role(fresh_install=True):
+    """The roles carry no home page: Frappe puts a role's home page above the
+    Default App, and Administrator holds every role. `get_user_home_page` sends
+    customers to the portal instead."""
     for role_name in CUSTOMER_ROLES:
         if frappe.db.exists("Role", role_name):
             role_doc = frappe.get_doc("Role", role_name)
         else:
             role_doc = frappe.new_doc("Role")
             role_doc.role_name = role_name
-        role_doc.home_page = "/helpdesk"
         role_doc.desk_access = 0
         role_doc.save()
 
     if fresh_install:
-        set_portal_defaults(overwrite=True)
+        set_portal_defaults()
         # Single defaults aren't stored on install; the home pages assume it
         frappe.db.set_single_value("HD Settings", "prefer_knowledge_base", 1)
 
 
-def set_portal_defaults(overwrite=False):
-    """Writes the Single directly: a save fails on stale menu rows."""
-    defaults = {
-        "default_role": "HD Customer",
-        # agents fall back to it; customers get theirs from their role
-        "default_portal_home": "/helpdesk",
-    }
-    if overwrite:
-        to_set = defaults
-    else:
-        current = frappe.db.get_singles_dict("Portal Settings")
-        to_set = {
-            field: value for field, value in defaults.items() if not current.get(field)
-        }
-    if to_set:
-        frappe.db.set_single_value("Portal Settings", to_set)
+def set_portal_defaults():
+    """Whoever signs up is a customer. Frappe 17 keeps the signup roles in
+    Website Settings; Portal Settings, where this used to be, is gone."""
+    add_signup_role("HD Customer")
+
+
+def clear_customer_role_home_page():
+    """Only where it is still the one Helpdesk used to set."""
+    Role = frappe.qb.DocType("Role")
+    (
+        frappe.qb.update(Role)
+        .set(Role.home_page, None)
+        .where(Role.name.isin(CUSTOMER_ROLES))
+        .where(Role.home_page.isin(["/helpdesk", "helpdesk"]))
+    ).run()
+    # home pages are cached per user
+    frappe.clear_cache()
 
 
 def add_website_settings_permission():

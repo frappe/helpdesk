@@ -268,7 +268,7 @@ function createViewsStore() {
     if (!item?.name) return []
     return [
       { label: __('Rename'), icon: 'lucide-edit-2', onClick: () => openViewModal('rename', item) },
-      { label: __('Delete'), icon: 'lucide-trash-2', onClick: () => confirmDeleteView(item) },
+      { label: __('Delete'), icon: 'lucide-trash-2', theme: 'red', onClick: () => confirmDeleteView(item) },
     ]
   }
 

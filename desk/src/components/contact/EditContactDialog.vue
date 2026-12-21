@@ -158,6 +158,17 @@
               doctype="HD Customer"
               :placeholder="__('Select Customer')"
             />
+            <!-- A contact without a user is invited to the portal on save -->
+            <p
+              v-if="canLinkCustomer && state.customer && !doc.doc?.user"
+              class="text-p-sm text-ink-gray-6"
+            >
+              {{
+                __(
+                  "This contact has no portal login yet. Saving will email them an invitation to join this customer."
+                )
+              }}
+            </p>
           </div>
 
           <!-- Save -->

@@ -19,6 +19,10 @@ export function getTicketListResource(): {
       "_assign",
       "response_by",
       "resolution_by",
+      // the SLA cells need these to tell met, missed and no SLA apart
+      "sla",
+      "first_responded_on",
+      "resolution_date",
     ],
     orderBy: "modified desc",
   });

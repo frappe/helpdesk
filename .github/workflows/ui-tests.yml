@@ -120,6 +120,8 @@ jobs:
           bench --site $SITE set-config -p throttle_user_limit 10000
           # The WhatsApp specs point the API URL at a local mock of Meta, which the whatsapp app allows only on a test site.
           bench --site $SITE set-config allow_tests true
+          # /helpdesk sends a System Manager to the setup wizard on a site that has not run it.
+          bench --site $SITE set-config skip_setup_wizard 1
           bench build --apps frappe,helpdesk
         env:
           CI: "Yes"

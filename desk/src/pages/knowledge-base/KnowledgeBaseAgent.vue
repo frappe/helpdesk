@@ -499,6 +499,7 @@ const selectBannerActions = [
   {
     label: __("Delete"),
     icon: "lucide-trash-2",
+    theme: "red",
     onClick: deleteSelection,
   },
 ];

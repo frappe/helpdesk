@@ -10,8 +10,10 @@ from helpdesk.utils import agent_only, is_admin
 def bulk_reply(ticket_ids: list, message: str, attachments: list | None = None):
     """Send the same agent reply by email to each of the given tickets.
     Goes to each ticket's raised_by, attachments (File names) copied onto every
-    ticket. Checks write access on all tickets first; a failed send is logged, not
-    raised. Refuses WhatsApp tickets, which are answered on WhatsApp. Agents only."""
+    ticket. Checks write access on all tickets first. A ticket whose reply fails is
+    left untouched and logged; the rest still go out. Returns `sent` (ticket names)
+    and `failed` (`ticket`, `reason`). Refuses WhatsApp tickets, which are answered
+    on WhatsApp. Agents only."""
 
     if not ticket_ids:
         return
@@ -35,40 +37,39 @@ def bulk_reply(ticket_ids: list, message: str, attachments: list | None = None):
             )
         )
 
-    link_attachments_to_tickets(attachments, ticket_ids)
-
+    sent, failed = [], []
     for doc in tickets:
+        # One ticket's failure undoes that ticket only: its reply, its queued
+        # email and its copy of the attachments.
+        frappe.db.savepoint("bulk_reply")
+        messages_before = len(frappe.local.message_log)
         try:
+            link_attachments_to_ticket(attachments, doc.name, copy=bool(sent))
             doc.reply_via_agent(
                 message, to=doc.raised_by, attachments=attachments or []
             )
         except Exception as e:
-            frappe.log_error(
-                title=f"Bulk reply failed for ticket {doc.name}",
-                message=str(e),
-            )
+            frappe.db.rollback(save_point="bulk_reply")
+            # the reason goes back in the result, not as a popup per ticket
+            del frappe.local.message_log[messages_before:]
+            frappe.log_error(title=f"Bulk reply failed for ticket {doc.name}")
+            failed.append({"ticket": doc.name, "reason": str(e)})
+        else:
+            sent.append(doc.name)
+
+    return {"sent": sent, "failed": failed}
 
 
-def link_attachments_to_tickets(attachments: list | None, ticket_ids: list):
-    if not attachments:
-        return
-    if not ticket_ids:
-        return
-
-    # only one attachment is created, but does not refer to any doctype/docname until now. Link it to all the tickets in context.
-    # Done because, FileUploader only handles for one file, and cant upload to multiple doctypes/docnames at the same time.
-    for a in attachments:
+def link_attachments_to_ticket(attachments: list | None, ticket_id, copy: bool):
+    """Attach the uploaded Files to a ticket. The upload is one File per
+    attachment, so the first ticket takes it and each later one gets a copy."""
+    for a in attachments or []:
         file_doc = frappe.get_doc("File", a)
+        if copy:
+            file_doc = frappe.copy_doc(file_doc)
         file_doc.attached_to_doctype = "HD Ticket"
-        file_doc.attached_to_name = ticket_ids[0]
+        file_doc.attached_to_name = ticket_id
         file_doc.save()
-
-    for ticket_id in ticket_ids[1:]:
-        for a in attachments:
-            file_doc = frappe.get_doc("File", a)
-            new_file_doc = frappe.copy_doc(file_doc)
-            new_file_doc.attached_to_name = ticket_id
-            new_file_doc.save()
 
 
 def assign_ticket_to_agent(ticket_id, agent_id=None):

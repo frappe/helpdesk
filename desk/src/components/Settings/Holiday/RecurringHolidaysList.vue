@@ -44,14 +44,14 @@
       <hr class="my-0.5" v-if="index !== holidays.length - 1" />
     </div>
     <div v-if="holidays?.length === 0" class="text-center p-4 text-ink-gray-5">
-      No items in the list
+      {{ __("No items in the list") }}
     </div>
   </div>
   <Button
     variant="subtle"
     @click="addHoliday"
     class="mt-2.5"
-    label="Add Recurring Holiday"
+    :label="__('Add Recurring Holiday')"
     icon-left="lucide-plus"
   />
   <Dialog
@@ -59,19 +59,19 @@
     size="md"
     :title="
       recurringHolidayData.isEditing
-        ? 'Edit Recurring Holiday'
-        : 'Add Recurring Holiday'
+        ? __('Edit Recurring Holiday')
+        : __('Add Recurring Holiday')
     "
   >
     <template #default>
       <div v-if="!props.holidayData.from_date || !props.holidayData.to_date">
         <div class="text-center p-4 text-ink-gray-5">
-          Please select start and end date first
+          {{ __("Please select start and end date first") }}
         </div>
       </div>
       <div v-else class="flex flex-col gap-4">
         <div class="flex flex-col gap-1.5">
-          <FormLabel label="Day" required />
+          <FormLabel :label="__('Day')" required />
           <Select
             :options="availableWorkDays"
             v-model="recurringHolidayData.day"
@@ -79,11 +79,11 @@
           />
         </div>
         <div class="flex flex-col gap-1.5">
-          <FormLabel label="Repetition" required />
+          <FormLabel :label="__('Repetition')" required />
           <div class="grid grid-cols-2 gap-2 mt-2">
             <Checkbox
               v-model="recurringHolidayData.repetition.all"
-              label="Every week"
+              :label="__('Every week')"
               :disabled="
                 recurringHolidayData.repetition.first ||
                 recurringHolidayData.repetition.second ||
@@ -93,27 +93,27 @@
             />
             <Checkbox
               v-model="recurringHolidayData.repetition.first"
-              label="Every first week"
+              :label="__('Every first week')"
               :disabled="recurringHolidayData.repetition.all"
             />
             <Checkbox
               v-model="recurringHolidayData.repetition.second"
-              label="Every second week"
+              :label="__('Every second week')"
               :disabled="recurringHolidayData.repetition.all"
             />
             <Checkbox
               v-model="recurringHolidayData.repetition.third"
-              label="Every third week"
+              :label="__('Every third week')"
               :disabled="recurringHolidayData.repetition.all"
             />
             <Checkbox
               v-model="recurringHolidayData.repetition.fourth"
-              label="Every fourth week"
+              :label="__('Every fourth week')"
               :disabled="recurringHolidayData.repetition.all"
             />
             <Checkbox
               v-model="recurringHolidayData.repetition.fifth"
-              label="Every fifth week"
+              :label="__('Every fifth week')"
               :disabled="recurringHolidayData.repetition.all"
             />
           </div>
@@ -127,7 +127,9 @@
         class="w-full"
         v-if="props.holidayData.from_date && props.holidayData.to_date"
         :label="
-          recurringHolidayData.isEditing ? 'Update Holiday' : 'Add Holiday'
+          recurringHolidayData.isEditing
+            ? __('Update Holiday')
+            : __('Add Holiday')
         "
         :icon-left="
           recurringHolidayData.isEditing ? 'lucide-edit-2' : 'lucide-plus'
@@ -138,6 +140,7 @@
 </template>
 
 <script setup lang="ts">
+import { __ } from "@/translation";
 import { updateWeeklyOffDates } from "@/stores/holidayList";
 import { ConfirmDelete } from "@/utils";
 import isSameOrBefore from "dayjs/plugin/isSameOrBefore";
@@ -179,11 +182,11 @@ const props = defineProps({
 
 const columns = [
   {
-    label: "Day",
+    label: __("Day"),
     key: "day",
   },
   {
-    label: "Repetition",
+    label: __("Repetition"),
     key: "repetition",
   },
 ];
@@ -221,7 +224,7 @@ const workDays = ref([
 
 const dropdownOptions = (holiday: any) => [
   {
-    label: "Edit",
+    label: __("Edit"),
     onClick: () => editHoliday(holiday),
     icon: "lucide-edit",
   },
@@ -280,14 +283,14 @@ const editHoliday = (holiday: any) => {
 
 const saveHoliday = () => {
   if (!recurringHolidayData.value.day) {
-    toast.error("Please select a day of the week");
+    toast.error(__("Please select a day of the week"));
     return;
   }
 
   const { all, first, second, third, fourth, fifth } =
     recurringHolidayData.value.repetition;
   if (!all && !first && !second && !third && !fourth && !fifth) {
-    toast.error("Please select at least one repetition option");
+    toast.error(__("Please select at least one repetition option"));
     return;
   }
 
@@ -298,7 +301,7 @@ const saveHoliday = () => {
       props.holidays[holidayData.editIndex] = { ...holidayData };
       updateWeeklyOffDates();
     } else {
-      toast.error("Error: Unable to find the holiday to update");
+      toast.error(__("Error: Unable to find the holiday to update"));
       return;
     }
   } else {
@@ -310,7 +313,9 @@ const saveHoliday = () => {
     );
 
     if (isDuplicate) {
-      toast.error("Holiday with the same day and repetition already exists");
+      toast.error(
+        __("Holiday with the same day and repetition already exists")
+      );
       return;
     }
 

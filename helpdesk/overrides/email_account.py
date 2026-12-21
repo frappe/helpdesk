@@ -190,6 +190,25 @@ class CustomInboundMail(InboundMail):
             self._reference_document = ""
         return self._reference_document
 
+    def match_record_by_subject_and_sender(self, doctype):
+        """A mail that is not a reply opens its own ticket, even under the subject of
+        an existing one. Only a ticket number in its subject still threads it."""
+        record = super().match_record_by_subject_and_sender(doctype)
+        if not record or doctype != "HD Ticket" or self.looks_like_reply:
+            return record
+        if str(record.name) == self.get_reference_name_from_subject():
+            return record
+        return None
+
+    @property
+    def looks_like_reply(self) -> bool:
+        """Threading headers, or a prefix such as "Re:" from clients that drop them."""
+        return bool(
+            self.is_reply()
+            or self.mail.get("References")
+            or self.clean_subject(self.subject) != self.subject.strip()
+        )
+
     def _create_reference_document(self, doctype):
         if self.hold_reason:
             return None

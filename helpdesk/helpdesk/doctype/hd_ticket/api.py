@@ -157,6 +157,7 @@ def contact_from_email(email: str | None) -> dict:
     return {
         "email_id": email,
         "name": (email or "").split("@")[0],
+        "full_name": "",
         "phone": "",
         "mobile_no": "",
         "image": "",
@@ -353,10 +354,7 @@ def merge_ticket(source: str, target: str):
     message = _(
         "This ticket (#{0}) has been merged with ticket <a href = '/helpdesk/tickets/{1}'>#{1}</a>."
     ).format(source, target)
-    controller.reply_via_agent(
-        doc,
-        message=message,
-    )
+    send_system_notice(doc, message)
 
     # comment in target ticket that
     c = frappe.new_doc("Comment")
@@ -495,10 +493,9 @@ def split_ticket(subject: str, communication_id: str):
 
     new_ticket_link = frappe.utils.get_url("/helpdesk/tickets/" + str(new_ticket))
 
-    controller = get_controller("HD Ticket")
-    controller.reply_via_agent(
+    send_system_notice(
         ticket_doc,
-        message=_(
+        _(
             "This ticket has been split to a new ticket. Please follow up on ticket <a href={0}>#{1}</a>."
         ).format(new_ticket_link, new_ticket),
     )
@@ -507,12 +504,23 @@ def split_ticket(subject: str, communication_id: str):
     return new_ticket
 
 
+def send_system_notice(ticket_doc, message: str):
+    """Email the customer a merge or split notice as a reply on the ticket,
+    without the status change an agent's own reply can bring."""
+    frappe.flags.hd_system_notice = True
+    try:
+        ticket_doc.reply_via_agent(message=message)
+    finally:
+        frappe.flags.hd_system_notice = False
+
+
 def duplicate_ticket(ticket_doc, subject):
     from copy import deepcopy
 
     new_ticket = deepcopy(ticket_doc)
     new_ticket.subject = subject
     new_ticket.status = "Open"
+    new_ticket.status_category = None
     new_ticket.ticket_split_from = ticket_doc.name
     new_ticket.description = None
     new_ticket.first_response_time = 0
@@ -527,18 +535,20 @@ def duplicate_ticket(ticket_doc, subject):
     # an agent made it; where the customer started belongs to the original
     new_ticket.update(dict.fromkeys(TICKET_ORIGIN_FIELDS))
 
-    if new_ticket.sla:
-        new_ticket.sla = None
-        new_ticket.agreement_status = "First Response Due"
-        new_ticket.resolution_by = None
-        new_ticket.service_level_agreement_creation = now_datetime()
-        new_ticket.on_hold_since = None
-        new_ticket.total_hold_time = None
-        new_ticket.response_by = None
-        new_ticket.response_date = None
-        new_ticket.resolution_date = None
-        new_ticket.resolution_time = None
-        new_ticket.user_resolution_time = None
+    # the SLA clock starts at the split, whether or not the original had an SLA
+    new_ticket.sla = None
+    new_ticket.agreement_status = None
+    new_ticket.service_level_agreement_creation = None
+    new_ticket.first_response_failed_by = None
+    new_ticket.resolution_failed_by = None
+    new_ticket.resolution_by = None
+    new_ticket.on_hold_since = None
+    new_ticket.total_hold_time = None
+    new_ticket.response_by = None
+    new_ticket.response_date = None
+    new_ticket.resolution_date = None
+    new_ticket.resolution_time = None
+    new_ticket.user_resolution_time = None
 
     new_ticket.insert(ignore_permissions=True)
 
@@ -644,7 +654,7 @@ def get_navigation_order_by(view):
 
 @frappe.whitelist()
 def get_ticket_contact(ticket: str):
-    """A ticket's contact: name, email, phone, mobile and image.
+    """A ticket's contact: name, full name, email, phone, mobile and image.
     A stand-in built from `raised_by` when it has none. Needs read on the ticket."""
     frappe.has_permission("HD Ticket", "read", ticket, throw=True)
     if not frappe.db.exists("HD Ticket", ticket):
@@ -656,7 +666,7 @@ def get_ticket_contact(ticket: str):
         data = frappe.db.get_value(
             "Contact",
             contact,
-            ["name", "email_id", "phone", "mobile_no", "image"],
+            ["name", "full_name", "email_id", "phone", "mobile_no", "image"],
             as_dict=1,
         )
     else:

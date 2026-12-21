@@ -6,6 +6,7 @@ Playwright specs for the core user journeys, run against a real bench site.
 
 ```sh
 bench new-site e2e.localhost --admin-password admin --install-app helpdesk
+bench --site e2e.localhost set-config skip_setup_wizard 1   # else /helpdesk sends Administrator to the setup wizard
 cd apps/helpdesk && yarn install --ignore-scripts && npx playwright install chromium
 yarn build   # the webserver serves the built desk bundle
 

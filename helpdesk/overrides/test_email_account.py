@@ -302,6 +302,62 @@ class TestHeldMail(IntegrationTestCase):
         self.assertEqual(alert.reference_doctype, "ToDo")
 
 
+class TestSubjectThreading(IntegrationTestCase):
+    """Mail without threading headers joins a ticket by subject only as a reply."""
+
+    def setUp(self):
+        super().setUp()
+        frappe.db.delete("Email Rule")
+        self.account = make_inbox()
+        self.sender = unique_email("same-subject")
+        self.subject = f"Laptop not working {frappe.generate_hash(length=6)}"
+        self.ticket = make_ticket(subject=self.subject, raised_by=self.sender)
+
+    def receive(self, subject: str) -> str:
+        raw = (
+            f"Message-ID: <{frappe.generate_hash()}@example.com>\n"
+            f"From: {self.sender}\nSubject: {subject}\n\nIt will not start.\n"
+        )
+        (communication,) = receive_mail(self.account, raw)
+        return str(communication.reference_name)
+
+    def test_a_new_mail_with_the_subject_of_a_ticket_opens_its_own(self):
+        ticket = self.receive(self.subject)
+
+        self.assertNotEqual(ticket, str(self.ticket.name))
+        self.assertTrue(frappe.db.exists("HD Ticket", ticket))
+
+    def test_a_reply_without_headers_still_joins_its_ticket(self):
+        self.assertEqual(self.receive(f"Re: {self.subject}"), str(self.ticket.name))
+
+    def test_a_ticket_number_in_the_subject_still_joins_that_ticket(self):
+        ticket = self.receive(f"Any news? (#{self.ticket.name})")
+
+        self.assertEqual(ticket, str(self.ticket.name))
+
+
+class TestInboundNotification(IntegrationTestCase):
+    def test_the_email_about_a_reply_links_to_the_ticket_in_helpdesk(self):
+        ticket = make_ticket(subject="Reply link")
+        reply = frappe.get_doc(
+            {
+                "doctype": "Communication",
+                "sent_or_received": "Received",
+                "subject": "Re: Reply link",
+                "content": "Any update?",
+                "sender": unique_email("reply-link"),
+                "reference_doctype": "HD Ticket",
+                "reference_name": ticket.name,
+            }
+        )
+
+        content = reply.get_inbound_notification()["content"]
+
+        link = frappe.utils.get_url(f"/helpdesk/tickets/{ticket.name}")
+        self.assertIn(f'href="{link}"', content)
+        self.assertNotIn("/desk/hd-ticket/", content)
+
+
 class TestBlockedSenderMail(IntegrationTestCase):
     def setUp(self):
         super().setUp()

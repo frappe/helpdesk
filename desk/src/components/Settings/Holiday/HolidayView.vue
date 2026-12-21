@@ -23,9 +23,15 @@
       <div v-if="!holidayData.loading" class="h-full">
         <div class="flex items-center gap-2 mt-2">
           <span class="text-sm">
-            There are in total <b>{{ holidayData.holidays.length }}</b> holidays
-            in this list</span
-          >
+            <template
+              v-for="(part, index) in __(
+                'There are in total {0} holidays in this list'
+              ).split('{0}')"
+              :key="index"
+              ><b v-if="index">{{ holidayData.holidays.length }}</b
+              >{{ part }}</template
+            >
+          </span>
         </div>
         <hr class="mb-8 mt-2" />
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">

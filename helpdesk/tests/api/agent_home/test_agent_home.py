@@ -222,6 +222,16 @@ class TestAgentHome(IntegrationTestCase):
         self.assertEqual(result["total"], 3)
         self.assertEqual(len(result["data"]), 90)  # 90 days of data
 
+    def test_get_agent_tickets_compares_with_as_many_days_before(self):
+        today = frappe.utils.nowdate()
+        for days_ago in range(14):
+            self._create_ticket(creation=frappe.utils.add_days(today, -days_ago))
+
+        result = get_agent_tickets(period="last week")
+
+        self.assertEqual(result["total"], 7)
+        self.assertEqual(result["percentage_change"], 0)
+
     def test_get_agent_tickets_count_per_agent(self):
         """Test that ticket count is retrieved correctly for each agent"""
         # Create a second agent

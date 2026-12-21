@@ -113,6 +113,7 @@ export function getTemplateFields(): FieldItem[] {
         Boolean(f.label)
     )
     .map((f) => ({ label: f.label, value: f.fieldname }))
-    .concat(userFields);
+    // `name` renders the agent, so the ticket's id has a key of its own
+    .concat({ label: __("Ticket ID"), value: "ticket_id" }, userFields);
 }
 

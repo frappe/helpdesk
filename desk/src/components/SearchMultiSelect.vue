@@ -173,7 +173,7 @@
           v-if="filteredOptions.length === 0"
           class="px-2 py-4 text-center text-sm text-ink-gray-5"
         >
-          No options found
+          {{ __("No options found") }}
         </div>
       </div>
     </div>
@@ -184,6 +184,7 @@
 </template>
 
 <script setup lang="ts">
+import { __ } from "@/translation";
 import { Avatar, Button, Checkbox } from "frappe-ui";
 import {
   computed,
@@ -223,7 +224,7 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  placeholder: "Select options...",
+  placeholder: () => __("Select options..."),
   label: "Options",
   selectionText: "items",
   options: () => [],
