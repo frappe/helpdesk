@@ -22,6 +22,7 @@ from helpdesk.helpdesk.hooks.studio_app import get_brand_name
 
 ARTICLE_FIELDS = ["name", "title", "category", "modified"]
 PUBLIC_CACHE_CONTROL = "public, max-age=300"
+SITEMAP_TEMPLATE = "frappe/www/sitemap.xml"
 # kb-public stays crawlable: its old article URLs redirect to /help
 DEFAULT_ROBOTS_TEXT = """User-agent: *
 Allow: /
@@ -109,8 +110,8 @@ def get_sitemap() -> str:
         for article in get_public_articles()
     ]
     links = get_website_links() + article_links
-    # nosemgrep: fixed template path, article URLs are quoted
-    return frappe.render_template("frappe/www/sitemap.xml", {"links": links})
+    # a fixed template path, and article URLs are quoted
+    return frappe.render_template(SITEMAP_TEMPLATE, {"links": links})  # nosemgrep
 
 
 def get_website_links() -> list[dict]:
