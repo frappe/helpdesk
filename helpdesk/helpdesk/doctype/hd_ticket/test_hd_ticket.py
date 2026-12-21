@@ -2387,7 +2387,7 @@ class TestHDTicket(IntegrationTestCase):
         def fail_after_writing(ticket, *args, **kwargs):
             reply_via_agent(ticket, *args, **kwargs)
             if ticket.name == broken.name:
-                frappe.throw("SMTP is down")
+                frappe.throw("SMTP is down")  # nosemgrep
 
         with patch.object(HDTicket, "reply_via_agent", fail_after_writing):
             result = bulk_reply(
