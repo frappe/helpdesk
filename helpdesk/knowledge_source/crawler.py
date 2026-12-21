@@ -22,17 +22,15 @@ from helpdesk.knowledge_source.scope import (
 )
 from helpdesk.knowledge_source.sources import LlmsTxt, Sitemap, is_sitemap_url
 
-SITEMAP_MODES = ("include", "skip", "only")
-
 
 class WebCrawler:
-    """Reads one site within the HD Settings caps. `sitemap`: "include", "skip" (links only) or "only"."""
+    """Reads one site within the HD Settings caps. `sitemap`: "Also", "Only" or "Ignore" (links only), as on HD Knowledge Source."""
 
     def __init__(
         self,
         url: str,
         *,
-        sitemap: str = "include",
+        sitemap: str = "Also",
         limit: int | None = None,
         include_paths: tuple[str, ...] = (),
         exclude_paths: tuple[str, ...] = (),
@@ -47,7 +45,8 @@ class WebCrawler:
         self.known = known or {}
         self.revisit = revisit or []
         self.url = validate_url(url)
-        self.set_sitemap_mode(sitemap)
+        self.index_files = sitemap != "Ignore"
+        self.follow_links = sitemap != "Only"
         self.include_patterns = [pattern_parts(pattern) for pattern in include_paths]
         self.skip_rules = SkipRules(exclude_paths)
         self.should_stop = should_stop
@@ -60,14 +59,6 @@ class WebCrawler:
         self.pages_read = self.requests_sent = 0
         # also counts those past the page limit
         self.pages_found = 0
-
-    def set_sitemap_mode(self, sitemap: str):
-        if sitemap not in SITEMAP_MODES:
-            frappe.throw(
-                _("Sitemap must be include, skip or only, not {0}.").format(sitemap)
-            )
-        self.index_files = sitemap != "skip"
-        self.follow_links = sitemap != "only"
 
     def has_markdown(self) -> bool:
         """The site lists its pages in llms.txt, or its start page has a Markdown version. Without one, pages are read from their HTML."""

@@ -20,7 +20,6 @@ from helpdesk.notifications import notify_sync_failed
 SOURCE = "HD Knowledge Source"
 RUNNING = ("Queued", "Crawling")
 SYNC_EVERY_DAYS = {"Daily": 1, "Weekly": 7}
-SITEMAP_MODES = {"Only": "only", "Also": "include", "Ignore": "skip"}
 PROGRESS_EVENT = "helpdesk:knowledge-source"
 PROGRESS_FIELDS = (
     "status",
@@ -202,7 +201,7 @@ class HDKnowledgeSource(Document):
     def make_crawler(self, resume: bool) -> WebCrawler:
         return WebCrawler(
             self.url,
-            sitemap=SITEMAP_MODES[self.sitemap],
+            sitemap=self.sitemap,
             # a resumed crawl keeps its count, so only the raise is left to read
             limit=(
                 self.allowed_pages - self.pages_crawled

@@ -18,7 +18,7 @@ class TestCrawl(IntegrationTestCase):
         self.site = FakeSite(self)
 
     def crawl(self, url="https://example.com", **options) -> list:
-        return list(WebCrawler(url, sitemap="skip", **options).crawl())
+        return list(WebCrawler(url, sitemap="Ignore", **options).crawl())
 
     def test_follows_links_breadth_first_within_depth_and_page_limits(self):
         self.site.page(
@@ -70,12 +70,12 @@ class TestCrawl(IntegrationTestCase):
         )
         self.site.add("https://example.com/sitemap.xml", listed, XML)
 
-        pages = list(WebCrawler("https://example.com", sitemap="only").crawl())
+        pages = list(WebCrawler("https://example.com", sitemap="Only").crawl())
         self.assertEqual(
             [page.url for page in pages],
             ["https://example.com/listed", "https://example.com/other"],
         )
-        pages = list(WebCrawler("https://example.com", sitemap="only", limit=1).crawl())
+        pages = list(WebCrawler("https://example.com", sitemap="Only", limit=1).crawl())
         self.assertEqual([page.url for page in pages], ["https://example.com/listed"])
 
     def test_without_sitemap_at_depth_zero_only_the_start_page_is_read(self):
@@ -193,7 +193,7 @@ class TestCrawl(IntegrationTestCase):
     def test_rate_limit_stops_the_crawl(self):
         self.site.page("https://example.com/", links("/a", "/b"))
         self.site.add("https://example.com/a", status=429, **{"Retry-After": "1"})
-        crawler = WebCrawler("https://example.com", sitemap="skip")
+        crawler = WebCrawler("https://example.com", sitemap="Ignore")
 
         pages = list(crawler.crawl())
         self.assertEqual([page.status for page in pages], [200, 429])
@@ -206,7 +206,7 @@ class TestCrawl(IntegrationTestCase):
         self.site.add("https://example.com/a", status=429)
         self.site.page("https://example.com/b", links("/d"))
         self.site.page("https://example.com/c", "<p>C</p>")
-        crawler = WebCrawler("https://example.com", sitemap="skip")
+        crawler = WebCrawler("https://example.com", sitemap="Ignore")
 
         urls = [page.url for page in crawler.crawl()]
         self.assertEqual(
@@ -245,7 +245,7 @@ class TestCrawl(IntegrationTestCase):
     def test_crawl_stops_at_the_time_limit(self):
         self.site.page("https://example.com/", links("/a", "/b"))
         self.site.page("https://example.com/a", "<p>A</p>")
-        crawler = WebCrawler("https://example.com", sitemap="skip")
+        crawler = WebCrawler("https://example.com", sitemap="Ignore")
         pages = crawler.crawl()
 
         self.assertEqual(next(pages).url, "https://example.com")
@@ -273,18 +273,18 @@ class TestCrawl(IntegrationTestCase):
             with self.subTest(robots=robots):
                 self.site.add("https://example.com/robots.txt", **robots)
                 self.site.requested.clear()
-                crawler = WebCrawler("https://example.com", sitemap="skip")
+                crawler = WebCrawler("https://example.com", sitemap="Ignore")
                 self.assertEqual(list(crawler.crawl()), [])
                 self.assertEqual(crawler.stopped_reason, "robots_blocked")
                 self.assertNotIn("https://example.com/", self.site.requested)
 
     def test_more_pages_than_the_limit_stops_at_the_page_limit(self):
         self.site.page("https://example.com/", links("/a", "/b"))
-        crawler = WebCrawler("https://example.com", sitemap="skip", limit=2)
+        crawler = WebCrawler("https://example.com", sitemap="Ignore", limit=2)
         self.assertEqual(len(list(crawler.crawl())), 2)
         self.assertEqual(crawler.stopped_reason, "page_limit")
 
-        crawler = WebCrawler("https://example.com", sitemap="skip", limit=3)
+        crawler = WebCrawler("https://example.com", sitemap="Ignore", limit=3)
         self.assertEqual(len(list(crawler.crawl())), 3)
         self.assertIsNone(crawler.stopped_reason)
 
@@ -292,7 +292,7 @@ class TestCrawl(IntegrationTestCase):
         self.site.page("https://example.com/", links("/a", "/b"))
         stop = []
         crawler = WebCrawler(
-            "https://example.com", sitemap="skip", should_stop=lambda: bool(stop)
+            "https://example.com", sitemap="Ignore", should_stop=lambda: bool(stop)
         )
         pages = crawler.crawl()
         self.assertEqual(next(pages).url, "https://example.com")
@@ -309,7 +309,7 @@ class TestCrawl(IntegrationTestCase):
             normalize_url("https://example.com/a"): [],
         }
         crawler = WebCrawler(
-            "https://example.com", sitemap="skip", limit=1, known=known
+            "https://example.com", sitemap="Ignore", limit=1, known=known
         )
         self.assertEqual(
             [page.url for page in crawler.crawl()], ["https://example.com/b"]

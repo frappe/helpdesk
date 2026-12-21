@@ -20,7 +20,7 @@ ARTICLE = """
 
 
 def scrape(url: str):
-    return WebCrawler(url, sitemap="skip").fetch(url)
+    return WebCrawler(url, sitemap="Ignore").fetch(url)
 
 
 class TestFetchPage(IntegrationTestCase):

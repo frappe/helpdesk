@@ -272,7 +272,7 @@ class TestDiscovery(IntegrationTestCase):
                 "https://www.example.com/c",
             ],
         )
-        self.assertEqual(self.find("https://example.com", sitemap="skip"), [])
+        self.assertEqual(self.find("https://example.com", sitemap="Ignore"), [])
 
     def test_robots_txt_disallow_is_honoured(self):
         self.site.add(
