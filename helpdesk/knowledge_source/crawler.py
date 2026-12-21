@@ -76,6 +76,11 @@ class WebCrawler:
             )
         return self.has_markdown_version(page)
 
+    def read_now(self, url: str) -> CrawledPage:
+        """One page, while someone waits."""
+        self.limits = self.limits.for_web_request()
+        return self.read_page(url)
+
     def index_urls(self) -> list[str]:
         """llms.txt pages first, as the site picked them, then the sitemap's."""
         if not self.index_files:

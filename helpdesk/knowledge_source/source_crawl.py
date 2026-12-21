@@ -29,6 +29,18 @@ class SourceCrawl:
             self.fail_crawl()
             raise
 
+    def retry_page(self, url: str) -> str | None:
+        """Reads one page again, and drafts it if it never was. Returns why it still can't be read."""
+        crawled = WebCrawler(self.source.url).read_now(url)
+        # only now, so nothing is locked during the wait for the site
+        self.source.lock_row()
+        self.source.validate_can_start(resume=False)
+        page = HDCrawledPage.for_crawled(self.source.name, crawled)
+        page.record(crawled)
+        if crawled.ok and not page.imported_on:
+            page.create_article(self.source.category)
+        return crawled.error
+
     def read_site(self) -> WebCrawler:
         crawler = self.make_crawler()
         for page in crawler.crawl():

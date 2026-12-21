@@ -42,5 +42,6 @@ class TestKnowledgeSourceAPI(IntegrationTestCase):
             lambda: api.has_markdown("https://docs.example.com"),
             lambda: api.start_crawl(self.source),
             lambda: api.cancel_crawl(self.source),
+            lambda: api.retry_page("any page"),
         ):
             self.assertRaises(frappe.PermissionError, call)

@@ -4,6 +4,7 @@ from helpdesk.helpdesk.doctype.hd_knowledge_source.hd_knowledge_source import (
     HDKnowledgeSource,
 )
 from helpdesk.knowledge_source.crawler import WebCrawler
+from helpdesk.knowledge_source.source_crawl import SourceCrawl
 from helpdesk.utils import agent_manager_only, agent_only
 
 SOURCE = "HD Knowledge Source"
@@ -71,6 +72,14 @@ def start_crawl(source: str, resume: bool = False):
 @agent_manager_only
 def cancel_crawl(source: str):
     get_source_doc(source, "write").cancel_crawl()
+
+
+@frappe.whitelist(methods=["POST"])
+@agent_manager_only
+def retry_page(page: str) -> str | None:
+    """Reads a failed page again and drafts its article. Returns the reason code if it still can't be read."""
+    failed = frappe.get_doc(PAGE, page)
+    return SourceCrawl(get_source_doc(failed.source, "write")).retry_page(failed.url)
 
 
 @frappe.whitelist()

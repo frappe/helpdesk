@@ -49,7 +49,12 @@
       </p>
     </div>
 
-    <PageList v-else :source="data" :pages="pages.data" />
+    <PageList
+      v-else
+      :source="data"
+      :pages="pages.data"
+      @retried="pages.reload()"
+    />
   </div>
 </template>
 
