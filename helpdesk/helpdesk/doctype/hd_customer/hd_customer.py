@@ -17,12 +17,7 @@ from helpdesk.integrations.erpnext.utils import (
     sync_related_fields,
     validate_rename_conflict,
 )
-from helpdesk.utils import (
-    CUSTOMER_PORTAL_ROOT,
-    agent_only,
-    get_customers,
-    is_agent,
-)
+from helpdesk.utils import CUSTOMER_PORTAL_ROOT, agent_only, get_customers, is_agent
 
 MANAGER_ROLE = "HD Customer Manager"
 CUSTOMER_ROLES = ("HD Customer", MANAGER_ROLE)
