@@ -32,7 +32,6 @@ import { useAuthStore } from "@/stores/auth";
 import { globalStore } from "@/stores/globalStore";
 import { capture } from "@/telemetry";
 import { __ } from "@/translation";
-import { useOnboarding } from "@framework/ui";
 import { Breadcrumbs, usePageMeta } from "frappe-ui";
 import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -41,8 +40,7 @@ defineProps<{ templateId?: string }>();
 
 const route = useRoute();
 const router = useRouter();
-const { updateOnboardingStep } = useOnboarding("helpdesk") ?? {};
-const { isManager, userId: userID } = useAuthStore();
+const { userId: userID } = useAuthStore();
 const customActions = ref([]);
 const { $dialog } = globalStore();
 const dateFormat = window.date_format?.toUpperCase();
@@ -50,11 +48,6 @@ const timeFormat = window.time_format;
 
 function openTicket(ticket: { name: string }) {
   router.push({ name: "TicketAgent", params: { ticketId: ticket.name } });
-  if (isManager) {
-    updateOnboardingStep?.("create_first_ticket", true, false, () =>
-      localStorage.setItem("firstTicket", ticket.name)
-    );
-  }
 }
 
 const breadcrumbs = [

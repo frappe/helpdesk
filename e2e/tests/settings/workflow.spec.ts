@@ -1,6 +1,5 @@
 import {
   expect,
-  skipGettingStarted,
   test,
   uid,
   usePersona,
@@ -203,7 +202,7 @@ test("general settings update the brand name and ticket toggles", async ({ page,
     await expect.poll(() => setting(api, "enable_comment_reactions")).toBe(before.enable_comment_reactions ? 0 : 1);
 
     await page.reload();
-    await expect(page.getByRole("button", { name: new RegExp(`^${brand} `) })).toBeVisible();
+    await expect(page.getByRole("button", { name: brand, exact: true })).toBeVisible();
   } finally {
     await restore();
   }
@@ -232,7 +231,6 @@ test.describe("preferences", () => {
     const email = `e2e-prefs-${uid()}@example.com`;
     const agent = await createThrowawayAgent(api, email, PASSWORD);
     await page.request.post("/api/method/login", { form: { usr: email, pwd: PASSWORD } });
-    await skipGettingStarted(page, agent.user);
 
     await page.goto("/helpdesk/tickets");
     const dialog = await openSettings(page, "Preferences");
