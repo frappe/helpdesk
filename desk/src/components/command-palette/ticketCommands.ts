@@ -1,4 +1,8 @@
 import { useNotifyTicketUpdate } from "@/composables/realtime";
+import {
+  openedSummary,
+  summaryAction,
+} from "@/components/ticket-agent/timeline/ticketSummary";
 import { reloadTicketFeed, useTicket } from "@/composables/useTicket";
 import {
   canNavigateTickets,
@@ -38,6 +42,7 @@ import LucideFlag from "~icons/lucide/flag";
 import LucideLink from "~icons/lucide/link";
 import LucideMerge from "~icons/lucide/merge";
 import LucideShapes from "~icons/lucide/shapes";
+import LucideSparkles from "~icons/lucide/sparkles";
 import LucideTags from "~icons/lucide/tags";
 import LucideUserPlus from "~icons/lucide/user-plus";
 import LucideUsers from "~icons/lucide/users";
@@ -131,6 +136,7 @@ export function ticketCommands(ticketId: string): Command[] {
     ...savedReplyCommands(ticketId),
     ...flatOptionCommands(ticketId),
     ...mergeCommand(ticketId),
+    ...summaryCommand(ticketId),
     ...navigationCommands(),
     {
       id: "ticket-copy-id",
@@ -192,6 +198,23 @@ function mergeCommand(ticketId: string): Command[] {
       icon: LucideMerge,
       keywords: "combine duplicate join",
       perform: () => (showMergeModal.value = true),
+    },
+  ];
+}
+
+function summaryCommand(ticketId: string): Command[] {
+  const summary = openedSummary(ticketId);
+  if (!summary?.enabled) return [];
+  const { label, onClick } = summaryAction(summary);
+  return [
+    {
+      id: "ticket-summary",
+      title: label,
+      group: GROUP.ticket,
+      weight: CONTEXT_WEIGHT,
+      icon: LucideSparkles,
+      keywords: "ai recap catch up",
+      perform: onClick,
     },
   ];
 }
