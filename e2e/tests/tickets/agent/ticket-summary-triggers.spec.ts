@@ -102,6 +102,70 @@ test("the merge dialog says the target's summary will be updated, only when it h
   expect((await api.get("HD Ticket", source.name)).is_merged).toBe(0);
 });
 
+test("the merge dialog drops the last target's summary line when the target changes", async ({
+  page,
+  api,
+  apiAs,
+}) => {
+  const customer = await apiAs("customer");
+  const source = await raiseTicket(customer);
+  const summarized = await raiseTicket(customer);
+  const plain = await raiseTicket(customer);
+
+  await withSummaries(api, 1, async () => {
+    await seedSummary(api, summarized.name);
+    const dialog = await openMergeDialog(page, source.name, summarized);
+    await expect(dialog.getByText(`The summary on #${summarized.name} will be updated.`)).toBeVisible();
+
+    // the next read hangs, then fails
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/helpdesk.ai.summary.get_summary*", async (route) => {
+      await held;
+      await route.abort();
+    });
+    await dialog.getByRole("button", { name: "Move into ticket", exact: true }).click();
+    await page.getByRole("combobox", { name: "Select Ticket" }).fill(plain.subject);
+    const failed = page.waitForEvent("requestfailed", (r) => r.url().includes("get_summary"));
+    await page.getByRole("option", { name: `${plain.subject} ${plain.name},` }).click();
+    await expect(dialog.getByRole("button", { name: `Merge into #${plain.name}` })).toBeVisible();
+    await expect(dialog.getByText("will be updated")).toHaveCount(0);
+    release();
+    await failed;
+    await expect(dialog.getByText("will be updated")).toHaveCount(0);
+
+    // a fast change: the last target's late reply must not land under the new one
+    await page.unroute("**/helpdesk.ai.summary.get_summary*");
+    let releaseLate = () => {};
+    const late = new Promise<void>((resolve) => (releaseLate = resolve));
+    let lateRequest: unknown;
+    const lateEnd = new Promise<string>((resolve) => {
+      page.on("requestfinished", (r) => r === lateRequest && resolve("finished"));
+      page.on("requestfailed", (r) => r === lateRequest && resolve("failed"));
+    });
+    await page.route("**/helpdesk.ai.summary.get_summary*", async (route) => {
+      if (lateRequest) return route.continue();
+      lateRequest = route.request();
+      await late;
+      // the page aborted it, so there is nothing to continue
+      await route.continue().catch(() => {});
+    });
+    const pick = async (target: { name: string; subject: string }) => {
+      await dialog.getByRole("button", { name: "Move into ticket", exact: true }).click();
+      await page.getByRole("combobox", { name: "Select Ticket" }).fill(target.subject);
+      await page.getByRole("option", { name: `${target.subject} ${target.name},` }).click();
+    };
+    await pick(summarized);
+    const read = summaryRead(page);
+    await pick(plain);
+    await read;
+    releaseLate();
+    expect(await lateEnd).toBe("failed");
+    await expect(dialog.getByRole("button", { name: `Merge into #${plain.name}` })).toBeVisible();
+    await expect(dialog.getByText("will be updated")).toHaveCount(0);
+  });
+});
+
 for (const [label, viewport] of [
   ["desktop", null],
   ["phone", PHONE],

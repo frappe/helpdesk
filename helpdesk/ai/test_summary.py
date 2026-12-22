@@ -439,6 +439,26 @@ class TestTicketSummary(IntegrationTestCase):
         new = split_ticket("Split off", email)
         self.assertEqual((self.jobs(self.ticket), self.jobs(new)), (1, 1))
 
+    def test_split_with_the_feature_off_lowers_emails_read(self):
+        self.add_emails(3)
+        self.make_summary()
+        self.set_settings(summary_enabled=0)
+        email = frappe.get_all(
+            "Communication",
+            {"reference_name": self.ticket, "communication_type": "Communication"},
+            pluck="name",
+            order_by="creation desc",
+            limit=3,
+        )[-1]
+        split_ticket("Split off", email)
+        self.assertEqual(
+            frappe.db.get_value(SUMMARY, self.ticket, "emails_read"),
+            email_count(self.ticket),
+        )
+        self.set_settings()
+        self.add_emails(3, triggers=True)
+        self.assertEqual(self.jobs(self.ticket), 1)
+
     def test_split_without_a_summary_follows_the_normal_rules(self):
         self.add_emails(1)
         email = frappe.get_all(

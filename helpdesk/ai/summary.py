@@ -276,6 +276,15 @@ def after_move(ticket: str) -> bool:
 
 
 def after_split(ticket: str, new_ticket: str) -> None:
+    # the moved emails left this ticket; else "after N" waits for them again
+    if frappe.db.exists(SUMMARY, ticket):
+        frappe.db.set_value(
+            SUMMARY,
+            ticket,
+            "emails_read",
+            min(emails_read(ticket), email_count(ticket)),
+            update_modified=False,
+        )
     # the new ticket's first summary, at any size, when the old one had a summary
     if after_move(ticket):
         start(new_ticket)

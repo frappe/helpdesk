@@ -302,6 +302,9 @@ watch(
         },
       });
       getTicketSubject.reload();
+      // stop and drop the last target's read: a late reply would land under this params
+      targetSummary.abort();
+      targetSummary.reset();
       targetSummary.submit({ ticket: newValue });
     }
   }
