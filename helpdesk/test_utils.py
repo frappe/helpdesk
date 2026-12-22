@@ -1861,3 +1861,17 @@ def weekday_rows(start, end, break_start=None, break_end=None):
         }
         for workday in SHIFT_WEEKDAYS
     ]
+
+
+def make_flow_model(title: str = "Helpdesk Test Model") -> str:
+    """Insert an enabled Flow Model and return its name."""
+    return (
+        frappe.get_doc(
+            doctype="Flow Model",
+            title=title,
+            model_id="openai/gpt-4o-mini",
+            enabled=1,
+        )
+        .insert(ignore_permissions=True)
+        .name
+    )

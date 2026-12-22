@@ -31,8 +31,14 @@ after_migrate = [
     "helpdesk.search.build_index_in_background",
     "helpdesk.search.download_corpus",
     "helpdesk.integrations.whatsapp.setup.setup_whatsapp",
+    # after Frappe's own after_migrate, which syncs flow_agents
+    "helpdesk.ai.agents.set_summarizer_roles",
 ]
-after_app_install = "helpdesk.integrations.whatsapp.setup.setup_whatsapp"
+after_app_install = [
+    "helpdesk.integrations.whatsapp.setup.setup_whatsapp",
+    "helpdesk.ai.agents.set_summarizer_roles",
+]
+flow_agents = ["helpdesk.ai.agents.get_agents"]
 # the whatsapp app has no role model; ticket conversations are gated here
 whatsapp_access_guard = ["helpdesk.integrations.whatsapp.permissions.validate_access"]
 # an account appending to HD Ticket only switches tickets on; Helpdesk files the messages itself

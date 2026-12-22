@@ -1,0 +1,69 @@
+{
+ "actions": [],
+ "creation": "2026-12-22 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "ticket_summary_section",
+  "summary_enabled",
+  "summary_after_messages",
+  "summary_message_count",
+  "summary_on_resolve"
+ ],
+ "fields": [
+  {
+   "fieldname": "ticket_summary_section",
+   "fieldtype": "Section Break",
+   "label": "Ticket summary"
+  },
+  {
+   "default": "0",
+   "fieldname": "summary_enabled",
+   "fieldtype": "Check",
+   "label": "Enabled"
+  },
+  {
+   "default": "1",
+   "fieldname": "summary_after_messages",
+   "fieldtype": "Check",
+   "label": "Summarize after every N emails"
+  },
+  {
+   "default": "3",
+   "depends_on": "summary_after_messages",
+   "fieldname": "summary_message_count",
+   "fieldtype": "Int",
+   "label": "Emails per summary",
+   "non_negative": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "summary_on_resolve",
+   "fieldtype": "Check",
+   "label": "Update the summary when the ticket is resolved"
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-22 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Helpdesk",
+ "name": "HD AI Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
