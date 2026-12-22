@@ -67,6 +67,19 @@ class TestAISettings(IntegrationTestCase):
         save_summary_settings(**SETTINGS, model=None, instructions="")
         self.assertIsNone(frappe.db.get_value("Flow Agent", SUMMARIZER, "model"))
 
+    def test_save_refuses_a_disabled_or_embedding_model(self):
+        disabled = make_flow_model("Helpdesk Disabled Model")
+        frappe.db.set_value("Flow Model", disabled, "enabled", 0)
+        embedding = make_flow_model("Helpdesk Embedding Model")
+        frappe.db.set_value("Flow Model", embedding, "embedding", 1)
+        for model in (disabled, embedding, "No Such Model"):
+            with self.assertRaises(frappe.ValidationError):
+                save_summary_settings(**SETTINGS, model=model, instructions="")
+        self.assertNotIn(
+            frappe.db.get_value("Flow Agent", SUMMARIZER, "model"),
+            (disabled, embedding),
+        )
+
     def test_message_count_must_be_at_least_one(self):
         with self.assertRaises(frappe.ValidationError):
             save_summary_settings(
