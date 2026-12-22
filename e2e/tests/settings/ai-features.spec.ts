@@ -95,7 +95,12 @@ test("an admin turns the feature on, changes N and instructions, and saves", asy
   });
   await page.goto("/helpdesk/tickets");
   const dialog = await openSettings(page, "AI Features");
-  await featureRow(dialog).getByText("Ticket summary", { exact: true }).click();
+  // the row opens from the keyboard too
+  await featureRow(dialog).getByRole("switch").focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(featureRow(dialog).getByRole("button", { name: "Ticket summary" })).toBeFocused();
+  await shot(page, "list-focus-desktop");
+  await page.keyboard.press("Enter");
 
   const save = dialog.getByRole("button", { name: "Save", exact: true });
   await expect(dialog.getByRole("tab", { name: "Settings" })).toHaveAttribute("aria-selected", "true");

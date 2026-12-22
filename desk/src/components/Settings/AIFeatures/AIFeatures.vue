@@ -34,19 +34,21 @@
         <hr class="mt-2 mx-2" />
         <div v-for="(feature, index) in features.data" :key="feature.name">
           <div
-            class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-2 cursor-pointer hover:bg-surface-sidebar rounded-4"
-            @click="openFeature = feature.name"
+            class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-2 hover:bg-surface-sidebar rounded-4"
           >
-            <div class="min-w-0 flex flex-col justify-center min-h-14 py-2">
-              <div class="text-base-medium text-ink-gray-7">
+            <button
+              type="button"
+              class="min-w-0 flex flex-col justify-center min-h-14 -mx-2 px-2 py-2 text-start cursor-pointer rounded-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+              @click="openFeature = feature.name"
+            >
+              <span class="text-base-medium text-ink-gray-7">
                 {{ feature.label }}
-              </div>
-              <div class="text-sm w-full text-ink-gray-5 mt-1 truncate">
+              </span>
+              <span class="text-sm w-full text-ink-gray-5 mt-1 truncate">
                 {{ feature.description }}
-              </div>
-            </div>
-            <!-- the row opens the feature, so a click on the switch must not -->
-            <div class="flex justify-end" @click.stop>
+              </span>
+            </button>
+            <div class="flex justify-end">
               <Switch
                 size="sm"
                 :aria-label="__('Turn {0} on or off', [feature.label])"
