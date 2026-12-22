@@ -50,8 +50,9 @@
           "
           variant="badge"
           :icon="FieldDependencyIcon"
-          title="No field dependency found"
-          description="Add one to get started."
+          :title="__('No field dependencies found')"
+          :on-create="() => $emit('update:step', 'fd')"
+          documentation-link="https://docs.frappe.io/helpdesk/field-dependency"
         />
 
         <div
@@ -148,7 +149,7 @@ import {
   Switch,
   toast,
 } from "frappe-ui";
-import EmptyState from "@/components/EmptyState.vue";
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import { getFieldDependencyLabel, ConfirmDelete } from "@/utils";
 import { onMounted, ref } from "vue";
 import { fieldDependenciesList } from "./fieldDependency";

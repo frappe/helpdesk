@@ -84,7 +84,10 @@
                   : undefined
               "
               />
-              <div v-if="tab.label === __('Feedback')">
+              <div
+                v-if="tab.label === __('Feedback')"
+                class="flex grow flex-col"
+              >
                 <!-- Feedback tab content -->
                 <ContactFeedback :name="props.id" />
               </div>
@@ -130,6 +133,7 @@ import {
   useContactInvite,
   useContactResetPassword,
 } from "@/composables/contact";
+import { useSenderBlock } from "@/composables/senderBlock";
 import { useScreenSize } from "@/composables/screen";
 import { __ } from "@/translation";
 import { hasPermission } from "@/utils";
@@ -239,6 +243,8 @@ const contactInfo = computed(() => {
 const { resendInvite, inviteAsUser } = useContactInvite();
 const { resetPassword } = useContactResetPassword(() => contact.doc?.user);
 
+const { block, unblock } = useSenderBlock(() => contactInfoResource.reload());
+
 const showEditDialog = ref(false);
 
 const invitation = computed(() => contactInfoResource.data?.invitation);
@@ -296,6 +302,15 @@ const dropdownActions = computed(() => {
       onClick: () => {
         resetPassword();
       },
+    });
+  }
+  const email = contact.doc?.email_id;
+  if (email) {
+    const blocked = contactInfoResource.data?.blocked;
+    baseActions.push({
+      label: blocked ? __("Unblock contact") : __("Block contact"),
+      icon: blocked ? "lucide-user-check" : "lucide-ban",
+      onClick: () => (blocked ? unblock(email) : block(email)),
     });
   }
   return [
