@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.core.api.user_invitation import get_pending_invitations, invite_by_email
+from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import change_settings
 
@@ -13,6 +14,7 @@ from helpdesk.api.customer import (
     cancel_invitation,
     get_invitable_contacts,
     get_organization,
+    get_portal_account,
     invite_members,
     remove_member,
     update_member_role,
@@ -103,6 +105,24 @@ class TestOrganizationMembers(IntegrationTestCase):
         self.assertEqual(organization["customer_name"], self.customer.customer_name)
         self.assertEqual(organization["image"], "/files/org-logo.png")
         self.assertEqual(organization["domain"], "org.test")
+
+    def test_the_organization_is_named_by_its_title_field(self) -> None:
+        self.customer.db_set("domain", "named.test")
+        setter = make_property_setter(
+            "HD Customer", None, "title_field", "domain", "Data", True
+        )
+        frappe.clear_cache(doctype="HD Customer")
+        self.addCleanup(frappe.clear_cache, doctype="HD Customer")
+        self.addCleanup(setter.delete)
+        with self.set_user(self.member["user"]):
+            organization = get_organization(self.customer.name)
+            card = next(
+                row
+                for row in get_portal_account()["organizations"]
+                if row["name"] == self.customer.name
+            )
+        self.assertEqual(organization["customer_name"], "named.test")
+        self.assertEqual(card["customer_name"], "named.test")
 
     def test_a_manager_can_switch_a_member_to_manager(self) -> None:
         with self.set_user(self.manager["user"]):

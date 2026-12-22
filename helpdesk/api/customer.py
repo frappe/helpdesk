@@ -152,7 +152,7 @@ def get_organization(customer: str) -> dict:
         "HD Settings", "allow_customer_managers_to_invite"
     )
     return {
-        "customer_name": customer_doc.customer_name,
+        "customer_name": customer_doc.get_title() or customer_doc.name,
         "image": customer_doc.image,
         "domain": customer_doc.domain,
         "email": customer_doc.email_id,
@@ -385,15 +385,22 @@ def _get_organizations() -> list[dict]:
         )
     )
     ticket_counts = _count_readable_tickets(customer_names)
+    title_field = frappe.get_meta("HD Customer").get_title_field()
     rows = frappe.get_all(
         "HD Customer",
         filters={"name": ["in", customer_names]},
-        fields=["name", "customer_name", "image", "domain", "primary_contact"],
+        fields=[
+            "name",
+            f"{title_field} as customer_name",
+            "image",
+            "domain",
+            "primary_contact",
+        ],
     )
     organizations = [
         {
             "name": row.name,
-            "customer_name": row.customer_name,
+            "customer_name": row.customer_name or row.name,
             "image": row.image,
             "domain": row.domain,
             # agent managers manage every organization, as in _has_manager_permission
