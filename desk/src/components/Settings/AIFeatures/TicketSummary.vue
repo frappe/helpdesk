@@ -48,19 +48,20 @@
               <div class="flex flex-col gap-1.5">
                 <div class="flex flex-wrap items-center gap-2">
                   <Checkbox
-                    v-model="form.summary_after_messages"
+                    v-model="form.autogenerate_summary"
                     :label="__('Summarize after every')"
                   />
                   <div class="flex items-center gap-2">
                     <TextInput
-                      v-model="form.summary_message_count"
+                      v-model="form.autogenerate_summary_after"
+                      :disabled="!form.autogenerate_summary"
                       type="number"
                       min="1"
                       max="10"
                       step="1"
                       class="w-16"
                       :aria-label="__('Emails between summaries')"
-                      @blur="form.summary_message_count = messageCount"
+                      @blur="form.autogenerate_summary_after = messageCount"
                     />
                     <span class="text-base text-ink-gray-8">
                       {{ __("emails") }}
@@ -215,9 +216,9 @@ import TicketSummaryFeedback from "./TicketSummaryFeedback.vue";
 
 type Form = {
   summary_enabled: boolean;
-  summary_after_messages: boolean;
+  autogenerate_summary: boolean;
   // TextInput gives a string; Number() on save
-  summary_message_count: string;
+  autogenerate_summary_after: string;
   summary_on_resolve: boolean;
   model: string;
   instructions: string;
@@ -256,8 +257,8 @@ const presets = [
 function load(data) {
   form.value = {
     summary_enabled: Boolean(data.summary_enabled),
-    summary_after_messages: Boolean(data.summary_after_messages),
-    summary_message_count: String(data.summary_message_count ?? ""),
+    autogenerate_summary: Boolean(data.autogenerate_summary),
+    autogenerate_summary_after: String(data.autogenerate_summary_after ?? ""),
     summary_on_resolve: Boolean(data.summary_on_resolve),
     model: data.model || "",
     instructions: data.instructions || "",
@@ -327,7 +328,7 @@ onUnmounted(() => (disableSettingModalOutsideClick.value = false));
 const messageCount = computed(() =>
   Math.min(
     10,
-    Math.max(1, Math.round(Number(form.value?.summary_message_count)) || 1)
+    Math.max(1, Math.round(Number(form.value?.autogenerate_summary_after)) || 1)
   )
 );
 
@@ -349,7 +350,7 @@ function onSave() {
   const f = form.value!;
   save.submit({
     ...f,
-    summary_message_count: messageCount.value,
+    autogenerate_summary_after: messageCount.value,
     model: f.model || null,
   });
 }

@@ -73,9 +73,9 @@ class TestTicketSummary(IntegrationTestCase):
 
     def set_settings(self, **values):
         # patched, not saved: e2e runs on the same site save this Single too
-        defaults = {"summary_enabled": 1, "summary_after_messages": 1}
+        defaults = {"summary_enabled": 1, "autogenerate_summary": 1}
         self.settings.return_value = frappe._dict(
-            {**defaults, "summary_message_count": 3, **values}
+            {**defaults, "autogenerate_summary_after": 3, **values}
         )
 
     def add_emails(self, count: int, ticket: str | None = None, triggers=False):
@@ -252,7 +252,7 @@ class TestTicketSummary(IntegrationTestCase):
         self.assertEqual(self.jobs(), 2)
 
         # a manual-only site never re-runs by itself
-        self.set_settings(summary_after_messages=0)
+        self.set_settings(autogenerate_summary=0)
         run = self.run_job()
         self.add_emails(3)
         self.complete(run)
@@ -329,7 +329,7 @@ class TestTicketSummary(IntegrationTestCase):
         )
 
     def test_no_trigger_fires_when_turned_off(self):
-        self.set_settings(summary_after_messages=0, summary_on_resolve=1)
+        self.set_settings(autogenerate_summary=0, summary_on_resolve=1)
         self.add_emails(3, triggers=True)
         self.assertEqual(self.jobs(), 0)
 
@@ -340,7 +340,7 @@ class TestTicketSummary(IntegrationTestCase):
         self.assertFalse(frappe.db.exists(SUMMARY, self.ticket))
 
     def test_resolve_runs_on_a_long_ticket_or_one_with_a_summary(self):
-        self.set_settings(summary_after_messages=0, summary_on_resolve=1)
+        self.set_settings(autogenerate_summary=0, summary_on_resolve=1)
         self.set_status("Resolved")  # under N emails, no summary
         self.assertEqual(self.jobs(), 0)
 
@@ -354,7 +354,7 @@ class TestTicketSummary(IntegrationTestCase):
         self.set_status("Resolved", short)
         self.assertEqual(self.jobs(short), 1)
 
-        self.set_settings(summary_after_messages=0, summary_on_resolve=0)
+        self.set_settings(autogenerate_summary=0, summary_on_resolve=0)
         other = make_ticket(raised_by=self.customer["email"]).name
         self.make_summary(other)
         self.set_status("Resolved", other)
@@ -367,7 +367,7 @@ class TestTicketSummary(IntegrationTestCase):
         self.set_status("Open")
         self.assertEqual(self.jobs(), 1)
 
-        self.set_settings(summary_after_messages=0)
+        self.set_settings(autogenerate_summary=0)
         other = make_ticket(raised_by=self.customer["email"]).name
         self.make_summary(other)
         self.set_status("Resolved", other)
@@ -405,7 +405,7 @@ class TestTicketSummary(IntegrationTestCase):
         source = make_ticket(raised_by=self.customer["email"]).name
         self.make_summary(source)
         # the merge note on the source is one new email
-        self.set_settings(summary_message_count=1)
+        self.set_settings(autogenerate_summary_after=1)
         self.daemon = FakeDaemon(answer=self.answer)
         start(source)
         run_summary(source)

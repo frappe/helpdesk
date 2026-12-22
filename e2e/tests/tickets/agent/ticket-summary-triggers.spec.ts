@@ -10,7 +10,7 @@ usePersona("agent");
 
 const SETTINGS = "HD AI Settings";
 const SUMMARY = "HD Ticket Summary";
-const FIELDS = ["summary_enabled", "summary_after_messages", "summary_on_resolve"];
+const FIELDS = ["summary_enabled", "autogenerate_summary", "summary_on_resolve"];
 const PHONE = { width: 390, height: 844 };
 
 async function withSummaries(api: Api, enabled: number, body: () => Promise<void>) {
@@ -19,7 +19,7 @@ async function withSummaries(api: Api, enabled: number, body: () => Promise<void
     // no trigger may start a run while the spec seeds tickets
     await api.update(SETTINGS, SETTINGS, {
       summary_enabled: enabled,
-      summary_after_messages: 0,
+      autogenerate_summary: 0,
       summary_on_resolve: 0,
     });
     await body();

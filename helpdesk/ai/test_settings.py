@@ -13,8 +13,8 @@ from helpdesk.test_utils import make_agent_manager, make_flow_model
 
 SETTINGS = {
     "summary_enabled": True,
-    "summary_after_messages": True,
-    "summary_message_count": 5,
+    "autogenerate_summary": True,
+    "autogenerate_summary_after": 5,
     "summary_on_resolve": False,
 }
 
@@ -56,7 +56,7 @@ class TestAISettings(IntegrationTestCase):
         )
         self.assertEqual(saved["model"], model)
         self.assertEqual(saved["instructions"], "Keep it short.")
-        self.assertEqual(saved["summary_message_count"], 5)
+        self.assertEqual(saved["autogenerate_summary_after"], 5)
         agent = frappe.get_doc("Flow Agent", SUMMARIZER)
         self.assertEqual(agent.model, model)
         self.assertEqual(agent.additional_instructions, "Keep it short.")
@@ -84,12 +84,14 @@ class TestAISettings(IntegrationTestCase):
         for count in (0, 11, 10**11):
             with self.assertRaises(frappe.ValidationError):
                 save_summary_settings(
-                    **{**SETTINGS, "summary_message_count": count},
+                    **{**SETTINGS, "autogenerate_summary_after": count},
                     model=None,
                     instructions="",
                 )
         save_summary_settings(
-            **{**SETTINGS, "summary_message_count": 10}, model=None, instructions=""
+            **{**SETTINGS, "autogenerate_summary_after": 10},
+            model=None,
+            instructions="",
         )
 
     def test_a_model_disabled_later_still_saves_other_settings(self):

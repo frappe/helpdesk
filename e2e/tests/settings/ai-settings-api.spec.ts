@@ -13,16 +13,16 @@ test("only a System Manager reads and saves the ticket summary settings", async 
   try {
     const saved = await api.call(`${API}.save_summary_settings`, {
       summary_enabled: 1,
-      summary_after_messages: 1,
-      summary_message_count: 4,
+      autogenerate_summary: 1,
+      autogenerate_summary_after: 4,
       summary_on_resolve: 0,
       model: null,
       instructions: "Write the story as short bullet points.",
     });
-    expect(saved).toMatchObject({ summary_message_count: 4, summary_on_resolve: 0 });
+    expect(saved).toMatchObject({ autogenerate_summary_after: 4, summary_on_resolve: 0 });
     expect(await api.get("HD AI Settings", "HD AI Settings")).toMatchObject({
       summary_enabled: 1,
-      summary_message_count: 4,
+      autogenerate_summary_after: 4,
     });
     expect((await api.get("Flow Agent", AGENT)).additional_instructions).toBe(
       "Write the story as short bullet points."

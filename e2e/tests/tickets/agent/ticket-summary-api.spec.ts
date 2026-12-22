@@ -18,8 +18,8 @@ test("agents read and start a ticket's summary, customers are refused", async ({
   try {
     await api.update(SETTINGS, SETTINGS, {
       summary_enabled: 1,
-      summary_after_messages: 1,
-      summary_message_count: 3,
+      autogenerate_summary: 1,
+      autogenerate_summary_after: 3,
     });
     await api.insert(SUMMARY, {
       ticket: ticket.name,
@@ -70,8 +70,8 @@ test("agents read and start a ticket's summary, customers are refused", async ({
   } finally {
     await api.update(SETTINGS, SETTINGS, {
       summary_enabled: before.summary_enabled,
-      summary_after_messages: before.summary_after_messages,
-      summary_message_count: before.summary_message_count,
+      autogenerate_summary: before.autogenerate_summary,
+      autogenerate_summary_after: before.autogenerate_summary_after,
     });
   }
 });

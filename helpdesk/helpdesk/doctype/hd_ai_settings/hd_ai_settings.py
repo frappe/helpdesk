@@ -8,7 +8,7 @@ from frappe.model.document import Document
 
 class HDAISettings(Document):
     def validate(self):
-        if not 1 <= (self.summary_message_count or 0) <= 10:
+        if not 1 <= (self.autogenerate_summary_after or 0) <= 10:
             frappe.throw(
                 _("Summarize after every N emails needs N from {0} to {1}.").format(
                     1, 10

@@ -14,8 +14,8 @@ const SETTINGS = "HD AI Settings";
 const SUMMARY = "HD Ticket Summary";
 const FIELDS = [
   "summary_enabled",
-  "summary_after_messages",
-  "summary_message_count",
+  "autogenerate_summary",
+  "autogenerate_summary_after",
   "summary_on_resolve",
 ];
 const PHONE = { width: 390, height: 844 };
@@ -33,8 +33,8 @@ async function withSummaries(api: Api, body: () => Promise<void>, auto = 0) {
   try {
     await api.update(SETTINGS, SETTINGS, {
       summary_enabled: 1,
-      summary_after_messages: auto,
-      summary_message_count: 3,
+      autogenerate_summary: auto,
+      autogenerate_summary_after: 3,
       summary_on_resolve: 0,
     });
     await body();

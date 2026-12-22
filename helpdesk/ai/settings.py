@@ -13,8 +13,8 @@ FEATURES = (
 )
 SUMMARY_FIELDS = (
     "summary_enabled",
-    "summary_after_messages",
-    "summary_message_count",
+    "autogenerate_summary",
+    "autogenerate_summary_after",
     "summary_on_resolve",
 )
 
@@ -67,8 +67,8 @@ def get_summary_settings() -> dict:
 @frappe.whitelist(methods=["POST"])
 def save_summary_settings(
     summary_enabled: bool,
-    summary_after_messages: bool,
-    summary_message_count: int,
+    autogenerate_summary: bool,
+    autogenerate_summary_after: int,
     summary_on_resolve: bool,
     model: str | None,
     instructions: str | None,
@@ -91,8 +91,8 @@ def save_summary_settings(
     settings.update(
         {
             "summary_enabled": int(summary_enabled),
-            "summary_after_messages": int(summary_after_messages),
-            "summary_message_count": summary_message_count,
+            "autogenerate_summary": int(autogenerate_summary),
+            "autogenerate_summary_after": autogenerate_summary_after,
             "summary_on_resolve": int(summary_on_resolve),
         }
     )

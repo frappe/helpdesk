@@ -47,8 +47,8 @@ def get_summary(ticket: str) -> dict:
     config = settings()
     data = {
         "enabled": bool(config.summary_enabled),
-        "auto": bool(config.summary_after_messages),
-        "after": config.summary_message_count,
+        "auto": bool(config.autogenerate_summary),
+        "after": config.autogenerate_summary_after,
         "summary": None,
         "new_emails": 0,
     }
@@ -211,9 +211,9 @@ def on_complete(run) -> None:
 def enough_new_emails(ticket: str, emails_read: int) -> bool:
     """The "after N" trigger. Counts emails, not dates: merged-in emails keep old dates."""
     config = settings()
-    if not config.summary_after_messages:
+    if not config.autogenerate_summary:
         return False
-    return email_count(ticket) - emails_read >= config.summary_message_count
+    return email_count(ticket) - emails_read >= config.autogenerate_summary_after
 
 
 def has_summary(ticket: str) -> bool:
@@ -242,14 +242,10 @@ def should_run(doc, config) -> bool:
         if doc.status_category == "Resolved" and config.summary_on_resolve:
             return (
                 has_summary(doc.name)
-                or email_count(doc.name) >= config.summary_message_count
+                or email_count(doc.name) >= config.autogenerate_summary_after
             )
         # reopened: the summary says resolved, so it re-runs whatever the count
-        if (
-            was == "Resolved"
-            and config.summary_after_messages
-            and has_summary(doc.name)
-        ):
+        if was == "Resolved" and config.autogenerate_summary and has_summary(doc.name):
             return True
     return bool(doc.flags.new_communication) and enough_new_emails(
         doc.name, emails_read(doc.name)

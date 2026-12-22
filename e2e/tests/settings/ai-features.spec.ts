@@ -88,8 +88,8 @@ test("an admin turns ticket summary on and off from the AI Features list", async
 test("an admin turns the feature on, changes N and instructions, and saves", async ({ page, api }) => {
   await setSettings(api, {
     summary_enabled: 0,
-    summary_after_messages: 1,
-    summary_message_count: 3,
+    autogenerate_summary: 1,
+    autogenerate_summary_after: 3,
     model: null,
     instructions: "",
   });
@@ -114,12 +114,20 @@ test("an admin turns the feature on, changes N and instructions, and saves", asy
   // the browser keeps N in 1 to 10, and the server refuses anything else
   await expect(count).toHaveAttribute("min", "1");
   await expect(count).toHaveAttribute("max", "10");
-  await expect(setSettings(api, { summary_message_count: 11 })).rejects.toThrow("N from 1 to 10");
+  await expect(setSettings(api, { autogenerate_summary_after: 11 })).rejects.toThrow("N from 1 to 10");
   await count.fill("50");
   await count.blur();
   await expect(count).toHaveValue("10");
   await count.fill("5");
   await expect(dialog.getByText("Skipped for tickets with fewer than 5 emails")).toBeVisible();
+  // N is editable only while the checkbox is ticked, and keeps its value when it is not
+  const auto = dialog.getByRole("checkbox", { name: "Summarize after every" });
+  await auto.uncheck();
+  await expect(count).toBeDisabled();
+  await expect(count).toHaveValue("5");
+  await shot(page, "settings-unticked-desktop");
+  await auto.check();
+  await expect(count).toBeEnabled();
   await dialog.getByRole("button", { name: "Bullet points" }).click();
   await expect(dialog.getByRole("button", { name: "Bullet points" })).toHaveAttribute("aria-pressed", "true");
   const instructions = dialog.getByRole("textbox", { name: "Your instructions" });
@@ -132,7 +140,7 @@ test("an admin turns the feature on, changes N and instructions, and saves", asy
   // Save is disabled while it loads too, so wait for the saved data instead
   await expect
     .poll(() => api.get("HD AI Settings", "HD AI Settings"))
-    .toMatchObject({ summary_enabled: 1, summary_after_messages: 1, summary_message_count: 5 });
+    .toMatchObject({ summary_enabled: 1, autogenerate_summary: 1, autogenerate_summary_after: 5 });
   await expect(save).toBeDisabled();
   expect((await api.get("Flow Agent", AGENT)).additional_instructions).toBe(
     "Write the story as short bullet points.\nName the product the customer uses."
