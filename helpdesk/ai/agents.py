@@ -35,7 +35,8 @@ def get_agents() -> list[Agent]:
             name="Summarizer",
             description="Writes the ticket summary at the end of a ticket's timeline.",
             instructions=SUMMARIZER_PROMPT,
-            session_retention_days=7,
+            # the Feedback tab's longest period; a shorter one empties it early
+            session_retention_days=90,
         )
     ]
 

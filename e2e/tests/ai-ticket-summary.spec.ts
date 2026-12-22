@@ -424,6 +424,8 @@ test("👎 saves on click, then takes reasons and a note once", async ({ page, a
       .poll(() => feedback(api, run))
       .toEqual(["Down", "Reasons: Wrong facts, Too long\nSays 18%, she wrote 12%."]);
     await shots(page, "Summary card / rated / desktop");
+    await card(page).getByRole("button", { name: "Good summary" }).hover();
+    await shots(page, "Summary card / rated, hover on locked 👍 / desktop");
 
     const agent = await apiAs("agent");
     await expect(

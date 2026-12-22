@@ -90,6 +90,12 @@ class TestSummaryFeedback(IntegrationTestCase):
         with self.assertRaisesRegex(frappe.ValidationError, "Up or Down"):
             rate(self.ticket, self.run, "None")
 
+    def test_a_deleted_run_is_not_rated(self):
+        frappe.db.delete("Flow Run", self.run)
+        frappe.set_user(self.agent)
+        with self.assertRaisesRegex(frappe.ValidationError, "no longer be rated"):
+            rate(self.ticket, self.run, "Up")
+
     def test_refused_without_the_ticket(self):
         frappe.set_user(self.customer["user"])
         with self.assertRaises(frappe.PermissionError):

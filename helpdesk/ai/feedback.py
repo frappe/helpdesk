@@ -59,13 +59,17 @@ def locked_run(ticket: str, run: str) -> frappe._dict:
     if not run or frappe.db.get_value(SUMMARY, ticket, "run") != run:
         frappe.throw(_("This summary changed. Reload the ticket to rate the new one."))
     # the row lock makes two agents' first clicks take turns
-    return frappe.db.get_value(
+    current = frappe.db.get_value(
         "Flow Run",
         run,
         ["feedback_rating", "feedback_comment"],
         as_dict=True,
         for_update=True,
     )
+    if not current:
+        # Flow deleted the run with its idle session
+        frappe.throw(_("This summary can no longer be rated."))
+    return current
 
 
 @frappe.whitelist(methods=["GET"])
@@ -87,7 +91,7 @@ def get_stats(days: int = 30) -> dict:
         .where(run.creation >= add_days(now_datetime(), -days))
     )
     summaries = query.select(Count("*")).run()[0][0]
-    # reads every rated run in the period; Flow keeps runs at most 90 days
+    # reads every rated run in the period; the Summarizer keeps runs 90 days
     rated = (
         query.select(run.feedback_rating, run.feedback_comment)
         .where(run.feedback_rating.isin(("Up", "Down")))
