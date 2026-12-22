@@ -24,6 +24,7 @@ from helpdesk.ai.summary import (
     triggers_paused,
 )
 from helpdesk.helpdesk.doctype.hd_ticket.api import merge_ticket, split_ticket
+from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
 from helpdesk.test_utils import (
     add_comment,
     add_message,
@@ -153,6 +154,32 @@ class TestTicketSummary(IntegrationTestCase):
         self.assertFalse(frappe.db.exists(SUMMARY, self.ticket))
         self.assertEqual(self.jobs(), 0)
         self.assertIsNone(get_summary(self.ticket)["summary"])
+
+    def test_a_whatsapp_ticket_has_no_summary(self):
+        self.set_settings(summary_on_resolve=1)
+        self.make_summary()
+        self.add_emails(3)
+        # the e2e site has no whatsapp app, so its source option is patched in
+        source = frappe.get_meta("HD Ticket").get_field("source")
+        self.enterContext(
+            patch.object(source, "options", f"{source.options}\n{WHATSAPP_SOURCE}")
+        )
+        frappe.db.set_value("HD Ticket", self.ticket, "source", WHATSAPP_SOURCE)
+
+        frappe.set_user(self.agent)
+        self.assertFalse(get_summary(self.ticket)["enabled"])
+        with self.assertRaisesRegex(frappe.ValidationError, "WhatsApp"):
+            summarize(self.ticket)
+        frappe.set_user("Administrator")
+        # a new message, then resolve and reopen: each would start a run
+        doc = frappe.get_doc("HD Ticket", self.ticket)
+        doc.flags.new_communication = True
+        doc.save()
+        self.set_status("Resolved")
+        self.set_status("Open")
+        self.assertFalse(start(self.ticket))
+        self.assertEqual(self.jobs(), 0)
+        self.assertEqual(frappe.db.get_value(SUMMARY, self.ticket, "state"), "Ready")
 
     def test_a_customer_or_an_agent_without_the_ticket_is_refused(self):
         frappe.set_user(self.customer["user"])

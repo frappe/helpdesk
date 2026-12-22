@@ -533,39 +533,32 @@ test.describe("on a phone", () => {
   });
 });
 
-/** Answer summarize with a Generating row instead of starting a run. */
-async function stubSummarize(page: Page, emailCount: number) {
-  const calls: string[] = [];
-  await page.route("**/api/method/helpdesk.ai.summary.summarize", (route) => {
-    calls.push(route.request().postDataJSON().ticket);
-    return route.fulfill({
-      json: {
-        message: {
-          enabled: true,
-          auto: false,
-          after: 3,
-          summary: { state: "Generating", emails_read: 0 },
-          new_emails: emailCount,
-        },
-      },
-    });
+/** A WhatsApp ticket; the e2e site has no whatsapp app to offer the source. */
+async function whatsAppTicket(api: Api): Promise<string> {
+  const options = "Email\nPortal\nWhatsApp";
+  const setter = await api.insert("Property Setter", {
+    doctype_or_field: "DocField",
+    doc_type: "HD Ticket",
+    field_name: "source",
+    property: "options",
+    property_type: "Text",
+    value: options,
   });
-  return calls;
-}
-
-/** SHOTS=<folder> saves a light and a dark shot, named after the caption. */
-async function shots(page: Page, caption: string) {
-  if (!process.env.SHOTS) return;
-  for (const theme of ["light", "dark"]) {
-    await page.evaluate((t) => {
-      document.documentElement.setAttribute("data-theme", t);
-      // the theme fades in; a shot mid fade mixes both
-      document.getAnimations().forEach((a) => a.finish());
-    }, theme);
-    const name = `${caption} / ${theme}`.replaceAll(" / ", "__").replaceAll(" ", "-");
-    await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+  let ticket = "";
+  try {
+    // a concurrent read can re-cache the meta without the option; a save clears it again
+    await expect
+      .poll(async () => {
+        const doc = { subject: `WhatsApp summary ${uid()}`, source: "WhatsApp" };
+        ticket = (await api.insert("HD Ticket", doc).catch(() => null))?.name ?? "";
+        if (!ticket) await api.update("Property Setter", setter.name, { value: options });
+        return Boolean(ticket);
+      })
+      .toBe(true);
+    return ticket;
+  } finally {
+    await api.delete("Property Setter", setter.name);
   }
-  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
 }
 
 for (const [device, viewport] of [

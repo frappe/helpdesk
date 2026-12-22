@@ -10,6 +10,7 @@ from frappe.utils import add_to_date, get_datetime, get_system_timezone, now_dat
 
 from helpdesk.ai.agents import SUMMARIZER, get_agents
 from helpdesk.ai.ticket_text import restore, ticket_as_text
+from helpdesk.extends.communication import is_whatsapp_ticket
 from helpdesk.utils import get_doc_room, is_agent, publish_event
 
 SUMMARY = "HD Ticket Summary"
@@ -36,6 +37,8 @@ def summarize(ticket: str) -> dict:
     check_access(ticket)
     if not is_enabled():
         frappe.throw(_("Ticket summary is turned off."))
+    if is_whatsapp_ticket(ticket):
+        frappe.throw(_("A WhatsApp ticket has no summary."))
     start(ticket)
     return get_summary(ticket)
 
@@ -46,7 +49,8 @@ def get_summary(ticket: str) -> dict:
     check_access(ticket)
     config = settings()
     data = {
-        "enabled": bool(config.summary_enabled),
+        # the summary reads emails and comments, never the WhatsApp chat
+        "enabled": bool(config.summary_enabled) and not is_whatsapp_ticket(ticket),
         "auto": bool(config.autogenerate_summary),
         "after": config.autogenerate_summary_after,
         "summary": None,
@@ -109,7 +113,7 @@ def email_count(ticket: str) -> int:
 def start(ticket: str) -> bool:
     """Queue a run as Administrator; True when queued. Checks the feature,
     not the caller: triggers call it from any user's request."""
-    if not is_enabled():
+    if not is_enabled() or is_whatsapp_ticket(ticket):
         return False
     if frappe.db.exists(SUMMARY, ticket):
         row = frappe.get_doc(SUMMARY, ticket, for_update=True)
