@@ -328,8 +328,10 @@ test("👍 is one click and locks the rating for everyone", async ({ page, api, 
     await seedReady(api, ticket, run);
     await openTicket(page, ticket);
     const summary = card(page);
-    await summary.getByRole("button", { name: "Good summary" }).click();
+    await summary.getByRole("button", { name: "Good summary" }).focus();
+    await page.keyboard.press("Enter");
     await expect(summary.getByRole("status").getByText("Thanks for the feedback")).toBeVisible();
+    await expect(summary.getByRole("button", { name: "Good summary" })).toBeFocused();
     await expect(summary.getByRole("button", { name: "Good summary" })).toBeDisabled();
     await expect(summary.getByRole("button", { name: "Bad summary" })).toBeDisabled();
     await expect.poll(() => feedback(api, run)).toEqual(["Up", null]);
@@ -432,8 +434,17 @@ test.describe("on a phone", () => {
       await expect(reasons).toBeHidden();
       await expect(card(page).getByText("Feedback saved")).toBeVisible();
       await expect(card(page).getByRole("button", { name: "Bad summary" })).toBeDisabled();
+      await expect(card(page).getByRole("button", { name: "Bad summary" })).toBeFocused();
       await shots(page, "Summary card / rated / phone");
       expect(await feedback(api, run)).toEqual(["Down", null]);
+
+      // a later visit reads the whole note, not a cut one
+      await openTicket(page, ticket);
+      await page.getByRole("tab", { name: "Activity" }).click();
+      const note = card(page).getByRole("status");
+      await expect(note).toHaveText("Feedback already given");
+      expect(await note.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await shots(page, "Summary card / rated by someone else / phone");
     });
   });
 });

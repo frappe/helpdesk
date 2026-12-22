@@ -79,30 +79,33 @@
       v-if="showFooter"
       class="flex items-center gap-0.5 border-t border-outline-gray-1 pt-2"
     >
+      <!-- aria-disabled, not disabled: a disabled button drops focus to the page -->
       <Button
         variant="ghost"
         icon="lucide-thumbs-up"
         :class="rating === 'Up' && '!bg-surface-gray-3 !text-ink-gray-8'"
         :aria-label="__('Good summary')"
         :aria-pressed="rating === 'Up'"
-        :disabled="Boolean(rating)"
+        :aria-disabled="Boolean(rating)"
         @click="rate('Up')"
       />
       <Popover v-model:open="asking" trigger="manual" side="top" align="start">
         <template #trigger>
           <Button
+            ref="down"
             variant="ghost"
             icon="lucide-thumbs-down"
             :class="rating === 'Down' && '!bg-surface-gray-3 !text-ink-gray-8'"
             :aria-label="__('Bad summary')"
             :aria-pressed="rating === 'Down'"
             :aria-expanded="asking"
-            :disabled="Boolean(rating)"
+            :aria-disabled="Boolean(rating)"
             @click="rate('Down')"
           />
         </template>
         <template #default>
           <form
+            ref="reasons"
             class="flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-3 p-3"
             :aria-label="__('What was wrong?')"
             data-testid="summary-reasons"
@@ -158,7 +161,10 @@
           </form>
         </template>
       </Popover>
-      <span role="status" class="ms-1.5 truncate text-sm text-ink-gray-5">
+      <span
+        role="status"
+        class="ms-1.5 min-w-0 text-sm leading-tight text-ink-gray-5"
+      >
         {{ ratingNote || updated }}
       </span>
       <span class="flex-1" />
@@ -232,6 +238,18 @@ const asking = ref(false);
 const sending = ref(false);
 const picked = ref<string[]>([]);
 const note = ref("");
+const down = useTemplateRef<{ $el: HTMLElement }>("down");
+const reasons = useTemplateRef<HTMLFormElement>("reasons");
+// a manual Popover returns focus nowhere on close; bring it back to 👎
+watch(asking, (open) => {
+  const focused = document.activeElement;
+  if (
+    open ||
+    (focused && focused !== document.body && !reasons.value?.contains(focused))
+  )
+    return;
+  down.value?.$el.focus();
+});
 const mine = computed(() =>
   given.value.run && given.value.run === summary.row?.run
     ? given.value.rating
