@@ -394,6 +394,7 @@ async function fireSummaryEvent(page: Page, ticket: string) {
 /** A finished Summarizer run to rate. A run goes only with its chat, so both stay. */
 async function finishedRun(api: Api) {
   // a chat needs an enabled model; it is off again right after
+  const { default_model } = await api.get("Flow Settings", "Flow Settings");
   const model = await api.insert("Flow Model", {
     title: `Summary rating spec ${uid()}`,
     model_id: "openai/gpt-4o-mini",
@@ -406,6 +407,8 @@ async function finishedRun(api: Api) {
     ).name as string;
   } finally {
     await api.update("Flow Model", model.name, { enabled: 0 });
+    // on a site with no default, Flow made this model the default: a disabled default turns Flow off
+    await api.update("Flow Settings", "Flow Settings", { default_model: default_model ?? "" });
   }
 }
 

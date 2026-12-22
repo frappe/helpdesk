@@ -9,13 +9,15 @@ const PROVIDER = "cerebras";
 const MODEL = `Helpdesk AI features spec model ${uid()}`;
 const added: [string, string][] = [];
 let before: Record<string, unknown>;
-let defaultModel: string | undefined;
+let defaultModel = "";
 
 usePersona("admin");
 // text spacing in headless Chromium shots is off without it
 test.use({ launchOptions: { args: ["--font-render-hinting=none"] } });
 
 test.beforeAll(async ({ api }) => {
+  // on a site with no default, Flow makes the first model added the default: put it back after
+  defaultModel = (await api.get("Flow Settings", "Flow Settings")).default_model ?? "";
   if (!(await api.exists("Flow Provider", { name: PROVIDER }))) {
     await api.insert("Flow Provider", { provider: PROVIDER, api_key: "fake", enabled: 1 });
     added.unshift(["Flow Provider", PROVIDER]);
@@ -29,19 +31,16 @@ test.beforeAll(async ({ api }) => {
   });
   added.unshift(["Flow Model", model.name]);
   // Flow is off while the site's default model can't answer: the run lends it ours
-  if (!(await api.callGet<boolean>("frappe.flow.api.is_enabled"))) {
-    defaultModel = (await api.get("Flow Settings", "Flow Settings")).default_model ?? "";
+  if (!(await api.callGet<boolean>("frappe.flow.api.is_enabled")))
     await api.update("Flow Settings", "Flow Settings", { default_model: model.name });
-  }
   expect(await api.callGet<boolean>("frappe.flow.api.is_enabled")).toBe(true);
   before = await api.callGet(`${API}.get_summary_settings`);
 });
 
 test.afterAll(async ({ api }) => {
   await api.call(`${API}.save_summary_settings`, before);
-  if (defaultModel !== undefined)
-    await api.update("Flow Settings", "Flow Settings", { default_model: defaultModel });
-  // a model still linked (as Flow's default) can't go, so it is turned off instead
+  await api.update("Flow Settings", "Flow Settings", { default_model: defaultModel });
+  // a model still linked (by a chat) can't go, so it is turned off instead
   for (const [doctype, name] of added)
     await api.delete(doctype, name).catch(() => api.update(doctype, name, { enabled: 0 }));
 });
