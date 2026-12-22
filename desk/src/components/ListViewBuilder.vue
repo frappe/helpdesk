@@ -810,13 +810,7 @@ function switchToView(view: string): boolean {
     defaultParams.order_by = currentView.order_by || "modified desc";
     defaultParams.columns = currentView.columns;
     defaultParams.rows = currentView.rows;
-<<<<<<< HEAD
-=======
-    groupBy.value = options.value.groupBy
-      ? parseGroupBy(currentView.list_group_by)
-      : null;
     setHeaderView(view ? currentView : null);
->>>>>>> b7c90f1 (fix(views): reset the breadcrumb when leaving a view for the ticket list)
     return true;
   }
   if (view) {
