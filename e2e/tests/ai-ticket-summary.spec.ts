@@ -567,3 +567,123 @@ async function shots(page: Page, caption: string) {
   }
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
 }
+
+for (const [device, viewport] of [
+  ["desktop", undefined],
+  ["phone", PHONE],
+] as const) {
+  test.describe(`a WhatsApp ticket on ${device}`, () => {
+    if (viewport) test.use({ viewport });
+
+    test("shows no summary and offers no Generate summary", async ({ page, api, apiAs }) => {
+      const ticket = await whatsAppTicket(api);
+      // a row left from before: the card would show it on an email ticket
+      await api.insert(SUMMARY, { ticket, state: "Ready", summary: TEXT, emails_read: 0 });
+      await withSummaries(api, async () => {
+        const read = page.waitForResponse("**/api/method/helpdesk.ai.summary.get_summary");
+        await openTicket(page, ticket);
+        expect((await (await read).json()).message.enabled).toBe(false);
+        await page.getByRole("tab", { name: "Activity" }).click();
+        await expect(card(page)).toHaveCount(0);
+
+        // summary was its only item here, so the ⋯ button goes too
+        await expect(page.getByRole("button", { name: "More actions" })).toHaveCount(0);
+        await shots(page, `Ticket page / WhatsApp ticket, no summary / ${device}`);
+
+        if (!viewport) {
+          await page.keyboard.press("Control+k");
+          await page.getByRole("textbox", { name: /Search commands/ }).fill("summary");
+          await expect(page.getByRole("option", { name: /Generate summary/ })).toHaveCount(0);
+          await page.keyboard.press("Escape");
+        }
+        const agent = await apiAs("agent");
+        await expect(agent.call("helpdesk.ai.summary.summarize", { ticket })).rejects.toThrow(
+          /A WhatsApp ticket has no summary/
+        );
+      });
+    });
+  });
+}
+
+/** Answer summarize with a Generating row instead of starting a run. */
+async function stubSummarize(page: Page, emailCount: number) {
+  const calls: string[] = [];
+  await page.route("**/api/method/helpdesk.ai.summary.summarize", (route) => {
+    calls.push(route.request().postDataJSON().ticket);
+    return route.fulfill({
+      json: {
+        message: {
+          enabled: true,
+          auto: false,
+          after: 3,
+          summary: { state: "Generating", emails_read: 0 },
+          new_emails: emailCount,
+        },
+      },
+    });
+  });
+  return calls;
+}
+
+/** SHOTS=<folder> saves a light and a dark shot, named after the caption. */
+async function shots(page: Page, caption: string) {
+  if (!process.env.SHOTS) return;
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((t) => {
+      document.documentElement.setAttribute("data-theme", t);
+      // the theme fades in; a shot mid fade mixes both
+      document.getAnimations().forEach((a) => a.finish());
+    }, theme);
+    const name = `${caption} / ${theme}`.replaceAll(" / ", "__").replaceAll(" ", "-");
+    await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+  }
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+}
+
+for (const [device, viewport] of [
+  ["desktop", undefined],
+  ["phone", PHONE],
+] as const) {
+  test.describe(`on ${device}`, () => {
+    if (viewport) test.use({ viewport });
+
+    test("a lost run turns to Try again once the server calls it stuck", async ({
+      page,
+      apiAs,
+    }) => {
+      const ticket = (await ticketWithEmails(await apiAs("customer"), 3)).name as string;
+      // a run started now that never ends and never sends its event
+      const started = new Date().toISOString();
+      let lost = false;
+      let calls = 0;
+      await page.route("**/api/method/helpdesk.ai.summary.get_summary", (route) => {
+        calls++;
+        const summary = lost
+          ? { state: "Failed", emails_read: 0 }
+          : { state: "Generating", emails_read: 0, started, stuck_after: 300 };
+        return route.fulfill({
+          json: { message: { enabled: true, auto: false, after: 3, summary, new_emails: 3 } },
+        });
+      });
+      await page.clock.install();
+      await openTicket(page, ticket);
+      await page.getByRole("tab", { name: "Activity" }).click();
+      await expect(card(page).getByText("Reading 3 messages…")).toBeVisible();
+      const before = calls;
+
+      // the limit is 5 min from the start, not from page load; the page waits 10 s more
+      const elapsed = (await page.evaluate(() => Date.now())) - Date.parse(started);
+      await page.clock.fastForward(305_000 - elapsed);
+      // real time, so a request the timer sent would have arrived
+      await page.waitForTimeout(500);
+      expect(calls).toBe(before);
+      lost = true;
+      await page.clock.fastForward("00:06");
+      await expect(card(page).getByRole("button", { name: "Try again" })).toBeVisible();
+      await shots(page, `Summary card / lost run, Try again / ${device}`);
+      await page.clock.fastForward("30:00");
+      await page.waitForTimeout(500);
+      expect(calls).toBe(before + 1);
+    });
+  });
+}

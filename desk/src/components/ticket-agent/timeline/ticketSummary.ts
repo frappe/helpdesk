@@ -2,7 +2,15 @@ import { globalStore } from "@/stores/globalStore";
 import { __ } from "@/translation";
 import { getErrorMessage } from "@helpdesk/shared/utils";
 import { call, createResource, toast } from "frappe-ui";
-import { computed, nextTick, onScopeDispose, reactive, ref } from "vue";
+import {
+  computed,
+  effectScope,
+  nextTick,
+  onScopeDispose,
+  reactive,
+  ref,
+  watch,
+} from "vue";
 
 const API = "helpdesk.ai.summary";
 const EVENT = "helpdesk:ticket-summary";
@@ -17,6 +25,9 @@ export interface SummaryRow {
   rating?: "Up" | "Down" | null;
   // false once Flow deleted the run with its idle session
   can_rate?: boolean;
+  // Generating only: the run counts as stuck stuck_after seconds after started
+  started?: string;
+  stuck_after?: number;
 }
 
 interface SummaryData {
@@ -59,6 +70,7 @@ export function useTicketSummary(ticket: string): TicketSummary {
   users[ticket] = (users[ticket] ?? 0) + 1;
   onScopeDispose(() => {
     if (--users[ticket]) return;
+    stores[ticket].stop();
     delete stores[ticket];
     delete users[ticket];
   });
@@ -103,6 +115,25 @@ function createStore(ticket: string) {
     if (reveal && row.value?.state === "Ready") revealed.value++;
   }
 
+  // a lost run sends no event: load once when the server will call it stuck
+  const scope = effectScope(true);
+  let timer: number | undefined;
+  let checked: string | undefined;
+  scope.run(() => {
+    watch(row, (value) => {
+      clearTimeout(timer);
+      // once per run, so a clock ahead of the server cannot loop
+      if (value?.state !== "Generating" || !value.started) return;
+      if (value.started === checked) return;
+      const at = Date.parse(value.started) + (value.stuck_after ?? 0) * 1000;
+      timer = window.setTimeout(() => {
+        checked = value.started;
+        load();
+      }, Math.max(at + 10_000 - Date.now(), 0));
+    });
+    onScopeDispose(() => clearTimeout(timer));
+  });
+
   async function generate() {
     shown.value++;
     try {
@@ -131,6 +162,7 @@ function createStore(ticket: string) {
     revealed,
     load,
     generate,
+    stop: () => scope.stop(),
   });
 }
 

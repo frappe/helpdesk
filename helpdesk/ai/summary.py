@@ -1,11 +1,12 @@
 """Ticket summary: one HD Ticket Summary row per ticket and the Flow run that fills it."""
 
 from contextlib import contextmanager
+from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
 from frappe.flow.lib.session import ENDED
-from frappe.utils import add_to_date, get_datetime, now_datetime
+from frappe.utils import add_to_date, get_datetime, get_system_timezone, now_datetime
 
 from helpdesk.ai.agents import SUMMARIZER, get_agents
 from helpdesk.ai.ticket_text import restore, ticket_as_text
@@ -60,6 +61,11 @@ def get_summary(ticket: str) -> dict:
         if row.state == "Generating":
             is_stuck(row)
         data["summary"] = {field: row.get(field) for field in ROW_FIELDS}
+        if row.state == "Generating":
+            # the open page loads once more at started + stuck_after, so a lost run fails
+            started = run_started(row).replace(tzinfo=ZoneInfo(get_system_timezone()))
+            data["summary"]["started"] = started.isoformat()
+            data["summary"]["stuck_after"] = STUCK_AFTER_MINUTES * 60
         # the 👍/👎 on the run on screen; a new run starts unrated
         run = row.run and frappe.db.get_value(
             "Flow Run", row.run, "feedback_rating", as_dict=True
@@ -291,18 +297,26 @@ def is_stuck(row) -> bool:
     """True, and the row Failed, when its run will never call on_complete: the
     Flow Run is missing, ended, or older than the limit. Call only on a Generating row.
     """
-    cutoff = add_to_date(now_datetime(), minutes=-STUCK_AFTER_MINUTES)
-    if row.pending_run:
-        run = frappe.db.get_value(
-            "Flow Run", row.pending_run, ["status", "creation"], as_dict=True
-        )
-        stuck = not run or run.status in ENDED or get_datetime(run.creation) < cutoff
-    else:
-        # still queued: the job has not started the run
-        stuck = get_datetime(row.modified) < cutoff
+    started = run_started(row)
+    stuck = not started or started < add_to_date(
+        now_datetime(), minutes=-STUCK_AFTER_MINUTES
+    )
     if stuck:
         fail(row)
     return stuck
+
+
+def run_started(row):
+    """When the stuck clock of a Generating row starts: its Flow Run's creation, or
+    the row's modified while the job is still queued. None when the run is missing or ended.
+    """
+    if not row.pending_run:
+        return get_datetime(row.modified)
+    run = frappe.db.get_value(
+        "Flow Run", row.pending_run, ["status", "creation"], as_dict=True
+    )
+    if run and run.status not in ENDED:
+        return get_datetime(run.creation)
 
 
 def fail(row) -> None:
