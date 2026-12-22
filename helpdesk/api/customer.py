@@ -495,7 +495,9 @@ def _validate_manager_permission(customer_doc, setting: str, message: str) -> No
         frappe.throw(message, frappe.PermissionError)
     if not _has_manager_permission(customer_doc):
         frappe.throw(
-            _("You are not permitted to manage {0}").format(customer_doc.customer_name),
+            _("You are not permitted to manage {0}").format(
+                customer_doc.get_title() or customer_doc.name
+            ),
             frappe.PermissionError,
         )
 

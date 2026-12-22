@@ -14,7 +14,7 @@
       <!-- customer detail -->
       <PageInfo
         :avatar="{
-          label: customer.doc.customer_name ?? '',
+          label: customerName,
           image: customer.doc.image,
           shape: 'square',
         }"
@@ -111,6 +111,7 @@ import LayoutHeader from "@/components/LayoutHeader.vue";
 import PageInfo from "@/components/PageInfo.vue";
 import { useCustomer } from "@/composables/customer";
 import { useScreenSize } from "@/composables/screen";
+import { getMeta } from "@/stores/meta";
 import { __ } from "@/translation";
 import { CustomerResourceSymbol } from "@/types";
 import { hasPermission } from "@/utils";
@@ -188,15 +189,20 @@ const activeTab = computed<string>({
   },
 });
 
-const breadcrumbs = [
+const { doctypeMeta } = getMeta("HD Customer");
+const customerName = computed(
+  () => customer.doc?.[doctypeMeta["HD Customer"]?.title_field] || props.id
+);
+
+const breadcrumbs = computed(() => [
   {
     label: __("Customers"),
     route: { name: "CustomerList" },
   },
   {
-    label: props.id,
+    label: customerName.value,
   },
-];
+]);
 
 const customerDialog = ref(false);
 const showDeleteDialog = ref(false);
@@ -257,7 +263,7 @@ onMounted(() => {
 
 usePageMeta(() => {
   return {
-    title: `Customer: ${props.id}`,
+    title: `Customer: ${customerName.value}`,
   };
 });
 </script>

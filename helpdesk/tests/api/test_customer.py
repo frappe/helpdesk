@@ -9,6 +9,7 @@ from frappe.custom.doctype.property_setter.property_setter import make_property_
 from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import change_settings
 
+from helpdesk.api.contact import get_contact_info
 from helpdesk.api.customer import (
     MAX_INVITES,
     cancel_invitation,
@@ -20,6 +21,7 @@ from helpdesk.api.customer import (
     update_member_role,
     update_organization_image,
 )
+from helpdesk.api.doc import get_grouped_list, get_list_data
 from helpdesk.helpdesk.doctype.hd_ticket.api import get_one
 from helpdesk.test_utils import (
     create_agent,
@@ -108,13 +110,7 @@ class TestOrganizationMembers(IntegrationTestCase):
         self.assertEqual(organization["domain"], "org.test")
 
     def test_the_organization_is_named_by_its_title_field(self) -> None:
-        self.customer.db_set("domain", "named.test")
-        setter = make_property_setter(
-            "HD Customer", None, "title_field", "domain", "Data", True
-        )
-        frappe.clear_cache(doctype="HD Customer")
-        self.addCleanup(frappe.clear_cache, doctype="HD Customer")
-        self.addCleanup(setter.delete)
+        self.use_domain_as_title()
         ticket = make_ticket(raised_by=self.member["user"], customer=self.customer.name)
         with self.set_user(self.member["user"]):
             organization = get_organization(self.customer.name)
@@ -127,6 +123,44 @@ class TestOrganizationMembers(IntegrationTestCase):
         self.assertEqual(organization["customer_name"], "named.test")
         self.assertEqual(card["customer_name"], "named.test")
         self.assertEqual(ticket["customer_name"], "named.test")
+
+    def test_agents_see_the_title_field_or_the_customer_id(self) -> None:
+        self.use_domain_as_title()
+        untitled = create_customer(unique_email("untitled"), [])
+        names = {self.customer.name: "named.test", untitled.name: untitled.name}
+        for customer in names:
+            make_ticket(customer=customer)
+        by_customer = {"filters": [["customer", "in", list(names)]]}
+
+        customers = get_list_data(
+            "HD Customer", filters=[["name", "in", list(names)]], rows=["name"]
+        )["data"]
+        tickets = get_list_data("HD Ticket", rows=["customer"], **by_customer)["data"]
+        groups = get_grouped_list(
+            "HD Ticket", fields=["customer"], group_by="customer", **by_customer
+        )
+        contact = get_contact_info(self.member["contact"])
+
+        self.assertEqual({row.name: row.customer_name for row in customers}, names)
+        self.assertEqual({row.customer: row.customer_name for row in tickets}, names)
+        self.assertEqual({row.customer: row.customer_name for row in groups}, names)
+        self.assertEqual(contact["customers"][0]["customer_name"], "named.test")
+
+    def test_a_ticket_without_a_customer_still_lists(self) -> None:
+        ticket = make_ticket()
+        rows = get_list_data(
+            "HD Ticket", filters=[["name", "=", ticket.name]], rows=["customer"]
+        )["data"]
+        self.assertIsNone(rows[0].customer_name)
+
+    def use_domain_as_title(self) -> None:
+        self.customer.db_set("domain", "named.test")
+        setter = make_property_setter(
+            "HD Customer", None, "title_field", "domain", "Data", True
+        )
+        frappe.clear_cache(doctype="HD Customer")
+        self.addCleanup(frappe.clear_cache, doctype="HD Customer")
+        self.addCleanup(setter.delete)
 
     def test_a_manager_can_switch_a_member_to_manager(self) -> None:
         with self.set_user(self.manager["user"]):

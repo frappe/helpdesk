@@ -12,9 +12,11 @@ from helpdesk.utils import (
     check_permissions,
     contact_default_columns,
     contact_default_rows,
+    get_customer_names,
     parse_call_logs,
 )
 
+CUSTOMER_FIELDS = {"HD Ticket": "customer", "HD Customer": "name"}
 SLA_ROW_FIELDS = ["sla", "status", "first_responded_on", "resolution_date"]
 
 
@@ -139,6 +141,8 @@ def get_list_data(
 
     if doctype == "TP Call Log":
         data = parse_call_logs(data)
+
+    add_customer_names(doctype, data)
 
     fields = frappe.get_meta(doctype).fields
     fields = [field for field in fields if field.fieldtype not in no_value_fields]
@@ -574,7 +578,7 @@ def get_grouped_list(
     handle_at_me_support(filters)
     handle_assigned_on_filter(filters, doctype)
     handle_category_filter(filters, doctype)
-    return frappe.get_list(
+    data = frappe.get_list(
         doctype,
         fields=frappe.parse_json(fields),
         filters=filters,
@@ -583,6 +587,17 @@ def get_grouped_list(
         limit_start=limit_start,
         limit_page_length=limit_page_length,
     )
+    add_customer_names(doctype, data)
+    return data
+
+
+def add_customer_names(doctype: str, data: list[dict]) -> None:
+    field = CUSTOMER_FIELDS.get(doctype)
+    if not data or field not in data[0]:
+        return
+    names = get_customer_names([row[field] for row in data])
+    for row in data:
+        row["customer_name"] = names.get(row[field])
 
 
 @frappe.whitelist()

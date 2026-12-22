@@ -903,6 +903,8 @@ function groupCellText(
 ): string {
   const raw = row[column.key];
   if (column.options === "User" && raw) return getUser(String(raw)).full_name;
+  if (column.options === "HD Customer" && row.customer_name)
+    return String(row.customer_name);
   return value;
 }
 

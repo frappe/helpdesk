@@ -129,12 +129,12 @@
               <FormControl
                 class="flex-1"
                 type="text"
-                :modelValue="customer.name"
+                :modelValue="customer.customer_name"
                 readonly
               >
                 <template #prefix>
                   <Avatar
-                    :label="customer.name"
+                    :label="customer.customer_name"
                     :image="customer.image"
                     size="sm"
                   />
@@ -211,9 +211,9 @@ const {
 const router = useRouter();
 const autofocusKey = ref<number | null>(null);
 
-const linkedCustomers = computed<{ name: string; image?: string | null }[]>(
-  () => contactInfoResource.data?.customers ?? []
-);
+const linkedCustomers = computed<
+  { name: string; customer_name: string; image?: string | null }[]
+>(() => contactInfoResource.data?.customers ?? []);
 const canLinkCustomer = computed(
   () =>
     linkedCustomers.value.length === 0 && !contactInfoResource.data?.invitation

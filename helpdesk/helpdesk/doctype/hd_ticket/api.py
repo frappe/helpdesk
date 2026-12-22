@@ -18,7 +18,12 @@ from helpdesk.helpdesk.doctype.hd_ticket.ticket_origin import TICKET_ORIGIN_FIEL
 from helpdesk.integrations.whatsapp.outgoing import get_first_agent_reply_on
 from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
 from helpdesk.ticket_fields import TicketFields
-from helpdesk.utils import agent_only, is_agent, parse_call_logs
+from helpdesk.utils import (
+    agent_only,
+    get_customer_names,
+    is_agent,
+    parse_call_logs,
+)
 
 TIMELINE_FIELDS = ("status",)
 
@@ -135,11 +140,7 @@ def get_one(name: str):
         "contact": contact,
         # `customer` is already readable here; customers can't read HD Customer
         "customer_name": ticket.get("customer")
-        and frappe.db.get_value(
-            "HD Customer",
-            ticket.customer,
-            frappe.get_meta("HD Customer").get_title_field(),
-        ),
+        and get_customer_names([ticket.customer]).get(ticket.customer),
         "customer_image": ticket.get("customer")
         and frappe.db.get_value("HD Customer", ticket.customer, "image"),
         "outside_hours_banner": outside_hours_banner,
