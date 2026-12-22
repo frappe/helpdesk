@@ -106,6 +106,8 @@ def start(ticket: str) -> bool:
     if frappe.db.exists(SUMMARY, ticket):
         row = frappe.get_doc(SUMMARY, ticket, for_update=True)
         if row.state == "Generating" and not is_stuck(row):
+            # the pending run read the ticket before this trigger; on_complete re-runs
+            frappe.cache.set_value(rerun_key(ticket), 1, expires_in_sec=CONTEXT_TTL)
             return False
     else:
         row = frappe.new_doc(SUMMARY)
@@ -113,6 +115,7 @@ def start(ticket: str) -> bool:
     row.state = "Generating"
     row.pending_run = None
     row.save(ignore_permissions=True)
+    frappe.cache.delete_value(rerun_key(ticket))
     publish(ticket, "Generating")
     frappe.enqueue(
         "helpdesk.ai.summary.run_summary",
@@ -193,7 +196,12 @@ def on_complete(run) -> None:
         )
         row.save(ignore_permissions=True)
         publish(ticket, "Ready")
-    if context and enough_new_emails(ticket, context["emails_read"]):
+    # a merged ticket keeps its summary; its merge note is an email of its own
+    if frappe.db.get_value(TICKET, ticket, "is_merged"):
+        return
+    if frappe.cache.get_value(rerun_key(ticket)) or (
+        context and enough_new_emails(ticket, context["emails_read"])
+    ):
         start(ticket)
 
 
@@ -312,3 +320,7 @@ def publish(ticket: str, state: str) -> None:
 
 def context_key(run: str) -> str:
     return f"helpdesk:summary-run:{run}"
+
+
+def rerun_key(ticket: str) -> str:
+    return f"helpdesk:summary-rerun:{ticket}"

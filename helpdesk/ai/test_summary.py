@@ -389,6 +389,33 @@ class TestTicketSummary(IntegrationTestCase):
         self.assertEqual(self.jobs(source), 0)
         self.assertEqual(self.jobs(self.ticket), 2)
 
+    def test_a_trigger_during_a_run_starts_the_next_one(self):
+        self.set_settings(summary_on_resolve=1)
+        self.make_summary()
+        run = self.start_run()
+        self.set_status("Resolved")
+        self.assertEqual(self.jobs(), 1)
+        self.complete(run)
+        self.assertEqual(
+            frappe.db.get_value(SUMMARY, self.ticket, "state"), "Generating"
+        )
+        self.assertEqual(self.jobs(), 2)
+
+    def test_a_source_merged_during_its_run_never_runs_again(self):
+        source = make_ticket(raised_by=self.customer["email"]).name
+        self.make_summary(source)
+        # the merge note on the source is one new email
+        self.set_settings(summary_message_count=1)
+        self.daemon = FakeDaemon(answer=self.answer)
+        start(source)
+        run_summary(source)
+        frappe.set_user("Administrator")
+        run = frappe.db.get_value(SUMMARY, source, "pending_run")
+        merge_ticket(source, self.ticket)
+        self.complete(run)
+        self.assertEqual(self.jobs(source), 1)
+        self.assertEqual(frappe.db.get_value(SUMMARY, source, "state"), "Ready")
+
     def test_merge_into_a_ticket_without_a_summary_follows_the_normal_rules(self):
         source = make_ticket(raised_by=self.customer["email"]).name
         merge_ticket(source, self.ticket)  # two emails: under N
