@@ -1,7 +1,6 @@
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from helpdesk.ai import AI_USER_EMAIL, ai_user, create_ai_user
 from helpdesk.ai.agents import SUMMARIZER, get_agents, set_summarizer_roles
 from helpdesk.ai.settings import (
     get_features,
@@ -132,22 +131,3 @@ class TestAISettings(IntegrationTestCase):
         agent.save(ignore_permissions=True)
         set_summarizer_roles()
         self.assertEqual(summarizer_roles(), ["Agent Manager"])
-
-    def test_ai_user_exists_once_with_no_password(self):
-        # install or the patch made it already
-        self.assertTrue(ai_user())
-        create_ai_user()
-        create_ai_user()
-        self.assertEqual(frappe.db.count("User", {"email": AI_USER_EMAIL}), 1)
-        user = frappe.get_doc("User", ai_user())
-        self.assertEqual(user.full_name, "Helpdesk AI")
-        self.assertEqual(user.user_type, "System User")
-        self.assertIn("System Manager", frappe.get_roles(user.name))
-        auth = frappe.qb.Table("__Auth")
-        password = (
-            frappe.qb.from_(auth)
-            .select(auth.password)
-            .where((auth.doctype == "User") & (auth.name == user.name))
-            .run()
-        )
-        self.assertFalse(password)

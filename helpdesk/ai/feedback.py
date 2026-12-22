@@ -6,7 +6,6 @@ from frappe.flow.api.api import FEEDBACK_COMMENT_LIMIT
 from frappe.query_builder.functions import Count
 from frappe.utils import add_days, now_datetime
 
-from helpdesk.ai import ai_user
 from helpdesk.ai.agents import RETENTION_DAYS, SUMMARIZER
 from helpdesk.ai.summary import SUMMARY, check_access
 
@@ -16,8 +15,8 @@ REASONS_PREFIX = "Reasons: "
 
 @frappe.whitelist(methods=["POST"])
 def rate(ticket: str, run: str, rating: str) -> None:
-    """The first rating locks it. Flow's submit_feedback refuses agents, since the
-    Helpdesk AI user owns the run, and it would also write agent memory."""
+    """The first rating locks it. Flow's submit_feedback refuses agents, since
+    Administrator owns the run, and it would also write agent memory."""
     if rating not in ("Up", "Down"):
         frappe.throw(_("Rating must be Up or Down."))
     current = locked_run(ticket, run)
@@ -83,8 +82,8 @@ def get_stats() -> dict:
         .join(session)
         .on(run.session == session.name)
         .where(session.agent == SUMMARIZER)
-        # the Helpdesk AI user owns ticket runs; evals and chats run as others
-        .where(session.owner == ai_user())
+        # Administrator owns ticket runs; its own Summarizer chats count too
+        .where(session.owner == "Administrator")
         .where(run.status == "Completed")
         .where(run.creation >= add_days(now_datetime(), -RETENTION_DAYS))
     )

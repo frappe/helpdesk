@@ -1909,12 +1909,10 @@ def ticket_text_entry(
 
 
 def make_flow_run(agent: str, rating: str = "", comment: str | None = None) -> str:
-    """A Completed Flow Run of `agent` in a new chat owned by the Helpdesk AI user,
+    """A Completed Flow Run of `agent` in a new chat owned by Administrator,
     as a summary job leaves it. The agent needs a model."""
-    from helpdesk.ai import ai_user
-
     user = frappe.session.user
-    frappe.set_user(ai_user())
+    frappe.set_user("Administrator")
     try:
         session = frappe.get_doc(doctype="Flow Session", agent=agent).insert(
             ignore_permissions=True

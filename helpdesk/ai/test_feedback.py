@@ -2,7 +2,6 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, now_datetime
 
-from helpdesk.ai import create_ai_user
 from helpdesk.ai.agents import SUMMARIZER, get_agents
 from helpdesk.ai.feedback import add_reason, get_stats, rate
 from helpdesk.ai.summary import SUMMARY, get_summary
@@ -21,7 +20,6 @@ from helpdesk.test_utils import (
 class TestSummaryFeedback(IntegrationTestCase):
     def setUp(self):
         frappe.set_user("Administrator")
-        create_ai_user()
         if not frappe.db.exists("Flow Agent", SUMMARIZER):
             get_agents()[0].sync()
         frappe.db.set_value(

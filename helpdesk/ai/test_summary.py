@@ -8,7 +8,6 @@ from frappe.flow.tests.test_fake_daemon import FakeDaemon
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, now_datetime
 
-from helpdesk.ai import ai_user, create_ai_user
 from helpdesk.ai.agents import SUMMARIZER, get_agents
 from helpdesk.ai.summary import (
     EVENT,
@@ -52,7 +51,6 @@ class TestTicketSummary(IntegrationTestCase):
         )
         self.enqueue = self.enterContext(patch("helpdesk.ai.summary.frappe.enqueue"))
         self.published = self.enterContext(patch("helpdesk.ai.summary.publish_event"))
-        create_ai_user()
         model = make_flow_model()
         # migrate syncs it; a full save here races other runs on the same site
         if not frappe.db.exists("Flow Agent", SUMMARIZER):
@@ -176,11 +174,11 @@ class TestTicketSummary(IntegrationTestCase):
         self.assertEqual(frappe.get_list(SUMMARY, pluck="name"), [self.ticket])
         self.assertFalse(frappe.has_permission(SUMMARY, "write", self.ticket))
 
-    def test_the_run_belongs_to_the_helpdesk_ai_user(self):
+    def test_the_run_belongs_to_administrator(self):
         run = self.start_run()
         session = frappe.db.get_value("Flow Run", run, "session")
         self.assertEqual(
-            frappe.db.get_value("Flow Session", session, "owner"), ai_user()
+            frappe.db.get_value("Flow Session", session, "owner"), "Administrator"
         )
         self.assertEqual(self.jobs(), 1)
 

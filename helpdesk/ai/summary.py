@@ -7,7 +7,6 @@ from frappe import _
 from frappe.flow.lib.session import ENDED
 from frappe.utils import add_to_date, get_datetime, now_datetime
 
-from helpdesk.ai import ai_user
 from helpdesk.ai.agents import SUMMARIZER, get_agents
 from helpdesk.ai.ticket_text import restore, ticket_as_text
 from helpdesk.utils import get_doc_room, is_agent, publish_event
@@ -102,7 +101,7 @@ def email_count(ticket: str) -> int:
 
 
 def start(ticket: str) -> bool:
-    """Queue a run as the Helpdesk AI user; True when queued. Checks the feature,
+    """Queue a run as Administrator; True when queued. Checks the feature,
     not the caller: triggers call it from any user's request."""
     if not is_enabled():
         return False
@@ -130,7 +129,7 @@ def start(ticket: str) -> bool:
 
 
 def run_summary(ticket: str) -> None:
-    """Job. A fixed user owns every run, so no customer or agent owns a Flow
+    """Job. Administrator owns every run, so no customer or agent owns a Flow
     Session that holds the ticket's internal comments."""
     if not frappe.db.exists(SUMMARY, ticket):
         return
@@ -138,10 +137,7 @@ def run_summary(ticket: str) -> None:
     if row.state != "Generating" or row.pending_run:
         return
     try:
-        user = ai_user()
-        if not user:
-            frappe.throw(_("The Helpdesk AI user is missing. Run a migrate to add it."))
-        frappe.set_user(user)  # nosemgrep: frappe-setuser
+        frappe.set_user("Administrator")  # nosemgrep: frappe-setuser
         context = {
             "emails_read": email_count(ticket),
             "last_email_read": frappe.db.get_value(
@@ -170,7 +166,7 @@ def run_summary(ticket: str) -> None:
 
 
 def on_complete(run) -> None:
-    """Flow calls this as the Helpdesk AI user once the run ends."""
+    """Flow calls this as Administrator, the session owner, once the run ends."""
     context = frappe.cache.get_value(context_key(run.name))
     frappe.cache.delete_value(context_key(run.name))
     ticket = frappe.db.get_value(SUMMARY, {"pending_run": run.name}, "name")
