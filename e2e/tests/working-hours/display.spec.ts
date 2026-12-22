@@ -232,11 +232,9 @@ test("Coverage on a phone opens at the hour of the earliest shift", async ({ pag
 async function expectDeleteMessage(page: Page, dialog: Locator, record: string, message: string) {
   await dialog.getByRole("button", { name: new RegExp(record) }).click();
   await dialog.getByRole("button", { name: "Options" }).click();
-  await page.getByRole("menuitem", { name: "Delete" }).click();
-  const confirm = page.getByRole("dialog", { name: "Cannot delete" });
-  await expect(confirm).toContainText(message);
-  await confirm.getByRole("button", { name: "OK" }).click();
-  await expect(confirm).toBeHidden();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Confirm Delete" }).click();
+  await expect(page.getByText(message)).toBeVisible();
   // the back button carries the record's name
   await dialog.getByRole("button", { name: record, exact: true }).click();
   await expect(dialog.getByRole("button", { name: "New", exact: true })).toBeVisible();
