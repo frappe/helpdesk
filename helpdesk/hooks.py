@@ -206,7 +206,10 @@ doc_events = {
         "after_insert": "helpdesk.integrations.whatsapp.incoming.after_status_log",
     },
     "HD Ticket": {
-        "on_trash": "helpdesk.integrations.whatsapp.incoming.delete_thread",
+        "on_trash": [
+            "helpdesk.integrations.whatsapp.incoming.delete_thread",
+            "helpdesk.helpdesk.doctype.hd_ticket_summary.hd_ticket_summary.delete_with_ticket",
+        ],
     },
     "Communication": {
         "before_insert": "helpdesk.extends.communication.before_insert",
@@ -233,6 +236,7 @@ permission_query_conditions = {
     "HD Saved Reply": "helpdesk.helpdesk.doctype.hd_saved_reply.hd_saved_reply.permission_query",
     "HD Customer": "helpdesk.helpdesk.doctype.hd_customer.hd_customer.permission_query",
     "WA Message": "helpdesk.integrations.whatsapp.permissions.permission_query",
+    "HD Ticket Summary": "helpdesk.helpdesk.doctype.hd_ticket_summary.hd_ticket_summary.permission_query",
 }
 
 
@@ -245,6 +249,7 @@ has_permission = {
     "HD Customer": "helpdesk.helpdesk.doctype.hd_customer.hd_customer.has_permission",
     "Comment": "helpdesk.extends.comment.has_permission",
     "WA Message": "helpdesk.integrations.whatsapp.permissions.has_permission",
+    "HD Ticket Summary": "helpdesk.helpdesk.doctype.hd_ticket_summary.hd_ticket_summary.has_permission",
 }
 
 override_whitelisted_methods = {

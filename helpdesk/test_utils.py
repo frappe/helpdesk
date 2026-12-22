@@ -1877,6 +1877,21 @@ def make_flow_model(title: str = "Helpdesk Test Model") -> str:
     )
 
 
+def flow_answer(output: str, reason: str = "done"):
+    """A FakeDaemon `answer`: one turn whose reply is `output`; reason "error" fails the run."""
+    from frappe.flow.tests.test_fake_daemon import row, text
+
+    def answer(seq, run_id, message):
+        return [
+            row(seq, "run_started", run_id=run_id),
+            row(seq + 1, "user_message", content=message),
+            row(seq + 2, "assistant_message", content=text(output)),
+            row(seq + 3, "run_ended", reason=reason),
+        ]
+
+    return answer
+
+
 def ticket_text_entry(
     kind: str = "customer_email",
     html: str = "Hello",

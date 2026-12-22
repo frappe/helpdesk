@@ -1,0 +1,105 @@
+{
+ "actions": [],
+ "autoname": "field:ticket",
+ "creation": "2026-12-22 16:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "ticket",
+  "state",
+  "summary",
+  "generated_on",
+  "column_break_run",
+  "emails_read",
+  "last_email_read",
+  "run",
+  "pending_run"
+ ],
+ "fields": [
+  {
+   "fieldname": "ticket",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Ticket",
+   "options": "HD Ticket",
+   "reqd": 1,
+   "set_only_once": 1,
+   "unique": 1
+  },
+  {
+   "default": "Ready",
+   "fieldname": "state",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "State",
+   "options": "Ready\nGenerating\nFailed",
+   "reqd": 1
+  },
+  {
+   "fieldname": "summary",
+   "fieldtype": "Markdown Editor",
+   "label": "Summary"
+  },
+  {
+   "fieldname": "generated_on",
+   "fieldtype": "Datetime",
+   "label": "Generated On"
+  },
+  {
+   "fieldname": "column_break_run",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Email count when the run of this summary started",
+   "fieldname": "emails_read",
+   "fieldtype": "Int",
+   "label": "Emails Read",
+   "non_negative": 1
+  },
+  {
+   "description": "Communication name, not a Link: a Link would block deleting the email",
+   "fieldname": "last_email_read",
+   "fieldtype": "Data",
+   "label": "Last Email Read"
+  },
+  {
+   "description": "Flow Run of the summary on screen. Data, since Log Settings deletes old runs",
+   "fieldname": "run",
+   "fieldtype": "Data",
+   "label": "Run"
+  },
+  {
+   "fieldname": "pending_run",
+   "fieldtype": "Data",
+   "label": "Pending Run"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-22 16:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Helpdesk",
+ "name": "HD Ticket Summary",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Agent Manager"
+  },
+  {
+   "read": 1,
+   "role": "Agent"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}
