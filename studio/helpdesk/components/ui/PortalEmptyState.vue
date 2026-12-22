@@ -1,31 +1,20 @@
 <template>
-  <div
-    class="flex flex-col items-center justify-center gap-4 py-16 text-center"
-  >
-    <div
-      class="flex size-[58px] items-center justify-center rounded-full bg-surface-gray-1"
-    >
-      <component :is="glyph" class="size-6 text-ink-gray-6" />
-    </div>
-    <div class="flex flex-col items-center gap-1">
-      <div class="text-base font-medium text-ink-gray-6">{{ title }}</div>
-      <div v-if="description" class="max-w-60 text-p-sm text-ink-gray-5">
-        {{ description }}
-      </div>
-    </div>
+  <div class="relative min-h-60">
+    <EmptyState :icon="glyph" :title="title" :description="description" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from "vue";
 import LucideBuilding2 from "~icons/lucide/building-2";
-import LucideInbox from "~icons/lucide/inbox";
+import LucideTicket from "~icons/lucide/ticket";
 import PortalArticleIcon from "@helpdesk/shared/ArticleIcon.vue";
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 
 const GLYPHS = {
   organization: LucideBuilding2,
   article: PortalArticleIcon,
-  ticket: LucideInbox,
+  ticket: LucideTicket,
 };
 
 const props = withDefaults(

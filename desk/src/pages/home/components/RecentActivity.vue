@@ -57,7 +57,6 @@
         :title="__('No recent activity')"
         :description="__('Tickets you act on will show up here')"
         variant="overlay"
-        text="md"
       />
       <div
         v-if="!showSkeleton && activities.length > 0"
@@ -72,7 +71,7 @@
 </template>
 
 <script setup lang="ts">
-import EmptyState from "@/components/EmptyState.vue";
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import { __ } from "@/translation";
 import { createResource, Tooltip } from "frappe-ui";
 import { computed, onMounted, ref, type PropType } from "vue";
