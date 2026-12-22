@@ -2,7 +2,7 @@ import { globalStore } from "@/stores/globalStore";
 import { __ } from "@/translation";
 import { getErrorMessage } from "@helpdesk/shared/utils";
 import { call, createResource, toast } from "frappe-ui";
-import { computed, onScopeDispose, reactive, ref } from "vue";
+import { computed, nextTick, onScopeDispose, reactive, ref } from "vue";
 
 const API = "helpdesk.ai.summary";
 const EVENT = "helpdesk:ticket-summary";
@@ -27,6 +27,16 @@ interface SummaryData {
 
 // the timeline tabs that show the card
 export const SUMMARY_TABS = ["activity", "email"];
+
+/** Ctrl+K gives focus back to its opener once it closes, and a focused tab trigger
+ * selects its tab again; holding focus on Activity keeps the switch. */
+export async function keepActivityTab() {
+  await nextTick();
+  if (!document.activeElement?.closest('[role="dialog"]')) return;
+  document
+    .querySelector<HTMLElement>('[role="tab"][id$="-trigger-activity"]')
+    ?.focus();
+}
 
 export type TicketSummary = ReturnType<typeof createStore>;
 
@@ -96,7 +106,9 @@ function createStore(ticket: string) {
     try {
       resource.setData(await call(`${API}.summarize`, { ticket }));
     } catch (error) {
-      toast.error(getErrorMessage(error, false, __("Could not start a summary")));
+      toast.error(
+        getErrorMessage(error, false, __("Could not start a summary"))
+      );
     }
   }
 

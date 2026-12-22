@@ -344,15 +344,19 @@ const staleHint = computed(() => {
     : "";
 });
 
-// counted from the end: "new since" counts emails, not dates. Merged-in emails
-// keep their old dates, so a merge shows no line.
+// Anchored on the last email the run read: the feed also lists automated
+// messages, which the server does not count. A merge shows no line.
 const notInSummaryKey = computed(() => {
   if (summaryItem.value !== "summary" || summary.row?.state === "Generating")
     return null;
   if (!summary.text || !summary.newEmails || summary.mergedFrom.length)
     return null;
   const emails = feedEmails.value;
-  return emails[emails.length - summary.newEmails]?.key ?? null;
+  const last = summary.row?.last_email_read;
+  if (!last) return emails[0]?.key ?? null;
+  const read = emails.findIndex((e) => e.key === `email:${last}`);
+  // not loaded yet, or deleted: no line beats a wrong one
+  return read < 0 ? null : emails[read + 1]?.key ?? null;
 });
 
 function versionChanges(activity: VersionActivity) {

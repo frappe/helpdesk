@@ -83,7 +83,7 @@
       <Button
         variant="ghost"
         icon="lucide-thumbs-up"
-        :class="rating === 'Up' && '!bg-surface-gray-3 !text-ink-gray-8'"
+        :class="thumbClass('Up')"
         :aria-label="__('Good summary')"
         :aria-pressed="rating === 'Up'"
         :aria-disabled="Boolean(rating)"
@@ -95,7 +95,7 @@
             ref="down"
             variant="ghost"
             icon="lucide-thumbs-down"
-            :class="rating === 'Down' && '!bg-surface-gray-3 !text-ink-gray-8'"
+            :class="thumbClass('Down')"
             :aria-label="__('Bad summary')"
             :aria-pressed="rating === 'Down'"
             :aria-expanded="asking"
@@ -262,6 +262,14 @@ const ratingNote = computed(() => {
   return rating.value ? __("Feedback already given") : "";
 });
 
+// aria-disabled keeps the Button's normal look, so a locked thumb copies its disabled one
+function thumbClass(value: "Up" | "Down") {
+  if (!rating.value) return "";
+  return rating.value === value
+    ? "!bg-surface-gray-3 !text-ink-gray-8 !cursor-default"
+    : "!text-ink-gray-4 !cursor-default hover:!bg-transparent active:!bg-transparent";
+}
+
 async function rate(value: "Up" | "Down") {
   const run = summary.row?.run;
   if (!run || rating.value) return;
@@ -311,9 +319,46 @@ async function sendReason() {
 
 const state = computed(() => summary.row?.state);
 const generating = computed(() => state.value === "Generating");
-// model output quotes ticket text, so it is sanitized like an email
+// The model reads internal comments, and an injected image or style URL would send
+// them out on page load. Only text tags are kept; a link needs a click.
+const SAFE_HTML = {
+  ALLOWED_TAGS: [
+    "p",
+    "br",
+    "strong",
+    "b",
+    "em",
+    "i",
+    "del",
+    "s",
+    "ul",
+    "ol",
+    "li",
+    "a",
+    "code",
+    "pre",
+    "blockquote",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "hr",
+    "table",
+    "thead",
+    "tbody",
+    "tr",
+    "th",
+    "td",
+  ],
+  ALLOWED_ATTR: ["href", "title", "start"],
+};
 const html = computed(() =>
-  DOMPurify.sanitize(marked.parse(summary.text, { async: false }) as string)
+  DOMPurify.sanitize(
+    marked.parse(summary.text, { async: false }) as string,
+    SAFE_HTML
+  )
 );
 const hasMore = computed(
   () => marked.lexer(summary.text).filter((t) => t.type !== "space").length > 1

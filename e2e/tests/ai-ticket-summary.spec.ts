@@ -53,12 +53,14 @@ async function ticketWithEmails(customer: Api, count: number) {
   return ticket;
 }
 
-const emails = (api: Api, ticket: string) =>
-  api.list("Communication", {
-    fields: ["name"],
-    filters: { reference_doctype: "HD Ticket", reference_name: ticket },
-    order_by: "creation asc",
-  });
+// oldest first; api.list takes no order
+const emails = async (api: Api, ticket: string) =>
+  (
+    await api.list<{ name: string; creation: string }>("Communication", {
+      fields: ["name", "creation"],
+      filters: { reference_doctype: "HD Ticket", reference_name: ticket },
+    })
+  ).sort((a, b) => a.creation.localeCompare(b.creation));
 
 const card = (page: Page) => page.getByTestId("ticket-summary").locator("visible=true");
 
@@ -124,13 +126,24 @@ test("an out of date summary says why and marks the first email it missed", asyn
   apiAs,
 }) => {
   const ticket = await ticketWithEmails(await apiAs("customer"), 3);
-  const [, second] = await emails(api, ticket.name);
+  const [first, second] = await emails(api, ticket.name);
+  // a Notification rule's email: in the feed, but not counted as a message
+  await api.insert("Communication", {
+    communication_type: "Automated Message",
+    communication_medium: "Email",
+    sent_or_received: "Sent",
+    subject: "We got your ticket",
+    content: "<p>We got your ticket</p>",
+    reference_doctype: "HD Ticket",
+    reference_name: ticket.name,
+  });
   await withSummaries(api, async () => {
     await api.insert(SUMMARY, {
       ticket: ticket.name,
       state: "Ready",
       summary: "Cora asked for a refund.",
       emails_read: 1,
+      last_email_read: first.name,
       generated_on: "2026-01-01 10:00:00",
     });
     await openTicket(page, ticket.name);
@@ -146,6 +159,26 @@ test("an out of date summary says why and marks the first email it missed", asyn
         .getByRole("separator", { name: "Messages below are not in the summary" })
     ).toBeVisible();
     await expect(page.getByRole("separator", { name: /not in the summary/ })).toHaveCount(1);
+  });
+});
+
+test("a summary never loads an image from its text", async ({ page, api, apiAs }) => {
+  const ticket = await ticketWithEmails(await apiAs("customer"), 3);
+  const leak = "http://127.0.0.1:5999/leak.png?d=internal-note";
+  const requests: string[] = [];
+  page.on("request", (r) => r.url().startsWith("http://127.0.0.1:5999") && requests.push(r.url()));
+  await withSummaries(api, async () => {
+    await api.insert(SUMMARY, {
+      ticket: ticket.name,
+      state: "Ready",
+      summary: `Cora waits for a refund. ![x](${leak}) <img src="${leak}">`,
+      emails_read: 3,
+      generated_on: "2026-01-01 10:00:00",
+    });
+    await openTicket(page, ticket.name);
+    await expect(card(page).getByText("Cora waits for a refund")).toBeVisible();
+    await expect(card(page).locator("img")).toHaveCount(0);
+    expect(requests).toEqual([]);
   });
 });
 
@@ -248,6 +281,16 @@ test("Generate summary from the Comments tab opens Activity and shows the card",
     await expect(page.getByRole("tab", { name: "Activity" })).toHaveAttribute("aria-selected", "true");
     await expect(card(page).getByText("Reading 1 message…")).toBeVisible();
     expect(calls).toEqual([ticket.name]);
+
+    // Ctrl+K gives focus back to the Comments tab on close; Activity must stay
+    await page.getByRole("tab", { name: "Comments" }).click();
+    await page.keyboard.press("Control+k");
+    await page.getByRole("textbox", { name: /Search commands/ }).fill("summary");
+    await page.getByRole("option", { name: /Generate summary/ }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Activity" })).toHaveAttribute("aria-selected", "true");
+    await expect(card(page).getByText("Reading 1 message…")).toBeVisible();
+    expect(calls).toEqual([ticket.name, ticket.name]);
   });
 });
 
@@ -334,6 +377,13 @@ test("👍 is one click and locks the rating for everyone", async ({ page, api, 
     await expect(summary.getByRole("button", { name: "Good summary" })).toBeFocused();
     await expect(summary.getByRole("button", { name: "Good summary" })).toBeDisabled();
     await expect(summary.getByRole("button", { name: "Bad summary" })).toBeDisabled();
+    // the thumb not picked looks locked too: dimmed, no hand cursor
+    const up = summary.getByRole("button", { name: "Good summary" });
+    const down = summary.getByRole("button", { name: "Bad summary" });
+    await expect(down).toHaveCSS("cursor", "default");
+    expect(await down.evaluate((el) => getComputedStyle(el).color)).not.toBe(
+      await up.evaluate((el) => getComputedStyle(el).color)
+    );
     await expect.poll(() => feedback(api, run)).toEqual(["Up", null]);
 
     // another agent, or a later visit, finds it locked

@@ -88,7 +88,11 @@ import {
 } from "vue";
 import LucideChartNoAxesColumn from "~icons/lucide/chart-no-axes-column";
 import TicketTimeline from "./timeline/TicketTimeline.vue";
-import { SUMMARY_TABS, useTicketSummary } from "./timeline/ticketSummary";
+import {
+  keepActivityTab,
+  SUMMARY_TABS,
+  useTicketSummary,
+} from "./timeline/ticketSummary";
 
 const ticket = inject(TicketSymbol)!;
 
@@ -183,6 +187,10 @@ const { activeTab, changeTabTo } = useActiveTabManager(tabs);
 const summary = useTicketSummary(String(ticket.value.name));
 watch(
   () => summary.shown,
-  () => SUMMARY_TABS.includes(activeTab.value) || changeTabTo("activity")
+  () => {
+    if (SUMMARY_TABS.includes(activeTab.value)) return;
+    changeTabTo("activity");
+    keepActivityTab();
+  }
 );
 </script>

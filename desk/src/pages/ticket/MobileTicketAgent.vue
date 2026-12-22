@@ -304,6 +304,7 @@ import { useTicketWhatsApp } from "@/components/whatsapp/useTicketWhatsApp";
 import WhatsAppConversation from "@/components/whatsapp/WhatsAppConversation.vue";
 import TicketTimeline from "@/components/ticket-agent/timeline/TicketTimeline.vue";
 import {
+  keepActivityTab,
   SUMMARY_TABS,
   summaryAction,
   type TicketSummary,
@@ -595,10 +596,11 @@ onScopeDispose(() => summaryScope.stop());
 watch(
   () => summary.value?.shown ?? 0,
   // a new ticket's store starts at 0, which is no click
-  (shown, old) =>
-    shown > old &&
-    !SUMMARY_TABS.includes(activeTab.value) &&
-    changeTabTo("activity")
+  (shown, old) => {
+    if (shown <= old || SUMMARY_TABS.includes(activeTab.value)) return;
+    changeTabTo("activity");
+    keepActivityTab();
+  }
 );
 
 onMounted(() => {
