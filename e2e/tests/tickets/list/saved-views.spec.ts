@@ -62,6 +62,24 @@ test("changing a view's filters and saving them sticks when it is reopened", asy
   await expect(list.row(first.subject)).toHaveCount(0);
 });
 
+test("leaving a view through the sidebar's Tickets link puts List back in the breadcrumb", async ({
+  page,
+  api,
+}) => {
+  const label = `E2E view ${uid()}`;
+  const list = new TicketList(page);
+  await list.goto();
+  // filtering the plain list saves a default view, which is what used to keep the old label
+  await list.searchSubject(label);
+  await list.createView(api, label);
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("button", { name: label })).toBeVisible();
+
+  await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Tickets", exact: true }).click();
+  await expect(page).not.toHaveURL(/view=/);
+  await expect(header.getByRole("button", { name: "List", exact: true })).toBeVisible();
+});
+
 test("a view can be duplicated and renamed", async ({ page, api }) => {
   const label = `E2E view ${uid()}`;
   const list = new TicketList(page);
