@@ -20,6 +20,7 @@ from helpdesk.api.customer import (
     update_member_role,
     update_organization_image,
 )
+from helpdesk.helpdesk.doctype.hd_ticket.api import get_one
 from helpdesk.test_utils import (
     create_agent,
     create_contact,
@@ -114,8 +115,10 @@ class TestOrganizationMembers(IntegrationTestCase):
         frappe.clear_cache(doctype="HD Customer")
         self.addCleanup(frappe.clear_cache, doctype="HD Customer")
         self.addCleanup(setter.delete)
+        ticket = make_ticket(raised_by=self.member["user"], customer=self.customer.name)
         with self.set_user(self.member["user"]):
             organization = get_organization(self.customer.name)
+            ticket = get_one(ticket.name)
             card = next(
                 row
                 for row in get_portal_account()["organizations"]
@@ -123,6 +126,7 @@ class TestOrganizationMembers(IntegrationTestCase):
             )
         self.assertEqual(organization["customer_name"], "named.test")
         self.assertEqual(card["customer_name"], "named.test")
+        self.assertEqual(ticket["customer_name"], "named.test")
 
     def test_a_manager_can_switch_a_member_to_manager(self) -> None:
         with self.set_user(self.manager["user"]):

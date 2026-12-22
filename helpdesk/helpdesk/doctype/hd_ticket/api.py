@@ -134,6 +134,12 @@ def get_one(name: str):
         ),
         "contact": contact,
         # `customer` is already readable here; customers can't read HD Customer
+        "customer_name": ticket.get("customer")
+        and frappe.db.get_value(
+            "HD Customer",
+            ticket.customer,
+            frappe.get_meta("HD Customer").get_title_field(),
+        ),
         "customer_image": ticket.get("customer")
         and frappe.db.get_value("HD Customer", ticket.customer, "image"),
         "outside_hours_banner": outside_hours_banner,
