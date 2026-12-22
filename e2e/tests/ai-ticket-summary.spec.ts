@@ -774,5 +774,43 @@ for (const [device, viewport] of [
       await page.waitForTimeout(500);
       expect(sent.calls).toBe(before + 2);
     });
+
+    test("a lost run sends no reload once the ticket page closes", async ({ page, apiAs }) => {
+      const sent = await lostRun(page, generating(300), FAILED);
+      await openReading(page, await apiAs("customer"));
+      const before = sent.calls;
+
+      // an in-app link, so the store is dropped and not the whole page
+      await page.getByRole("link", { name: "Tickets", exact: true }).first().click();
+      await expect(page).toHaveURL(/\/helpdesk\/tickets\/?(\?.*)?$/);
+      await expect(card(page)).toHaveCount(0);
+      await page.clock.fastForward("30:00");
+      await page.waitForTimeout(500);
+      expect(sent.calls).toBe(before);
+    });
+
+    test("a run that ends before the server calls it stuck sends no extra reload", async ({
+      page,
+      apiAs,
+    }) => {
+      const ready = {
+        state: "Ready",
+        summary: "Cora asked for a refund of the double charge.",
+        emails_read: 3,
+        generated_on: "2026-01-01 10:00:00",
+      };
+      const sent = await lostRun(page, generating(300), ready);
+      await openReading(page, await apiAs("customer"));
+      const before = sent.calls;
+
+      await page.clock.fastForward("02:00");
+      const ticket = page.url().split("/tickets/")[1].split(/[?#]/)[0];
+      await fireSummaryEvent(page, ticket);
+      await expect(card(page).getByText("Cora asked for a refund")).toBeVisible();
+      expect(sent.calls).toBe(before + 1);
+      await page.clock.fastForward("30:00");
+      await page.waitForTimeout(500);
+      expect(sent.calls).toBe(before + 1);
+    });
   });
 }
