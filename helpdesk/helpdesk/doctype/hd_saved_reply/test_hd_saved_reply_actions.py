@@ -5,13 +5,8 @@ import json
 
 import frappe
 from frappe.cache_manager import clear_doctype_map
-<<<<<<< HEAD
 from frappe.tests.utils import FrappeTestCase
-=======
-from frappe.tests import IntegrationTestCase
-from frappe.utils import get_user_by_email
 from jinja2 import UndefinedError
->>>>>>> 1668998 (fix(saved-replies): render a saved reply with the ticket's fields only)
 
 from helpdesk.api.saved_replies import (
     apply_saved_reply_actions,
@@ -146,7 +141,7 @@ class TestHDSavedReplyActions(FrappeTestCase):
         query = make_saved_reply_with_actions("Database Read", [])
         query.db_set("message", "{{ frappe.db.get_all('User', pluck='name') }}")
 
-        frappe.set_user(get_user_by_email(AGENT))
+        frappe.set_user(AGENT)
         rendered = get_rendered_saved_reply(
             ticket_id=ticket.name, saved_reply_id=fields.name
         )
