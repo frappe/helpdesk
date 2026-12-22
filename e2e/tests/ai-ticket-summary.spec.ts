@@ -400,6 +400,38 @@ test("👍 is one click and locks the rating for everyone", async ({ page, api, 
   });
 });
 
+test("a summary whose run is gone shows no 👍/👎", async ({ page, api, apiAs }) => {
+  const ticket = (await ticketWithEmails(await apiAs("customer"), 3)).name as string;
+  await withSummaries(api, async () => {
+    // a run Flow deleted with its idle chat
+    await seedReady(api, ticket, `gone-run-${uid()}`);
+    // a page read before the run went still offers the thumbs once
+    await page.route(
+      "**/api/method/helpdesk.ai.summary.get_summary",
+      async (route) => {
+        const response = await route.fetch();
+        const json = await response.json();
+        json.message.summary.can_rate = true;
+        await route.fulfill({ response, json });
+      },
+      { times: 1 }
+    );
+    await openTicket(page, ticket);
+    const up = card(page).getByRole("button", { name: "Good summary" });
+    const refused = page.waitForResponse((r) => r.url().includes(`${FEEDBACK}.rate`));
+    await up.click();
+    // the message itself is checked in helpdesk/ai/test_feedback.py
+    expect((await refused).ok()).toBe(false);
+    await expect(up).toHaveCount(0);
+
+    await openTicket(page, ticket);
+    await expect(card(page).getByText("Cora asked for a refund")).toBeVisible();
+    await expect(card(page).getByRole("button", { name: "Copy summary" })).toBeVisible();
+    for (const name of ["Good summary", "Bad summary"])
+      await expect(card(page).getByRole("button", { name })).toHaveCount(0);
+  });
+});
+
 test("👎 saves on click, then takes reasons and a note once", async ({ page, api, apiAs }) => {
   const { ticket, run } = await ratedTicket(api, await apiAs("customer"));
   await withSummaries(api, async () => {

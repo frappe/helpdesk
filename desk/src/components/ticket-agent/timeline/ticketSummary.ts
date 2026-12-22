@@ -15,6 +15,8 @@ export interface SummaryRow {
   last_email_read?: string;
   run?: string;
   rating?: "Up" | "Down" | null;
+  // false once Flow deleted the run with its idle session
+  can_rate?: boolean;
 }
 
 interface SummaryData {

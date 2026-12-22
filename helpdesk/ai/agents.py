@@ -3,6 +3,8 @@ from frappe.flow.lib.agent import Agent
 
 SUMMARIZER = "helpdesk/Summarizer"
 SUMMARIZER_ROLES = ("Agent", "Agent Manager")
+# Flow deletes runs with their idle session after this; the Feedback tab shows as long
+RETENTION_DAYS = 7
 
 # Changing this prompt means a new eval run (helpdesk/ai/eval/) before the commit.
 SUMMARIZER_PROMPT = """You summarize a Helpdesk ticket for a support agent who has not read it.
@@ -35,8 +37,7 @@ def get_agents() -> list[Agent]:
             name="Summarizer",
             description="Writes the ticket summary at the end of a ticket's timeline.",
             instructions=SUMMARIZER_PROMPT,
-            # the Feedback tab's longest period; a shorter one empties it early
-            session_retention_days=90,
+            session_retention_days=RETENTION_DAYS,
         )
     ]
 

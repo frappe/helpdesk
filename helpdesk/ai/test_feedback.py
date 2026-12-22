@@ -1,5 +1,6 @@
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils import add_days, now_datetime
 
 from helpdesk.ai import create_ai_user
 from helpdesk.ai.agents import SUMMARIZER, get_agents
@@ -91,8 +92,10 @@ class TestSummaryFeedback(IntegrationTestCase):
             rate(self.ticket, self.run, "None")
 
     def test_a_deleted_run_is_not_rated(self):
-        frappe.db.delete("Flow Run", self.run)
         frappe.set_user(self.agent)
+        self.assertTrue(get_summary(self.ticket)["summary"]["can_rate"])
+        frappe.db.delete("Flow Run", self.run)
+        self.assertFalse(get_summary(self.ticket)["summary"]["can_rate"])
         with self.assertRaisesRegex(frappe.ValidationError, "no longer be rated"):
             rate(self.ticket, self.run, "Up")
 
@@ -111,12 +114,12 @@ class TestSummaryFeedback(IntegrationTestCase):
         self.assertEqual(self.feedback(), ("", None))
 
     def test_stats_count_the_summarizer_runs(self):
-        before = get_stats(30)
+        before = get_stats()
         make_flow_run(SUMMARIZER, "Up")
         make_flow_run(SUMMARIZER, "Down", "Reasons: Too long, Unclear\nA note")
         make_flow_run(SUMMARIZER, "Down", "Only a note")
         make_flow_run(SUMMARIZER, "Down")
-        after = get_stats(30)
+        after = get_stats()
         delta = {
             k: after[k] - before[k]
             for k in (
@@ -150,7 +153,13 @@ class TestSummaryFeedback(IntegrationTestCase):
     def test_stats_are_for_system_managers_only(self):
         frappe.set_user(self.agent)
         with self.assertRaises(frappe.PermissionError):
-            get_stats(30)
-        frappe.set_user("Administrator")
-        with self.assertRaisesRegex(frappe.ValidationError, "7, 30 or 90"):
-            get_stats(365)
+            get_stats()
+
+    def test_stats_count_the_last_7_days(self):
+        before = get_stats()["rated"]
+        for days in (6, 8):
+            run = make_flow_run(SUMMARIZER, "Up")
+            frappe.db.set_value(
+                "Flow Run", run, "creation", add_days(now_datetime(), -days)
+            )
+        self.assertEqual(get_stats()["rated"] - before, 1)

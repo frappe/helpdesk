@@ -166,22 +166,20 @@ test("the ticket summary settings fit the narrowest window that has Settings", a
   await shot(page, "settings-phone");
 });
 
-test("the Feedback tab counts ratings per period and Edit instructions opens Settings", async ({
+test("the Feedback tab counts the last 7 days and Edit instructions opens Settings", async ({
   page,
   api,
   apiAs,
 }) => {
   // the real endpoint, then a stub for fixed numbers on screen
-  const stats = await api.callGet("helpdesk.ai.feedback.get_stats", { days: "7" });
+  const stats = await api.callGet("helpdesk.ai.feedback.get_stats");
   expect(Object.keys(stats).sort()).toEqual(
     ["down", "down_with_reason", "no_reason", "rated", "reasons", "summaries", "up"].sort()
   );
   await expect((await apiAs("agent")).callGet("helpdesk.ai.feedback.get_stats")).rejects.toThrow();
-  const asked: string[] = [];
+  let rated = true;
   await page.route("**/api/method/helpdesk.ai.feedback.get_stats*", (route) => {
-    const days = new URL(route.request().url()).searchParams.get("days")!;
-    asked.push(days);
-    const rated = days === "30";
+    expect(new URL(route.request().url()).searchParams.has("days")).toBe(false);
     return route.fulfill({
       json: {
         message: {
@@ -201,6 +199,8 @@ test("the Feedback tab counts ratings per period and Edit instructions opens Set
   await featureRow(dialog).getByText("Ticket summary", { exact: true }).click();
   await dialog.getByRole("tab", { name: "Feedback" }).click();
   const tab = dialog.getByTestId("summary-feedback");
+  await expect(tab.getByText("Last 7 days", { exact: true })).toBeVisible();
+  await expect(tab.getByRole("combobox")).toHaveCount(0);
   for (const text of ["78%", "👍 on 50 of 64 ratings", "11 with a reason or a note", "16%", "64 of 402 summaries"])
     await expect(tab.getByText(text, { exact: true })).toBeVisible();
   await expect(tab.getByRole("listitem").filter({ hasText: "Too long" })).toContainText("6");
@@ -216,11 +216,12 @@ test("the Feedback tab counts ratings per period and Edit instructions opens Set
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
   }
 
-  await tab.getByRole("combobox", { name: "Period" }).click();
-  await page.getByRole("option", { name: "Last 7 days" }).click();
+  // the tab loads again each time it opens
+  rated = false;
+  await dialog.getByRole("tab", { name: "Settings" }).click();
+  await dialog.getByRole("tab", { name: "Feedback" }).click();
   await expect(tab.getByText("No ratings in the last 7 days.")).toBeVisible();
   await shot(page, "feedback-empty-desktop");
-  expect(asked).toEqual(["30", "7"]);
 
   await tab.getByRole("button", { name: "Edit instructions" }).click();
   await expect(dialog.getByRole("tab", { name: "Settings" })).toHaveAttribute("aria-selected", "true");

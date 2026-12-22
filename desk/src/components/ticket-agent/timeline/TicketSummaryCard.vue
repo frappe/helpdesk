@@ -80,90 +80,100 @@
       class="flex items-center gap-0.5 border-t border-outline-gray-1 pt-2"
     >
       <!-- aria-disabled, not disabled: a disabled button drops focus to the page -->
-      <Button
-        variant="ghost"
-        icon="lucide-thumbs-up"
-        :class="thumbClass('Up')"
-        :aria-label="__('Good summary')"
-        :aria-pressed="rating === 'Up'"
-        :aria-disabled="Boolean(rating)"
-        @click="rate('Up')"
-      />
-      <Popover v-model:open="asking" trigger="manual" side="top" align="start">
-        <template #trigger>
-          <Button
-            ref="down"
-            variant="ghost"
-            icon="lucide-thumbs-down"
-            :class="thumbClass('Down')"
-            :aria-label="__('Bad summary')"
-            :aria-pressed="rating === 'Down'"
-            :aria-expanded="asking"
-            :aria-disabled="Boolean(rating)"
-            @click="rate('Down')"
-          />
-        </template>
-        <template #default>
-          <form
-            ref="reasons"
-            class="flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-3 p-3"
-            :aria-label="__('What was wrong?')"
-            data-testid="summary-reasons"
-            @submit.prevent="sendReason"
-          >
-            <div class="-my-1 flex items-center justify-between gap-2">
-              <span class="text-base-medium text-ink-gray-8">
-                {{ __("What was wrong?") }}
-              </span>
-              <Button
-                variant="ghost"
-                icon="lucide-x"
-                :aria-label="__('Close')"
-                @click="asking = false"
-              />
-            </div>
-            <div class="flex flex-wrap gap-1.5">
-              <Button
-                v-for="reason in REASONS"
-                :key="reason.value"
-                :label="reason.label"
-                :variant="picked.includes(reason.value) ? 'subtle' : 'outline'"
-                :icon-left="
-                  picked.includes(reason.value) ? 'lucide-check' : undefined
-                "
-                :aria-pressed="picked.includes(reason.value)"
-                @click="toggleReason(reason.value)"
-              />
-            </div>
-            <Textarea
-              v-model="note"
-              :rows="2"
-              :maxlength="400"
-              :placeholder="__('Add a note (optional)')"
-              :aria-label="__('Note')"
+      <template v-if="summary.row?.can_rate">
+        <Button
+          variant="ghost"
+          icon="lucide-thumbs-up"
+          :class="thumbClass('Up')"
+          :aria-label="__('Good summary')"
+          :aria-pressed="rating === 'Up'"
+          :aria-disabled="Boolean(rating)"
+          @click="rate('Up')"
+        />
+        <Popover
+          v-model:open="asking"
+          trigger="manual"
+          side="top"
+          align="start"
+        >
+          <template #trigger>
+            <Button
+              ref="down"
+              variant="ghost"
+              icon="lucide-thumbs-down"
+              :class="thumbClass('Down')"
+              :aria-label="__('Bad summary')"
+              :aria-pressed="rating === 'Down'"
+              :aria-expanded="asking"
+              :aria-disabled="Boolean(rating)"
+              @click="rate('Down')"
             />
-            <p class="text-p-xs text-ink-gray-5">
-              {{
-                __(
-                  "Your admin sees this. It never changes summaries on other tickets."
-                )
-              }}
-            </p>
-            <div class="flex justify-end">
-              <Button
-                type="submit"
-                variant="solid"
-                :label="__('Submit')"
-                :loading="sending"
-                :disabled="!picked.length && !note.trim()"
+          </template>
+          <template #default>
+            <form
+              ref="reasons"
+              class="flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-3 p-3"
+              :aria-label="__('What was wrong?')"
+              data-testid="summary-reasons"
+              @submit.prevent="sendReason"
+            >
+              <div class="-my-1 flex items-center justify-between gap-2">
+                <span class="text-base-medium text-ink-gray-8">
+                  {{ __("What was wrong?") }}
+                </span>
+                <Button
+                  variant="ghost"
+                  icon="lucide-x"
+                  :aria-label="__('Close')"
+                  @click="asking = false"
+                />
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <Button
+                  v-for="reason in REASONS"
+                  :key="reason.value"
+                  :label="reason.label"
+                  :variant="
+                    picked.includes(reason.value) ? 'subtle' : 'outline'
+                  "
+                  :icon-left="
+                    picked.includes(reason.value) ? 'lucide-check' : undefined
+                  "
+                  :aria-pressed="picked.includes(reason.value)"
+                  @click="toggleReason(reason.value)"
+                />
+              </div>
+              <Textarea
+                v-model="note"
+                :rows="2"
+                :maxlength="400"
+                :placeholder="__('Add a note (optional)')"
+                :aria-label="__('Note')"
               />
-            </div>
-          </form>
-        </template>
-      </Popover>
+              <p class="text-p-xs text-ink-gray-5">
+                {{
+                  __(
+                    "Your admin sees this. It never changes summaries on other tickets."
+                  )
+                }}
+              </p>
+              <div class="flex justify-end">
+                <Button
+                  type="submit"
+                  variant="solid"
+                  :label="__('Submit')"
+                  :loading="sending"
+                  :disabled="!picked.length && !note.trim()"
+                />
+              </div>
+            </form>
+          </template>
+        </Popover>
+      </template>
       <span
         role="status"
-        class="ms-1.5 min-w-0 text-sm leading-tight text-ink-gray-5"
+        class="min-w-0 text-sm leading-tight text-ink-gray-5"
+        :class="{ 'ms-1.5': summary.row?.can_rate }"
       >
         {{ ratingNote || updated }}
       </span>

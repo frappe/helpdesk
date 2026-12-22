@@ -8,12 +8,7 @@
   </div>
   <div v-else class="flex flex-col gap-6" data-testid="summary-feedback">
     <div class="flex items-center justify-between gap-3">
-      <Select
-        v-model="days"
-        :options="periods"
-        class="w-40"
-        :aria-label="__('Period')"
-      />
+      <span class="text-sm text-ink-gray-6">{{ __("Last 7 days") }}</span>
       <Button
         :label="__('Edit instructions')"
         icon-left="lucide-pencil"
@@ -25,7 +20,7 @@
       v-if="!stats.data.rated"
       class="px-3 py-10 text-center text-p-sm text-ink-gray-5"
     >
-      {{ __("No ratings in the last {0} days.", [days]) }}
+      {{ __("No ratings in the last 7 days.") }}
     </p>
     <template v-else>
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -81,9 +76,8 @@ import {
   createResource,
   ErrorMessage,
   LoadingIndicator,
-  Select,
 } from "frappe-ui";
-import { computed, ref, watch } from "vue";
+import { computed } from "vue";
 
 type Stats = {
   summaries: number;
@@ -97,11 +91,6 @@ type Stats = {
 
 const emit = defineEmits<{ "edit-instructions": [] }>();
 
-const periods = [
-  { label: __("Last 7 days"), value: 7 },
-  { label: __("Last 30 days"), value: 30 },
-  { label: __("Last 90 days"), value: 90 },
-];
 // keys match REASONS in helpdesk/ai/feedback.py
 const REASONS = [
   { key: "Wrong facts", label: __("Wrong facts") },
@@ -110,14 +99,12 @@ const REASONS = [
   { key: "Unclear", label: __("Unclear") },
 ];
 
-const days = ref(30);
+// the Summarizer keeps its runs 7 days (RETENTION_DAYS in helpdesk/ai/agents.py)
 const stats = createResource<Stats>({
   url: "helpdesk.ai.feedback.get_stats",
   method: "GET",
-  makeParams: () => ({ days: days.value }),
   auto: true,
 });
-watch(days, () => stats.reload());
 
 const percent = (part: number, whole: number) =>
   `${whole ? Math.round((part / whole) * 100) : 0}%`;

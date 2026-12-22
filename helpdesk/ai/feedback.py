@@ -7,12 +7,11 @@ from frappe.query_builder.functions import Count
 from frappe.utils import add_days, now_datetime
 
 from helpdesk.ai import ai_user
-from helpdesk.ai.agents import SUMMARIZER
+from helpdesk.ai.agents import RETENTION_DAYS, SUMMARIZER
 from helpdesk.ai.summary import SUMMARY, check_access
 
 REASONS = ("Wrong facts", "Missed something", "Too long", "Unclear")
 REASONS_PREFIX = "Reasons: "
-PERIODS = (7, 30, 90)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -73,11 +72,10 @@ def locked_run(ticket: str, run: str) -> frappe._dict:
 
 
 @frappe.whitelist(methods=["GET"])
-def get_stats(days: int = 30) -> dict:
-    """Counts only: no single ratings, tickets or agents leave this endpoint."""
+def get_stats() -> dict:
+    """Counts of the runs Flow still keeps. Counts only: no single ratings,
+    tickets or agents leave this endpoint."""
     frappe.only_for("System Manager")
-    if days not in PERIODS:
-        frappe.throw(_("Pick 7, 30 or 90 days."))
     run = frappe.qb.DocType("Flow Run")
     session = frappe.qb.DocType("Flow Session")
     query = (
@@ -88,10 +86,10 @@ def get_stats(days: int = 30) -> dict:
         # the Helpdesk AI user owns ticket runs; evals and chats run as others
         .where(session.owner == ai_user())
         .where(run.status == "Completed")
-        .where(run.creation >= add_days(now_datetime(), -days))
+        .where(run.creation >= add_days(now_datetime(), -RETENTION_DAYS))
     )
     summaries = query.select(Count("*")).run()[0][0]
-    # reads every rated run in the period; the Summarizer keeps runs 90 days
+    # reads every rated run in the window; Flow keeps no older ones
     rated = (
         query.select(run.feedback_rating, run.feedback_comment)
         .where(run.feedback_rating.isin(("Up", "Down")))

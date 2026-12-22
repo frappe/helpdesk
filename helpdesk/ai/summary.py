@@ -62,9 +62,12 @@ def get_summary(ticket: str) -> dict:
             is_stuck(row)
         data["summary"] = {field: row.get(field) for field in ROW_FIELDS}
         # the 👍/👎 on the run on screen; a new run starts unrated
-        data["summary"]["rating"] = row.run and frappe.db.get_value(
-            "Flow Run", row.run, "feedback_rating"
+        run = row.run and frappe.db.get_value(
+            "Flow Run", row.run, "feedback_rating", as_dict=True
         )
+        data["summary"]["rating"] = run and run.feedback_rating
+        # Flow deletes a run with its idle session; its summary shows no thumbs
+        data["summary"]["can_rate"] = bool(run)
         emails_read = row.emails_read or 0
     data["new_emails"] = max(email_count(ticket) - emails_read, 0)
     return data

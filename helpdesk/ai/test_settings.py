@@ -115,7 +115,7 @@ class TestAISettings(IntegrationTestCase):
         agent = frappe.get_doc("Flow Agent", SUMMARIZER)
         self.assertTrue(agent.instructions.endswith("SITE INSTRUCTIONS"))
         self.assertIn('"Write in:"', agent.instructions)
-        self.assertEqual(agent.session_retention_days, 90)
+        self.assertEqual(agent.session_retention_days, 7)
         self.assertFalse(agent.tools)
 
     def test_roles_are_set_once(self):
