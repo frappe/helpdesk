@@ -107,11 +107,11 @@
         v-if="!teams.loading && !teams.data?.length"
         variant="badge"
         :icon="AgentIcon"
-        title="No team found"
-        :description="
-          teamsSearchQuery.length
-            ? 'Try a different search.'
-            : 'Add one to get started.'
+        :title="__('No teams found')"
+        :on-create="() => emit('update:step', 'new-team', '')"
+        documentation-link="https://docs.frappe.io/helpdesk/team"
+        :on-clear-filters="
+          teamsSearchQuery ? () => (teamsSearchQuery = '') : undefined
         "
       />
     </template>
@@ -129,9 +129,9 @@
 
 <script setup lang="ts">
 import AgentIcon from "@/components/icons/AgentIcon.vue";
-import EmptyState from "@/components/EmptyState.vue";
 import EditIcon from "@/components/icons/EditIcon.vue";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import { __ } from "@/translation";
 import { TeamListResourceSymbol } from "@/types";
 import { ConfirmDelete } from "@/utils";

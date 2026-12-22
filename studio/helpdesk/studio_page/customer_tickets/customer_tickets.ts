@@ -151,10 +151,24 @@ export default function setup(context) {
 
   const emptyState = computed(() => ({
     title: __('No tickets found'),
-    description: view.filters.conditions.value.length
-      ? __('No tickets match the applied filters. Try adjusting or clearing them.')
-      : __('Tickets you raise will show up here.'),
+    description: __('Tickets you raise will show up here.'),
+    actions: pageActionLabel.value
+      ? [{ label: pageActionLabel.value, iconLeft: 'lucide-plus', onClick: raiseTicket }]
+      : [],
+    onClearFilters: view.filters.conditions.value.length ? clearFilters : undefined,
   }))
+
+  const pageActionLabel = computed(() =>
+    session.canCreateTicket.value ? session.raiseTicketLabel.value : '',
+  )
+
+  function raiseTicket() {
+    navigateTo(ROUTES.newTicket({ from: 'ticket-list' }))
+  }
+
+  function clearFilters() {
+    view.filters.conditions.value = []
+  }
 
   // get_list's permission query limits the export to readable tickets.
   function exportTickets({ exportType, names }) {
@@ -231,8 +245,8 @@ export default function setup(context) {
     emptyState,
     openTicket,
     exportTickets,
-    pageActionLabel: computed(() => (session.canCreateTicket.value ? session.raiseTicketLabel.value : '')),
-    onPageAction: () => navigateTo(ROUTES.newTicket({ from: 'ticket-list' })),
+    pageActionLabel,
+    onPageAction: raiseTicket,
     rows: data.rows,
     listLoading: data.loading,
     rowCount: data.rowCount,

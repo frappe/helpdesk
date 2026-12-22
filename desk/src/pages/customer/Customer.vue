@@ -62,7 +62,10 @@
           </template>
           <template #tab-panel="{ tab }">
             <div class="p-5 flex flex-col flex-1 min-h-0">
-              <div v-if="tab.label === __('Tickets')">
+              <div
+                v-if="tab.label === __('Tickets')"
+                class="flex grow flex-col"
+              >
                 <!-- Tickets tab content -->
                 <TicketsTab
                   :ticketsListResource="ticketsListResource"

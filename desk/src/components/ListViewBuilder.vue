@@ -1,12 +1,7 @@
 <template>
   <!-- View Controls -->
   <div
-    :class="[
-      'flex items-center justify-between gap-2 px-5 pb-4 pt-3 ',
-      groupBy || isLoadingRows || list?.data?.data?.length > 0
-        ? 'relative'
-        : 'absolute w-[stretch]',
-    ]"
+    class="relative flex items-center justify-between gap-2 px-5 pb-4 pt-3"
     v-if="!options.hideViewControls"
   >
     <ViewControlsSkeleton
@@ -271,12 +266,12 @@
     </ListFooter>
   </div>
   <!-- Empty State -->
-  <EmptyState
-    v-else-if="!groupBy && !isLoadingRows"
-    :title="emptyState.title"
-    :icon="emptyState.icon"
-    :description="emptyState.description"
-  />
+  <div v-else-if="!groupBy && !isLoadingRows" class="relative min-h-60 flex-1">
+    <EmptyState
+      v-bind="emptyState"
+      :on-clear-filters="isFiltered ? () => applyFilters([]) : undefined"
+    />
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -344,13 +339,14 @@ import {
   provide,
   reactive,
   ref,
+  type Component,
   VNode,
   watch,
 } from "vue";
 import LucideInfo from "~icons/lucide/info";
 import { useRoute, useRouter } from "vue-router";
 
-import EmptyState from "./EmptyState.vue";
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import { listFilters } from "./listViewFilters";
 import ListRows from "./ListRows.vue";
 
@@ -364,10 +360,12 @@ interface P {
     // what a Link quick filter shows for its value, by fieldname
     quickFilterTitles?: Record<string, (value: string) => string | undefined>;
     emptyState?: {
-      // type of a h componnt
-      icon?: string | VNode;
+      icon?: Component;
       title: string;
       description?: string;
+      filteredDescription?: string;
+      onCreate?: () => void;
+      documentationLink?: string;
     };
     hideViewControls?: boolean;
     hideColumnSetting?: boolean;
@@ -523,7 +521,6 @@ const options = computed(() => {
 const { isMobileView } = useScreenSize();
 
 const defaultEmptyState = {
-  icon: "",
   title: __("No Data Found"),
 };
 
@@ -548,6 +545,10 @@ const defaultParams = reactive({
 const emptyState = computed(() => {
   return options.value?.emptyState || defaultEmptyState;
 });
+
+const isFiltered = computed(
+  () => normalizeFilters(defaultParams.filters).length > 0
+);
 
 const isViewUpdated = ref(false);
 
@@ -1044,6 +1045,7 @@ function switchToView(view: string): boolean {
     groupBy.value = options.value.groupBy
       ? parseGroupBy(currentView.list_group_by)
       : null;
+    setHeaderView(view ? currentView : null);
     return true;
   }
   if (view) {
@@ -1060,9 +1062,16 @@ function switchToView(view: string): boolean {
   defaultParams.rows = [];
   groupBy.value = null;
   defaultParams.is_default = true;
-  headerView.value.label = __("List");
-  headerView.value.icon = LucideAlignJustify;
+  setHeaderView(null);
   return true;
+}
+
+/** The breadcrumb names the view in the URL; without one it is the plain list, even when a default view supplies its settings. */
+function setHeaderView(view: View | null) {
+  headerView.value = {
+    label: view?.label || __("List"),
+    icon: view ? getIcon(view.icon) : LucideAlignJustify,
+  };
 }
 
 /** Touches `filters` only, so filtering never resets the user's sort. */
@@ -1146,15 +1155,6 @@ onMounted(async () => {
   } else {
     await views.list.promise;
     handleViewChanges();
-  }
-  if (route.query.view || defaultView.value) {
-    if (route.query.view) {
-      const currentView = findCurrentView();
-      if (!currentView) return;
-      headerView.value.label = currentView.label || __("List");
-      headerView.value.icon = getIcon(currentView.icon);
-    }
-    return;
   }
 });
 

@@ -6,24 +6,19 @@
     <LoadingIndicator class="w-4" />
   </div>
   <div v-else class="-ms-2 grow">
-    <div
+    <EmptyState
       v-if="!assignmentRulesListData.loading && !assignmentRulesList?.length"
-      class="flex flex-col items-center justify-center gap-4 h-full"
-    >
-      <div
-        class="p-4 size-14.5 rounded-full bg-surface-gray-1 flex justify-center items-center"
-      >
-        <Settings class="size-6 text-ink-gray-6 rotate-90" />
-      </div>
-      <div class="flex flex-col items-center gap-1">
-        <div class="text-base-medium text-ink-gray-6">
-          {{ __("No assignment rule found") }}
-        </div>
-        <div class="text-p-sm text-ink-gray-5 max-w-60 text-center">
-          {{ __("Add one to get started.") }}
-        </div>
-      </div>
-    </div>
+      variant="badge"
+      :icon="Settings"
+      :title="__('No assignment rules found')"
+      :on-create="goToNew"
+      documentation-link="https://docs.frappe.io/helpdesk/assignment-rule"
+      :on-clear-filters="
+        assignmentRuleSearchQuery
+          ? () => (assignmentRuleSearchQuery = '')
+          : undefined
+      "
+    />
     <div v-else>
       <div class="grid grid-cols-12 items-center gap-4 text-sm text-ink-gray-5">
         <div class="col-span-7 ms-2">{{ __("Assignment rule") }}</div>
@@ -43,6 +38,7 @@
 </template>
 
 <script setup lang="ts">
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import { LoadingIndicator } from "frappe-ui";
 import { inject, Ref, ref, watch } from "vue";
 import AssignmentRuleListItem from "./AssignmentRuleListItem.vue";

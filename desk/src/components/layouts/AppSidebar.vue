@@ -190,6 +190,7 @@ function toggleSection(label: string) {
 const activeItem = ref<string | null>(currentRouteKey());
 
 function currentRouteKey(): string | null {
+  if (route.name === "SuspendedEmails") return "TicketsAgent";
   return (route.query.view as string) || (route.name as string) || null;
 }
 
