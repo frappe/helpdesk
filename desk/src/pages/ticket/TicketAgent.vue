@@ -58,6 +58,7 @@ import SetContactPhoneModal from "@/components/ticket/SetContactPhoneModal.vue";
 import { useActiveViewers } from "@/composables/realtime";
 import {
   reloadTicket,
+  reloadTicketTags,
   revalidateTicket,
   useTicket,
 } from "@/composables/useTicket";
@@ -220,6 +221,7 @@ onMounted(() => {
 
   $socket.on("ticket_update", onTicketUpdate);
   $socket.on("helpdesk:ticket-update", onHelpdeskTicketUpdate);
+  $socket.on("doc_update", onDocUpdate);
 });
 
 onBeforeUnmount(() => {
@@ -229,6 +231,7 @@ onBeforeUnmount(() => {
 
   $socket.off("ticket_update", onTicketUpdate);
   $socket.off("helpdesk:ticket-update", onHelpdeskTicketUpdate);
+  $socket.off("doc_update", onDocUpdate);
 });
 
 function onTicketUpdate(data: TicketUpdateData) {
@@ -241,6 +244,13 @@ function onTicketUpdate(data: TicketUpdateData) {
       ])
     );
   }
+}
+
+// Another agent's tag change sends only doc_update. The picker reloads its own chips,
+// but the palette and the tag event read the doc, so its tags follow here.
+function onDocUpdate(data: { doctype: string; name: string }) {
+  if (data.doctype === "HD Ticket" && data.name === props.ticketId)
+    reloadTicketTags(props.ticketId);
 }
 
 function onHelpdeskTicketUpdate(data: { ticket_id: string }) {

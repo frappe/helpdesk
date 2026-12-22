@@ -73,3 +73,4 @@ helpdesk.patches.move_banner_presets
 helpdesk.patches.set_ticket_source
 helpdesk.patches.show_ticket_source_notice
 helpdesk.patches.move_portal_components_to_app
+helpdesk.patches.move_tag_app_to_tag_apps
