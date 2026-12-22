@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, now_datetime
@@ -20,6 +22,17 @@ from helpdesk.test_utils import (
 class TestSummaryFeedback(IntegrationTestCase):
     def setUp(self):
         frappe.set_user("Administrator")
+        # patched, not saved: a fresh site has the feature off, and e2e runs save this Single
+        self.enterContext(
+            patch(
+                "helpdesk.ai.summary.settings",
+                return_value=frappe._dict(
+                    summary_enabled=1,
+                    autogenerate_summary=1,
+                    autogenerate_summary_after=3,
+                ),
+            )
+        )
         if not frappe.db.exists("Flow Agent", SUMMARIZER):
             get_agents()[0].sync()
         frappe.db.set_value(
