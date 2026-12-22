@@ -2,20 +2,23 @@
   <WebsiteList
     v-if="step === 'list'"
     :sources="sources"
+    @new="edit()"
+    @settings="step = 'settings'"
     @open="open"
     @edit="edit"
   />
   <WebsiteForm
-    v-else-if="step === 'form' && editing"
+    v-else-if="step === 'form'"
     :source="editing"
     @back="leaveForm"
     @saved="leaveForm"
   />
+  <CrawlLimits v-else-if="step === 'settings'" @back="showList" />
   <WebsiteView
     v-else-if="current"
     :key="current"
     :name="current"
-    :url="sources.data?.find((source) => source.name === current)?.url || ''"
+    :title="currentRow?.category_name || ''"
     @back="showList"
     @edit="edit"
   />
@@ -25,7 +28,8 @@
 import { __ } from "../../translation";
 import { runAction } from "../../utils";
 import { call, createListResource } from "frappe-ui";
-import { ref } from "vue";
+import { computed, ref } from "vue";
+import CrawlLimits from "./CrawlLimits.vue";
 import WebsiteForm from "./WebsiteForm.vue";
 import WebsiteList from "./WebsiteList.vue";
 import WebsiteView from "./WebsiteView.vue";
@@ -40,9 +44,10 @@ import {
 const props = defineProps<WebsiteImportHost>();
 provideWebsiteImportHost(props);
 
-const step = ref<"list" | "form" | "view">("list");
+const step = ref<"list" | "form" | "view" | "settings">("list");
 const current = ref<string | null>(null);
-const editing = ref<Source | null>(null);
+// none while the form starts a new import
+const editing = ref<Source>();
 
 const sources = createListResource({
   doctype: SOURCE,
@@ -61,6 +66,9 @@ const sources = createListResource({
   pageLength: 500,
   auto: true,
 });
+const currentRow = computed(() =>
+  sources.data?.find((source: Source) => source.name === current.value)
+);
 
 useSourceProgress(props.socket, (update) => {
   const row = sources.data?.find((source) => source.name === update.name);
@@ -85,17 +93,17 @@ function leaveForm() {
   else showList();
 }
 
-async function edit(source: Source) {
-  await runAction(() => openForm(source.name), {
+async function edit(source?: Source) {
+  await runAction(() => openForm(source?.name), {
     fallback: __("Couldn't open this website"),
   });
 }
 
-async function openForm(name: string) {
+async function openForm(name?: string) {
   // list rows lack the form's fields, so the form gets the whole source
-  editing.value = await call("helpdesk.api.knowledge_source.get_source", {
-    source: name,
-  });
+  editing.value = name
+    ? await call("helpdesk.api.docs_import.get_source", { source: name })
+    : undefined;
   step.value = "form";
 }
 </script>

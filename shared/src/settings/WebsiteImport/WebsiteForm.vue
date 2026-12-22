@@ -2,15 +2,13 @@
   <div class="flex h-full w-full flex-col">
     <SettingsHeader class="pb-6">
       <div class="flex items-start justify-between gap-4">
-        <SettingsBackButton :label="displayUrl(source.url)" @click="leave" />
+        <SettingsBackButton :label="title" @click="leave" />
         <Button
           class="shrink-0"
           variant="solid"
-          :label="__('Save')"
+          :label="source ? __('Save') : __('Start import')"
           :loading="saving"
-          :disabled="
-            !isDirty || Boolean(urlError || limitError) || !form.category
-          "
+          :disabled="!canSave"
           @click="save"
         />
       </div>
@@ -23,38 +21,32 @@
             :description="__('Usually the home page of your docs.')"
           >
             <div class="w-72">
-              <!-- Errors sit outside TextInput: its error prop rebuilds the input, which loses focus. -->
               <TextInput
                 v-model="form.url"
                 type="url"
                 placeholder="https://docs.example.com"
-                :aria-invalid="Boolean(urlError) || undefined"
-              >
-                <template #prefix>
-                  <span
-                    class="lucide-globe size-4 text-ink-gray-5"
-                    aria-hidden="true"
-                  />
-                </template>
-              </TextInput>
-              <Transition v-bind="FOLD">
-                <div v-if="urlError" class="grid grid-rows-[1fr]">
-                  <p
-                    role="alert"
-                    class="overflow-hidden text-p-sm text-ink-red-5"
-                  >
-                    <span class="block pt-1.5">{{ urlError }}</span>
-                  </p>
-                </div>
-              </Transition>
+                :disabled="Boolean(source)"
+                :aria-invalid="Boolean(form.url && urlError) || undefined"
+              />
+              <FieldError :message="form.url ? urlError : undefined" />
             </div>
           </SettingsRow>
           <SettingsRow
             :title="__('Category')"
-            :description="__('Drafts land here. You can move them later.')"
+            :description="
+              source
+                ? __('Drafts land here. You can move them later.')
+                : __('Where the drafts go. A new name makes a new category.')
+            "
           >
             <div class="w-72">
+              <TextInput
+                v-if="!source"
+                v-model="form.category"
+                :placeholder="defaultCategory"
+              />
               <Combobox
+                v-else
                 v-model="form.category"
                 class="w-full"
                 :options="categoryOptions"
@@ -70,24 +62,8 @@
             </div>
           </SettingsRow>
           <SettingsRow
-            :title="__('Pages to read')"
-            :description="__('The sitemap is the most reliable list.')"
-          >
-            <div class="w-72">
-              <FormControl
-                v-model="form.sitemap"
-                type="select"
-                :options="[
-                  { label: __('Sitemap and linked pages'), value: 'Also' },
-                  { label: __('Pages in the sitemap'), value: 'Only' },
-                  { label: __('Linked pages only'), value: 'Ignore' },
-                ]"
-              />
-            </div>
-          </SettingsRow>
-          <SettingsRow
             :title="__('Page limit')"
-            :description="__('Up to {0} per crawl.', [maxPages])"
+            :description="__('The most pages one sync reads.')"
           >
             <div class="w-24">
               <TextInput
@@ -95,21 +71,14 @@
                 type="number"
                 :aria-invalid="Boolean(limitError) || undefined"
               />
-              <Transition v-bind="FOLD">
-                <div v-if="limitError" class="grid grid-rows-[1fr]">
-                  <p
-                    role="alert"
-                    class="overflow-hidden text-p-sm text-ink-red-5"
-                  >
-                    <span class="block pt-1.5">{{ limitError }}</span>
-                  </p>
-                </div>
-              </Transition>
+              <FieldError :message="limitError" />
             </div>
           </SettingsRow>
           <SettingsRow
             :title="__('Sync automatically')"
-            :description="__('Changed pages are flagged for you to review.')"
+            :description="
+              __('New pages become drafts. Unedited drafts are updated.')
+            "
           >
             <div class="w-72">
               <FormControl
@@ -124,14 +93,35 @@
             </div>
           </SettingsRow>
           <SettingsRow
+            :title="__('Include paths')"
+            :description="
+              __(
+                'One per line. Only pages whose address contains the text are read. * matches anything. Leave empty to read every page.'
+              )
+            "
+          >
+            <div class="w-72">
+              <Textarea
+                v-model="form.include_paths"
+                :rows="2"
+                placeholder="/guide/"
+                class="font-mono"
+              />
+            </div>
+          </SettingsRow>
+          <SettingsRow
             :title="__('Skip paths')"
-            :description="__('One per line. Use * to match the rest.')"
+            :description="
+              __(
+                'One per line. A page is skipped if its address contains the text. * matches anything.'
+              )
+            "
           >
             <div class="w-72">
               <Textarea
                 v-model="form.exclude_paths"
                 :rows="2"
-                placeholder="/blog/*"
+                placeholder="/blog/"
                 class="font-mono"
               />
             </div>
@@ -149,16 +139,31 @@
         { label: __('Leave'), variant: 'solid', onClick: () => emit('back') },
       ]"
     />
+    <Dialog
+      v-model:open="isRough"
+      :title="__('Here\'s what to expect')"
+      :actions="[
+        {
+          label: __('Start import'),
+          variant: 'solid',
+          onClick: () => submit(startImport),
+        },
+      ]"
+    >
+      <RoughImportNotice :url="address" />
+    </Dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import CategoryIcon from "../../CategoryIcon.vue";
+import FieldError from "./FieldError.vue";
 import SettingsBackButton from "../SettingsBackButton.vue";
 import { __ } from "../../translation";
 import { getErrorMessage, setValues } from "../../utils";
 import {
   Button,
+  call,
   Combobox,
   createDocumentResource,
   createListResource,
@@ -173,32 +178,55 @@ import {
   toast,
 } from "frappe-ui";
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
+import RoughImportNotice from "./RoughImportNotice.vue";
 import {
-  FOLD,
   fullUrl,
   displayUrl,
+  NEW_PAGE_LIMIT,
+  siteName,
   SOURCE,
   type Source,
   urlError as urlErrorOf,
   useWebsiteImportHost,
 } from "./websiteImport";
 
+/** Without a source, the form starts a new import. */
 const props = defineProps<{
-  source: Source;
+  source?: Source;
 }>();
 
 const emit = defineEmits<{ back: []; saved: [] }>();
 
-const form = reactive({
-  url: props.source.url,
-  category: props.source.category,
-  sitemap: props.source.sitemap,
-  page_limit: String(props.source.page_limit),
-  exclude_paths: props.source.exclude_paths ?? "",
-  auto_sync: props.source.auto_sync,
+const settings = createDocumentResource({
+  doctype: "HD Settings",
+  name: "HD Settings",
+  auto: true,
 });
-const saved = JSON.stringify(form);
-const isDirty = computed(() => JSON.stringify(form) !== saved);
+const maxPages = computed(() => settings.doc?.crawl_max_pages ?? 1000);
+
+const form = reactive(savedValues());
+const isDirty = computed(
+  () => JSON.stringify(form) !== JSON.stringify(savedValues())
+);
+// the cap loads after the form opens, and may be under a new import's limit
+watch(maxPages, () => {
+  if (!props.source) form.page_limit = savedValues().page_limit;
+});
+
+function savedValues() {
+  const { source } = props;
+  return {
+    url: source?.url ?? "",
+    // a new import names its category, which may not exist yet
+    category: source?.category ?? "",
+    page_limit: String(
+      source?.page_limit ?? Math.min(NEW_PAGE_LIMIT, maxPages.value)
+    ),
+    include_paths: source?.include_paths ?? "",
+    exclude_paths: source?.exclude_paths ?? "",
+    auto_sync: source?.auto_sync ?? "Weekly",
+  };
+}
 const isLeaving = ref(false);
 const importHost = useWebsiteImportHost();
 watch(isDirty, (now) => importHost.onDirty?.(now));
@@ -206,13 +234,16 @@ onBeforeUnmount(() => importHost.onDirty?.(false));
 
 const saving = ref(false);
 const serverError = ref("");
-
-const settings = createDocumentResource({
-  doctype: "HD Settings",
-  name: "HD Settings",
-  auto: true,
+// a site without Markdown is read from its HTML, which people agree to first
+const isRough = ref(false);
+const address = computed(() => fullUrl(form.url));
+const defaultCategory = computed(() =>
+  urlError.value ? "" : siteName(address.value)
+);
+const title = computed(() => {
+  if (!props.source) return __("New import");
+  return props.source.category_name || displayUrl(props.source.url);
 });
-const maxPages = computed(() => settings.doc?.crawl_max_pages ?? 200);
 
 const categories = createListResource({
   doctype: "HD Article Category",
@@ -233,7 +264,13 @@ const urlError = computed(() => urlErrorOf(form.url));
 const limitError = computed(() => {
   const limit = Number(form.page_limit);
   if (!Number.isInteger(limit) || limit < 1) return __("At least 1");
+  // a cap lowered since must not block the other settings
+  if (form.page_limit === savedValues().page_limit) return undefined;
   return limit > maxPages.value ? __("Max {0}", [maxPages.value]) : undefined;
+});
+const canSave = computed(() => {
+  if (!isDirty.value || urlError.value || limitError.value) return false;
+  return !props.source || Boolean(form.category);
 });
 
 function leave() {
@@ -241,22 +278,49 @@ function leave() {
   else emit("back");
 }
 
-async function save() {
-  if (urlError.value || limitError.value) return;
+function save() {
+  return submit(props.source ? update : startIfClean);
+}
+
+async function submit(action: () => Promise<void>) {
+  if (!canSave.value || saving.value) return;
   saving.value = true;
   serverError.value = "";
   try {
-    await setValues(SOURCE, props.source.name, {
-      ...form,
-      url: fullUrl(form.url),
-      page_limit: Number(form.page_limit),
-    });
-    toast.success(__("Settings saved"));
-    emit("saved");
+    await action();
   } catch (error) {
     serverError.value = getErrorMessage(error);
   } finally {
     saving.value = false;
   }
+}
+
+async function update() {
+  // the website is fixed once the import exists
+  const { url, ...settings } = form;
+  await setValues(SOURCE, props.source!.name, {
+    ...settings,
+    page_limit: Number(form.page_limit),
+  });
+  toast.success(__("Settings saved"));
+  emit("saved");
+}
+
+async function startIfClean() {
+  isRough.value = !(await call("helpdesk.api.docs_import.has_markdown", {
+    url: address.value,
+  }));
+  if (!isRough.value) await startImport();
+}
+
+async function startImport() {
+  isRough.value = false;
+  const { url, category, ...settings } = form;
+  await importHost.startImport!(
+    address.value,
+    category.trim() || defaultCategory.value,
+    { ...settings, page_limit: Number(form.page_limit) }
+  );
+  emit("saved");
 }
 </script>

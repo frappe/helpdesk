@@ -3,10 +3,10 @@
     <SettingsHeader class="pb-6">
       <SourceHeader
         :source="data"
-        :url="url"
+        :title="title"
         :is-running="isRunning"
-        :is-isStarting="isStarting"
-        :is-isCancelling="isCancelling"
+        :is-starting="isStarting"
+        :is-cancelling="isCancelling"
         @back="emit('back')"
         @stop="stop"
         @edit="data && emit('edit', data)"
@@ -17,7 +17,40 @@
         <SyncStatus
           :source="data"
           :is-running="isRunning"
-          :is-isCancelling="isCancelling"
+          :is-cancelling="isCancelling"
+        />
+      </div>
+
+      <div v-if="pages.data?.length" class="mt-6 flex items-center gap-2">
+        <TextInput
+          v-model="search"
+          class="grow"
+          :placeholder="__('Search')"
+          :aria-label="__('Search pages')"
+        >
+          <template #prefix>
+            <span
+              class="lucide-search size-4 text-ink-gray-5"
+              aria-hidden="true"
+            />
+          </template>
+          <template v-if="search" #suffix>
+            <Button
+              variant="ghost"
+              size="xs"
+              icon="lucide-x"
+              :label="__('Clear search')"
+              @click="search = ''"
+            />
+          </template>
+        </TextInput>
+        <Select
+          v-model="shownStatusFilter"
+          variant="subtle"
+          side="bottom"
+          align="end"
+          :options="statusOptions"
+          :aria-label="__('Status')"
         />
       </div>
     </SettingsHeader>
@@ -29,31 +62,24 @@
       <LoadingIndicator class="size-5 text-ink-gray-5" />
     </div>
 
-    <div
-      v-else-if="!pages.data.length"
-      class="flex flex-1 flex-col items-center justify-center pb-16 text-center"
-    >
-      <span
-        class="lucide-file-search size-6 text-ink-gray-4"
-        aria-hidden="true"
+    <div v-else-if="!pages.data.length" class="relative flex-1">
+      <EmptyState variant="badge" :icon="LucideFileSearch" v-bind="noPages" />
+    </div>
+
+    <div v-else-if="!matchingPages.length" class="relative flex-1">
+      <EmptyState
+        variant="badge"
+        :icon="LucideFileSearch"
+        :title="__('No pages found')"
+        :description="__('Try another search or status.')"
       />
-      <p class="mt-3 text-base font-medium text-ink-gray-7">
-        {{ isRunning ? __("No pages yet") : __("Nothing was read") }}
-      </p>
-      <p class="mt-1 text-p-sm text-ink-gray-5">
-        {{
-          isRunning
-            ? __("Pages appear here as they're read.")
-            : __("Fix the issue above, then sync again.")
-        }}
-      </p>
     </div>
 
     <PageList
       v-else
       :source="data"
-      :pages="pages.data"
-      @retried="pages.reload()"
+      :pages="matchingPages"
+      @changed="pages.reload()"
     />
   </div>
 </template>
@@ -63,23 +89,31 @@ import { __ } from "../../translation";
 import { runAction } from "../../utils";
 import { useDebounceFn, useIntervalFn } from "@vueuse/core";
 import {
+  Button,
   call,
   createResource,
   LoadingIndicator,
+  Select,
   SettingsHeader,
+  TextInput,
 } from "frappe-ui";
 import { computed, ref } from "vue";
+import LucideFileSearch from "~icons/lucide/file-search";
+import EmptyState from "../../EmptyState.vue";
 import PageList from "./PageList.vue";
 import SourceHeader from "./SourceHeader.vue";
 import SyncStatus from "./SyncStatus.vue";
 import {
+  type Page,
   RUNNING,
+  shownStatus,
   type Source,
+  urlPath,
   useSourceProgress,
   useWebsiteImportHost,
 } from "./websiteImport";
 
-const props = defineProps<{ name: string; url: string }>();
+const props = defineProps<{ name: string; title: string }>();
 const emit = defineEmits<{
   back: [];
   edit: [source: Source];
@@ -87,19 +121,51 @@ const emit = defineEmits<{
 const importHost = useWebsiteImportHost();
 
 const source = createResource({
-  url: "helpdesk.api.knowledge_source.get_source",
+  url: "helpdesk.api.docs_import.get_source",
   params: { source: props.name },
   auto: true,
 });
 const pages = createResource({
-  url: "helpdesk.api.knowledge_source.get_pages",
+  url: "helpdesk.api.docs_import.get_pages",
   params: { source: props.name },
   auto: true,
 });
 const data = computed<Source | undefined>(() => source.data);
 const isRunning = computed(() => RUNNING.includes(data.value?.status ?? ""));
+const search = ref("");
+const shownStatusFilter = ref("All");
+const statusOptions = [
+  { label: __("All"), value: "All" },
+  { label: __("Read"), value: "Read" },
+  { label: __("Changed"), value: "Changed" },
+  { label: __("Failed"), value: "Failed" },
+  { label: __("Removed"), value: "Removed" },
+];
+const matchingPages = computed(() => pages.data.filter(isMatch));
+
+function isMatch(page: Page) {
+  const text = search.value.trim().toLowerCase();
+  const hasStatus = ["All", shownStatus(page)].includes(
+    shownStatusFilter.value
+  );
+  return (
+    hasStatus &&
+    `${page.title ?? ""} ${urlPath(page.url)}`.toLowerCase().includes(text)
+  );
+}
 const isStarting = ref(false);
 const isCancelling = ref(false);
+const noPages = computed(() =>
+  isRunning.value
+    ? {
+        title: __("No pages yet"),
+        description: __("Pages appear here as they're read."),
+      }
+    : {
+        title: __("Nothing was read"),
+        description: __("Fix the issue above, then sync again."),
+      }
+);
 
 // Pages stream in while a crawl runs; reload them at most once a second.
 const reloadPages = useDebounceFn(() => pages.reload(), 1000, {
@@ -129,7 +195,7 @@ function afterCrawl() {
 async function sync() {
   await runAction(
     () =>
-      call("helpdesk.api.knowledge_source.start_crawl", {
+      call("helpdesk.api.docs_import.start_crawl", {
         source: props.name,
       }).finally(() => source.reload()),
     { busy: isStarting, fallback: __("Couldn't sync this website") }
@@ -140,7 +206,7 @@ async function stop() {
   isCancelling.value = true;
   const isAsked = await runAction(
     () =>
-      call("helpdesk.api.knowledge_source.cancel_crawl", {
+      call("helpdesk.api.docs_import.cancel_crawl", {
         source: props.name,
       }),
     { fallback: __("Couldn't stop the sync") }

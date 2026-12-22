@@ -367,16 +367,12 @@ def make_article_category(label: str, **values):
     ).insert()
 
 
-def make_knowledge_source(
-    category: str, url: str = "https://docs.example.com", **values
-):
-    """A source that reads only linked pages, so a test's FakeSite needs no sitemap."""
+def make_docs_import(category: str, url: str = "https://docs.example.com", **values):
     return frappe.get_doc(
         {
-            "doctype": "HD Knowledge Source",
+            "doctype": "HD Docs Import",
             "url": url,
             "category": category,
-            "sitemap": "Ignore",
             "page_limit": 10,
             **values,
         }

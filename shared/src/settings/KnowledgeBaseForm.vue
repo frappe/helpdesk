@@ -122,7 +122,6 @@
                 @update:model-value="(on) => setToggle(toggle.fieldname, on)"
               />
             </SettingsRow>
-            <CrawlLimits />
           </template>
         </div>
         <SettingsFormSkeleton v-else :sections="[skeletons[value]]" />
@@ -144,7 +143,6 @@ import FooterSettings from "./FooterSettings.vue";
 import SettingsLinkTable from "./SettingsLinkTable.vue";
 import PinnedList from "./PinnedList.vue";
 import SettingsFormSkeleton from "./SettingsFormSkeleton.vue";
-import CrawlLimits from "./WebsiteImport/CrawlLimits.vue";
 import { type PinKind, useKnowledgeBaseDraft } from "./knowledgeBaseDraft";
 
 // Switches and the pin dialog save at once; the rest waits for Save.

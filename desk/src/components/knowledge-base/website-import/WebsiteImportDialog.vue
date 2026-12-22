@@ -40,9 +40,9 @@ import {
   siteName,
   urlError,
 } from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
+import RoughImportNotice from "@helpdesk/shared/settings/WebsiteImport/RoughImportNotice.vue";
 import { call, Dialog, ErrorMessage, FormControl } from "frappe-ui";
 import { computed, ref, watch } from "vue";
-import RoughImportNotice from "./RoughImportNotice.vue";
 import type { ImportedSite } from "./websiteImportState";
 
 const props = defineProps<{
@@ -107,7 +107,7 @@ async function start() {
 }
 
 async function isReady(): Promise<boolean> {
-  existing.value = await call("helpdesk.api.knowledge_source.find_source", {
+  existing.value = await call("helpdesk.api.docs_import.find_source", {
     url: address.value,
   });
   if (existing.value) return false;
@@ -123,7 +123,7 @@ function importSite() {
 }
 
 function hasMarkdown(): Promise<boolean> {
-  return call("helpdesk.api.knowledge_source.has_markdown", {
+  return call("helpdesk.api.docs_import.has_markdown", {
     url: address.value,
   });
 }

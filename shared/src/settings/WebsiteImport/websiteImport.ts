@@ -1,9 +1,12 @@
+import { call } from "frappe-ui";
 import { inject, type InjectionKey, onBeforeUnmount, provide } from "vue";
 import { dayjsLocal } from "../../timezone";
 import { __ } from "../../translation";
 
-export const SOURCE = "HD Knowledge Source";
-export const RUNNING = ["Queued", "Crawling"];
+export const SOURCE = "HD Docs Import";
+export const RUNNING = ["Queued", "Syncing"];
+/** The `page_limit` default of HD Docs Import. */
+export const NEW_PAGE_LIMIT = 50;
 
 export type Source = {
   name: string;
@@ -15,28 +18,44 @@ export type Source = {
   stopped_reason?: string;
   /** Why the last crawl failed, or the site turned it away. */
   error?: string;
-  sitemap: string;
   page_limit: number;
+  include_paths?: string;
   exclude_paths?: string;
   auto_sync: "Off" | "Daily" | "Weekly";
   pages_crawled: number;
   /** Only in progress updates. */
   pages_found?: number;
   pages_failed: number;
-  /** By the last crawl, once it ended. */
+  /** By the last import, with the parts it read on from, once it ended. */
   drafts_created: number;
   last_synced_on?: string;
 };
+
+export type ImportSettings = Pick<
+  Source,
+  "page_limit" | "auto_sync" | "include_paths" | "exclude_paths"
+>;
 
 export type Page = {
   name: string;
   url: string;
   title: string;
-  change_status: string;
+  status: string;
   error?: string;
   article?: string;
   needs_review: boolean;
 };
+
+/** The status the list shows: a read page whose article is behind the website is "Changed". */
+export function shownStatus(page: Page) {
+  if (["Failed", "Removed"].includes(page.status)) return page.status;
+  return page.needs_review ? "Changed" : "Read";
+}
+
+/** Reads a failed page again. Resolves to the reason code if it still can't be read. */
+export function retryPage(page: Page): Promise<string | null> {
+  return call("helpdesk.api.docs_import.retry_page", { page: page.name });
+}
 
 export function progressText(source: Source): string {
   if (source.status === "Queued") return __("Queued");
@@ -108,6 +127,19 @@ export function errorText(code?: string): string {
   return errors[code || ""] || __("Couldn't read the page");
 }
 
+/** Why reading the page again can't help, for the failures a retry never fixes. */
+export function noRetryReason(code?: string): string | undefined {
+  const reasons: Record<string, string> = {
+    not_found: __("The page no longer exists on the site."),
+    too_large: __("The page is bigger than the page size in the settings."),
+    too_many_redirects: __("The address redirects too many times."),
+    not_html: __("This is a file, not a web page."),
+    empty: __("The page has no text to import."),
+    off_scope: __("The link leads to another site."),
+  };
+  return reasons[code || ""];
+}
+
 /** What the app showing Website import supplies: the desk and the portal differ here. */
 export type WebsiteImportHost = {
   socket: {
@@ -118,7 +150,12 @@ export type WebsiteImportHost = {
   };
   openArticle: (name: string) => void;
   onDirty?: (isDirty: boolean) => void;
-  onNew?: () => void;
+  /** Only an app that can start an import offers New. */
+  startImport?: (
+    url: string,
+    categoryName: string,
+    settings: ImportSettings
+  ) => Promise<void>;
 };
 
 const HOST: InjectionKey<WebsiteImportHost> = Symbol("websiteImportHost");
@@ -145,9 +182,9 @@ export function useSourceProgress(
   subscribe();
   // the server forgets the subscription when the connection drops
   socket.on("connect", subscribe);
-  socket.on("helpdesk:knowledge-source", onProgress);
+  socket.on("helpdesk:docs-import", onProgress);
   onBeforeUnmount(() => {
     socket.off("connect", subscribe);
-    socket.off("helpdesk:knowledge-source", onProgress);
+    socket.off("helpdesk:docs-import", onProgress);
   });
 }

@@ -1,0 +1,136 @@
+import frappe
+
+from helpdesk.docs_import.crawler import WebCrawler
+from helpdesk.docs_import.source_crawl import SourceCrawl
+from helpdesk.helpdesk.doctype.hd_docs_import.hd_docs_import import HDDocsImport
+from helpdesk.utils import agent_manager_only, agent_only
+
+SOURCE = "HD Docs Import"
+PAGE = "HD Imported Page"
+CATEGORY = "HD Article Category"
+PAGE_FIELDS = [
+    "name",
+    "url",
+    "title",
+    "status",
+    "error",
+    "article",
+    "content_hash",
+    "imported_hash",
+]
+
+
+@frappe.whitelist(methods=["POST"])
+@agent_manager_only
+def create_source(
+    url: str,
+    category_name: str,
+    page_limit: int | None = None,
+    auto_sync: str | None = None,
+    include_paths: str | None = None,
+    exclude_paths: str | None = None,
+) -> str:
+    for earlier in sources_for_url(url):
+        if not earlier.is_in_use:
+            earlier.delete()
+    source = frappe.new_doc(SOURCE, url=url, category=category_named(category_name))
+    source.page_limit = page_limit or source.allowed_pages
+    source.auto_sync = auto_sync or source.auto_sync
+    source.include_paths = include_paths
+    source.exclude_paths = exclude_paths
+    source.insert()
+    source.start_crawl()
+    return source.name
+
+
+@frappe.whitelist()
+@agent_manager_only
+def find_source(url: str) -> dict | None:
+    for source in sources_for_url(url):
+        if source.is_in_use:
+            category_name = frappe.db.get_value(
+                CATEGORY, source.category, "category_name"
+            )
+            return {
+                "name": source.name,
+                "url": source.url,
+                "category_name": category_name,
+            }
+    return None
+
+
+@frappe.whitelist()
+@agent_manager_only
+def has_markdown(url: str) -> bool:
+    return WebCrawler(url).has_markdown()
+
+
+@frappe.whitelist(methods=["POST"])
+@agent_manager_only
+def start_crawl(source: str, resume: bool = False):
+    get_source_doc(source, "write").start_crawl(resume=resume)
+
+
+@frappe.whitelist(methods=["POST"])
+@agent_manager_only
+def cancel_crawl(source: str):
+    get_source_doc(source, "write").cancel_crawl()
+
+
+@frappe.whitelist(methods=["POST"])
+@agent_manager_only
+def retry_page(page: str) -> str | None:
+    """Reads a failed page again and drafts its article. Returns the reason code if it still can't be read."""
+    failed = frappe.get_doc(PAGE, page)
+    return SourceCrawl(get_source_doc(failed.source, "write")).retry_page(failed.url)
+
+
+@frappe.whitelist()
+@agent_only
+def get_source(source: str) -> dict:
+    doc = get_source_doc(source, "read")
+    doc.reset_if_stuck()
+    return {
+        **doc.as_dict(no_default_fields=True),
+        "name": doc.name,
+        "category_name": frappe.db.get_value(CATEGORY, doc.category, "category_name"),
+    }
+
+
+@frappe.whitelist()
+@agent_only
+def get_pages(source: str) -> list[dict]:
+    get_source_doc(source, "read")
+    pages = frappe.get_all(
+        PAGE, filters={"source": source}, fields=PAGE_FIELDS, order_by="url asc"
+    )
+    for page in pages:
+        page.needs_review = (
+            bool(page.article) and page.imported_hash != page.content_hash
+        )
+    return pages
+
+
+def category_named(category_name: str) -> str:
+    existing = frappe.db.get_value(
+        CATEGORY,
+        {"category_name": category_name, "parent_article_category": ("is", "not set")},
+    )
+    return existing or new_category(category_name)
+
+
+def new_category(category_name: str) -> str:
+    category = frappe.get_doc(
+        {"doctype": CATEGORY, "category_name": category_name, "icon": "lucide-globe"}
+    )
+    return category.insert().name
+
+
+def sources_for_url(url: str) -> list[HDDocsImport]:
+    return [frappe.get_doc(SOURCE, name) for name in HDDocsImport.names_for_url(url)]
+
+
+def get_source_doc(source: str, permission: str):
+    doc = frappe.get_doc(SOURCE, source)
+    doc.check_permission(permission)
+    return doc

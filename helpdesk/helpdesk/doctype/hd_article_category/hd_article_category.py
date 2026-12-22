@@ -368,7 +368,7 @@ def move_category_articles(source: str, target: str) -> None:
     """Bulk move: per-article saves would refuse to empty `source`.
     The websites that import into `source` move too."""
     frappe.db.set_value(
-        "HD Knowledge Source",
+        "HD Docs Import",
         {"category": source},
         "category",
         target,

@@ -55,7 +55,7 @@ scheduler_events = {
         "helpdesk.helpdesk.doctype.hd_ticket.hd_ticket.close_tickets_after_n_days"
     ],
     "hourly": [
-        "helpdesk.helpdesk.doctype.hd_knowledge_source.hd_knowledge_source.sync_due_source"
+        "helpdesk.helpdesk.doctype.hd_docs_import.hd_docs_import.sync_due_source"
     ],
     "hourly_long": [
         "helpdesk.helpdesk.doctype.hd_ticket.hd_ticket.update_sla_status_in_ticket"
@@ -207,7 +207,7 @@ doc_events = {
         "on_update": "helpdesk.helpdesk.doctype.hd_ticket.hd_ticket.publish_assignment_update",
     },
     "HD Article": {
-        "on_trash": "helpdesk.helpdesk.doctype.hd_crawled_page.hd_crawled_page.forget_deleted_article",
+        "on_trash": "helpdesk.helpdesk.doctype.hd_imported_page.hd_imported_page.forget_deleted_article",
     },
 }
 

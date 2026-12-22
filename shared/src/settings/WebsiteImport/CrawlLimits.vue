@@ -1,44 +1,61 @@
 <template>
-  <p class="!pb-1 !pt-6 text-base font-medium text-ink-gray-8">
-    {{ __("Web crawl limits") }}
-  </p>
-  <SettingsRow
-    v-for="limit in limits"
-    :key="limit.fieldname"
-    :title="limit.label"
-    :description="limit.description"
-  >
-    <div class="w-24">
-      <TextInput
-        type="number"
-        :model-value="settings.doc?.[limit.fieldname]"
-        :aria-label="limit.label"
-        @change="(event) => save(limit.fieldname, event.target)"
+  <div class="flex h-full w-full flex-col">
+    <SettingsHeader class="pb-6">
+      <SettingsBackButton
+        :label="__('Docs import settings')"
+        @click="emit('back')"
       />
-    </div>
-  </SettingsRow>
+    </SettingsHeader>
+    <SettingsBody>
+      <div class="divide-y divide-outline-gray-1 [&>*]:py-3.5">
+        <SettingsRow
+          v-for="limit in limits"
+          :key="limit.fieldname"
+          :title="limit.label"
+          :description="limit.description"
+        >
+          <div class="w-24">
+            <TextInput
+              type="number"
+              :model-value="settings.doc?.[limit.fieldname]"
+              :aria-label="limit.label"
+              @change="(event) => save(limit.fieldname, event.target)"
+            />
+          </div>
+        </SettingsRow>
+      </div>
+    </SettingsBody>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { __ } from "../../translation";
 import { saveSetting } from "../../utils";
 import { useKnowledgeBaseDraft } from "../knowledgeBaseDraft";
-import { SettingsRow, TextInput, toast } from "frappe-ui";
+import SettingsBackButton from "../SettingsBackButton.vue";
+import {
+  SettingsBody,
+  SettingsHeader,
+  SettingsRow,
+  TextInput,
+  toast,
+} from "frappe-ui";
 import { computed } from "vue";
 
-// Like the switches above, each limit saves when it changes.
+const emit = defineEmits<{ back: [] }>();
+// Each limit saves when it changes.
 const { settings } = useKnowledgeBaseDraft();
 
 const limits = computed(() => [
   {
     fieldname: "crawl_max_pages",
-    label: __("Pages per crawl"),
-    description: __("No crawl reads more pages than this."),
+    label: __("Pages per sync"),
+    description: __("No sync reads more pages than this."),
   },
   {
     fieldname: "crawl_max_minutes",
-    label: __("Minutes per crawl"),
-    description: __("A crawl stops after this long."),
+    label: __("Minutes per sync"),
+    description: __("A sync stops after this long."),
   },
   {
     fieldname: "crawl_max_depth",
@@ -59,11 +76,9 @@ const limits = computed(() => [
 
 function save(fieldname: string, input: HTMLInputElement) {
   const number = Number(input.value);
-  if (!Number.isInteger(number) || number < 1) {
-    toast.error(__("Enter a whole number of at least 1"));
-    return;
-  }
-  if (!saveSetting(settings, fieldname, number))
+  const isValid = Number.isInteger(number) && number >= 1;
+  if (!isValid) toast.error(__("Enter a whole number of at least 1"));
+  if (!isValid || !saveSetting(settings, fieldname, number))
     input.value = settings.doc[fieldname];
 }
 </script>

@@ -726,22 +726,22 @@
   {
    "fieldname": "web_crawl_limits_section",
    "fieldtype": "Section Break",
-   "label": "Web crawl limits"
+   "label": "Docs import limits"
   },
   {
    "fieldname": "crawl_max_pages",
    "fieldtype": "Int",
-   "label": "Pages per crawl",
-   "default": "200",
-   "description": "No crawl reads more pages than this.",
+   "label": "Pages per sync",
+   "default": "1000",
+   "description": "No sync reads more pages than this.",
    "non_negative": 1
   },
   {
    "fieldname": "crawl_max_minutes",
    "fieldtype": "Int",
-   "label": "Minutes per crawl",
+   "label": "Minutes per sync",
    "default": "30",
-   "description": "A crawl stops after this long.",
+   "description": "A sync stops after this long.",
    "non_negative": 1
   },
   {
@@ -776,7 +776,7 @@
  "grid_page_length": 50,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-21 16:00:00.000000",
+ "modified": "2026-12-23 04:30:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
  "name": "HD Settings",

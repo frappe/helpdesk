@@ -1,29 +1,9 @@
 <template>
   <div class="flex items-start justify-between gap-4">
-    <div class="flex min-w-0 flex-col gap-1">
-      <SettingsBackButton
-        :label="displayUrl(source?.url || url)"
-        @click="emit('back')"
-      />
-      <p
-        v-if="source"
-        class="flex min-w-0 items-center gap-1.5 text-base text-ink-gray-6"
-      >
-        <span class="truncate">{{ source.category_name }}</span>
-        <span aria-hidden="true">·</span>
-        <span class="shrink-0">
-          {{ countLabel(source.pages_crawled, __("1 page"), __("{0} pages")) }}
-        </span>
-        <template v-if="source.last_synced_on">
-          <span aria-hidden="true">·</span>
-          <Tooltip :text="fullDate(source.last_synced_on)">
-            <span class="shrink-0">
-              {{ __("Synced {0}", [timeAgo(source.last_synced_on)]) }}
-            </span>
-          </Tooltip>
-        </template>
-      </p>
-    </div>
+    <SettingsBackButton
+      :label="source?.category_name || title"
+      @click="emit('back')"
+    />
     <div v-if="source" class="flex shrink-0 items-center gap-2">
       <Button
         v-if="isRunning"
@@ -35,8 +15,8 @@
       />
       <template v-else>
         <Button
-          icon-left="lucide-settings-2"
-          :label="__('Settings')"
+          icon-left="lucide-edit"
+          :label="__('Edit')"
           @click="emit('edit')"
         />
         <Button
@@ -54,13 +34,12 @@
 <script setup lang="ts">
 import SettingsBackButton from "../SettingsBackButton.vue";
 import { __ } from "../../translation";
-import { countLabel, timeAgo } from "../../utils";
-import { Button, Tooltip } from "frappe-ui";
-import { displayUrl, fullDate, type Source } from "./websiteImport";
+import { Button } from "frappe-ui";
+import type { Source } from "./websiteImport";
 
 defineProps<{
   source?: Source;
-  url: string;
+  title: string;
   isRunning: boolean;
   isStarting: boolean;
   isCancelling: boolean;

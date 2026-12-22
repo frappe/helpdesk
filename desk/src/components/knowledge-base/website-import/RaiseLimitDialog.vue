@@ -37,7 +37,7 @@ const settings = createDocumentResource({
   name: "HD Settings",
   auto: true,
 });
-const maxPages = computed(() => settings.doc?.crawl_max_pages ?? 200);
+const maxPages = computed(() => settings.doc?.crawl_max_pages ?? 1000);
 
 // enough for the whole site, with room for a few pages found on the way
 const suggested = computed(() => {
@@ -58,7 +58,7 @@ watch(open, () => {
 const description = computed(() => {
   if (props.pagesRead >= maxPages.value)
     return __(
-      "{0} pages is the most an import can read. Raise Pages per crawl in Settings, under Knowledge Base, to read more.",
+      "{0} pages is the most an import can read. Raise Pages per sync in Settings, under Docs import, to read more.",
       [maxPages.value]
     );
   const most = __("An import can read up to {0}.", [maxPages.value]);

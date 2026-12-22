@@ -243,7 +243,7 @@ export const tabs = computed(() => {
           component: markRaw(KnowledgeBase),
         },
         {
-          label: __("Docs sync"),
+          label: __("Docs import"),
           icon: markRaw(LucideGlobe),
           component: markRaw(WebsiteImport),
         },

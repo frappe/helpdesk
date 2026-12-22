@@ -9,9 +9,11 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.model.naming import append_number_if_name_exists
 from frappe.realtime import get_website_room
+from frappe.utils import cint
 from frappe.utils.jinja import validate_template
 
 from helpdesk.api.auth import validate_uploaded_image
+from helpdesk.docs_import.limits import SETTINGS_FIELDS as CRAWL_LIMITS
 from helpdesk.helpdesk.doctype.hd_settings.helpers import (
     sync_brand_to_website_settings,
     sync_home_page_to_website_settings,
@@ -33,6 +35,7 @@ class HDSettings(Document):
         self.validate_default_agent_status()
         self.turn_off_guest_home_when_private()
         self.validate_guest_only_settings()
+        self.validate_crawl_limits()
         # every visitor loads it, so a linked image could track them
         validate_uploaded_image(self.banner_image)
         self.validate_footer()
@@ -93,6 +96,16 @@ class HDSettings(Document):
             if self.get(fieldname) and self.has_value_changed(fieldname):
                 frappe.throw(
                     _("Knowledge base must be public to turn on {0}").format(
+                        frappe.bold(_(self.meta.get_label(fieldname)))
+                    )
+                )
+
+    def validate_crawl_limits(self):
+        """Checked only when changed, so a site with an unset limit still saves its other settings."""
+        for fieldname in CRAWL_LIMITS:
+            if self.has_value_changed(fieldname) and cint(self.get(fieldname)) < 1:
+                frappe.throw(
+                    _("{0} must be at least 1").format(
                         frappe.bold(_(self.meta.get_label(fieldname)))
                     )
                 )

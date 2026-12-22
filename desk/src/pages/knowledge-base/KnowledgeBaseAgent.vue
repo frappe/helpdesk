@@ -30,6 +30,7 @@
         :on-sync="websiteImport.sync"
         :on-raise-limit="websiteImport.raiseLimit"
         @dismiss="websiteImport.dismiss"
+        @retried="listViewRef?.reload()"
       />
     </Transition>
     <ListViewBuilder

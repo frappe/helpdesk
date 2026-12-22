@@ -2,19 +2,25 @@
   <div class="flex h-full w-full flex-col">
     <SettingsHeader
       class="pb-6"
-      :title="__('Docs sync')"
+      :title="__('Docs import')"
       :description="
         __(
-          'Sites you\'ve imported. Open one to change its settings, or sync it from its menu.'
+          'Sites you\'ve imported. Open one to see its pages, or sync it from its menu.'
         )
       "
     >
-      <template v-if="importHost.onNew" #actions>
+      <template #actions>
         <Button
+          icon-left="lucide-settings-2"
+          :label="__('Settings')"
+          @click="emit('settings')"
+        />
+        <Button
+          v-if="importHost.startImport"
           variant="solid"
           icon-left="lucide-plus"
           :label="__('New')"
-          @click="importHost.onNew"
+          @click="emit('new')"
         />
       </template>
     </SettingsHeader>
@@ -25,25 +31,13 @@
       <LoadingIndicator class="size-5 text-ink-gray-5" />
     </div>
 
-    <div
-      v-else-if="!sources.data.length"
-      class="flex flex-1 flex-col items-center justify-center pb-16 text-center"
-    >
-      <div class="grid size-12 place-items-center rounded-6 bg-surface-gray-2">
-        <span class="lucide-globe size-5 text-ink-gray-6" aria-hidden="true" />
-      </div>
-      <p class="mt-4 text-lg font-semibold text-ink-gray-8">
-        {{ __("No imports yet") }}
-      </p>
-      <p class="mt-1.5 max-w-80 text-p-base text-ink-gray-6">
-        {{
-          importHost.onNew
-            ? __("Choose New to turn your docs site into draft articles.")
-            : __(
-                "Start one from the Knowledge Base page in the agent app: choose Create, then From a website."
-              )
-        }}
-      </p>
+    <div v-else-if="!sources.data.length" class="relative flex-1">
+      <EmptyState
+        variant="badge"
+        :icon="LucideGlobe"
+        :title="__('No imports yet')"
+        :description="emptyDescription"
+      />
     </div>
 
     <SettingsBody v-else>
@@ -51,7 +45,7 @@
         :columns="columns"
         :items="sources.data"
         :options="options"
-        @open="(source) => emit('edit', source)"
+        @open="(source) => emit('open', source.name)"
         @menu-open="isConfirmingDelete = false"
       >
         <template #website="{ item }">
@@ -77,9 +71,10 @@
         <template #synced="{ item }">
           <span
             v-if="RUNNING.includes(item.status)"
-            class="truncate text-sm text-ink-gray-6"
+            class="flex min-w-0 items-center gap-1.5 text-sm text-ink-gray-6"
           >
-            {{ progressText(item) }}
+            <LoadingIndicator class="size-3.5 shrink-0" />
+            <span class="truncate">{{ progressText(item) }}</span>
           </span>
           <Tooltip v-else-if="item.error" :text="item.error">
             <span class="truncate text-sm text-ink-red-5">
@@ -114,6 +109,8 @@ import {
   Tooltip,
 } from "frappe-ui";
 import { ref } from "vue";
+import LucideGlobe from "~icons/lucide/globe";
+import EmptyState from "../../EmptyState.vue";
 import RecordList from "./RecordList.vue";
 import RecordTitle from "./RecordTitle.vue";
 import {
@@ -128,6 +125,8 @@ import {
 
 const props = defineProps<{ sources: any }>();
 const emit = defineEmits<{
+  new: [];
+  settings: [];
   open: [name: string];
   edit: [source: Source];
 }>();
@@ -135,6 +134,11 @@ const emit = defineEmits<{
 const importHost = useWebsiteImportHost();
 const isConfirmingDelete = ref(false);
 const isStarting = ref(false);
+const emptyDescription = importHost.startImport
+  ? __("Choose New to turn your docs site into draft articles.")
+  : __(
+      "Start one from the Knowledge Base page in the agent app: choose Create, then From a website."
+    );
 
 const columns = [
   { key: "website", label: __("Website"), width: "minmax(0,1fr)" },
@@ -150,9 +154,9 @@ const options = (source: Source) => [
     onClick: () => sync(source),
   },
   {
-    label: __("View pages"),
-    icon: "lucide-file-text",
-    onClick: () => emit("open", source.name),
+    label: __("Edit"),
+    icon: "lucide-edit",
+    onClick: () => emit("edit", source),
   },
   {
     label: __("Open website"),
@@ -168,7 +172,7 @@ const options = (source: Source) => [
 async function sync(source: Source) {
   await runAction(
     () =>
-      call("helpdesk.api.knowledge_source.start_crawl", {
+      call("helpdesk.api.docs_import.start_crawl", {
         source: source.name,
       }).finally(() => props.sources.reload()),
     { busy: isStarting, fallback: __("Couldn't sync this website") }

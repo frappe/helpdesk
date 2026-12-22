@@ -1,5 +1,6 @@
 import { globalStore } from "@/stores/globalStore";
 import {
+  type ImportSettings,
   RUNNING,
   SOURCE,
   type Source,
@@ -11,14 +12,11 @@ import { call } from "frappe-ui";
 import { computed, onMounted, ref, watch } from "vue";
 import { PHASE, useShownPhase } from "./importDisplay";
 
-export type ReadPage = { title: string; url: string; error?: string };
-
 export type WebsiteImport = Partial<Source> & {
   name: string;
   phase?: "drafting";
   /** What was already done when this import read on from a limit. */
   before?: { pages: number; failed: number };
-  pages: ReadPage[];
 };
 
 export type ImportedSite = Pick<
@@ -26,15 +24,15 @@ export type ImportedSite = Pick<
   "name" | "url" | "category_name"
 >;
 
-type Update = Partial<WebsiteImport> & { page?: ReadPage };
+// the server also names the page it just read, which this page does not show
+type Update = Partial<WebsiteImport> & { page?: unknown };
 
-const API = "helpdesk.api.knowledge_source";
-export const FEED_SIZE = 4;
+const API = "helpdesk.api.docs_import";
 
 // kept outside the page, so a look at a draft does not lose the result
 const current = ref<WebsiteImport | null>(null);
 
-/** The import running on this site, or the one this page started and that just ended. `onEnd` runs as its end is shown. */
+/** The import running on this site, or the one this page started and that just ended. `onEnd` runs as its end is shown, and when the settings change the articles of an import not shown here. */
 export function useWebsiteImport(onEnd: () => void) {
   const phase = useShownPhase(current);
   const isRunning = computed(() =>
@@ -42,7 +40,7 @@ export function useWebsiteImport(onEnd: () => void) {
   );
 
   watch(phase, (now, before) => {
-    if (before < PHASE.finished && now >= PHASE.finished) onEnd();
+    if (before < PHASE.closed && now >= PHASE.closed) onEnd();
   });
   useSourceProgress(globalStore().$socket, applyProgress);
   // progress sent while the connection was down, or another page was open, is lost
@@ -53,20 +51,22 @@ export function useWebsiteImport(onEnd: () => void) {
   });
 
   async function applyProgress({ page, ...values }: Update) {
+    const isRunningNow = RUNNING.includes(values.status ?? "");
     // started from the settings, or by someone else
-    if (!current.value && RUNNING.includes(values.status ?? "")) {
+    if (!current.value && isRunningNow) {
       const running = await runningImport();
       current.value ??= running;
     }
-    if (values.name !== current.value?.name) return;
+    if (values.name !== current.value?.name) {
+      if (!isRunningNow) onEnd();
+      return;
+    }
     // it may run again, started from the settings
     if (!isRunning.value) {
-      if (!RUNNING.includes(values.status ?? "")) return;
+      if (!isRunningNow) return onEnd();
       current.value = nextRun(current.value, Boolean(values.pages_crawled));
     }
     Object.assign(current.value, values, { phase: values.phase });
-    if (page)
-      current.value.pages = [...current.value.pages, page].slice(-FEED_SIZE);
   }
 
   async function pollProgress() {
@@ -99,8 +99,13 @@ export function useWebsiteImport(onEnd: () => void) {
   };
 }
 
-export async function startImport(url: string, categoryName: string) {
+export async function startImport(
+  url: string,
+  categoryName: string,
+  settings?: ImportSettings
+) {
   const name = await call(`${API}.create_source`, {
+    ...settings,
     url,
     category_name: categoryName,
   });
@@ -109,7 +114,6 @@ export async function startImport(url: string, categoryName: string) {
     url,
     category_name: categoryName,
     status: "Queued",
-    pages: [],
   };
 }
 
@@ -127,7 +131,6 @@ function nextRun(last: ImportedSite, resume: boolean): WebsiteImport {
     url: last.url,
     category_name: last.category_name,
     status: "Queued",
-    pages: [],
     ...(resume ? countsSoFar(last) : {}),
   };
 }
@@ -173,5 +176,5 @@ async function runningImport(): Promise<WebsiteImport | null> {
     order_by: "modified desc",
     limit_page_length: 1,
   });
-  return row ? { ...row, pages: [] } : null;
+  return row ?? null;
 }
