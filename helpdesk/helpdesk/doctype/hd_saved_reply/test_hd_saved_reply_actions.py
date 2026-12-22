@@ -6,6 +6,7 @@ import json
 import frappe
 from frappe.cache_manager import clear_doctype_map
 from frappe.tests.utils import FrappeTestCase
+from jinja2 import UndefinedError
 
 from helpdesk.api.saved_replies import (
     apply_saved_reply_actions,
@@ -132,6 +133,21 @@ class TestHDSavedReplyActions(FrappeTestCase):
             rendered["actions"],
             [{"action_type": "Assign Agent", "value": AGENT, "label": agent_name}],
         )
+
+    def test_rendered_saved_reply_reads_fields_only(self):
+        ticket = make_ticket(subject="Fields Only Ticket")
+        fields = make_saved_reply_with_actions("Fields Only", [])
+        fields.db_set("message", "Re: {{ subject }}{{ no_such_field }}")
+        query = make_saved_reply_with_actions("Database Read", [])
+        query.db_set("message", "{{ frappe.db.get_all('User', pluck='name') }}")
+
+        frappe.set_user(AGENT)
+        rendered = get_rendered_saved_reply(
+            ticket_id=ticket.name, saved_reply_id=fields.name
+        )
+        self.assertEqual(rendered["message"], "Re: Fields Only Ticket")
+        with self.assertRaises(UndefinedError):
+            get_rendered_saved_reply(ticket_id=ticket.name, saved_reply_id=query.name)
 
     def test_rendered_saved_reply_respects_permissions(self):
         reply = make_saved_reply_with_actions("Private Reply", [], scope="Personal")
