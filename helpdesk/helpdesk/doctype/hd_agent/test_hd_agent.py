@@ -10,18 +10,23 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, get_datetime, get_system_timezone, now_datetime
 
 from helpdesk.api.auth import get_user
+from helpdesk.api.working_hours import get_agents, update_agents
 from helpdesk.helpdesk.doctype.hd_agent.hd_agent import (
     HDAgent,
     reset_expired_availability,
     update_agent_role,
 )
+from helpdesk.patches.name_agents_after_users import execute as name_agents_after_users
 from helpdesk.test_utils import (
     create_user,
+    linked_hours,
     make_agent,
     make_team,
     make_ticket,
+    make_working_hours_from_rows,
     set_agent_availability,
     set_agent_status_enabled,
+    weekday_rows,
 )
 from helpdesk.utils import is_agent_manager
 
@@ -585,6 +590,48 @@ class TestHDAgent(IntegrationTestCase):
             pluck="allocated_to",
         )
         self.assertIn(away_user, assignees)
+
+    def test_working_hours_stay_with_an_agent_whose_user_is_renamed(self):
+        user = make_agent("rename_old@test.com", first_name="Rename Old")
+        self.assertEqual(frappe.db.get_value("HD Agent", {"user": user}), user)
+        frappe.rename_doc("User", user, "rename_new@test.com", force=True)
+        self.assertEqual(
+            frappe.db.get_value("HD Agent", {"user": "rename_new@test.com"}),
+            "rename_new@test.com",
+        )
+
+        hours = make_working_hours_from_rows(weekday_rows("09:00:00", "17:00:00")).name
+        update_agents(hours, add=["rename_new@test.com"])
+        self.assertEqual(
+            [agent.name for agent in get_agents(hours)], ["rename_new@test.com"]
+        )
+
+    def test_patch_names_agents_after_users_and_keeps_their_hours(self):
+        user = make_agent("misnamed@test.com", first_name="Misnamed")
+        frappe.rename_doc("HD Agent", user, "misnamed-agent", force=True)
+        morning, evening = (
+            make_working_hours_from_rows(weekday_rows(start, end)).name
+            for start, end in (("08:00:00", "16:00:00"), ("16:00:00", "23:00:00"))
+        )
+        # a save stores rows under the agent's own name, not the user's
+        update_agents(morning, add=["misnamed-agent"])
+        self.assertEqual(linked_hours("misnamed-agent"), [morning])
+        # rows an older save left under the user's name
+        for name in (morning, evening):
+            frappe.get_doc(
+                {
+                    "doctype": "HD Agent Working Hours",
+                    "parent": user,
+                    "parenttype": "HD Agent",
+                    "parentfield": "working_hours",
+                    "working_hours": name,
+                }
+            ).db_insert()
+
+        name_agents_after_users()
+
+        self.assertFalse(frappe.db.exists("HD Agent", "misnamed-agent"))
+        self.assertEqual(sorted(linked_hours(user)), sorted([morning, evening]))
 
     def tearDown(self):
         frappe.set_user("Administrator")

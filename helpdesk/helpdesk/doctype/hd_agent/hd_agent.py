@@ -51,14 +51,11 @@ class HDAgent(Document):
         if old_doc and old_doc.user_image != self.user_image:
             frappe.set_value("User", self.user, "user_image", self.user_image)
 
-        self.rename_to_user()
-
-    def rename_to_user(self):
-        """Name the agent after its user; child rows took the autoname first, so they follow."""
-        if self.name == self.user:
-            return
+    def autoname(self):
+        # assignment and working hours look agents up by user
         self.name = self.user
-        self.set_parent_in_children()
+
+    def after_insert(self):
         self.set_user_roles()
 
     def on_update(self):
@@ -219,6 +216,14 @@ def get_shift_states(hours: dict[str, list[str]], at: datetime) -> dict[str, boo
         agent: is_working([without_breaks(name) for name in names], at)
         for agent, names in hours.items()
     }
+
+
+def rename_with_user(
+    user: Document, method: str, old: str, new: str, merge: bool = False
+):
+    """User after_rename: keep the agent named after its user."""
+    if frappe.db.exists("HD Agent", old) and not frappe.db.exists("HD Agent", new):
+        frappe.rename_doc("HD Agent", old, new, force=True, show_alert=False)
 
 
 def reset_expired_availability():

@@ -176,6 +176,9 @@ doc_events = {
         "on_update": "helpdesk.integrations.erpnext.doc_share.on_update",
         "on_trash": "helpdesk.integrations.erpnext.doc_share.on_trash",
     },
+    "User": {
+        "after_rename": "helpdesk.helpdesk.doctype.hd_agent.hd_agent.rename_with_user",
+    },
     "Notification Log": {
         "before_insert": "helpdesk.extends.notification_log.before_insert",
     },
