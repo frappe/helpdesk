@@ -80,13 +80,26 @@ class TestAISettings(IntegrationTestCase):
             (disabled, embedding),
         )
 
-    def test_message_count_must_be_at_least_one(self):
-        with self.assertRaises(frappe.ValidationError):
-            save_summary_settings(
-                **{**SETTINGS, "summary_message_count": 0},
-                model=None,
-                instructions="",
-            )
+    def test_message_count_must_be_one_to_ten(self):
+        for count in (0, 11, 10**11):
+            with self.assertRaises(frappe.ValidationError):
+                save_summary_settings(
+                    **{**SETTINGS, "summary_message_count": count},
+                    model=None,
+                    instructions="",
+                )
+        save_summary_settings(
+            **{**SETTINGS, "summary_message_count": 10}, model=None, instructions=""
+        )
+
+    def test_a_model_disabled_later_still_saves_other_settings(self):
+        model = make_flow_model("Helpdesk Later Disabled Model")
+        save_summary_settings(**SETTINGS, model=model, instructions="")
+        frappe.db.set_value("Flow Model", model, "enabled", 0)
+        saved = save_summary_settings(
+            **{**SETTINGS, "summary_enabled": False}, model=model, instructions=""
+        )
+        self.assertFalse(saved["summary_enabled"])
 
     def test_feature_switch_shows_in_the_list(self):
         set_feature_enabled("ticket_summary", True)

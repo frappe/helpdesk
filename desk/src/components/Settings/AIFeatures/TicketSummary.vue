@@ -11,7 +11,7 @@
           :label="__('Save')"
           theme="gray"
           variant="solid"
-          :disabled="!isDirty || Boolean(countError)"
+          :disabled="!isDirty"
           :loading="save.loading"
           @click="onSave"
         />
@@ -56,16 +56,18 @@
                       v-model="form.summary_message_count"
                       type="number"
                       min="1"
+                      max="10"
+                      step="1"
                       class="w-16"
                       :aria-label="__('Emails between summaries')"
+                      @blur="form.summary_message_count = messageCount"
                     />
                     <span class="text-base text-ink-gray-8">
                       {{ __("emails") }}
                     </span>
                   </div>
                 </div>
-                <ErrorMessage v-if="countError" :message="countError" />
-                <p v-else class="ps-5.5 text-p-sm text-ink-gray-5">
+                <p class="ps-5.5 text-p-sm text-ink-gray-5">
                   {{
                     __(
                       "Customer and agent emails count. Internal comments are read but don't count."
@@ -82,7 +84,7 @@
                   {{
                     __(
                       "Skipped for tickets with fewer than {0} emails, unless they already have a summary.",
-                      [form.summary_message_count || 1]
+                      [messageCount]
                     )
                   }}
                 </p>
@@ -311,7 +313,7 @@ const modelOptions = computed(() => {
   // a disabled model the agent still points at stays selectable
   const current = form.value?.model;
   if (current && !list.some((m) => m.name === current))
-    options.push({ label: current, value: current });
+    options.push({ label: __("{0} (disabled)", [current]), value: current });
   return options;
 });
 
@@ -321,12 +323,13 @@ const isDirty = computed(
 watch(isDirty, (dirty) => (disableSettingModalOutsideClick.value = dirty));
 onUnmounted(() => (disableSettingModalOutsideClick.value = false));
 
-const countError = computed(() => {
-  const count = form.value?.summary_message_count ?? "";
-  return /^[1-9]\d*$/.test(String(count).trim())
-    ? ""
-    : __("Enter a whole number of 1 or more.");
-});
+// min and max on the input only guide the spinner; a typed value can be outside 1 to 10
+const messageCount = computed(() =>
+  Math.min(
+    10,
+    Math.max(1, Math.round(Number(form.value?.summary_message_count)) || 1)
+  )
+);
 
 function onEnabledChange(on: boolean) {
   if (on) {
@@ -346,7 +349,7 @@ function onSave() {
   const f = form.value!;
   save.submit({
     ...f,
-    summary_message_count: Number(f.summary_message_count),
+    summary_message_count: messageCount.value,
     model: f.model || null,
   });
 }

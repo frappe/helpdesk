@@ -111,9 +111,13 @@ test("an admin turns the feature on, changes N and instructions, and saves", asy
 
   await dialog.getByRole("switch", { name: "Enabled" }).click();
   const count = dialog.getByRole("spinbutton", { name: "Emails between summaries" });
-  await count.fill("0");
-  await expect(dialog.getByText("Enter a whole number of 1 or more.")).toBeVisible();
-  await expect(save).toBeDisabled();
+  // the browser keeps N in 1 to 10, and the server refuses anything else
+  await expect(count).toHaveAttribute("min", "1");
+  await expect(count).toHaveAttribute("max", "10");
+  await expect(setSettings(api, { summary_message_count: 11 })).rejects.toThrow("N from 1 to 10");
+  await count.fill("50");
+  await count.blur();
+  await expect(count).toHaveValue("10");
   await count.fill("5");
   await expect(dialog.getByText("Skipped for tickets with fewer than 5 emails")).toBeVisible();
   await dialog.getByRole("button", { name: "Bullet points" }).click();

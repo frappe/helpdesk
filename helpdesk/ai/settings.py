@@ -77,9 +77,14 @@ def save_summary_settings(
     _only_system_manager()
     if not frappe.db.exists("Flow Agent", SUMMARIZER):
         frappe.throw(_("The Summarizer agent is missing. Run a migrate to add it."))
-    # Flow checks the agent's link filters only in the form; a disabled model fails every run
-    if model and not frappe.db.exists(
-        "Flow Model", {"name": model, "enabled": 1, "embedding": 0}
+    # Flow checks the agent's link filters only in the form; a disabled model fails every run.
+    # An unchanged model passes, so a model disabled later in Flow does not block other settings.
+    if (
+        model
+        and model != frappe.db.get_value("Flow Agent", SUMMARIZER, "model")
+        and not frappe.db.exists(
+            "Flow Model", {"name": model, "enabled": 1, "embedding": 0}
+        )
     ):
         frappe.throw(_("Pick an enabled chat model."))
     settings = frappe.get_doc("HD AI Settings")
