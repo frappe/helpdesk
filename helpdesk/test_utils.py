@@ -1875,3 +1875,19 @@ def make_flow_model(title: str = "Helpdesk Test Model") -> str:
         .insert(ignore_permissions=True)
         .name
     )
+
+
+def ticket_text_entry(
+    kind: str = "customer_email",
+    html: str = "Hello",
+    author: str = "John Carter",
+    **values,
+) -> dict:
+    """One plain-data entry for `helpdesk.ai.ticket_text.build_ticket_text`."""
+    return {
+        "kind": kind,
+        "author": author,
+        "date": "2025-12-05 10:00:00",
+        "html": html,
+        **values,
+    }
