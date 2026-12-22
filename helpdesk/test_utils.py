@@ -1906,3 +1906,30 @@ def ticket_text_entry(
         "html": html,
         **values,
     }
+
+
+def make_flow_run(agent: str, rating: str = "", comment: str | None = None) -> str:
+    """A Completed Flow Run of `agent` in a new chat owned by the Helpdesk AI user,
+    as a summary job leaves it. The agent needs a model."""
+    from helpdesk.ai import ai_user
+
+    user = frappe.session.user
+    frappe.set_user(ai_user())
+    try:
+        session = frappe.get_doc(doctype="Flow Session", agent=agent).insert(
+            ignore_permissions=True
+        )
+        return (
+            frappe.get_doc(
+                doctype="Flow Run",
+                session=session.name,
+                source="Manual",
+                status="Completed",
+                feedback_rating=rating,
+                feedback_comment=comment,
+            )
+            .insert(ignore_permissions=True)
+            .name
+        )
+    finally:
+        frappe.set_user(user)

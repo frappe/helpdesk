@@ -162,6 +162,67 @@ test("the ticket summary settings fit the narrowest window that has Settings", a
   await shot(page, "settings-phone");
 });
 
+test("the Feedback tab counts ratings per period and Edit instructions opens Settings", async ({
+  page,
+  api,
+  apiAs,
+}) => {
+  // the real endpoint, then a stub for fixed numbers on screen
+  const stats = await api.callGet("helpdesk.ai.feedback.get_stats", { days: "7" });
+  expect(Object.keys(stats).sort()).toEqual(
+    ["down", "down_with_reason", "no_reason", "rated", "reasons", "summaries", "up"].sort()
+  );
+  await expect((await apiAs("agent")).callGet("helpdesk.ai.feedback.get_stats")).rejects.toThrow();
+  const asked: string[] = [];
+  await page.route("**/api/method/helpdesk.ai.feedback.get_stats*", (route) => {
+    const days = new URL(route.request().url()).searchParams.get("days")!;
+    asked.push(days);
+    const rated = days === "30";
+    return route.fulfill({
+      json: {
+        message: {
+          summaries: rated ? 402 : 12,
+          rated: rated ? 64 : 0,
+          up: rated ? 50 : 0,
+          down: rated ? 14 : 0,
+          down_with_reason: rated ? 11 : 0,
+          reasons: { "Wrong facts": 3, "Missed something": 4, "Too long": 6, Unclear: 2 },
+          no_reason: 3,
+        },
+      },
+    });
+  });
+  await page.goto("/helpdesk/tickets");
+  const dialog = await openSettings(page, "AI Features");
+  await featureRow(dialog).getByText("Ticket summary", { exact: true }).click();
+  await dialog.getByRole("tab", { name: "Feedback" }).click();
+  const tab = dialog.getByTestId("summary-feedback");
+  for (const text of ["78%", "👍 on 50 of 64 ratings", "11 with a reason or a note", "16%", "64 of 402 summaries"])
+    await expect(tab.getByText(text, { exact: true })).toBeVisible();
+  await expect(tab.getByRole("listitem").filter({ hasText: "Too long" })).toContainText("6");
+  await expect(tab.getByRole("listitem").filter({ hasText: "No reason given" })).toContainText("3");
+  await expect(tab.getByRole("listitem")).toHaveCount(5);
+  await shot(page, "feedback-desktop");
+  if (process.env.SHOTS) {
+    await page.evaluate(() => {
+      document.documentElement.setAttribute("data-theme", "dark");
+      document.getAnimations().forEach((a) => a.finish());
+    });
+    await shot(page, "feedback-desktop-dark");
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+  }
+
+  await tab.getByRole("combobox", { name: "Period" }).click();
+  await page.getByRole("option", { name: "Last 7 days" }).click();
+  await expect(tab.getByText("No ratings in the last 7 days.")).toBeVisible();
+  await shot(page, "feedback-empty-desktop");
+  expect(asked).toEqual(["30", "7"]);
+
+  await tab.getByRole("button", { name: "Edit instructions" }).click();
+  await expect(dialog.getByRole("tab", { name: "Settings" })).toHaveAttribute("aria-selected", "true");
+  await expect(dialog.getByRole("textbox", { name: "Your instructions" })).toBeVisible();
+});
+
 test("an Agent Manager does not see AI Features", async ({ pageAs }) => {
   const page = await pageAs("manager");
   await page.goto("/helpdesk/tickets");

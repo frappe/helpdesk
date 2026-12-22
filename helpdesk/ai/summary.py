@@ -61,6 +61,10 @@ def get_summary(ticket: str) -> dict:
         if row.state == "Generating":
             is_stuck(row)
         data["summary"] = {field: row.get(field) for field in ROW_FIELDS}
+        # the 👍/👎 on the run on screen; a new run starts unrated
+        data["summary"]["rating"] = row.run and frappe.db.get_value(
+            "Flow Run", row.run, "feedback_rating"
+        )
         emails_read = row.emails_read or 0
     data["new_emails"] = max(email_count(ticket) - emails_read, 0)
     return data

@@ -14,6 +14,7 @@ export interface SummaryRow {
   emails_read?: number;
   last_email_read?: string;
   run?: string;
+  rating?: "Up" | "Down" | null;
 }
 
 interface SummaryData {

@@ -1,12 +1,14 @@
 import type { Page } from "@playwright/test";
 import type { Api } from "../helpers/api";
 import { raiseTicket } from "../helpers/factories";
-import { expect, test, usePersona } from "../helpers/fixtures";
+import { expect, test, uid, usePersona } from "../helpers/fixtures";
 import { openTicket, runTicketMethod } from "../helpers/ticket";
 
 // The summary card on the ticket page. Rows are seeded over REST and summarize is
 // stubbed, so no run starts and no model is called.
 usePersona("agent");
+// text spacing in headless Chromium shots is off without it
+test.use({ launchOptions: { args: ["--font-render-hinting=none"] } });
 
 const SETTINGS = "HD AI Settings";
 const SUMMARY = "HD Ticket Summary";
@@ -17,6 +19,8 @@ const FIELDS = [
   "summary_on_resolve",
 ];
 const PHONE = { width: 390, height: 844 };
+const AGENT = "helpdesk/Summarizer";
+const FEEDBACK = "helpdesk.ai.feedback";
 const TEXT = [
   "Cora waits for a refund of the double charge.",
   "1. **Issue:** she paid twice for one order.",
@@ -229,6 +233,105 @@ test("Generate summary in the ⋯ menu and Ctrl+K starts a run on a short ticket
   });
 });
 
+/** A finished Summarizer run to rate. A run goes only with its chat, so both stay. */
+async function finishedRun(api: Api) {
+  // a chat needs an enabled model; it is off again right after
+  const model = await api.insert("Flow Model", {
+    title: `Summary rating spec ${uid()}`,
+    model_id: "openai/gpt-4o-mini",
+    enabled: 1,
+  });
+  try {
+    const session = await api.insert("Flow Session", { agent: AGENT, model: model.name });
+    return (
+      await api.insert("Flow Run", { session: session.name, source: "Manual", status: "Completed" })
+    ).name as string;
+  } finally {
+    await api.update("Flow Model", model.name, { enabled: 0 });
+  }
+}
+
+/** A ticket whose summary is one paragraph, so the footer shows at once. */
+async function ratedTicket(api: Api, customer: Api) {
+  const ticket = await ticketWithEmails(customer, 3);
+  const run = await finishedRun(api);
+  return { ticket: ticket.name as string, run };
+}
+
+async function seedReady(api: Api, ticket: string, run: string) {
+  await api.insert(SUMMARY, {
+    ticket,
+    state: "Ready",
+    summary: "Cora asked for a refund of the double charge.",
+    emails_read: 3,
+    generated_on: "2026-01-01 10:00:00",
+    run,
+  });
+}
+
+const feedback = async (api: Api, run: string) => {
+  const doc = await api.get("Flow Run", run);
+  return [doc.feedback_rating || "", doc.feedback_comment ?? null];
+};
+
+test("👍 is one click and locks the rating for everyone", async ({ page, api, apiAs }) => {
+  const { ticket, run } = await ratedTicket(api, await apiAs("customer"));
+  await withSummaries(api, async () => {
+    await seedReady(api, ticket, run);
+    await openTicket(page, ticket);
+    const summary = card(page);
+    await summary.getByRole("button", { name: "Good summary" }).click();
+    await expect(summary.getByRole("status").getByText("Thanks for the feedback")).toBeVisible();
+    await expect(summary.getByRole("button", { name: "Good summary" })).toBeDisabled();
+    await expect(summary.getByRole("button", { name: "Bad summary" })).toBeDisabled();
+    await expect.poll(() => feedback(api, run)).toEqual(["Up", null]);
+
+    // another agent, or a later visit, finds it locked
+    await openTicket(page, ticket);
+    await expect(card(page).getByText("Feedback already given")).toBeVisible();
+    await expect(card(page).getByRole("button", { name: "Good summary" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await expect(card(page).getByRole("button", { name: "Bad summary" })).toBeDisabled();
+    const agent = await apiAs("agent");
+    await expect(agent.call(`${FEEDBACK}.rate`, { ticket, run, rating: "Down" })).rejects.toThrow();
+    expect(await feedback(api, run)).toEqual(["Up", null]);
+  });
+});
+
+test("👎 saves on click, then takes reasons and a note once", async ({ page, api, apiAs }) => {
+  const { ticket, run } = await ratedTicket(api, await apiAs("customer"));
+  await withSummaries(api, async () => {
+    await seedReady(api, ticket, run);
+    await openTicket(page, ticket);
+    await card(page).getByRole("button", { name: "Bad summary" }).click();
+    const reasons = page.getByTestId("summary-reasons");
+    await expect(reasons.getByText("What was wrong?")).toBeVisible();
+    await expect.poll(() => feedback(api, run)).toEqual(["Down", null]);
+
+    const submit = reasons.getByRole("button", { name: "Submit" });
+    await expect(submit).toBeDisabled();
+    await reasons.getByRole("button", { name: "Too long" }).click();
+    await reasons.getByRole("button", { name: "Wrong facts" }).click();
+    await expect(reasons.getByRole("button", { name: "Too long" })).toHaveAttribute("aria-pressed", "true");
+    await reasons.getByRole("textbox", { name: "Note" }).fill("Says 18%, she wrote 12%.");
+    await shots(page, "Summary card / reasons popover / desktop");
+    await submit.click();
+    await expect(reasons).toBeHidden();
+    await expect(card(page).getByText("Feedback saved")).toBeVisible();
+    await expect
+      .poll(() => feedback(api, run))
+      .toEqual(["Down", "Reasons: Wrong facts, Too long\nSays 18%, she wrote 12%."]);
+    await shots(page, "Summary card / rated / desktop");
+
+    const agent = await apiAs("agent");
+    await expect(
+      agent.call(`${FEEDBACK}.add_reason`, { ticket, run, reasons: ["Unclear"] })
+    ).rejects.toThrow();
+  });
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: PHONE });
 
@@ -251,6 +354,27 @@ test.describe("on a phone", () => {
       expect(box!.x + box!.width).toBeLessThanOrEqual(PHONE.width);
     });
   });
+  test("👎 then Esc keeps the bare 👎", async ({ page, api, apiAs }) => {
+    const { ticket, run } = await ratedTicket(api, await apiAs("customer"));
+    await withSummaries(api, async () => {
+      await seedReady(api, ticket, run);
+      await openTicket(page, ticket);
+      await page.getByRole("tab", { name: "Activity" }).click();
+      await card(page).getByRole("button", { name: "Bad summary" }).click();
+      const reasons = page.getByTestId("summary-reasons");
+      await expect(reasons).toBeVisible();
+      const box = await reasons.boundingBox();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(PHONE.width);
+      await shots(page, "Summary card / reasons popover / phone");
+      await page.keyboard.press("Escape");
+      await expect(reasons).toBeHidden();
+      await expect(card(page).getByText("Feedback saved")).toBeVisible();
+      await expect(card(page).getByRole("button", { name: "Bad summary" })).toBeDisabled();
+      await shots(page, "Summary card / rated / phone");
+      expect(await feedback(api, run)).toEqual(["Down", null]);
+    });
+  });
 });
 
 /** Answer summarize with a Generating row instead of starting a run. */
@@ -271,4 +395,19 @@ async function stubSummarize(page: Page, emailCount: number) {
     });
   });
   return calls;
+}
+
+/** SHOTS=<folder> saves a light and a dark shot, named after the caption. */
+async function shots(page: Page, caption: string) {
+  if (!process.env.SHOTS) return;
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((t) => {
+      document.documentElement.setAttribute("data-theme", t);
+      // the theme fades in; a shot mid fade mixes both
+      document.getAnimations().forEach((a) => a.finish());
+    }, theme);
+    const name = `${caption} / ${theme}`.replaceAll(" / ", "__").replaceAll(" ", "-");
+    await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+  }
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
 }

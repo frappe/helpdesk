@@ -79,8 +79,88 @@
       v-if="showFooter"
       class="flex items-center gap-0.5 border-t border-outline-gray-1 pt-2"
     >
-      <!-- the rating buttons go first, on the left -->
-      <span v-if="updated" class="text-sm text-ink-gray-5">{{ updated }}</span>
+      <Button
+        variant="ghost"
+        icon="lucide-thumbs-up"
+        :class="rating === 'Up' && '!bg-surface-gray-3 !text-ink-gray-8'"
+        :aria-label="__('Good summary')"
+        :aria-pressed="rating === 'Up'"
+        :disabled="Boolean(rating)"
+        @click="rate('Up')"
+      />
+      <Popover v-model:open="asking" trigger="manual" side="top" align="start">
+        <template #trigger>
+          <Button
+            variant="ghost"
+            icon="lucide-thumbs-down"
+            :class="rating === 'Down' && '!bg-surface-gray-3 !text-ink-gray-8'"
+            :aria-label="__('Bad summary')"
+            :aria-pressed="rating === 'Down'"
+            :aria-expanded="asking"
+            :disabled="Boolean(rating)"
+            @click="rate('Down')"
+          />
+        </template>
+        <template #default>
+          <form
+            class="flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-3 p-3"
+            :aria-label="__('What was wrong?')"
+            data-testid="summary-reasons"
+            @submit.prevent="sendReason"
+          >
+            <div class="-my-1 flex items-center justify-between gap-2">
+              <span class="text-base-medium text-ink-gray-8">
+                {{ __("What was wrong?") }}
+              </span>
+              <Button
+                variant="ghost"
+                icon="lucide-x"
+                :aria-label="__('Close')"
+                @click="asking = false"
+              />
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <Button
+                v-for="reason in REASONS"
+                :key="reason.value"
+                :label="reason.label"
+                :variant="picked.includes(reason.value) ? 'subtle' : 'outline'"
+                :icon-left="
+                  picked.includes(reason.value) ? 'lucide-check' : undefined
+                "
+                :aria-pressed="picked.includes(reason.value)"
+                @click="toggleReason(reason.value)"
+              />
+            </div>
+            <Textarea
+              v-model="note"
+              :rows="2"
+              :maxlength="400"
+              :placeholder="__('Add a note (optional)')"
+              :aria-label="__('Note')"
+            />
+            <p class="text-p-xs text-ink-gray-5">
+              {{
+                __(
+                  "Your admin sees this. It never changes summaries on other tickets."
+                )
+              }}
+            </p>
+            <div class="flex justify-end">
+              <Button
+                type="submit"
+                variant="solid"
+                :label="__('Submit')"
+                :loading="sending"
+                :disabled="!picked.length && !note.trim()"
+              />
+            </div>
+          </form>
+        </template>
+      </Popover>
+      <span role="status" class="ms-1.5 truncate text-sm text-ink-gray-5">
+        {{ ratingNote || updated }}
+      </span>
       <span class="flex-1" />
       <Button
         variant="ghost"
@@ -111,9 +191,13 @@
 
 <script setup lang="ts">
 import { __ } from "@/translation";
-import { copyToClipboard, timeAgo } from "@helpdesk/shared/utils";
+import {
+  copyToClipboard,
+  getErrorMessage,
+  timeAgo,
+} from "@helpdesk/shared/utils";
 import DOMPurify from "dompurify";
-import { Button } from "frappe-ui";
+import { Button, call, Popover, Textarea, toast } from "frappe-ui";
 import { marked } from "marked";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { useTicketSummary } from "./ticketSummary";
@@ -128,9 +212,83 @@ const props = defineProps<{
 const REVEAL_MS = 1000;
 const WORD_MS = 22;
 
+const FEEDBACK_API = "helpdesk.ai.feedback";
+// values are stored on the Flow Run and counted by the Feedback tab
+const REASONS = [
+  { value: "Wrong facts", label: __("Wrong facts") },
+  { value: "Missed something", label: __("Missed something") },
+  { value: "Too long", label: __("Too long") },
+  { value: "Unclear", label: __("Unclear") },
+];
+
 const summary = useTicketSummary(props.ticketId);
 const body = useTemplateRef<HTMLElement>("body");
 const expanded = ref(false);
+
+// this agent's click, kept per run: a regenerated summary starts unrated
+const given = ref<{ run?: string; rating?: "Up" | "Down" }>({});
+const asking = ref(false);
+const sending = ref(false);
+const picked = ref<string[]>([]);
+const note = ref("");
+const mine = computed(() =>
+  given.value.run && given.value.run === summary.row?.run
+    ? given.value.rating
+    : undefined
+);
+const rating = computed(() => mine.value || summary.row?.rating || null);
+const ratingNote = computed(() => {
+  if (mine.value === "Up") return __("Thanks for the feedback");
+  if (mine.value === "Down") return __("Feedback saved");
+  return rating.value ? __("Feedback already given") : "";
+});
+
+async function rate(value: "Up" | "Down") {
+  const run = summary.row?.run;
+  if (!run || rating.value) return;
+  // set first, so the buttons lock before the request returns
+  given.value = { run, rating: value };
+  try {
+    await call(`${FEEDBACK_API}.rate`, {
+      ticket: props.ticketId,
+      run,
+      rating: value,
+    });
+  } catch (error) {
+    given.value = {};
+    toast.error(getErrorMessage(error, false, __("Could not save feedback")));
+    summary.load();
+    return;
+  }
+  if (value === "Down") {
+    picked.value = [];
+    note.value = "";
+    asking.value = true;
+  }
+}
+
+function toggleReason(value: string) {
+  picked.value = picked.value.includes(value)
+    ? picked.value.filter((r) => r !== value)
+    : [...picked.value, value];
+}
+
+async function sendReason() {
+  sending.value = true;
+  try {
+    await call(`${FEEDBACK_API}.add_reason`, {
+      ticket: props.ticketId,
+      run: given.value.run,
+      reasons: picked.value,
+      note: note.value,
+    });
+    asking.value = false;
+  } catch (error) {
+    toast.error(getErrorMessage(error, false, __("Could not save feedback")));
+  } finally {
+    sending.value = false;
+  }
+}
 
 const state = computed(() => summary.row?.state);
 const generating = computed(() => state.value === "Generating");
