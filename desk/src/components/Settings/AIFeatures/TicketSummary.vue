@@ -100,7 +100,11 @@
                   }}
                 </p>
                 <p v-else class="ps-5.5 text-p-sm text-ink-gray-5">
-                  {{ __("Every resolved ticket gets a summary.") }}
+                  {{
+                    __(
+                      "Runs for every resolved ticket, whatever its email count."
+                    )
+                  }}
                 </p>
               </div>
               <!-- a description gives the banner layout, which wraps on narrow windows -->

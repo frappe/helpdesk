@@ -57,7 +57,8 @@ async function setSettings(api, values: Record<string, unknown>) {
 
 async function expectGreyLikeInput(word: Locator, input: Locator) {
   const color = (el: Element) => getComputedStyle(el).color;
-  expect(await word.evaluate(color)).toBe(await input.evaluate(color));
+  // the input animates its colour when it is disabled, so wait for the end value
+  await expect.poll(async () => (await word.evaluate(color)) === (await input.evaluate(color))).toBe(true);
 }
 
 const featureRow = (dialog: Locator) =>
@@ -134,13 +135,13 @@ test("an admin turns the feature on, changes N and instructions, and saves", asy
   await expect(count).toHaveValue("5");
   // without "after N" a resolve ignores N, so its hint says so and the word greys with the input
   await expect(dialog.getByText("fewer than", { exact: false })).toBeHidden();
-  await expect(dialog.getByText("Every resolved ticket gets a summary.")).toBeVisible();
+  await expect(dialog.getByText("Runs for every resolved ticket, whatever its email count.")).toBeVisible();
   await expectGreyLikeInput(emailsWord, count);
   expect(await emailsWord.evaluate((el) => getComputedStyle(el).color)).not.toBe(inkColor);
   await shot(page, "settings-unticked-desktop");
   await auto.check();
   await expect(count).toBeEnabled();
-  await expect(dialog.getByText("Every resolved ticket gets a summary.")).toBeHidden();
+  await expect(dialog.getByText("Runs for every resolved ticket, whatever its email count.")).toBeHidden();
   expect(await emailsWord.evaluate((el) => getComputedStyle(el).color)).toBe(inkColor);
   await dialog.getByRole("button", { name: "Bullet points" }).click();
   await expect(dialog.getByRole("button", { name: "Bullet points" })).toHaveAttribute("aria-pressed", "true");
@@ -187,7 +188,7 @@ test("the ticket summary settings fit the narrowest window that has Settings", a
   await featureRow(dialog).getByText("Ticket summary", { exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Mention IDs" })).toHaveAttribute("aria-pressed", "true");
   await expect(dialog.getByText("fewer than", { exact: false })).toBeHidden();
-  await expect(dialog.getByText("Every resolved ticket gets a summary.")).toBeVisible();
+  await expect(dialog.getByText("Runs for every resolved ticket, whatever its email count.")).toBeVisible();
   await expectGreyLikeInput(
     dialog.getByText("emails", { exact: true }),
     dialog.getByRole("spinbutton", { name: "Emails between summaries" })
