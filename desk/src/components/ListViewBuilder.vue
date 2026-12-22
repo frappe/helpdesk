@@ -810,6 +810,13 @@ function switchToView(view: string): boolean {
     defaultParams.order_by = currentView.order_by || "modified desc";
     defaultParams.columns = currentView.columns;
     defaultParams.rows = currentView.rows;
+<<<<<<< HEAD
+=======
+    groupBy.value = options.value.groupBy
+      ? parseGroupBy(currentView.list_group_by)
+      : null;
+    setHeaderView(view ? currentView : null);
+>>>>>>> b7c90f1 (fix(views): reset the breadcrumb when leaving a view for the ticket list)
     return true;
   }
   if (view) {
@@ -825,9 +832,16 @@ function switchToView(view: string): boolean {
   defaultParams.columns = [];
   defaultParams.rows = [];
   defaultParams.is_default = true;
-  headerView.value.label = __("List");
-  headerView.value.icon = LucideAlignJustify;
+  setHeaderView(null);
   return true;
+}
+
+/** The breadcrumb names the view in the URL; without one it is the plain list, even when a default view supplies its settings. */
+function setHeaderView(view: View | null) {
+  headerView.value = {
+    label: view?.label || __("List"),
+    icon: view ? getIcon(view.icon) : LucideAlignJustify,
+  };
 }
 
 /** Touches `filters` only, so filtering never resets the user's sort. */
@@ -911,15 +925,6 @@ onMounted(async () => {
   } else {
     await views.list.promise;
     handleViewChanges();
-  }
-  if (route.query.view || defaultView.value) {
-    if (route.query.view) {
-      const currentView = findCurrentView();
-      if (!currentView) return;
-      headerView.value.label = currentView.label || __("List");
-      headerView.value.icon = getIcon(currentView.icon);
-    }
-    return;
   }
 });
 
