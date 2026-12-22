@@ -1,0 +1,168 @@
+import type { Locator, Page } from "@playwright/test";
+import { expect, test, uid, usePersona } from "../../helpers/fixtures";
+import { openSettings } from "../../helpers/settings";
+
+const API = "helpdesk.ai.settings";
+const AGENT = "helpdesk/Summarizer";
+// AI Features shows only while Flow is on, which needs an enabled chat model: the spec adds its own
+const PROVIDER = "cerebras";
+const MODEL = `Helpdesk AI features spec model ${uid()}`;
+const added: [string, string][] = [];
+let before: Record<string, unknown>;
+let defaultModel: string | undefined;
+
+usePersona("admin");
+// text spacing in headless Chromium shots is off without it
+test.use({ launchOptions: { args: ["--font-render-hinting=none"] } });
+
+test.beforeAll(async ({ api }) => {
+  if (!(await api.exists("Flow Provider", { name: PROVIDER }))) {
+    await api.insert("Flow Provider", { provider: PROVIDER, api_key: "fake", enabled: 1 });
+    added.unshift(["Flow Provider", PROVIDER]);
+  }
+  const model = await api.insert("Flow Model", {
+    title: MODEL,
+    provider: PROVIDER,
+    model_id: "cerebras/llama3.1-8b",
+    api_key: "fake",
+    enabled: 1,
+  });
+  added.unshift(["Flow Model", model.name]);
+  // Flow is off while the site's default model can't answer: the run lends it ours
+  if (!(await api.callGet<boolean>("frappe.flow.api.is_enabled"))) {
+    defaultModel = (await api.get("Flow Settings", "Flow Settings")).default_model ?? "";
+    await api.update("Flow Settings", "Flow Settings", { default_model: model.name });
+  }
+  expect(await api.callGet<boolean>("frappe.flow.api.is_enabled")).toBe(true);
+  before = await api.callGet(`${API}.get_summary_settings`);
+});
+
+test.afterAll(async ({ api }) => {
+  await api.call(`${API}.save_summary_settings`, before);
+  if (defaultModel !== undefined)
+    await api.update("Flow Settings", "Flow Settings", { default_model: defaultModel });
+  // a model still linked (as Flow's default) can't go, so it is turned off instead
+  for (const [doctype, name] of added)
+    await api.delete(doctype, name).catch(() => api.update(doctype, name, { enabled: 0 }));
+});
+
+// SHOTS=<folder> saves screenshots there
+async function shot(page: Page, name: string) {
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+}
+
+async function setSettings(api, values: Record<string, unknown>) {
+  await api.call(`${API}.save_summary_settings`, { ...before, ...values });
+}
+
+const featureRow = (dialog: Locator) =>
+  dialog.locator(".grid").filter({ hasText: "A short recap at the end of the ticket timeline" });
+
+test("an admin turns ticket summary on and off from the AI Features list", async ({ page, api }) => {
+  await setSettings(api, { summary_enabled: 0 });
+  await page.goto("/helpdesk/tickets");
+  const dialog = await openSettings(page, "AI Features");
+  const flowGroup = dialog.locator("[data-settings-group]").filter({ hasText: "Flow AI" });
+  await expect(flowGroup.getByRole("button").first()).toHaveText("AI Features");
+  await expect(dialog.getByRole("heading", { name: "AI Features" })).toBeVisible();
+
+  const toggle = featureRow(dialog).getByRole("switch");
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect.poll(async () => (await api.get("HD AI Settings", "HD AI Settings")).summary_enabled).toBe(1);
+  await shot(page, "list-desktop");
+
+  // turning it off stops summaries, so it asks first; closing the ask keeps it on
+  await toggle.click();
+  const ask = page.getByRole("dialog", { name: "Turn off Ticket summary" });
+  await expect(ask).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(ask).toBeHidden();
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await page.getByRole("dialog", { name: "Turn off Ticket summary" }).getByRole("button", { name: "Confirm" }).click();
+  await expect.poll(async () => (await api.get("HD AI Settings", "HD AI Settings")).summary_enabled).toBe(0);
+  await expect(toggle).not.toBeChecked();
+});
+
+test("an admin turns the feature on, changes N and instructions, and saves", async ({ page, api }) => {
+  await setSettings(api, {
+    summary_enabled: 0,
+    summary_after_messages: 1,
+    summary_message_count: 3,
+    model: null,
+    instructions: "",
+  });
+  await page.goto("/helpdesk/tickets");
+  const dialog = await openSettings(page, "AI Features");
+  await featureRow(dialog).getByText("Ticket summary", { exact: true }).click();
+
+  const save = dialog.getByRole("button", { name: "Save", exact: true });
+  await expect(dialog.getByRole("tab", { name: "Settings" })).toHaveAttribute("aria-selected", "true");
+  await expect(save).toBeDisabled();
+  await dialog.getByRole("tab", { name: "Feedback" }).click();
+  await expect(save).toBeHidden();
+  await dialog.getByRole("tab", { name: "Settings" }).click();
+
+  await dialog.getByRole("switch", { name: "Enabled" }).click();
+  const count = dialog.getByRole("spinbutton", { name: "Emails between summaries" });
+  await count.fill("0");
+  await expect(dialog.getByText("Enter a whole number of 1 or more.")).toBeVisible();
+  await expect(save).toBeDisabled();
+  await count.fill("5");
+  await expect(dialog.getByText("Skipped for tickets with fewer than 5 emails")).toBeVisible();
+  await dialog.getByRole("button", { name: "Bullet points" }).click();
+  await expect(dialog.getByRole("button", { name: "Bullet points" })).toHaveAttribute("aria-pressed", "true");
+  const instructions = dialog.getByRole("textbox", { name: "Your instructions" });
+  await instructions.press("End");
+  await instructions.pressSequentially("\nName the product the customer uses.");
+  await dialog.locator(".overflow-y-auto").last().evaluate((el) => el.scrollTo(0, 0));
+  await shot(page, "settings-desktop");
+  await save.click();
+
+  // Save is disabled while it loads too, so wait for the saved data instead
+  await expect
+    .poll(() => api.get("HD AI Settings", "HD AI Settings"))
+    .toMatchObject({ summary_enabled: 1, summary_after_messages: 1, summary_message_count: 5 });
+  await expect(save).toBeDisabled();
+  expect((await api.get("Flow Agent", AGENT)).additional_instructions).toBe(
+    "Write the story as short bullet points.\nName the product the customer uses."
+  );
+
+  // a second click on a chip takes its line out again
+  await dialog.getByRole("button", { name: "Bullet points" }).click();
+  await expect(instructions).toHaveValue("Name the product the customer uses.");
+
+  // unsaved edits guard the back arrow
+  await dialog.getByRole("button", { name: "Ticket summary" }).first().click();
+  await page.getByRole("dialog", { name: "Unsaved changes" }).getByRole("button", { name: "Confirm" }).click();
+  await expect(dialog.getByRole("heading", { name: "AI Features" })).toBeVisible();
+  expect((await api.get("Flow Agent", AGENT)).additional_instructions).toContain("bullet points");
+});
+
+test("the ticket summary settings fit the narrowest window that has Settings", async ({ page, api }) => {
+  await setSettings(api, { summary_enabled: 1, instructions: "Always include order, invoice or account numbers." });
+  // below 640px Helpdesk swaps to its phone layout, which has no Settings
+  await page.setViewportSize({ width: 640, height: 900 });
+  await page.goto("/helpdesk/tickets");
+  const dialog = await openSettings(page, "AI Features");
+  await expect(featureRow(dialog).getByRole("switch")).toBeChecked();
+  await shot(page, "list-phone");
+  await featureRow(dialog).getByText("Ticket summary", { exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Mention IDs" })).toHaveAttribute("aria-pressed", "true");
+  for (const name of ["Model", "Your instructions"])
+    await expect(dialog.getByRole("heading", { name })).toBeVisible();
+  const scroller = dialog.locator(".overflow-y-auto").last();
+  expect(await scroller.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await shot(page, "settings-phone");
+});
+
+test("an Agent Manager does not see AI Features", async ({ pageAs }) => {
+  const page = await pageAs("manager");
+  await page.goto("/helpdesk/tickets");
+  await page.getByRole("button", { name: "Helpdesk", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Teams", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "AI Features", exact: true })).toHaveCount(0);
+});
