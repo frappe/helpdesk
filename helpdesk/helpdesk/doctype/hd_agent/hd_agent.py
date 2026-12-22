@@ -218,14 +218,6 @@ def get_shift_states(hours: dict[str, list[str]], at: datetime) -> dict[str, boo
     }
 
 
-def rename_with_user(
-    user: Document, method: str, old: str, new: str, merge: bool = False
-):
-    """User after_rename: keep the agent named after its user."""
-    if frappe.db.exists("HD Agent", old) and not frappe.db.exists("HD Agent", new):
-        frappe.rename_doc("HD Agent", old, new, force=True, show_alert=False)
-
-
 def reset_expired_availability():
     """Scheduler job: move agents whose status timer ran out to the default."""
     agents = frappe.get_all(
