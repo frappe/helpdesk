@@ -64,6 +64,14 @@
           v-model="subject"
           :disabled="true"
         />
+        <Alert
+          v-if="targetHasSummary"
+          theme="blue"
+          :title="__('Ticket summary')"
+          :description="
+            __('The summary on #{0} will be updated.', [targetTicket])
+          "
+        />
         <!-- banner -->
         <div
           class="flex items-center gap-2 rounded-5 p-2 ring-1 ring-outline-elevation-2"
@@ -107,6 +115,7 @@ import { __ } from "@/translation";
 import { HDTicket } from "@/types/doctypes";
 import { getErrorMessage } from "@/utils";
 import {
+  Alert,
   createListResource,
   createResource,
   Dialog,
@@ -264,6 +273,18 @@ const getTicketSubject = createListResource({
   },
 });
 
+// get_summary returns no summary while the feature is off
+const targetSummary = createResource({
+  url: "helpdesk.ai.summary.get_summary",
+  onError() {},
+});
+
+const targetHasSummary = computed(
+  () =>
+    targetSummary.params?.ticket === targetTicket.value &&
+    Boolean(targetSummary.data?.summary?.summary)
+);
+
 function handleTicketMerge() {
   mergeTicket.submit({
     source: props.ticket.name,
@@ -281,6 +302,7 @@ watch(
         },
       });
       getTicketSubject.reload();
+      targetSummary.submit({ ticket: newValue });
     }
   }
 );

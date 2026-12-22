@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from unittest.mock import patch
 
 import frappe
@@ -18,8 +19,11 @@ from helpdesk.ai.summary import (
     run_summary,
     start,
     summarize,
+    triggers_paused,
 )
+from helpdesk.helpdesk.doctype.hd_ticket.api import merge_ticket, split_ticket
 from helpdesk.test_utils import (
+    add_comment,
     add_message,
     create_agent,
     flow_answer,
@@ -74,16 +78,39 @@ class TestTicketSummary(IntegrationTestCase):
             {**defaults, "summary_message_count": 3, **values}
         )
 
-    def add_emails(self, count: int):
-        for i in range(count):
-            add_message(self.ticket, "Received", self.customer["email"], f"Mail {i}")
+    def add_emails(self, count: int, ticket: str | None = None, triggers=False):
+        # most tests start runs by hand, so the "after N" trigger stays out of the way
+        with nullcontext() if triggers else triggers_paused():
+            for i in range(count):
+                add_message(
+                    ticket or self.ticket,
+                    "Received",
+                    self.customer["email"],
+                    f"Mail {i}",
+                )
 
-    def jobs(self) -> int:
+    def jobs(self, ticket: str | None = None) -> int:
         """Summary jobs queued; frappe.enqueue is patched for the whole module."""
         return sum(
             c.args[:1] == ("helpdesk.ai.summary.run_summary",)
+            and (not ticket or c.kwargs["ticket"] == ticket)
             for c in self.enqueue.call_args_list
         )
+
+    def make_summary(self, ticket: str | None = None):
+        ticket = ticket or self.ticket
+        frappe.get_doc(
+            doctype=SUMMARY,
+            ticket=ticket,
+            summary="Old text",
+            state="Ready",
+            emails_read=email_count(ticket),
+        ).insert()
+
+    def set_status(self, status: str, ticket: str | None = None):
+        doc = frappe.get_doc("HD Ticket", ticket or self.ticket)
+        doc.status = status
+        doc.save()
 
     def states(self) -> list[str]:
         return [
@@ -289,3 +316,111 @@ class TestTicketSummary(IntegrationTestCase):
         start(self.ticket)
         frappe.delete_doc("HD Ticket", self.ticket, force=True)
         self.assertFalse(frappe.db.exists(SUMMARY, self.ticket))
+
+    def test_n_new_emails_start_a_run(self):
+        self.make_summary()
+        add_comment(self.ticket, "Internal notes never count")
+        self.add_emails(2, triggers=True)
+        self.assertEqual(self.jobs(), 0)
+        self.add_emails(1, triggers=True)
+        self.assertEqual(self.jobs(), 1)
+        self.assertEqual(
+            frappe.db.get_value(SUMMARY, self.ticket, "state"), "Generating"
+        )
+
+    def test_no_trigger_fires_when_turned_off(self):
+        self.set_settings(summary_after_messages=0, summary_on_resolve=1)
+        self.add_emails(3, triggers=True)
+        self.assertEqual(self.jobs(), 0)
+
+        self.set_settings(summary_enabled=0, summary_on_resolve=1)
+        self.add_emails(3, triggers=True)
+        self.set_status("Resolved")
+        self.assertEqual(self.jobs(), 0)
+        self.assertFalse(frappe.db.exists(SUMMARY, self.ticket))
+
+    def test_resolve_runs_on_a_long_ticket_or_one_with_a_summary(self):
+        self.set_settings(summary_after_messages=0, summary_on_resolve=1)
+        self.set_status("Resolved")  # under N emails, no summary
+        self.assertEqual(self.jobs(), 0)
+
+        long = make_ticket(raised_by=self.customer["email"]).name
+        self.add_emails(3, ticket=long)
+        self.set_status("Resolved", long)
+        self.assertEqual(self.jobs(long), 1)
+
+        short = make_ticket(raised_by=self.customer["email"]).name
+        self.make_summary(short)
+        self.set_status("Resolved", short)
+        self.assertEqual(self.jobs(short), 1)
+
+        self.set_settings(summary_after_messages=0, summary_on_resolve=0)
+        other = make_ticket(raised_by=self.customer["email"]).name
+        self.make_summary(other)
+        self.set_status("Resolved", other)
+        self.assertEqual(self.jobs(other), 0)
+
+    def test_reopen_runs_at_once_when_after_n_is_on(self):
+        self.make_summary()
+        self.set_status("Resolved")  # "Update when resolved" is off
+        self.assertEqual(self.jobs(), 0)
+        self.set_status("Open")
+        self.assertEqual(self.jobs(), 1)
+
+        self.set_settings(summary_after_messages=0)
+        other = make_ticket(raised_by=self.customer["email"]).name
+        self.make_summary(other)
+        self.set_status("Resolved", other)
+        self.set_status("Open", other)
+        self.assertEqual(self.jobs(other), 0)
+
+    def test_merge_reruns_the_target_once_and_never_the_source(self):
+        source = make_ticket(raised_by=self.customer["email"]).name
+        self.add_emails(3, ticket=source)
+        self.make_summary(source)
+        self.make_summary()
+        merge_ticket(source, self.ticket)
+        self.assertEqual((self.jobs(self.ticket), self.jobs(source)), (1, 0))
+        self.assertEqual(frappe.db.get_value(SUMMARY, source, "summary"), "Old text")
+
+        # a reply to the merged ticket moves to the target and never runs the source
+        frappe.db.set_value(SUMMARY, self.ticket, "state", "Ready")
+        self.add_emails(3, ticket=source, triggers=True)
+        self.assertEqual(self.jobs(source), 0)
+        self.assertEqual(self.jobs(self.ticket), 2)
+
+    def test_merge_into_a_ticket_without_a_summary_follows_the_normal_rules(self):
+        source = make_ticket(raised_by=self.customer["email"]).name
+        merge_ticket(source, self.ticket)  # two emails: under N
+        self.assertEqual(self.jobs(), 0)
+
+        source = make_ticket(raised_by=self.customer["email"]).name
+        self.add_emails(3, ticket=source)
+        merge_ticket(source, self.ticket)
+        self.assertEqual(self.jobs(), 1)
+
+    def test_split_reruns_both_tickets_when_one_had_a_summary(self):
+        self.add_emails(1)
+        self.make_summary()
+        email = frappe.get_all(
+            "Communication",
+            {"reference_name": self.ticket, "communication_type": "Communication"},
+            pluck="name",
+            order_by="creation desc",
+            limit=1,
+        )[0]
+        new = split_ticket("Split off", email)
+        self.assertEqual((self.jobs(self.ticket), self.jobs(new)), (1, 1))
+
+    def test_split_without_a_summary_follows_the_normal_rules(self):
+        self.add_emails(1)
+        email = frappe.get_all(
+            "Communication",
+            {"reference_name": self.ticket, "communication_type": "Communication"},
+            pluck="name",
+            order_by="creation desc",
+            limit=1,
+        )[0]
+        new = split_ticket("Split off", email)
+        self.assertEqual(self.jobs(), 0)
+        self.assertFalse(frappe.db.exists(SUMMARY, new))

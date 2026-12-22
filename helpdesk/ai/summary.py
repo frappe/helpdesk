@@ -1,5 +1,7 @@
 """Ticket summary: one HD Ticket Summary row per ticket and the Flow run that fills it."""
 
+from contextlib import contextmanager
+
 import frappe
 from frappe import _
 from frappe.flow.lib.session import ENDED
@@ -187,16 +189,86 @@ def on_complete(run) -> None:
         )
         row.save(ignore_permissions=True)
         publish(ticket, "Ready")
-    if context and came_in_during_run(ticket, context["emails_read"]):
+    if context and enough_new_emails(ticket, context["emails_read"]):
         start(ticket)
 
 
-def came_in_during_run(ticket: str, emails_read: int) -> bool:
-    # this is the "after N" trigger, so a manual-only site never re-runs by itself
+def enough_new_emails(ticket: str, emails_read: int) -> bool:
+    """The "after N" trigger. Counts emails, not dates: merged-in emails keep old dates."""
     config = settings()
     if not config.summary_after_messages:
         return False
     return email_count(ticket) - emails_read >= config.summary_message_count
+
+
+def has_summary(ticket: str) -> bool:
+    return bool(frappe.db.get_value(SUMMARY, ticket, "summary"))
+
+
+def emails_read(ticket: str) -> int:
+    return frappe.db.get_value(SUMMARY, ticket, "emails_read") or 0
+
+
+def on_ticket_update(doc, method=None) -> None:
+    """HD Ticket on_update. An email arrives here as flags.new_communication, also
+    one redirected from a merged ticket, which a Communication hook would miss."""
+    # a merged ticket keeps its summary and never runs again by itself
+    if frappe.flags.summary_triggers_paused or doc.is_merged:
+        return
+    config = settings()
+    if config.summary_enabled and should_run(doc, config):
+        start(doc.name)
+
+
+def should_run(doc, config) -> bool:
+    before = doc.get_doc_before_save()
+    was = before.status_category if before else doc.status_category
+    if was != doc.status_category:
+        if doc.status_category == "Resolved" and config.summary_on_resolve:
+            return (
+                has_summary(doc.name)
+                or email_count(doc.name) >= config.summary_message_count
+            )
+        # reopened: the summary says resolved, so it re-runs whatever the count
+        if (
+            was == "Resolved"
+            and config.summary_after_messages
+            and has_summary(doc.name)
+        ):
+            return True
+    return bool(doc.flags.new_communication) and enough_new_emails(
+        doc.name, emails_read(doc.name)
+    )
+
+
+@contextmanager
+def triggers_paused():
+    """Merge and split copy or move many emails; each would fire a trigger."""
+    frappe.flags.summary_triggers_paused = True
+    try:
+        yield
+    finally:
+        frappe.flags.summary_triggers_paused = False
+
+
+def after_move(ticket: str) -> bool:
+    """The one check after a merge or split; True when the ticket had a summary."""
+    if not is_enabled():
+        return False
+    if has_summary(ticket):
+        start(ticket)
+        return True
+    if enough_new_emails(ticket, emails_read(ticket)):
+        start(ticket)
+    return False
+
+
+def after_split(ticket: str, new_ticket: str) -> None:
+    # the new ticket's first summary, at any size, when the old one had a summary
+    if after_move(ticket):
+        start(new_ticket)
+    else:
+        after_move(new_ticket)
 
 
 def is_stuck(row) -> bool:

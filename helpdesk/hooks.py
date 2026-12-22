@@ -210,6 +210,7 @@ doc_events = {
             "helpdesk.integrations.whatsapp.incoming.delete_thread",
             "helpdesk.helpdesk.doctype.hd_ticket_summary.hd_ticket_summary.delete_with_ticket",
         ],
+        "on_update": "helpdesk.ai.summary.on_ticket_update",
     },
     "Communication": {
         "before_insert": "helpdesk.extends.communication.before_insert",

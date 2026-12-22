@@ -13,6 +13,12 @@
           v-model="subject"
           placeholder="Add a subject for the new ticket"
         />
+        <Alert
+          v-if="ticketSummary.data?.summary?.summary"
+          theme="blue"
+          :title="__('Ticket summary')"
+          :description="__('The summary will be updated on both tickets.')"
+        />
         <div
           class="flex items-center gap-2 rounded-5 p-2 ring-1 ring-outline-elevation-2"
         >
@@ -41,8 +47,8 @@
 
 <script setup lang="ts">
 import { __ } from "@/translation";
-import { Dialog, createResource, toast } from "frappe-ui";
-import { ref } from "vue";
+import { Alert, Dialog, createResource, toast } from "frappe-ui";
+import { ref, watch } from "vue";
 import LucideSplit from "~icons/lucide/split";
 import TriangleAlert from "~icons/lucide/triangle-alert";
 
@@ -85,6 +91,18 @@ const splitTicket = createResource({
     window.location.reload();
   },
 });
+
+// get_summary returns no summary while the feature is off
+const ticketSummary = createResource({
+  url: "helpdesk.ai.summary.get_summary",
+  onError() {},
+});
+
+watch(
+  () => showDialog.value && props.ticket_id,
+  (ticket) => ticket && ticketSummary.submit({ ticket }),
+  { immediate: true }
+);
 
 function handleTicketSplit() {
   splitTicket.submit({
