@@ -216,9 +216,19 @@ class TestTicketTextSteps(UnitTestCase):
             "<p><strong>Password:</strong> Hunter2pass</p>"
             "<p><b>API key</b>: abc123def456</p>"
             "<table><tr><td>Password</td><td>Tbl9secret</td></tr></table>"
+            "<p>Password:&nbsp;hunter2</p><p>My password&nbsp;is&nbsp;Nbsp2pass</p>"
+            "<p>Open \"https://x.com/cb?code=SplxlOBeZQ\" or 'https://x.com/r?key=Q1w2e3'</p>"
         )
         text, _ = build_ticket_text(HEADER, [ticket_text_entry(html=html)])
-        for secret in ("Hunter2pass", "abc123def456", "Tbl9secret"):
+        for secret in (
+            "Hunter2pass",
+            "abc123def456",
+            "Tbl9secret",
+            "hunter2",
+            "Nbsp2pass",
+            "SplxlOBeZQ",
+            "Q1w2e3",
+        ):
             self.assertNotIn(secret, text)
         self.assertIn("API key: [removed]", text)
 
@@ -228,6 +238,10 @@ class TestTicketTextSteps(UnitTestCase):
             "-----BEGIN RSA PRIVATE KEY-----" * 2_000,
             "eyJ-" * 20_000,
             "://" + "a" * 60_000,
+            " " * 40_000 + "x",
+            "<pre>a" + " " * 20_000 + "b</pre>",
+            "<a" * 20_000,
+            "![" * 20_000,
         ):
             start = time.perf_counter()
             build_ticket_text(HEADER, [ticket_text_entry(html=body)])

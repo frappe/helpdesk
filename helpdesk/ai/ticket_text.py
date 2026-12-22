@@ -24,8 +24,9 @@ KIND_LABELS = {
 REMOVED = "[removed]"
 FEEDBACK_LIMIT = 2_000
 
-HTML_TAG = re.compile(r"<[a-zA-Z][^>]*>")
-MD_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+# no "<" or "[" inside a match, so a long run of "<a" or "![" stays linear
+HTML_TAG = re.compile(r"<[a-zA-Z][^<>]*>")
+MD_IMAGE = re.compile(r"!\[[^\[\]]*\]\([^()]*\)")
 # Outlook and forwarded mail quote with a header block, not ">" lines
 QUOTE_HEADER = re.compile(
     r"(?im)^[ \t]*(-{2,}[ \t]*(original message|forwarded message)[ \t]*-{2,}"
@@ -62,9 +63,9 @@ SECRET_SHAPES = re.compile(
 # (often order or record IDs) stay
 LONG_TOKEN = re.compile(r"\b(?=\w*\d)(?=\w*[A-Za-z])\w{32,}\b", re.A)
 CARD = re.compile(r"\b\d(?:[ -]?\d){12,18}\b")
-# a URL starts only after a space or bracket; else "https://" repeated is quadratic
+# a URL starts only after a space, bracket or quote; else "https://" repeated is quadratic
 URL_QUERY = re.compile(
-    r"(?<![^\s()<>\[\]])(https?://[^\s?#()<>\[\]]++)[?#][^\s()<>\[\]]*"
+    r"(?<![^\s()<>\[\]\"'])(https?://[^\s?#()<>\[\]\"']++)[?#][^\s()<>\[\]\"']*"
 )
 URL_USERINFO = re.compile(r"(?<=://)[^\s/@]++@")
 
@@ -300,8 +301,10 @@ def to_text(html: str) -> str:
             escape_asterisks=False,
             strip=["b", "strong", "em", "i", "u", "code"],
         )
-    text = MD_IMAGE.sub("[image]", html)
-    text = re.sub(r"[ \t]+$", "", text, flags=re.M)
+    # markdownify keeps &nbsp; as \xa0, which would hide "Password:&nbsp;x" from SECRET_LABELLED
+    text = MD_IMAGE.sub("[image]", html.replace("\xa0", " "))
+    # the lookbehind starts one match per run of spaces; else a long run is quadratic
+    text = re.sub(r"(?<![ \t])[ \t]+$", "", text, flags=re.M)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
