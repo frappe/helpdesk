@@ -65,11 +65,11 @@ def problems(prompt: str, result: dict | None, cases: list[str]) -> list[str]:
 
 
 def main() -> int:
-    with open(AGENTS) as f:  # nosemgrep: fixed repo path
+    with open(AGENTS) as f:  # nosemgrep
         prompt = prompt_in(f.read())
     result = None
     if os.path.exists(RESULT):
-        with open(RESULT) as f:  # nosemgrep: fixed repo path
+        with open(RESULT) as f:  # nosemgrep
             result = json.load(f)
     found = problems(prompt, result, case_names())
     for line in found:

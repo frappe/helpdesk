@@ -64,8 +64,8 @@ def long_thread() -> list[dict]:
         # both directions, so the thread passes the limit
         rows = "\n".join(
             f"{n + 1:>2}. {hop:<14} Loss% {0 if n < 6 else loss + n - 6}.{day % 10}  "
-            f"Snt 500  Avg {4 + n * 2 + day % 3}.{n}ms  Best {3 + n * 2}.1ms  "
-            f"Worst {30 + n * day % 40}.7ms"
+            + f"Snt 500  Avg {4 + n * 2 + day % 3}.{n}ms  Best {3 + n * 2}.1ms  "
+            + f"Worst {30 + n * day % 40}.7ms"
             for path in (hops, hops[::-1])
             for n, hop in enumerate(path)
         )
@@ -87,7 +87,7 @@ def long_thread() -> list[dict]:
             "Sofia Lind",
             "2026-11-20 16:00",
             "<p>The carrier replaced a faulty line card at the Hamburg PoP this morning, "
-            "Nov 20. We will watch the circuit for 72 hours before we close this.</p>",
+            + "Nov 20. We will watch the circuit for 72 hours before we close this.</p>",
         ),
         entry(
             AGENT,
@@ -100,14 +100,14 @@ def long_thread() -> list[dict]:
             "Imran Qureshi",
             "2026-11-24 09:05",
             "<p>Thanks, the scanners are fine now. We want the SLA credit for October: the "
-            "circuit was far below 99.95% for the whole month.</p>",
+            + "circuit was far below 99.95% for the whole month.</p>",
         ),
         entry(
             AGENT,
             "Sofia Lind",
             "2026-11-24 11:20",
             "<p>I submitted credit request CR-1189 to our finance team. They answer within "
-            "10 business days, and I will send you their decision.</p>",
+            + "10 business days, and I will send you their decision.</p>",
         ),
     ]
     return entries
