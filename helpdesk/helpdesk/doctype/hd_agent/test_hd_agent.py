@@ -10,6 +10,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, get_datetime, get_system_timezone, now_datetime
 
 from helpdesk.api.auth import get_user
+from helpdesk.api.working_hours import get_agents, update_agents
 from helpdesk.helpdesk.doctype.hd_agent.hd_agent import (
     HDAgent,
     reset_expired_availability,
@@ -17,11 +18,14 @@ from helpdesk.helpdesk.doctype.hd_agent.hd_agent import (
 )
 from helpdesk.test_utils import (
     create_user,
+    linked_hours,
     make_agent,
     make_team,
     make_ticket,
+    make_working_hours_from_rows,
     set_agent_availability,
     set_agent_status_enabled,
+    weekday_rows,
 )
 from helpdesk.utils import is_agent_manager
 
@@ -585,6 +589,23 @@ class TestHDAgent(IntegrationTestCase):
             pluck="allocated_to",
         )
         self.assertIn(away_user, assignees)
+
+    def test_working_hours_stay_with_an_agent_not_named_after_its_user(self):
+        user = make_agent("misnamed@test.com", first_name="Misnamed")
+        frappe.rename_doc("HD Agent", user, "misnamed-agent", force=True)
+        hours = make_working_hours_from_rows(weekday_rows("09:00:00", "17:00:00")).name
+
+        update_agents(hours, add=["misnamed-agent"])
+
+        self.assertEqual(linked_hours("misnamed-agent"), [hours])
+        self.assertEqual(
+            [agent.name for agent in get_agents(hours)], ["misnamed-agent"]
+        )
+
+    def test_a_new_agent_is_named_after_its_user(self):
+        user = make_agent("named@test.com", first_name="Named")
+        self.assertEqual(frappe.db.get_value("HD Agent", {"user": user}), user)
+        self.assertIn("Agent", frappe.get_roles(user))
 
     def tearDown(self):
         frappe.set_user("Administrator")

@@ -4,7 +4,6 @@ import {
   createListResource,
   createResource,
   dayjs,
-  dialog,
   toast,
 } from "frappe-ui";
 import { computed, type Ref, ref, shallowRef, watch } from "vue";
@@ -91,6 +90,7 @@ export async function duplicateWorkingHours(record: WorkingHoursRecord) {
 }
 
 /** Ask to delete a record, or say what still uses it; calls onDeleted once it is gone. */
+/** Deletes the record after the menu's Confirm Delete; a record still in use stays, with a toast that says why. */
 export async function deleteWorkingHours(name: string, onDeleted: () => void) {
   // Frappe's own link lookup, so it counts every DocType that links these hours.
   const usage = await call("frappe.desk.form.linked_with.get", {
@@ -99,33 +99,22 @@ export async function deleteWorkingHours(name: string, onDeleted: () => void) {
   });
   const users = usageText(usage);
   if (users) {
-    const message = users.single
-      ? __('{0} uses "{1}". Move it to other working hours first.', [
-          users.text,
-          name,
-        ])
-      : __('{0} use "{1}". Move them to other working hours first.', [
-          users.text,
-          name,
-        ]);
-    dialog.confirm({
-      title: __("Cannot delete"),
-      message,
-      actions: [
-        { label: __("OK"), variant: "solid", onClick: ({ close }) => close() },
-      ],
-    });
+    toast.error(
+      users.single
+        ? __('{0} uses "{1}". Move it to other working hours first.', [
+            users.text,
+            name,
+          ])
+        : __('{0} use "{1}". Move them to other working hours first.', [
+            users.text,
+            name,
+          ])
+    );
     return;
   }
-  dialog.danger({
-    title: __("Delete working hours"),
-    message: __('Delete "{0}"? This cannot be undone.', [name]),
-    onConfirm: async () => {
-      await call("frappe.client.delete", { doctype: DOCTYPE, name });
-      toast.success(__("Working hours deleted."));
-      onDeleted();
-    },
-  });
+  await call("frappe.client.delete", { doctype: DOCTYPE, name });
+  toast.success(__("Working hours deleted."));
+  onDeleted();
 }
 
 /** e.g. "2 agents and 1 SLA policy", or null when nothing links these hours; single picks "uses" over "use". */

@@ -86,16 +86,20 @@ def add_working_hours(agents: list[dict]) -> None:
 def update_agents(
     working_hours: str, add: list[str] | None = None, remove: list[str] | None = None
 ) -> None:
-    """Link or unlink agents; each agent keeps their other working hours."""
+    """
+    Link or unlink agents; each agent keeps their other working hours.
+    Write access to the working hours is the check: a site whose custom
+    HD Agent permissions leave out permlevel 1 would drop the rows silently.
+    """
     frappe.get_doc("HD Working Hours", working_hours).check_permission("write")
     for agent in add or []:
         doc = frappe.get_doc("HD Agent", agent, for_update=True)
         if working_hours not in {row.working_hours for row in doc.working_hours}:
             doc.append("working_hours", {"working_hours": working_hours})
-            doc.save()
+            doc.save(ignore_permissions=True)
     for agent in remove or []:
         doc = frappe.get_doc("HD Agent", agent, for_update=True)
         doc.working_hours = [
             row for row in doc.working_hours if row.working_hours != working_hours
         ]
-        doc.save()
+        doc.save(ignore_permissions=True)
