@@ -213,7 +213,7 @@ import LucideSplit from "~icons/lucide/split";
 import { glideToRow } from "./glideToRow";
 import PinnedCommentsBar from "./PinnedCommentsBar.vue";
 import TicketSummaryCard from "./TicketSummaryCard.vue";
-import { useTicketSummary } from "./ticketSummary";
+import { SUMMARY_TABS, useTicketSummary } from "./ticketSummary";
 import TimelineCommentRow, { CommentExtras } from "./TimelineCommentRow.vue";
 
 const props = defineProps<{
@@ -298,7 +298,7 @@ const rows = computed<Array<Activity | CustomActivity>>(() => {
 });
 
 const summaryItem = computed(() => {
-  if (!["activity", "email"].includes(props.tab)) return null;
+  if (!SUMMARY_TABS.includes(props.tab)) return null;
   if (_loading.value || !summary.enabled) return null;
   if (summary.row) return "summary";
   // under N emails nothing shows; the ⋯ menu can still start one

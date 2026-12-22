@@ -277,12 +277,15 @@ import {
 import {
   computed,
   ComputedRef,
+  effectScope,
   h,
   onMounted,
+  onScopeDispose,
   onUnmounted,
   PropType,
   provide,
   ref,
+  shallowRef,
   watch,
   watchEffect,
 } from "vue";
@@ -300,6 +303,12 @@ import { withConversationTab } from "@/components/whatsapp/conversationTab";
 import { useTicketWhatsApp } from "@/components/whatsapp/useTicketWhatsApp";
 import WhatsAppConversation from "@/components/whatsapp/WhatsAppConversation.vue";
 import TicketTimeline from "@/components/ticket-agent/timeline/TicketTimeline.vue";
+import {
+  SUMMARY_TABS,
+  summaryAction,
+  type TicketSummary,
+  useTicketSummary,
+} from "@/components/ticket-agent/timeline/ticketSummary";
 
 // Lives in studio/ so Studio pages can use it as a block too.
 import CustomActions from "../../../../studio/helpdesk/components/header/CustomActions.vue";
@@ -396,8 +405,6 @@ watchEffect(async () => {
 
 // On mobile, collapse all custom actions into a single three-dot group
 const mobileCustomActions = computed(() => {
-  if (!customActions.value.length) return [];
-
   const items: { label: string; onClick: () => void }[] = [];
 
   for (const action of customActions.value) {
@@ -412,6 +419,7 @@ const mobileCustomActions = computed(() => {
     }
   }
 
+  if (summary.value?.enabled) items.push(summaryAction(summary.value));
   if (!items.length) return [];
 
   return [{ group: "Actions", hideLabel: true, options: items }];
@@ -569,6 +577,29 @@ const visibleTabs = computed(() =>
 );
 
 const { activeTab, changeTabTo } = useActiveTabManager(tabs);
+
+// the page stays mounted when the route moves to another ticket, so the store follows it
+const summary = shallowRef<TicketSummary>();
+let summaryScope = effectScope(true);
+watch(
+  () => props.ticketId,
+  (id) => {
+    summaryScope.stop();
+    summaryScope = effectScope(true);
+    summary.value = summaryScope.run(() => useTicketSummary(String(id)));
+  },
+  { immediate: true }
+);
+onScopeDispose(() => summaryScope.stop());
+// a click on Generate summary from another tab opens the tab that shows the card
+watch(
+  () => summary.value?.shown ?? 0,
+  // a new ticket's store starts at 0, which is no click
+  (shown, old) =>
+    shown > old &&
+    !SUMMARY_TABS.includes(activeTab.value) &&
+    changeTabTo("activity")
+);
 
 onMounted(() => {
   document.title = props.ticketId;

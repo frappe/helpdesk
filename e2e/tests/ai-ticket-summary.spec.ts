@@ -233,6 +233,54 @@ test("Generate summary in the ⋯ menu and Ctrl+K starts a run on a short ticket
   });
 });
 
+test("Generate summary from the Comments tab opens Activity and shows the card", async ({
+  page,
+  api,
+  apiAs,
+}) => {
+  const ticket = await ticketWithEmails(await apiAs("customer"), 1);
+  await withSummaries(api, async () => {
+    await openTicket(page, ticket.name);
+    const calls = await stubSummarize(page, 1);
+    await page.getByRole("tab", { name: "Comments" }).click();
+    await moreActions(page);
+    await page.getByRole("menuitem", { name: "Generate summary" }).click();
+    await expect(page.getByRole("tab", { name: "Activity" })).toHaveAttribute("aria-selected", "true");
+    await expect(card(page).getByText("Reading 1 message…")).toBeVisible();
+    expect(calls).toEqual([ticket.name]);
+  });
+});
+
+test("a summary that arrives on another tab keeps its footer", async ({ page, api, apiAs }) => {
+  const ticket = await ticketWithEmails(await apiAs("customer"), 3);
+  await withSummaries(api, async () => {
+    await api.insert(SUMMARY, {
+      ticket: ticket.name,
+      state: "Ready",
+      summary: TEXT,
+      emails_read: 3,
+      generated_on: "2026-01-01 10:00:00",
+    });
+    await openTicket(page, ticket.name);
+    await expect(card(page).getByText("Cora waits for a refund")).toBeVisible();
+    await page.getByRole("tab", { name: "Comments" }).click();
+    await fireSummaryEvent(page, ticket.name);
+    await page.getByRole("tab", { name: "Activity" }).click();
+    await card(page).getByRole("button", { name: "See more" }).click();
+    await expect(card(page).getByRole("button", { name: "Copy summary" })).toBeVisible();
+  });
+});
+
+/** Runs the page's realtime handler as if the server sent the Ready event. */
+async function fireSummaryEvent(page: Page, ticket: string) {
+  await page.evaluate((id) => {
+    const app = (document.querySelector("#app") as any).__vue_app__;
+    const socket = app.config.globalProperties.$socket;
+    for (const handler of socket.listeners("helpdesk:ticket-summary"))
+      handler({ ticket_id: id, state: "Ready" });
+  }, ticket);
+}
+
 /** A finished Summarizer run to rate. A run goes only with its chat, so both stay. */
 async function finishedRun(api: Api) {
   // a chat needs an enabled model; it is off again right after
@@ -352,6 +400,19 @@ test.describe("on a phone", () => {
       await expect(card(page).getByRole("button", { name: "Regenerate summary" })).toBeVisible();
       const box = await card(page).boundingBox();
       expect(box!.x + box!.width).toBeLessThanOrEqual(PHONE.width);
+    });
+  });
+  test("the ⋯ menu has Generate summary on a short ticket", async ({ page, api, apiAs }) => {
+    const ticket = await ticketWithEmails(await apiAs("customer"), 1);
+    await withSummaries(api, async () => {
+      await openTicket(page, ticket.name);
+      const calls = await stubSummarize(page, 1);
+      await page.getByRole("tab", { name: "Comments" }).click();
+      await page.getByRole("button", { name: "More actions" }).click();
+      await shots(page, "Ticket header / more actions, Generate summary / phone");
+      await page.getByRole("menuitem", { name: "Generate summary" }).click();
+      await expect(card(page).getByText("Reading 1 message…")).toBeVisible();
+      expect(calls).toEqual([ticket.name]);
     });
   });
   test("👎 then Esc keeps the bare 👎", async ({ page, api, apiAs }) => {

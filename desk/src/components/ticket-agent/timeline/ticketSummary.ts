@@ -2,7 +2,7 @@ import { globalStore } from "@/stores/globalStore";
 import { __ } from "@/translation";
 import { getErrorMessage } from "@helpdesk/shared/utils";
 import { call, createResource, toast } from "frappe-ui";
-import { computed, onBeforeUnmount, reactive, ref } from "vue";
+import { computed, onScopeDispose, reactive, ref } from "vue";
 
 const API = "helpdesk.ai.summary";
 const EVENT = "helpdesk:ticket-summary";
@@ -25,6 +25,9 @@ interface SummaryData {
   new_emails: number;
 }
 
+// the timeline tabs that show the card
+export const SUMMARY_TABS = ["activity", "email"];
+
 export type TicketSummary = ReturnType<typeof createStore>;
 
 // one store per open ticket, shared by the timeline tabs, the header menu and
@@ -33,7 +36,7 @@ const stores: Record<string, TicketSummary> = {};
 const users: Record<string, number> = {};
 let listening = false;
 
-/** Call in a component's setup: the store lives while a component uses it. */
+/** Call in a setup or effect scope: the store lives while a scope uses it. */
 export function useTicketSummary(ticket: string): TicketSummary {
   if (!listening) {
     // one handler for the app's life; it looks the ticket up per event
@@ -42,7 +45,7 @@ export function useTicketSummary(ticket: string): TicketSummary {
   }
   stores[ticket] ??= createStore(ticket);
   users[ticket] = (users[ticket] ?? 0) + 1;
-  onBeforeUnmount(() => {
+  onScopeDispose(() => {
     if (--users[ticket]) return;
     delete stores[ticket];
     delete users[ticket];
@@ -80,11 +83,12 @@ function createStore(ticket: string) {
   const newEmails = computed(() => resource.data?.new_emails ?? 0);
   // bumped by this agent's own click, so the timeline scrolls to the card
   const shown = ref(0);
-  const revealing = ref(false);
+  // bumped when a new summary arrives; only a mounted card animates it
+  const revealed = ref(0);
 
   async function load(reveal = false) {
     await resource.reload();
-    revealing.value = reveal && row.value?.state === "Ready";
+    if (reveal && row.value?.state === "Ready") revealed.value++;
   }
 
   async function generate() {
@@ -110,7 +114,7 @@ function createStore(ticket: string) {
       newEmails.value ? (merges.data ?? []).map((t) => t.name) : []
     ),
     shown,
-    revealing,
+    revealed,
     load,
     generate,
   });

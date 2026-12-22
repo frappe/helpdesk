@@ -224,6 +224,7 @@ const REASONS = [
 const summary = useTicketSummary(props.ticketId);
 const body = useTemplateRef<HTMLElement>("body");
 const expanded = ref(false);
+const revealing = ref(false);
 
 // this agent's click, kept per run: a regenerated summary starts unrated
 const given = ref<{ run?: string; rating?: "Up" | "Down" }>({});
@@ -303,7 +304,7 @@ const collapsed = computed(() => hasMore.value && !expanded.value);
 const showFooter = computed(
   () =>
     !generating.value &&
-    !summary.revealing &&
+    !revealing.value &&
     Boolean(summary.text) &&
     !collapsed.value
 );
@@ -322,13 +323,13 @@ const notice = computed(() => {
 });
 
 watch(
-  () => summary.revealing,
-  async (on) => {
-    if (!on) return;
+  () => summary.revealed,
+  async () => {
+    revealing.value = true;
     await nextTick();
     const words = body.value ? wrapWords(body.value) : [];
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      summary.revealing = false;
+      revealing.value = false;
       return;
     }
     const step = Math.min(WORD_MS, REVEAL_MS / Math.max(words.length, 1));
@@ -346,7 +347,7 @@ watch(
         }
       )
     );
-    setTimeout(() => (summary.revealing = false), words.length * step + 350);
+    setTimeout(() => (revealing.value = false), words.length * step + 350);
   }
 );
 
