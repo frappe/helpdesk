@@ -395,9 +395,22 @@ class TestTicketSummary(IntegrationTestCase):
         self.assertEqual(self.jobs(), 0)
         self.assertFalse(frappe.db.exists(SUMMARY, self.ticket))
 
-    def test_resolve_runs_on_a_long_ticket_or_one_with_a_summary(self):
+    def test_resolve_runs_on_every_ticket_when_after_n_is_off(self):
         self.set_settings(autogenerate_summary=0, summary_on_resolve=1)
-        self.set_status("Resolved")  # under N emails, no summary
+        self.add_emails(1)
+        self.set_status("Resolved")  # 1 email, no summary
+        self.assertEqual(self.jobs(), 1)
+
+        self.set_settings(autogenerate_summary=0, summary_on_resolve=0)
+        other = make_ticket(raised_by=self.customer["email"]).name
+        self.make_summary(other)
+        self.set_status("Resolved", other)
+        self.assertEqual(self.jobs(other), 0)
+
+    def test_resolve_uses_n_when_after_n_is_on(self):
+        self.set_settings(summary_on_resolve=1)
+        self.add_emails(1)
+        self.set_status("Resolved")  # 1 of N=3 emails, no summary
         self.assertEqual(self.jobs(), 0)
 
         long = make_ticket(raised_by=self.customer["email"]).name
@@ -409,12 +422,6 @@ class TestTicketSummary(IntegrationTestCase):
         self.make_summary(short)
         self.set_status("Resolved", short)
         self.assertEqual(self.jobs(short), 1)
-
-        self.set_settings(autogenerate_summary=0, summary_on_resolve=0)
-        other = make_ticket(raised_by=self.customer["email"]).name
-        self.make_summary(other)
-        self.set_status("Resolved", other)
-        self.assertEqual(self.jobs(other), 0)
 
     def test_reopen_runs_at_once_when_after_n_is_on(self):
         self.make_summary()

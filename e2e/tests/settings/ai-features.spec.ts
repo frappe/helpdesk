@@ -55,6 +55,11 @@ async function setSettings(api, values: Record<string, unknown>) {
   await api.call(`${API}.save_summary_settings`, { ...before, ...values });
 }
 
+async function expectGreyLikeInput(word: Locator, input: Locator) {
+  const color = (el: Element) => getComputedStyle(el).color;
+  expect(await word.evaluate(color)).toBe(await input.evaluate(color));
+}
+
 const featureRow = (dialog: Locator) =>
   dialog.locator(".grid").filter({ hasText: "A short recap at the end of the ticket timeline" });
 
@@ -122,12 +127,21 @@ test("an admin turns the feature on, changes N and instructions, and saves", asy
   await expect(dialog.getByText("Skipped for tickets with fewer than 5 emails")).toBeVisible();
   // N is editable only while the checkbox is ticked, and keeps its value when it is not
   const auto = dialog.getByRole("checkbox", { name: "Summarize after every" });
+  const emailsWord = dialog.getByText("emails", { exact: true });
+  const inkColor = await emailsWord.evaluate((el) => getComputedStyle(el).color);
   await auto.uncheck();
   await expect(count).toBeDisabled();
   await expect(count).toHaveValue("5");
+  // without "after N" a resolve ignores N, so its hint says so and the word greys with the input
+  await expect(dialog.getByText("fewer than", { exact: false })).toBeHidden();
+  await expect(dialog.getByText("Every resolved ticket gets a summary.")).toBeVisible();
+  await expectGreyLikeInput(emailsWord, count);
+  expect(await emailsWord.evaluate((el) => getComputedStyle(el).color)).not.toBe(inkColor);
   await shot(page, "settings-unticked-desktop");
   await auto.check();
   await expect(count).toBeEnabled();
+  await expect(dialog.getByText("Every resolved ticket gets a summary.")).toBeHidden();
+  expect(await emailsWord.evaluate((el) => getComputedStyle(el).color)).toBe(inkColor);
   await dialog.getByRole("button", { name: "Bullet points" }).click();
   await expect(dialog.getByRole("button", { name: "Bullet points" })).toHaveAttribute("aria-pressed", "true");
   const instructions = dialog.getByRole("textbox", { name: "Your instructions" });
@@ -158,7 +172,12 @@ test("an admin turns the feature on, changes N and instructions, and saves", asy
 });
 
 test("the ticket summary settings fit the narrowest window that has Settings", async ({ page, api }) => {
-  await setSettings(api, { summary_enabled: 1, instructions: "Always include order, invoice or account numbers." });
+  await setSettings(api, {
+    summary_enabled: 1,
+    autogenerate_summary: 0,
+    summary_on_resolve: 1,
+    instructions: "Always include order, invoice or account numbers.",
+  });
   // below 640px Helpdesk swaps to its phone layout, which has no Settings
   await page.setViewportSize({ width: 640, height: 900 });
   await page.goto("/helpdesk/tickets");
@@ -167,6 +186,13 @@ test("the ticket summary settings fit the narrowest window that has Settings", a
   await shot(page, "list-phone");
   await featureRow(dialog).getByText("Ticket summary", { exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Mention IDs" })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByText("fewer than", { exact: false })).toBeHidden();
+  await expect(dialog.getByText("Every resolved ticket gets a summary.")).toBeVisible();
+  await expectGreyLikeInput(
+    dialog.getByText("emails", { exact: true }),
+    dialog.getByRole("spinbutton", { name: "Emails between summaries" })
+  );
+  await shot(page, "settings-unticked-phone");
   for (const name of ["Model", "Your instructions"])
     await expect(dialog.getByRole("heading", { name })).toBeVisible();
   const scroller = dialog.locator(".overflow-y-auto").last();

@@ -63,7 +63,14 @@
                       :aria-label="__('Emails between summaries')"
                       @blur="form.autogenerate_summary_after = messageCount"
                     />
-                    <span class="text-base text-ink-gray-8">
+                    <span
+                      class="text-base"
+                      :class="
+                        form.autogenerate_summary
+                          ? 'text-ink-gray-8'
+                          : 'text-ink-gray-5'
+                      "
+                    >
                       {{ __("emails") }}
                     </span>
                   </div>
@@ -81,13 +88,19 @@
                   v-model="form.summary_on_resolve"
                   :label="__('Update when resolved')"
                 />
-                <p class="ps-5.5 text-p-sm text-ink-gray-5">
+                <p
+                  v-if="form.autogenerate_summary"
+                  class="ps-5.5 text-p-sm text-ink-gray-5"
+                >
                   {{
                     __(
                       "Skipped for tickets with fewer than {0} emails, unless they already have a summary.",
                       [messageCount]
                     )
                   }}
+                </p>
+                <p v-else class="ps-5.5 text-p-sm text-ink-gray-5">
+                  {{ __("Every resolved ticket gets a summary.") }}
                 </p>
               </div>
               <!-- a description gives the banner layout, which wraps on narrow windows -->

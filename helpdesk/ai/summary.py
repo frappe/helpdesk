@@ -246,8 +246,10 @@ def should_run(doc, config) -> bool:
     was = before.status_category if before else doc.status_category
     if was != doc.status_category:
         if doc.status_category == "Resolved" and config.summary_on_resolve:
+            # N is the "after N" setting; with that unticked every resolve runs
             return (
-                has_summary(doc.name)
+                not config.autogenerate_summary
+                or has_summary(doc.name)
                 or email_count(doc.name) >= config.autogenerate_summary_after
             )
         # reopened: the summary says resolved, so it re-runs whatever the count
