@@ -1,3 +1,5 @@
+import time
+
 import frappe
 from frappe.tests import IntegrationTestCase, UnitTestCase
 
@@ -176,6 +178,12 @@ class TestTicketTextSteps(UnitTestCase):
                 "token 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
                 "id 123e4567-e89b-12d3-a456-426614174000",
                 "see https://app.example.com/reset?code=XYZ123&u=1#frag",
+                "log in at https://admin:pw4hunter@acme.com/login",
+                "My password is wrong. The token is expired. The password is"
+                " incorrect, please help.",
+                "Password:",
+                "",
+                "The printer still jams",
             ]
         )
         text, mapping = build_ticket_text(HEADER, [ticket_text_entry(html=body)])
@@ -187,14 +195,43 @@ class TestTicketTextSteps(UnitTestCase):
             "4111",
             "9f86d0",
             "XYZ123",
+            "pw4hunter",
         ):
             self.assertNotIn(secret, text)
         self.assertIn("password: [removed]", text)
-        self.assertIn("My password is wrong", text)
+        self.assertIn(
+            "My password is wrong. The token is expired. The password is"
+            " incorrect, please help.",
+            text,
+        )
+        self.assertIn("Password:\n\nThe printer still jams", text)
         self.assertIn("order 1234567890123", text)
         self.assertIn("123e4567-e89b-12d3-a456-426614174000", text)
-        self.assertTrue(text.endswith("see https://app.example.com/reset"))
+        self.assertIn("see https://app.example.com/reset\n", text)
         self.assertNotIn("hunter2", restore(text, mapping))
+        self.assertNotIn("pw4hunter", restore(text, mapping))
+
+    def test_secrets_in_bold_or_a_table_are_removed(self):
+        html = (
+            "<p><strong>Password:</strong> Hunter2pass</p>"
+            "<p><b>API key</b>: abc123def456</p>"
+            "<table><tr><td>Password</td><td>Tbl9secret</td></tr></table>"
+        )
+        text, _ = build_ticket_text(HEADER, [ticket_text_entry(html=html)])
+        for secret in ("Hunter2pass", "abc123def456", "Tbl9secret"):
+            self.assertNotIn(secret, text)
+        self.assertIn("API key: [removed]", text)
+
+    def test_long_crafted_input_is_cleaned_fast(self):
+        for body in (
+            "https://" * 10_000,
+            "-----BEGIN RSA PRIVATE KEY-----" * 2_000,
+            "eyJ-" * 20_000,
+            "://" + "a" * 60_000,
+        ):
+            start = time.perf_counter()
+            build_ticket_text(HEADER, [ticket_text_entry(html=body)])
+            self.assertLess(time.perf_counter() - start, 1, body[:20])
 
     def test_people_details_become_placeholders(self):
         text, mapping = build_ticket_text(
@@ -278,6 +315,27 @@ class TestTicketTextTrim(UnitTestCase):
         self.assertIn("FIRST", text)
         self.assertIn("BIG", text)
         self.assertNotIn("OLDER", text)
+
+    def test_huge_first_email_leaves_room_for_the_newest_and_the_note(self):
+        text, _ = build_ticket_text(
+            HEADER,
+            [
+                ticket_text_entry(html="FIRST " + "a" * 70_000),
+                ticket_text_entry(AGENT_EMAIL, "OLDER " + "o" * 40_000, "Priya Raman"),
+                ticket_text_entry(AGENT_EMAIL, "NEWEST reply", "Priya Raman"),
+            ],
+        )
+        self.assertLessEqual(len(text), LIMIT)
+        self.assertIn("FIRST", text)
+        self.assertIn("[1 older entries left out]", text)
+        self.assertTrue(text.endswith("NEWEST reply"))
+
+    def test_long_feedback_text_keeps_the_language_line(self):
+        header = HEADER | {"feedback_text": "f" * 70_000}
+        text, _ = build_ticket_text(header, [ticket_text_entry(html="Help")])
+        self.assertIn("Write in: Deutsch", text)
+        self.assertTrue(text.endswith("Help"))
+        self.assertLess(len(text), 3_000)
 
 
 class TestRestore(UnitTestCase):

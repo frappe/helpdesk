@@ -22,6 +22,7 @@ KIND_LABELS = {
     COMMENT: "Internal comment",
 }
 REMOVED = "[removed]"
+FEEDBACK_LIMIT = 2_000
 
 HTML_TAG = re.compile(r"<[a-zA-Z][^>]*>")
 MD_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
@@ -43,7 +44,8 @@ AUTO_SENDER = re.compile(r"\b(mailer-daemon|postmaster)@", re.I)
 SECRET_LABELLED = re.compile(
     r"(?i)\b(password|passwd|pwd|passcode|pin|otp|secret|client[ _-]?secret"
     r"|api[ _-]?key|access[ _-]?key|private[ _-]?key|token|auth[ _-]?token)"
-    r"(\s*[:=]\s*|\s+is\s+)(\S+)"
+    # value on the same line; "|" is a markdown table cell
+    r"([ \t]*[:=|][ \t]*|[ \t]+is[ \t]+)(\S+)"
 )
 SECRET_SHAPES = re.compile(
     r"\bBearer\s+\S+"
@@ -51,15 +53,20 @@ SECRET_SHAPES = re.compile(
     r"|\bsk-[A-Za-z0-9_-]{16,}"
     r"|\bgh[pousr]_[A-Za-z0-9]{20,}"
     r"|\bAKIA[0-9A-Z]{16}\b"
-    r"|\beyJ[\w-]+\.[\w-]+\.[\w-]+"
-    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
+    r"|(?<![\w-])eyJ[\w-]++\.[\w-]++\.[\w-]+"
+    # stops at the next BEGIN, so many BEGINs without an END stay linear
+    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----(?:(?!-----BEGIN ).)*?-----END [A-Z ]*PRIVATE KEY-----",
     re.S,
 )
 # letters and digits both, so words and numbers pass; no hyphens, so UUIDs
 # (often order or record IDs) stay
 LONG_TOKEN = re.compile(r"\b(?=\w*\d)(?=\w*[A-Za-z])\w{32,}\b", re.A)
 CARD = re.compile(r"\b\d(?:[ -]?\d){12,18}\b")
-URL_QUERY = re.compile(r"(https?://[^\s?#()<>\[\]]+)[?#][^\s()<>\[\]]*")
+# a URL starts only after a space or bracket; else "https://" repeated is quadratic
+URL_QUERY = re.compile(
+    r"(?<![^\s()<>\[\]])(https?://[^\s?#()<>\[\]]++)[?#][^\s()<>\[\]]*"
+)
+URL_USERINFO = re.compile(r"(?<=://)[^\s/@]++@")
 
 # the lookbehind starts a match only at a word edge; without it long words are quadratic
 EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -254,7 +261,11 @@ def header_text(header: dict) -> str:
         # a Rating field stores a fraction of 1
         ("Customer rating", rating and f"{round(float(rating) * 5)}/5"),
         ("Customer feedback", header.get("feedback")),
-        ("Customer feedback text", to_text(header.get("feedback_text") or "")),
+        # the customer writes it, so it gets a cap like any entry
+        (
+            "Customer feedback text",
+            to_text(header.get("feedback_text") or "")[:FEEDBACK_LIMIT],
+        ),
     ]
     return "\n".join(f"{label}: {value}" for label, value in rows if value)
 
@@ -280,9 +291,14 @@ def clean_entry(entry: dict) -> str | None:
 
 def to_text(html: str) -> str:
     if HTML_TAG.search(html):
-        # escaping would put backslashes into IDs like ORD_12
+        # escaping would put backslashes into IDs like ORD_12; bold "**" between
+        # a label and its value would hide a password from SECRET_LABELLED
         html = markdownify(
-            html, heading_style="ATX", escape_underscores=False, escape_asterisks=False
+            html,
+            heading_style="ATX",
+            escape_underscores=False,
+            escape_asterisks=False,
+            strip=["b", "strong", "em", "i", "u", "code"],
         )
     text = MD_IMAGE.sub("[image]", html)
     text = re.sub(r"[ \t]+$", "", text, flags=re.M)
@@ -307,6 +323,8 @@ def remove_signature(text: str, signature: str | None) -> str:
 
 
 def remove_secrets(text: str) -> str:
+    # first, or EMAIL takes "password@host" for an address and restore brings it back
+    text = URL_USERINFO.sub(REMOVED + "@", text)
     text = SECRET_SHAPES.sub(REMOVED, text)
     text = SECRET_LABELLED.sub(redact_labelled, text)
     text = LONG_TOKEN.sub(REMOVED, text)
@@ -317,7 +335,7 @@ def remove_secrets(text: str) -> str:
 def redact_labelled(match) -> str:
     label, sep, value = match.groups()
     # "password is wrong" is prose; "password is hunter2" is not
-    if sep.strip() == "is" and value.isalpha():
+    if sep.strip() == "is" and value.rstrip(".,;:!?)").isalpha():
         return match.group()
     return label + sep + REMOVED
 
@@ -415,13 +433,17 @@ def trim(head: str, blocks: list[tuple[str, str]]) -> str:
         (i for i, (kind, _) in enumerate(blocks) if kind == CUSTOMER_EMAIL), None
     )
     kept_first = []
+    # a lone entry leaves nothing out, so it may use the whole budget
+    note_room = len(sep) + len(left_out_note(len(blocks))) if len(blocks) > 1 else 0
     budget = LIMIT - len(head)
     if first is not None:
-        block = blocks[first][1][: max(budget - len(sep), 0)]
+        room = budget - note_room - len(sep)
+        # half at most when newer entries follow, so the newest still fit
+        if first < len(blocks) - 1:
+            room //= 2
+        block = blocks[first][1][: max(room, 0)]
         kept_first = [block]
         budget -= len(sep) + len(block)
-
-    note_room = len(sep) + len(left_out_note(len(blocks)))
     newest = []
     for i in range(len(blocks) - 1, (first if first is not None else -1), -1):
         block = blocks[i][1]
