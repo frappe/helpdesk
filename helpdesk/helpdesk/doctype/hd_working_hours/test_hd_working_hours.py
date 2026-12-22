@@ -179,7 +179,7 @@ class TestHDWorkingHours(IntegrationTestCase):
         self.assertEqual(
             [a.name for a in get_agents(morning.name, search="no such agent")], []
         )
-        first = get_agents(morning.name, search=on_hours[0])[0]
+        first = get_agents(morning.name, search=f"{prefix}-0@")[0]
         self.assertEqual(
             first.working_hours,
             [{"working_hours": morning.name}, {"working_hours": evening.name}],
