@@ -83,7 +83,7 @@ class TestTicketTextSteps(UnitTestCase):
             [
                 ticket_text_entry(
                     html='<p>Order ORD_12 *late*</p><img src="data:image/png;base64,AAA">'
-                    "<ul><li>one</li></ul>",
+                    + "<ul><li>one</li></ul>",
                     attachments=["invoice.pdf", "log.txt"],
                 )
             ],
@@ -180,7 +180,7 @@ class TestTicketTextSteps(UnitTestCase):
                 "see https://app.example.com/reset?code=XYZ123&u=1#frag",
                 "log in at https://admin:pw4hunter@acme.com/login",
                 "My password is wrong. The token is expired. The password is"
-                " incorrect, please help.",
+                + " incorrect, please help.",
                 "Password:",
                 "",
                 "The printer still jams",
@@ -253,7 +253,7 @@ class TestTicketTextSteps(UnitTestCase):
             [
                 ticket_text_entry(
                     html="Hi Priya, call me on +1 415 555 0100 or (212) 555-0199, mail"
-                    " john.carter@acme.com or JOHN.CARTER@acme.com. Acme Corp pays. John",
+                    + " john.carter@acme.com or JOHN.CARTER@acme.com. Acme Corp pays. John",
                     author="john@other.com",
                 )
             ],
