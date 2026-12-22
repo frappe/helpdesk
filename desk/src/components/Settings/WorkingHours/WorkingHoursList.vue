@@ -1,14 +1,24 @@
 <template>
-  <SettingsLayoutBase
-    :title="__('Working Hours')"
-    :description="
-      counts
-        ? __(
-            'Set the hours when agents work. SLA policies and auto-assignment use them.'
-          )
-        : __('Set the hours when your team works. SLA policies use them.')
-    "
-  >
+  <SettingsLayoutBase :title="__('Working Hours')">
+    <template #description>
+      <p class="text-base text-ink-gray-6">
+        {{
+          counts
+            ? __(
+                "Set the hours when agents work. SLA policies and auto-assignment use them. Learn more about Working Hours "
+              )
+            : __(
+                "Set the hours when your team works. SLA policies use them. Learn more about Working Hours "
+              )
+        }}
+        <a
+          href="https://docs.frappe.io/helpdesk/working-hours"
+          target="_blank"
+          class="underline"
+          >{{ __("here.") }}
+        </a>
+      </p>
+    </template>
     <template #header-actions>
       <Button
         :label="__('New')"

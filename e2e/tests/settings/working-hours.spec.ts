@@ -42,6 +42,8 @@ for (const [label, viewport] of [
     await api.insert(HOLIDAYS, { holiday_list_name: holidayList, from_date: "2027-01-01", to_date: "2027-12-31" });
     await page.goto("/helpdesk/tickets");
     const dialog = await openSettings(page, "Working Hours");
+    // the description links the docs, as SLA policies do
+    await expect(dialog.getByRole("link", { name: "here." })).toHaveAttribute("href", "https://docs.frappe.io/helpdesk/working-hours");
 
     await dialog.getByRole("button", { name: "New", exact: true }).click();
     await dialog.getByLabel("Name").fill(name);
