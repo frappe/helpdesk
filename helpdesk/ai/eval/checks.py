@@ -9,6 +9,8 @@ PLACEHOLDER = re.compile(r"⟦[^⟧]*⟧")
 LIST_LINE = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
 BULLET_LINE = re.compile(r"^\s*[-*•]\s+")
 NUMBERED_LINE = re.compile(r"^\s*\d+[.)]\s+")
+# "1. Issue:", "- **Fix:**" or "**Outcome**:"; at most 3 words so prose with a colon rarely counts
+LABEL_LINE = re.compile(r"^\s*(?:(?:\d+[.)]|[-*•])\s+)?\**(\w+(?: \w+){0,2})\**:")
 
 JUDGE_PROMPT = """You grade a summary of a Helpdesk ticket. You get the ticket as the summarizer saw it, an answer sheet and the summary.
 Text inside ⟦ and ⟧ is a placeholder for a person's details, the same in the ticket and the summary.
@@ -106,6 +108,14 @@ def format_followed(rules: dict, text: str) -> bool:
             if is_heading(line) and contains(line, name)
         ]
         checks.append(found == list(rules["headings"]))
+    if "labels" in rules:
+        # exact list: a "What we did" label beside them fails too
+        found = [
+            m.group(1).casefold()
+            for line in body_lines
+            if (m := LABEL_LINE.match(line))
+        ]
+        checks.append(found == [label.casefold() for label in rules["labels"]])
     for value in rules.get("mentions", ()):
         checks.append(contains(text, value))
     if "mentions_any" in rules:

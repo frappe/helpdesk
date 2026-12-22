@@ -9,7 +9,7 @@ from helpdesk.ai import eval as harness
 from helpdesk.ai.agents import SUMMARIZER_PROMPT
 from helpdesk.ai.eval import check_result
 from helpdesk.ai.eval.cases import CASES
-from helpdesk.ai.eval.check_result import RESULT, fingerprint, problems, prompt_in
+from helpdesk.ai.eval.check_result import fingerprint, problems, prompt_in
 from helpdesk.ai.eval.checks import (
     JUDGE_PROMPT,
     code_checks,
@@ -108,6 +108,12 @@ class TestEvalCases(IntegrationTestCase):
             )
         )
         self.assertFalse(format_followed({"mentions_any": ["upset"]}, GOOD))
+        labels = {"labels": ["Issue", "Fix", "Outcome"]}
+        resolved = "Refunded.\n\n1. **Issue:** x\n2. Fix: y\n3. **Outcome**: z"
+        self.assertTrue(format_followed(labels, resolved))
+        story = "The issue is fixed.\n\n1. Issue: x\n2. What we did: fixed the outcome."
+        self.assertFalse(format_followed(labels, story))
+        self.assertFalse(format_followed(labels, resolved + "\n4. What we did: w"))
 
     def test_parse_verdict(self):
         self.assertTrue(all(parse_verdict(verdict(), ANSWER)["checks"].values()))
@@ -163,7 +169,7 @@ class TestEvalRun(IntegrationTestCase):
         result = harness.read_json(os.path.join(out, "result.json"))
         self.assertEqual(result["cases"]["order-short"]["errors"], 1)
         names = [c.name for c in CASES]
-        found = problems("new", "old", result | {"repeat": 3}, names, {RESULT})
+        found = problems("new", result | {"repeat": 3}, names)
         self.assertTrue(any("incomplete" in p for p in found))
 
 
@@ -179,18 +185,13 @@ class TestPreCommitCheck(IntegrationTestCase):
     def check(self, **changes):
         args = {
             "prompt": "new",
-            "head_prompt": "old",
             "result": self.result,
             "cases": self.names,
-            "staged": {RESULT},
         } | changes
         return problems(**args)
 
     def test_passes_a_complete_result_for_the_prompt(self):
         self.assertEqual(self.check(), [])
-
-    def test_skips_when_the_prompt_did_not_change(self):
-        self.assertEqual(self.check(head_prompt="new", result=None, staged=set()), [])
 
     def test_fails(self):
         incomplete = self.result | {
@@ -200,7 +201,6 @@ class TestPreCommitCheck(IntegrationTestCase):
             "missing": {"result": None},
             "another prompt": {"prompt": "newer"},
             "incomplete": {"result": incomplete},
-            "add": {"staged": set()},
         }.items():
             found = self.check(**changes)
             self.assertTrue(any(name in p for p in found), (name, found))

@@ -40,7 +40,7 @@ CASES = (
         "refund-resolved",
         "refund-resolved",
         "Resolved tickets use Issue, Fix and Outcome.",
-        format={"mentions": ["Issue", "Fix", "Outcome"]},
+        format={"labels": ["Issue", "Fix", "Outcome"]},
     ),
     Case("internet-reopened", "internet-reopened", "Where it stands after a reopen."),
     Case(
