@@ -700,6 +700,22 @@ async function shots(page: Page, caption: string) {
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
 }
 
+/** A run that never ends and never sends its event: get_summary answers each of
+ * `summaries` in turn, then repeats the last. */
+async function lostRun(page: Page, ...summaries: object[]) {
+  const sent = { calls: 0 };
+  await page.route("**/api/method/helpdesk.ai.summary.get_summary", (route) => {
+    const summary = summaries[Math.min(sent.calls++, summaries.length - 1)];
+    return route.fulfill({
+      json: { message: { enabled: true, auto: false, after: 3, summary, new_emails: 3 } },
+    });
+  });
+  return sent;
+}
+
+const generating = (stuck_in: number) => ({ state: "Generating", emails_read: 0, stuck_in });
+const FAILED = { state: "Failed", emails_read: 0 };
+
 for (const [device, viewport] of [
   ["desktop", undefined],
   ["phone", PHONE],
@@ -707,43 +723,56 @@ for (const [device, viewport] of [
   test.describe(`on ${device}`, () => {
     if (viewport) test.use({ viewport });
 
-    test("a lost run turns to Try again once the server calls it stuck", async ({
-      page,
-      apiAs,
-    }) => {
-      const ticket = (await ticketWithEmails(await apiAs("customer"), 3)).name as string;
-      // a run started now that never ends and never sends its event
-      const started = new Date().toISOString();
-      let lost = false;
-      let calls = 0;
-      await page.route("**/api/method/helpdesk.ai.summary.get_summary", (route) => {
-        calls++;
-        const summary = lost
-          ? { state: "Failed", emails_read: 0 }
-          : { state: "Generating", emails_read: 0, started, stuck_after: 300 };
-        return route.fulfill({
-          json: { message: { enabled: true, auto: false, after: 3, summary, new_emails: 3 } },
-        });
-      });
+    async function openReading(page: Page, customer: Api) {
+      const ticket = (await ticketWithEmails(customer, 3)).name as string;
       await page.clock.install();
       await openTicket(page, ticket);
       await page.getByRole("tab", { name: "Activity" }).click();
       await expect(card(page).getByText("Reading 3 messages…")).toBeVisible();
-      const before = calls;
+    }
 
-      // the limit is 5 min from the start, not from page load; the page waits 10 s more
-      const elapsed = (await page.evaluate(() => Date.now())) - Date.parse(started);
-      await page.clock.fastForward(305_000 - elapsed);
+    test("a lost run turns to Try again once the server calls it stuck", async ({
+      page,
+      apiAs,
+    }) => {
+      const sent = await lostRun(page, generating(300), FAILED);
+      await openReading(page, await apiAs("customer"));
+      const before = sent.calls;
+
+      // the server says stuck in 300 s; the page waits 10 s more
+      await page.clock.fastForward("05:05");
       // real time, so a request the timer sent would have arrived
       await page.waitForTimeout(500);
-      expect(calls).toBe(before);
-      lost = true;
+      expect(sent.calls).toBe(before);
       await page.clock.fastForward("00:06");
       await expect(card(page).getByRole("button", { name: "Try again" })).toBeVisible();
       await shots(page, `Summary card / lost run, Try again / ${device}`);
       await page.clock.fastForward("30:00");
       await page.waitForTimeout(500);
-      expect(calls).toBe(before + 1);
+      expect(sent.calls).toBe(before + 1);
+    });
+
+    test("a reload that is still Generating waits again for the server's new limit", async ({
+      page,
+      apiAs,
+    }) => {
+      // the agent's clock is ahead, so the server still has 60 s to go at the reload
+      const sent = await lostRun(page, generating(300), generating(60), FAILED);
+      await openReading(page, await apiAs("customer"));
+      const before = sent.calls;
+
+      await page.clock.fastForward("05:11");
+      await page.waitForTimeout(500);
+      expect(sent.calls).toBe(before + 1);
+      await expect(card(page).getByText("Reading 3 messages…")).toBeVisible();
+      await page.clock.fastForward("01:05");
+      await page.waitForTimeout(500);
+      expect(sent.calls).toBe(before + 1);
+      await page.clock.fastForward("00:06");
+      await expect(card(page).getByRole("button", { name: "Try again" })).toBeVisible();
+      await page.clock.fastForward("30:00");
+      await page.waitForTimeout(500);
+      expect(sent.calls).toBe(before + 2);
     });
   });
 }

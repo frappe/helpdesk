@@ -1,14 +1,12 @@
 from contextlib import nullcontext
-from datetime import datetime
 from unittest.mock import patch
-from zoneinfo import ZoneInfo
 
 import frappe
 from frappe.flow.daemon.client import DaemonClient, DaemonError
 from frappe.flow.lib.session import call_on_complete
 from frappe.flow.tests.test_fake_daemon import FakeDaemon
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_to_date, get_system_timezone, now_datetime
+from frappe.utils import add_to_date, now_datetime
 
 from helpdesk.ai.agents import SUMMARIZER, get_agents
 from helpdesk.ai.summary import (
@@ -326,28 +324,35 @@ class TestTicketSummary(IntegrationTestCase):
         )
         self.assertTrue(start(self.ticket))
 
-    def test_the_read_api_sends_when_a_generating_run_started(self):
+    def test_the_read_api_sends_when_a_generating_run_turns_stuck(self):
+        limit = STUCK_AFTER_MINUTES * 60
         start(self.ticket)
         frappe.set_user(self.agent)
+        self.assertAlmostEqual(
+            get_summary(self.ticket)["summary"]["stuck_in"], limit, delta=5
+        )
+        # counted from the start: the queued row's modified, then the run's creation
+        frappe.db.set_value(
+            SUMMARY,
+            self.ticket,
+            "modified",
+            add_to_date(now_datetime(), minutes=-2),
+            update_modified=False,
+        )
         queued = get_summary(self.ticket)["summary"]
-        self.assertEqual(queued["stuck_after"], STUCK_AFTER_MINUTES * 60)
-        modified = frappe.db.get_value(SUMMARY, self.ticket, "modified")
-        self.assertEqual(self.started(queued), modified)
+        self.assertAlmostEqual(queued["stuck_in"], limit - 120, delta=5)
 
         run = self.run_job()
+        frappe.db.set_value(
+            "Flow Run", run, "creation", add_to_date(now_datetime(), minutes=-4)
+        )
         frappe.set_user(self.agent)
         running = get_summary(self.ticket)["summary"]
-        creation = frappe.db.get_value("Flow Run", run, "creation")
-        self.assertEqual(self.started(running), creation)
+        self.assertAlmostEqual(running["stuck_in"], limit - 240, delta=5)
 
         self.complete(run)
         frappe.set_user(self.agent)
-        self.assertNotIn("started", get_summary(self.ticket)["summary"])
-
-    def started(self, summary: dict):
-        """The sent ISO time, back in the site's time zone and without it."""
-        at = datetime.fromisoformat(summary["started"])
-        return at.astimezone(ZoneInfo(get_system_timezone())).replace(tzinfo=None)
+        self.assertNotIn("stuck_in", get_summary(self.ticket)["summary"])
 
     def test_the_read_api(self):
         self.add_emails(2)

@@ -25,9 +25,8 @@ export interface SummaryRow {
   rating?: "Up" | "Down" | null;
   // false once Flow deleted the run with its idle session
   can_rate?: boolean;
-  // Generating only: the run counts as stuck stuck_after seconds after started
-  started?: string;
-  stuck_after?: number;
+  // Generating only: seconds until the server calls the run stuck
+  stuck_in?: number;
 }
 
 interface SummaryData {
@@ -118,18 +117,11 @@ function createStore(ticket: string) {
   // a lost run sends no event: load once when the server will call it stuck
   const scope = effectScope(true);
   let timer: number | undefined;
-  let checked: string | undefined;
   scope.run(() => {
     watch(row, (value) => {
       clearTimeout(timer);
-      // once per run, so a clock ahead of the server cannot loop
-      if (value?.state !== "Generating" || !value.started) return;
-      if (value.started === checked) return;
-      const at = Date.parse(value.started) + (value.stuck_after ?? 0) * 1000;
-      timer = window.setTimeout(() => {
-        checked = value.started;
-        load();
-      }, Math.max(at + 10_000 - Date.now(), 0));
+      if (value?.state !== "Generating" || value.stuck_in == null) return;
+      timer = window.setTimeout(() => load(), (value.stuck_in + 10) * 1000);
     });
     onScopeDispose(() => clearTimeout(timer));
   });

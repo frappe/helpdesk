@@ -1,12 +1,11 @@
 """Ticket summary: one HD Ticket Summary row per ticket and the Flow run that fills it."""
 
 from contextlib import contextmanager
-from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
 from frappe.flow.lib.session import ENDED
-from frappe.utils import add_to_date, get_datetime, get_system_timezone, now_datetime
+from frappe.utils import add_to_date, get_datetime, now_datetime
 
 from helpdesk.ai.agents import SUMMARIZER, get_agents
 from helpdesk.ai.ticket_text import restore, ticket_as_text
@@ -66,10 +65,11 @@ def get_summary(ticket: str) -> dict:
             is_stuck(row)
         data["summary"] = {field: row.get(field) for field in ROW_FIELDS}
         if row.state == "Generating":
-            # the open page loads once more at started + stuck_after, so a lost run fails
-            started = run_started(row).replace(tzinfo=ZoneInfo(get_system_timezone()))
-            data["summary"]["started"] = started.isoformat()
-            data["summary"]["stuck_after"] = STUCK_AFTER_MINUTES * 60
+            # seconds until is_stuck fails it; the server counts, as the agent's clock can be off
+            stuck_at = add_to_date(run_started(row), minutes=STUCK_AFTER_MINUTES)
+            data["summary"]["stuck_in"] = max(
+                (stuck_at - now_datetime()).total_seconds(), 0
+            )
         # the 👍/👎 on the run on screen; a new run starts unrated
         run = row.run and frappe.db.get_value(
             "Flow Run", row.run, "feedback_rating", as_dict=True
