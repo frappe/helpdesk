@@ -162,6 +162,73 @@ test("an out of date summary says why and marks the first email it missed", asyn
   });
 });
 
+for (const [device, viewport] of [
+  ["desktop", undefined],
+  ["phone", PHONE],
+] as const) {
+  test.describe(`the Out of date hover on ${device}`, () => {
+    if (viewport) test.use({ viewport });
+
+    const hover = async (page: Page, hint: string) => {
+      const stale = card(page).getByRole("button", { name: /^Out of date/ });
+      await expect(stale).toHaveAccessibleName(`Out of date. ${hint}`);
+      await stale.hover();
+      // the bubble has no tooltip role; the button's name is not page text
+      await expect(page.getByText(hint, { exact: true }).first()).toBeVisible();
+    };
+
+    test("a reopened ticket says it was reopened", async ({ page, api, apiAs }) => {
+      const ticket = (await raiseTicket(await apiAs("customer"))).name as string;
+      await withSummaries(api, async () => {
+        await api.update("HD Ticket", ticket, { status: "Resolved" });
+        await api.insert(SUMMARY, {
+          ticket,
+          state: "Ready",
+          summary: "Cora asked for a refund.",
+          emails_read: 1,
+          generated_on: "2026-01-01 10:00:00",
+        });
+        await api.update("HD Ticket", ticket, { status: "Open" });
+        await openTicket(page, ticket);
+        await page.getByRole("tab", { name: "Activity" }).click();
+        await hover(page, "Reopened since this summary. Click to update.");
+        await shots(page, `Summary card / out of date, reopened / ${device}`);
+      });
+    });
+
+    test("a merge names the merged ticket and shows no Not in summary line", async ({
+      page,
+      api,
+      apiAs,
+    }) => {
+      const customer = await apiAs("customer");
+      const source = (await raiseTicket(customer)).name as string;
+      const target = (await raiseTicket(customer)).name as string;
+      await withSummaries(api, async () => {
+        await api.insert(SUMMARY, {
+          ticket: target,
+          state: "Ready",
+          summary: "Cora asked for a refund.",
+          emails_read: 1,
+          generated_on: "2026-01-01 10:00:00",
+        });
+        // with the feature on, a merge starts a new run; off, the row stays Ready
+        await api.update(SETTINGS, SETTINGS, { summary_enabled: 0 });
+        await api.call("helpdesk.helpdesk.doctype.hd_ticket.api.merge_ticket", {
+          source,
+          target,
+        });
+        await api.update(SETTINGS, SETTINGS, { summary_enabled: 1 });
+        await openTicket(page, target);
+        await page.getByRole("tab", { name: "Activity" }).click();
+        await hover(page, `Emails merged in from #${source}`);
+        await expect(page.getByRole("separator", { name: /not in the summary/ })).toHaveCount(0);
+        await shots(page, `Summary card / out of date, merged / ${device}`);
+      });
+    });
+  });
+}
+
 test("a summary never loads an image from its text", async ({ page, api, apiAs }) => {
   const ticket = await ticketWithEmails(await apiAs("customer"), 3);
   const leak = "http://127.0.0.1:5999/leak.png?d=internal-note";
