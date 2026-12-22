@@ -139,7 +139,11 @@
               </span>
               <!-- below md the columns stack, so the menu pins to the row's top end.
                    On md and up it shows on hover or focus, and while its menu is open -->
-              <Dropdown align="end" :options="rowActions(record)">
+              <Dropdown
+                align="end"
+                :options="rowActions(record)"
+                @update:open="(open) => open && (isConfirmingDelete = false)"
+              >
                 <Button
                   icon="lucide-more-horizontal"
                   variant="ghost"
@@ -173,12 +177,13 @@ import {
   toast,
   Tooltip,
 } from "frappe-ui";
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import LucideGlobe from "~icons/lucide/globe";
 import LucideUsers from "~icons/lucide/users";
 import SettingsLayoutBase from "@/components/layouts/SettingsLayoutBase.vue";
 import { __ } from "@/translation";
+import { ConfirmDelete } from "@/utils";
 import ShiftTimings from "./ShiftTimings.vue";
 import {
   activeWorkingHours,
@@ -226,6 +231,9 @@ const columns = computed(() =>
     : "md:grid-cols-[minmax(9rem,4fr)_minmax(0,7fr)_1.75rem]"
 );
 
+// one menu is open at a time, and opening one resets this
+const isConfirmingDelete = ref(false);
+
 function rowActions(record: WorkingHoursRecord) {
   return [
     {
@@ -233,14 +241,21 @@ function rowActions(record: WorkingHoursRecord) {
       icon: "lucide-copy",
       onClick: () => duplicate(record),
     },
-    {
-      label: __("Delete"),
-      icon: "lucide-trash-2",
-      theme: "red" as const,
-      onClick: () =>
-        deleteWorkingHours(record.name, () => props.records.reload()),
-    },
+    ...ConfirmDelete({
+      isConfirmingDelete,
+      onConfirmDelete: () => remove(record),
+    }),
   ];
+}
+
+async function remove(record: WorkingHoursRecord) {
+  try {
+    await deleteWorkingHours(record.name, () => props.records.reload());
+  } catch (error) {
+    toast.error(
+      error?.messages?.[0] || __("Could not delete the working hours.")
+    );
+  }
 }
 
 async function duplicate(record: WorkingHoursRecord) {
