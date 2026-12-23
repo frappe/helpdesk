@@ -21,12 +21,17 @@ PAGE_SUFFIX = re.compile(r"\.(?:html?|md)$")
 MAX_URL_FIELD_LENGTH = 500
 DEFAULT_PORT = re.compile(r":(?:80|443)$")
 TRACKING_PARAMETERS = re.compile(r"^(?:utm_.*|fbclid|gclid|msclkid|mc_cid|mc_eid)$")
+# Ends a skip path that names one page, as in robots.txt.
+PAGE_END = "$"
 
 
 class Scope:
     def __init__(self, start_url: str):
+        start = urlsplit(normalize_url(start_url))
         self.host = bare_host(start_url)
-        self.path = urlsplit(normalize_url(start_url)).path.rstrip("/")
+        # the host as the site's addresses spell it, with a port of its own
+        self.netloc = start.netloc
+        self.path = start.path.rstrip("/")
 
     def contains(self, url: str) -> bool:
         parts = urlsplit(url)
@@ -47,6 +52,11 @@ class Scope:
 
 class SkipRules:
     def __init__(self, exclude_paths=(), include_paths=()):
+        self.skipped_pages = {
+            path.removesuffix(PAGE_END)
+            for path in exclude_paths
+            if path.endswith(PAGE_END)
+        }
         self.exclude_patterns = [pattern_parts(pattern) for pattern in exclude_paths]
         self.include_patterns = [pattern_parts(pattern) for pattern in include_paths]
 
@@ -56,6 +66,7 @@ class SkipRules:
         return (
             parts.scheme not in WEB_SCHEMES
             or any(path.endswith(extension) for extension in ASSET_EXTENSIONS)
+            or page_address(url) in self.skipped_pages
             or matches(url, self.exclude_patterns)
             or not self.is_included(url)
         )
@@ -119,6 +130,11 @@ def normalize_url(url: str) -> str:
     host = canonical_host(netloc).removeprefix("www.")
     path = PAGE_SUFFIX.sub("", INDEX_FILE.sub("", parts.path)).rstrip("/") or "/"
     return urlunsplit((scheme, host, path, normalize_query(parts.query), ""))
+
+
+def page_address(url: str) -> str:
+    """A page's address however a link spells it: no scheme, `www.`, closing slash or `.html`."""
+    return normalize_url(url).partition("://")[2]
 
 
 def website_key(url: str) -> str:

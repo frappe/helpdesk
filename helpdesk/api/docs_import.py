@@ -72,8 +72,10 @@ def has_markdown(url: str) -> bool:
 
 @frappe.whitelist(methods=["POST"])
 @agent_manager_only
-def find_sections(url: str) -> dict:
-    return list_sections(WebCrawler(url))
+def check_site(url: str) -> dict:
+    """What the import dialog asks of a site before it starts, in one visit."""
+    crawler = WebCrawler(url)
+    return {"has_markdown": crawler.has_markdown(), **list_sections(crawler)}
 
 
 @frappe.whitelist(methods=["POST"])

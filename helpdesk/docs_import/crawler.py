@@ -53,7 +53,13 @@ class WebCrawler:
 
     def has_markdown(self) -> bool:
         self.limits = self.limits.for_web_request()
-        if LlmsTxt(self.fetcher, self.url, self.scope).find():
+        if not self.robots.allows(self.url):
+            frappe.throw(
+                _("{0} doesn't allow automated readers or didn't answer.").format(
+                    self.url
+                )
+            )
+        if self.llms_txt_pages:
             return True
         page = self.get_page(self.url)
         if not page.ok:
@@ -74,9 +80,12 @@ class WebCrawler:
         return self.index_urls()
 
     def index_urls(self) -> list[str]:
-        llms_txt = LlmsTxt(self.fetcher, self.url, self.scope)
         sitemap = Sitemap(self.fetcher, self.url, self.scope, self.robots)
-        return self.filter_urls(llms_txt.find() + sitemap.find())
+        return self.filter_urls(self.llms_txt_pages + sitemap.find())
+
+    @cached_property
+    def llms_txt_pages(self) -> list[str]:
+        return LlmsTxt(self.fetcher, self.url, self.scope).find()
 
     def crawl(self) -> Iterator[CrawledPage]:
         """Yields each page as it is read. A failed page is yielded with `error` set; it never raises."""

@@ -36,6 +36,8 @@ export type SiteIndex = {
   other_pages: number;
   /** The most pages one sync may read, from the settings. */
   max_pages: number;
+  /** A site without Markdown is read from its HTML. */
+  has_markdown: boolean;
 };
 
 /** The pages an import of the picked sections reads: theirs and those outside every section. */

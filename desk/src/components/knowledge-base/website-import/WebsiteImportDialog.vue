@@ -197,17 +197,14 @@ async function checkSite() {
   const site = { url: address.value };
   existing.value = await call(`${API}.find_source`, site);
   if (existing.value) return;
-  const [hasMarkdown, found] = await Promise.all([
-    call(`${API}.has_markdown`, site),
-    call(`${API}.find_sections`, site),
-  ]);
+  const found: SiteIndex = await call(`${API}.check_site`, site);
   siteIndex.value = found;
   // one section is the whole website
   sections.value =
     found.sections.length > 1 ? found.sections.map(asPicked) : [];
   steps.value = [
     ...(sections.value.length ? (["sections"] as const) : []),
-    ...(hasMarkdown ? [] : (["rough"] as const)),
+    ...(found.has_markdown ? [] : (["rough"] as const)),
   ];
 }
 

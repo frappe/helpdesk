@@ -3,6 +3,7 @@ from functools import cached_property
 
 import frappe
 from frappe.model.document import Document
+from requests.utils import requote_uri
 
 from helpdesk.docs_import.crawler import WebCrawler, crawl_scope
 from helpdesk.docs_import.scope import Scope
@@ -87,8 +88,8 @@ def section_choice(scope: Scope, folder: str, pages: int) -> dict:
         "name": section_name(folder),
         "folder": folder,
         "pages": pages,
-        # the skip path that leaves the section out
-        "skip_path": f"{scope.host}{scope.path}/{folder}/",
+        # the skip path that leaves the section out, encoded as the addresses it is matched with
+        "skip_path": f"{scope.netloc}{scope.path}/{requote_uri(folder)}/",
     }
 
 

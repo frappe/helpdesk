@@ -1,7 +1,8 @@
 import frappe
 
 from helpdesk.api import docs_import as api
-from helpdesk.docs_import.scope import SkipRules
+from helpdesk.docs_import.scope import Scope, SkipRules
+from helpdesk.docs_import.sections import section_choice
 from helpdesk.docs_import.tests.source_test_case import HOME, DocsImportTestCase
 from helpdesk.test_utils import make_article_category
 
@@ -91,7 +92,7 @@ class TestSections(DocsImportTestCase):
         self.assertEqual(self.category_of(f"{HOME}/general/faq").name, self.category)
 
     def test_sections_are_listed_before_the_import(self):
-        found = api.find_sections(HOME)
+        found = api.check_site(HOME)
         raven, drive = found["sections"]
         self.assertEqual(
             raven,
@@ -104,6 +105,33 @@ class TestSections(DocsImportTestCase):
         )
         self.assertEqual((drive["name"], drive["pages"]), ("Drive", 1))
         self.assertEqual((found["other_pages"], found["max_pages"]), (1, 200))
+        self.assertFalse(found["has_markdown"])
+
+    def test_the_site_is_asked_once_before_the_import(self):
+        api.check_site(HOME)
+        for index_file in ("robots.txt", "llms.txt"):
+            self.assertEqual(self.site.requested.count(f"{HOME}/{index_file}"), 1)
+
+    def test_a_section_whose_folder_the_address_encodes_is_left_out(self):
+        self.add_page(f"{HOME}/日本語/setup")
+        self.add_page(f"{HOME}/getting started/setup")
+        self.add_page(f"{HOME}/getting-help/faq")
+        sections = api.check_site(HOME)["sections"]
+        skipped = [
+            section["skip_path"]
+            for section in sections
+            if section["folder"] in ("日本語", "getting started")
+        ]
+        self.source.db_set("exclude_paths", "\n".join(skipped))
+        pages = self.crawl()
+        self.assertEqual(len(skipped), 2)
+        self.assertFalse([url for url in pages if url.endswith("/setup")])
+        self.assertIn(f"{HOME}/getting-help/faq", pages)
+
+    def test_a_section_of_a_site_on_its_own_port_is_left_out(self):
+        scope = Scope("https://docs.example.com:8443/docs")
+        rules = SkipRules((section_choice(scope, "api", 1)["skip_path"],))
+        self.assertTrue(rules.skips("https://docs.example.com:8443/docs/api/users"))
 
     def test_a_skipped_section_is_left_out_with_its_first_page(self):
         self.source.db_set("exclude_paths", "docs.example.com/raven/")

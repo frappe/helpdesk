@@ -1,5 +1,6 @@
 import time
 
+import frappe
 from frappe.tests import IntegrationTestCase, UnitTestCase
 
 from helpdesk.docs_import.crawler import WebCrawler
@@ -218,6 +219,15 @@ class TestDiscovery(IntegrationTestCase):
         self.assertFalse(crawler.has_markdown())
         self.assertEqual(self.site.requested.count("https://example.com/llms.txt"), 1)
         self.assertLessEqual(crawler.fetcher.deadline - time.monotonic(), 30)
+
+    def test_the_markdown_check_follows_robots_txt(self):
+        self.site.add(
+            "https://example.com/robots.txt", "User-agent: *\nDisallow: /", "text/plain"
+        )
+        self.site.page("https://example.com/", "<p>Home</p>")
+        crawler = WebCrawler("https://example.com")
+        self.assertRaises(frappe.ValidationError, crawler.has_markdown)
+        self.assertNotIn("https://example.com/", self.site.requested)
 
     def test_llms_txt_lists_pages_in_order_and_follows_child_indexes(self):
         self.site.add(

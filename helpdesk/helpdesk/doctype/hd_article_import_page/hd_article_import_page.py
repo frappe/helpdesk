@@ -2,7 +2,6 @@
 # For license information, please see license.txt
 
 import hashlib
-from urllib.parse import urlsplit
 
 import frappe
 from frappe import _
@@ -11,7 +10,7 @@ from frappe.utils import get_datetime, now_datetime, strip_html
 
 from helpdesk.api.knowledge_base import _delete_article
 from helpdesk.docs_import.page import CrawledPage
-from helpdesk.docs_import.scope import bare_host, normalize_url
+from helpdesk.docs_import.scope import PAGE_END, normalize_url, page_address
 
 PAGE = "HD Article Import Page"
 IMPORT_FIELDS = ("article", "imported_on", "imported_hash", "content_hash")
@@ -65,7 +64,7 @@ class HDArticleImportPage(Document):
 
     @property
     def skip_path(self) -> str:
-        return f"{bare_host(self.url)}{urlsplit(self.url).path}"
+        return f"{page_address(self.url)}{PAGE_END}"
 
     @property
     def docs_import(self) -> Document:
