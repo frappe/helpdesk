@@ -6,15 +6,31 @@
       :dirty="isDirty"
     >
       <template #header-actions>
-        <Button
-          v-if="tab === 'settings'"
-          :label="__('Save')"
-          theme="gray"
-          variant="solid"
-          :disabled="!isDirty"
-          :loading="save.loading"
-          @click="onSave"
-        />
+        <div v-if="tab === 'settings'" class="flex items-center gap-4">
+          <div v-if="form" class="flex items-center gap-2">
+            <Switch
+              size="sm"
+              :aria-label="__('Enabled')"
+              :model-value="form.summary_enabled"
+              @update:model-value="onEnabledChange"
+            />
+            <!-- on the label only: on the wrapper it would undo the switch's own toggle -->
+            <span
+              class="cursor-pointer text-sm-medium text-ink-gray-7"
+              @click="onEnabledChange(!form.summary_enabled)"
+            >
+              {{ __("Enabled") }}
+            </span>
+          </div>
+          <Button
+            :label="__('Save')"
+            theme="gray"
+            variant="solid"
+            :disabled="!isDirty"
+            :loading="save.loading"
+            @click="onSave"
+          />
+        </div>
       </template>
       <template #header-bottom>
         <TabList class="-mt-4">
@@ -32,15 +48,6 @@
             <LoadingIndicator v-else class="w-4" />
           </div>
           <div v-else class="flex flex-col gap-8">
-            <Switch
-              :label="__('Enabled')"
-              :description="
-                __('Turn on ticket summaries for every agent on this site.')
-              "
-              :model-value="form.summary_enabled"
-              @update:model-value="onEnabledChange"
-            />
-            <hr />
             <section class="flex flex-col gap-4">
               <h2 class="text-md-semibold text-ink-gray-8">
                 {{ __("When it runs") }}
