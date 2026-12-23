@@ -27,14 +27,16 @@
 <script setup lang="ts">
 import { __ } from "../../translation";
 import { runAction } from "../../utils";
-import { call, createListResource } from "frappe-ui";
+import { call, createListResource, toast } from "frappe-ui";
 import { computed, ref } from "vue";
 import CrawlLimits from "./CrawlLimits.vue";
 import WebsiteForm from "./WebsiteForm.vue";
 import WebsiteList from "./WebsiteList.vue";
 import WebsiteView from "./WebsiteView.vue";
 import {
+  newDraftsText,
   provideWebsiteImportHost,
+  RUNNING,
   SOURCE,
   type Source,
   useSourceProgress,
@@ -57,7 +59,6 @@ const sources = createListResource({
     "favicon",
     "status",
     "error",
-    "page_limit",
     "pages_crawled",
     "last_synced_on",
     "category.category_name as category_name",
@@ -72,9 +73,16 @@ const currentRow = computed(() =>
 
 useSourceProgress(props.socket, (update) => {
   const row = sources.data?.find((source) => source.name === update.name);
-  if (row) Object.assign(row, update);
-  else sources.reload();
+  if (!row) return sources.reload();
+  const wasRunning = RUNNING.includes(row.status);
+  Object.assign(row, update);
+  if (wasRunning && !RUNNING.includes(row.status)) showResult(row);
 });
+
+function showResult(source: Source) {
+  if (source.error) toast.error(source.error);
+  else toast.success(newDraftsText(source));
+}
 
 function showList() {
   current.value = null;

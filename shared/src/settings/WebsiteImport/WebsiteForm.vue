@@ -62,19 +62,6 @@
             </div>
           </SettingsRow>
           <SettingsRow
-            :title="__('Page limit')"
-            :description="__('The most pages one sync reads.')"
-          >
-            <div class="w-24">
-              <TextInput
-                v-model="form.page_limit"
-                type="number"
-                :aria-invalid="Boolean(limitError) || undefined"
-              />
-              <FieldError :message="limitError" />
-            </div>
-          </SettingsRow>
-          <SettingsRow
             :title="__('Sync automatically')"
             :description="
               __('New pages become drafts. Unedited drafts are updated.')
@@ -165,7 +152,6 @@ import {
   Button,
   call,
   Combobox,
-  createDocumentResource,
   createListResource,
   Dialog,
   ErrorMessage,
@@ -182,7 +168,6 @@ import RoughImportNotice from "./RoughImportNotice.vue";
 import {
   fullUrl,
   displayUrl,
-  NEW_PAGE_LIMIT,
   siteName,
   SOURCE,
   type Source,
@@ -197,21 +182,10 @@ const props = defineProps<{
 
 const emit = defineEmits<{ back: []; saved: [] }>();
 
-const settings = createDocumentResource({
-  doctype: "HD Settings",
-  name: "HD Settings",
-  auto: true,
-});
-const maxPages = computed(() => settings.doc?.crawl_max_pages ?? 1000);
-
 const form = reactive(savedValues());
 const isDirty = computed(
   () => JSON.stringify(form) !== JSON.stringify(savedValues())
 );
-// the cap loads after the form opens, and may be under a new import's limit
-watch(maxPages, () => {
-  if (!props.source) form.page_limit = savedValues().page_limit;
-});
 
 function savedValues() {
   const { source } = props;
@@ -219,9 +193,6 @@ function savedValues() {
     url: source?.url ?? "",
     // a new import names its category, which may not exist yet
     category: source?.category ?? "",
-    page_limit: String(
-      source?.page_limit ?? Math.min(NEW_PAGE_LIMIT, maxPages.value)
-    ),
     include_paths: source?.include_paths ?? "",
     exclude_paths: source?.exclude_paths ?? "",
     auto_sync: source?.auto_sync ?? "Weekly",
@@ -261,16 +232,8 @@ const categoryOptions = computed(() =>
 );
 
 const urlError = computed(() => urlErrorOf(form.url));
-const limitError = computed(() => {
-  const limit = Number(form.page_limit);
-  if (!Number.isInteger(limit)) return __("Enter a whole number");
-  if (limit < 1) return __("At least 1");
-  // a cap lowered since must not block the other settings
-  if (form.page_limit === savedValues().page_limit) return undefined;
-  return limit > maxPages.value ? __("Max {0}", [maxPages.value]) : undefined;
-});
 const canSave = computed(() => {
-  if (!isDirty.value || urlError.value || limitError.value) return false;
+  if (!isDirty.value || urlError.value) return false;
   return !props.source || Boolean(form.category);
 });
 
@@ -299,10 +262,7 @@ async function submit(action: () => Promise<void>) {
 async function update() {
   // the website is fixed once the import exists
   const { url, ...settings } = form;
-  await setValues(SOURCE, props.source!.name, {
-    ...settings,
-    page_limit: Number(form.page_limit),
-  });
+  await setValues(SOURCE, props.source!.name, settings);
   toast.success(__("Settings saved"));
   emit("saved");
 }
@@ -320,8 +280,9 @@ async function startImport() {
   await importHost.startImport!(
     address.value,
     category.trim() || defaultCategory.value,
-    { ...settings, page_limit: Number(form.page_limit) }
+    settings
   );
+  toast.success(__("Import started"));
   emit("saved");
 }
 </script>

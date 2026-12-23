@@ -15,6 +15,8 @@ ASSET_EXTENSIONS = frozenset(
 )  # fmt: skip
 WEB_SCHEMES = ("http", "https")
 INDEX_FILE = re.compile(r"/index\.(?:html?|php|md)$")
+# a site can name one page as page, page.html and page.md
+PAGE_SUFFIX = re.compile(r"\.(?:html?|md)$")
 # What the URL fields of HD Docs Import and HD Imported Page have room for.
 MAX_URL_FIELD_LENGTH = 500
 DEFAULT_PORT = re.compile(r":(?:80|443)$")
@@ -37,6 +39,11 @@ class Scope:
             and not any(segment in (".", "..") for segment in segments)
         )
 
+    def folders(self, url: str) -> list[str]:
+        """The parts of the address under the start address. The start page has one empty part."""
+        path = urlsplit(normalize_url(url)).path.removeprefix(self.path)
+        return unquote(path).strip("/").split("/")
+
 
 class SkipRules:
     def __init__(self, exclude_paths=(), include_paths=()):
@@ -49,14 +56,14 @@ class SkipRules:
         return (
             parts.scheme not in WEB_SCHEMES
             or any(path.endswith(extension) for extension in ASSET_EXTENSIONS)
-            or matches_any(url, self.exclude_patterns)
+            or matches(url, self.exclude_patterns)
             or not self.is_included(url)
         )
 
     def is_included(self, url: str) -> bool:
         if not self.include_patterns:
             return True
-        return matches_any(url, self.include_patterns)
+        return matches(url, self.include_patterns)
 
 
 class Robots:
@@ -110,7 +117,7 @@ def normalize_url(url: str) -> str:
     scheme = "https" if parts.scheme.lower() in WEB_SCHEMES else parts.scheme.lower()
     netloc = DEFAULT_PORT.sub("", parts.netloc.rsplit("@", 1)[-1])
     host = canonical_host(netloc).removeprefix("www.")
-    path = INDEX_FILE.sub("", parts.path).removesuffix(".md").rstrip("/") or "/"
+    path = PAGE_SUFFIX.sub("", INDEX_FILE.sub("", parts.path)).rstrip("/") or "/"
     return urlunsplit((scheme, host, path, normalize_query(parts.query), ""))
 
 
@@ -141,6 +148,16 @@ def bare_host(url: str) -> str:
 
 def pattern_parts(pattern: str) -> tuple[str, ...]:
     return tuple(part for part in pattern.split("*") if part)
+
+
+def matches(url: str, patterns: list[tuple[str, ...]]) -> bool:
+    return matches_any(url, patterns) or matches_any(with_closed_path(url), patterns)
+
+
+def with_closed_path(url: str) -> str:
+    """The address with a slash after its path, so /blog/ also matches the page at /blog."""
+    parts = urlsplit(url)
+    return urlunsplit(parts._replace(path=f"{parts.path.rstrip('/')}/"))
 
 
 def matches_any(url: str, patterns: list[tuple[str, ...]]) -> bool:

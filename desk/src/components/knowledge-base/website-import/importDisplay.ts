@@ -1,6 +1,4 @@
-import { __ } from "@/translation";
 import { RUNNING } from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
-import { countLabel } from "@helpdesk/shared/utils";
 import { useTimeoutFn } from "@vueuse/core";
 import { computed, type Ref, ref, watch } from "vue";
 import type { WebsiteImport } from "./websiteImportState";
@@ -53,28 +51,35 @@ function importPhase(current: WebsiteImport | null): number {
   if (!current) return PHASE.find;
   if (!RUNNING.includes(current.status ?? "")) return PHASE.closed;
   if (current.phase === "drafting") return PHASE.draft;
-  return pagesThisRun(current).read ? PHASE.read : PHASE.find;
+  // a resumed import reads on at once, from the pages its first part found
+  return current.pages_crawled ? PHASE.read : PHASE.find;
 }
 
-/** Pages read on this visit, and how many it may read. A resumed import does not count the pages read before. */
-export function pagesThisRun(current: WebsiteImport) {
+/** Pages the import has read, and how many it may read. A resumed import counts on from the pages read before. */
+export function pagesSoFar(current: WebsiteImport) {
   const { pages_crawled = 0, page_limit = Infinity } = current;
   // unknown until the first page of this visit arrives
   const found = current.pages_found ?? 0;
-  const before = current.before?.pages ?? 0;
-  return {
-    read: pages_crawled - before,
-    toRead: Math.max(Math.min(found, page_limit) - before, 0),
-  };
+  return { read: pages_crawled, toRead: Math.min(found, page_limit) };
 }
 
-export function pagesReadText(current: WebsiteImport): string {
-  const { read, toRead } = pagesThisRun(current);
-  return toRead ? __("{0} of {1}", [read, toRead]) : String(read);
-}
+type Pages = ReturnType<typeof pagesSoFar>;
+// a pace from the first seconds swings too much to show
+const STEADY_MS = 3000;
 
-export function newDraftsText(current: WebsiteImport): string {
-  const drafts = current.drafts_created ?? 0;
-  if (!drafts) return __("No new drafts");
-  return countLabel(drafts, __("1 new draft"), __("{0} new drafts"));
+/** Minutes until the pages left are read, at the pace seen on this page. Null until the pace is steady. */
+export function useMinutesLeft(pages: Ref<Pages>) {
+  let first = { at: Date.now(), read: pages.value.read };
+  const minutes = ref<number | null>(null);
+
+  watch(pages, ({ read, toRead }) => {
+    // another import, or this one reading on
+    if (read < first.read) first = { at: Date.now(), read };
+    const elapsed = Date.now() - first.at;
+    const pace = (read - first.read) / elapsed;
+    const isKnown = elapsed >= STEADY_MS && pace > 0 && toRead > read;
+    minutes.value = isKnown ? Math.ceil((toRead - read) / pace / 60000) : null;
+  });
+
+  return minutes;
 }

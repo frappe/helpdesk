@@ -103,14 +103,16 @@ class HDSettings(Document):
     def validate_crawl_limits(self):
         """Checked only when changed, so a site with an unset limit still saves its other settings."""
         for fieldname, ceiling in CRAWL_LIMIT_CEILINGS.items():
-            if not self.has_value_changed(fieldname):
-                continue
-            if not 1 <= cint(self.get(fieldname)) <= ceiling:
-                frappe.throw(
-                    _("{0} must be between 1 and {1}").format(
-                        frappe.bold(_(self.meta.get_label(fieldname))), ceiling
-                    )
-                )
+            if self.has_value_changed(fieldname):
+                self.validate_crawl_limit(fieldname, ceiling)
+
+    def validate_crawl_limit(self, fieldname: str, ceiling: int | None):
+        value = cint(self.get(fieldname))
+        label = frappe.bold(_(self.meta.get_label(fieldname)))
+        if value < 1:
+            frappe.throw(_("{0} must be at least 1").format(label))
+        if ceiling and value > ceiling:
+            frappe.throw(_("{0} can be at most {1}").format(label, ceiling))
 
     def validate_default_agent_status(self):
         """The default status should be enabled, else agent creation breaks.

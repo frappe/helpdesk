@@ -17,7 +17,7 @@ IS_JOB_ENQUEUED = (
 class TestScheduledSync(IntegrationTestCase):
     def setUp(self):
         FakeSite(self)
-        self.enterContext(patch("frappe.enqueue"))
+        self.enqueue = self.enterContext(patch("frappe.enqueue"))
         # the site's own sources would be due too
         frappe.db.set_value(SOURCE, {}, {"auto_sync": "Off", "status": "Completed"})
         self.addCleanup(frappe.db.rollback)
@@ -62,11 +62,19 @@ class TestScheduledSync(IntegrationTestCase):
             self.assertEqual(self.synced(), due)
 
     def test_a_sync_that_ran_out_of_time_continues_at_the_next_one(self):
-        name = self.source(
-            "Weekly", 8, status="Stopped", stopped_reason="time_limit", pages_crawled=3
-        )
+        name = self.stopped("time_limit")
         self.assertEqual(self.synced(), name)
-        self.assertEqual(frappe.db.get_value(SOURCE, name, "pages_crawled"), 3)
+        self.assertTrue(self.enqueue.call_args.kwargs["resume"])
+
+    def test_a_sync_the_site_slowed_down_continues_at_the_next_one(self):
+        name = self.stopped("rate_limited")
+        self.assertEqual(self.synced(), name)
+        self.assertTrue(self.enqueue.call_args.kwargs["resume"])
+
+    def test_a_sync_stopped_by_hand_starts_over_at_the_next_one(self):
+        name = self.stopped("cancelled")
+        self.assertEqual(self.synced(), name)
+        self.assertFalse(self.enqueue.call_args.kwargs["resume"])
 
     def test_a_source_that_never_synced_waits_a_full_interval(self):
         self.source("Weekly", None)
@@ -79,6 +87,11 @@ class TestScheduledSync(IntegrationTestCase):
         """The source the hourly job leaves queued."""
         sync_due_source()
         return frappe.db.get_value(SOURCE, {"status": "Queued"})
+
+    def stopped(self, reason: str) -> str:
+        return self.source(
+            "Weekly", 8, status="Stopped", stopped_reason=reason, pages_crawled=3
+        )
 
     def source(self, auto_sync: str, days_since_sync: int | None, **values) -> str:
         url = f"https://example.com/{frappe.generate_hash()}"

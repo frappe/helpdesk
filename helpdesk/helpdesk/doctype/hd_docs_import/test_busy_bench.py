@@ -72,11 +72,11 @@ class TestBusyBench(DocsImportTestCase):
     def test_a_resync_stopped_and_continued_still_rereads_the_other_pages(self):
         article = self.import_guide()
         self.site.page(GUIDE, "<p>Upgrade it.</p>", "Guide")
-        self.source.db_set("page_limit", 1)
+        self.site.set_max_pages(1)
         self.crawl()
         # stopped by hand after the home page: the count then covers the earlier sync's pages too
         self.source.finish("Stopped", "cancelled")
-        self.source.db_set("page_limit", 10)
+        self.site.set_max_pages(10)
         self.source.start_crawl(resume=True)
         self.crawl(resume=True)
         self.assertIn("Upgrade", frappe.db.get_value("HD Article", article, "content"))

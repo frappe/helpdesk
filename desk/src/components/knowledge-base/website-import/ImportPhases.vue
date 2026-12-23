@@ -30,9 +30,6 @@
       >
         {{ row.label }}
       </span>
-      <span class="ms-auto shrink-0 tabular-nums text-ink-gray-6">
-        {{ row.result }}
-      </span>
     </li>
   </ol>
 </template>
@@ -41,24 +38,16 @@
 import { __ } from "@/translation";
 import { LoadingIndicator } from "frappe-ui";
 import { computed } from "vue";
-import { pagesReadText, PHASE } from "./importDisplay";
-import type { WebsiteImport } from "./websiteImportState";
 
-const props = defineProps<{ current: WebsiteImport; phase: number }>();
+const props = defineProps<{ phase: number }>();
 
 const rows = computed(() =>
-  [
-    { label: __("Find pages"), result: "" },
-    { label: __("Read pages"), result: readText() },
-    { label: __("Create drafts"), result: "" },
-  ].map((row, index) => ({
-    ...row,
-    isDone: index < props.phase,
-    isActive: index === props.phase,
-  }))
+  [__("Find pages"), __("Read pages"), __("Create drafts")].map(
+    (label, index) => ({
+      label,
+      isDone: index < props.phase,
+      isActive: index === props.phase,
+    })
+  )
 );
-
-function readText(): string {
-  return props.phase === PHASE.find ? "" : pagesReadText(props.current);
-}
 </script>

@@ -2,11 +2,10 @@ import { call } from "frappe-ui";
 import { inject, type InjectionKey, onBeforeUnmount, provide } from "vue";
 import { dayjsLocal } from "../../timezone";
 import { __ } from "../../translation";
+import { countLabel } from "../../utils";
 
 export const SOURCE = "HD Docs Import";
 export const RUNNING = ["Queued", "Syncing"];
-/** The `page_limit` default of HD Docs Import. */
-export const NEW_PAGE_LIMIT = 50;
 
 export type Source = {
   name: string;
@@ -18,9 +17,12 @@ export type Source = {
   stopped_reason?: string;
   /** Why the last crawl failed, or the site turned it away. */
   error?: string;
-  page_limit: number;
+  /** The Page limit of the settings. Only in progress updates and from `get_source`. */
+  page_limit?: number;
   include_paths?: string;
   exclude_paths?: string;
+  /** Each first folder of the website gets a subcategory. */
+  group_by_section?: boolean | 0 | 1;
   auto_sync: "Off" | "Daily" | "Weekly";
   pages_crawled: number;
   /** Only in progress updates. */
@@ -33,7 +35,7 @@ export type Source = {
 
 export type ImportSettings = Pick<
   Source,
-  "page_limit" | "auto_sync" | "include_paths" | "exclude_paths"
+  "auto_sync" | "include_paths" | "exclude_paths" | "group_by_section"
 >;
 
 export type Page = {
@@ -59,16 +61,34 @@ export function retryPage(page: Page): Promise<string | null> {
 
 export function progressText(source: Source): string {
   if (source.status === "Queued") return __("Queued");
-  return __("Reading {0} of {1}", [source.pages_crawled, pagesToRead(source)]);
+  const toRead = pagesToRead(source);
+  // unknown until the first page of this sync arrives
+  return Number.isFinite(toRead)
+    ? __("Reading {0} of {1}", [source.pages_crawled, toRead])
+    : __("Reading pages");
 }
 
 export function pagesToRead(source: Source): number {
-  return Math.min(source.pages_found ?? Infinity, source.page_limit);
+  return Math.min(
+    source.pages_found ?? Infinity,
+    source.page_limit ?? Infinity
+  );
 }
 
-export function progressPercent(source: Source): number {
-  const total = pagesToRead(source);
-  return total ? Math.min((100 * source.pages_crawled) / total, 100) : 0;
+export function newDraftsText(source: Partial<Source>): string {
+  if (isPaused(source)) return __("No new drafts yet");
+  const drafts = source.drafts_created ?? 0;
+  if (!drafts) return __("No new drafts");
+  return countLabel(drafts, __("1 new draft"), __("{0} new drafts"));
+}
+
+/** Stopped with pages left to read. Its drafts are made once the rest is read. */
+export function isPaused(source: Partial<Source>): boolean {
+  const pausedBy = ["cancelled", "time_limit", "rate_limited"];
+  return (
+    source.status === "Stopped" &&
+    pausedBy.includes(source.stopped_reason ?? "")
+  );
 }
 
 /** Eases a grid's height open and shut, from grid rows 0fr to 1fr. */

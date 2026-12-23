@@ -7,13 +7,13 @@
  "field_order": [
   "url",
   "category",
+  "group_by_section",
   "favicon",
   "column_break_crawl",
   "status",
   "stopped_reason",
   "error",
   "scope_section",
-  "page_limit",
   "auto_sync",
   "column_break_scope",
   "include_paths",
@@ -24,7 +24,8 @@
   "drafts_created",
   "column_break_progress",
   "last_synced_on",
-  "started_on"
+  "started_on",
+  "listed_pages"
  ],
  "fields": [
   {
@@ -44,6 +45,14 @@
    "label": "Category",
    "options": "HD Article Category",
    "reqd": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "group_by_section",
+   "fieldtype": "Check",
+   "label": "Sort into subcategories",
+   "set_only_once": 1,
+   "hidden": 1
   },
   {
    "fieldname": "favicon",
@@ -86,13 +95,6 @@
    "fieldname": "scope_section",
    "fieldtype": "Section Break",
    "label": "What to read"
-  },
-  {
-   "default": "50",
-   "fieldname": "page_limit",
-   "fieldtype": "Int",
-   "label": "Page limit",
-   "non_negative": 1
   },
   {
    "default": "Weekly",
@@ -157,6 +159,13 @@
    "hidden": 1,
    "label": "Sync started on",
    "read_only": 1
+  },
+  {
+   "fieldname": "listed_pages",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "label": "Pages listed by the site",
+   "read_only": 1
   }
  ],
  "links": [
@@ -166,7 +175,7 @@
    "link_fieldname": "source"
   }
  ],
- "modified": "2026-12-23 08:00:00.000000",
+ "modified": "2026-12-23 16:30:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
  "name": "HD Docs Import",

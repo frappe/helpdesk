@@ -27,20 +27,21 @@ class WebCrawler:
         should_stop: Callable[[], bool] | None = None,
         known: dict[str, list[str]] | None = None,
         revisit: list[str] | None = None,
+        index: list[str] | None = None,
     ):
         """`known`: pages a resumed crawl already has, by normalized URL, with their links. They are not read again and cost no page.
+        `index`: the pages the site's index files named when the crawl began, so a resumed crawl does not ask for them again.
         `revisit`: pages of earlier crawls, read last if nothing leads to them any more, to find the removed ones.
         """
         self.limits = CrawlLimits.from_settings(limit)
         self.known = known or {}
+        self.index = index
         self.revisit = revisit or []
         self.revisit_keys = {normalize_url(url) for url in self.revisit}
         self.url = validate_url(url)
         self.skip_rules = SkipRules(exclude_paths, include_paths)
         self.should_stop = should_stop
-        self.scope = Scope(
-            self.url.rsplit("/", 1)[0] if is_sitemap_url(self.url) else self.url
-        )
+        self.scope = crawl_scope(self.url)
         # pages of earlier crawls whose address leads to a page this one had already read
         self.redirected: list[CrawledPage] = []
         self.stopped_reason: str | None = None
@@ -66,6 +67,11 @@ class WebCrawler:
     def read_now(self, url: str) -> CrawledPage:
         self.limits = self.limits.for_web_request()
         return self.read_page(url)
+
+    def list_pages_now(self) -> list[str]:
+        """The pages the site's index files name, read within a web request."""
+        self.limits = self.limits.for_web_request()
+        return self.index_urls()
 
     def index_urls(self) -> list[str]:
         llms_txt = LlmsTxt(self.fetcher, self.url, self.scope)
@@ -96,8 +102,14 @@ class WebCrawler:
         frontier = CrawlFrontier()
         frontier.add([self.url], 0)
         if self.limits.max_depth:
-            frontier.add(self.index_urls(), 1)
+            frontier.add(self.listed_pages(), 1)
         return frontier
+
+    def listed_pages(self) -> list[str]:
+        if self.index is None:
+            self.index = self.index_urls()
+        # again, as the skip paths may have changed since the list was made
+        return self.filter_urls(self.index)
 
     def read_pages(self, frontier: CrawlFrontier) -> Iterator[CrawledPage]:
         while not self.stopped_reason and not self.is_cancelled():
@@ -236,7 +248,8 @@ class WebCrawler:
         )
 
     def follow(self, frontier: CrawlFrontier, links: list[str], depth: int):
-        if depth < self.limits.max_depth:
+        # a site that lists its pages has named them all, so the total is known before the first is read
+        if not self.index and depth < self.limits.max_depth:
             frontier.add(self.filter_urls(links), depth + 1)
 
     def filter_urls(self, urls: list[str]) -> list[str]:
@@ -253,6 +266,11 @@ class WebCrawler:
             and not self.skip_rules.skips(url)
             and self.robots.allows(url)
         )
+
+
+def crawl_scope(url: str) -> Scope:
+    """A sitemap given as the start address stands for the folder it is in."""
+    return Scope(url.rsplit("/", 1)[0] if is_sitemap_url(url) else url)
 
 
 def validate_url(url: str) -> str:

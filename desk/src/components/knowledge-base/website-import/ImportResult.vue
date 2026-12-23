@@ -3,9 +3,9 @@
     <span class="size-4 shrink-0" :class="icon" aria-hidden="true" />
     <div class="flex min-w-0 flex-1 flex-wrap gap-x-2 gap-y-1 leading-5">
       <span class="text-ink-gray-8">{{ title }}</span>
-      <template v-for="detail in details" :key="detail.text">
+      <template v-for="detail in details" :key="detail">
         <span class="text-ink-gray-5" aria-hidden="true">·</span>
-        <span :class="detail.color">{{ detail.text }}</span>
+        <span class="text-ink-amber-6">{{ detail }}</span>
       </template>
     </div>
     <div class="flex shrink-0 items-center gap-1">
@@ -16,40 +16,50 @@
         @click="action.onClick"
       />
       <Button
-        v-if="hasFailedPages"
-        variant="ghost"
-        :icon="isOpen ? 'lucide-chevron-up' : 'lucide-chevron-down'"
-        :aria-label="isOpen ? __('Hide these pages') : __('Show these pages')"
-        :aria-expanded="isOpen"
-        @click="isOpen = !isOpen"
-      />
-      <Button
+        v-if="!hasDetails"
         variant="ghost"
         icon="lucide-x"
         :aria-label="__('Dismiss')"
         @click="emit('dismiss')"
+      />
+      <Button
+        v-else
+        variant="ghost"
+        :icon="isOpen ? 'lucide-chevron-up' : 'lucide-chevron-down'"
+        :aria-label="isOpen ? __('Hide details') : __('Show details')"
+        :aria-expanded="isOpen"
+        @click="isOpen = !isOpen"
       />
     </div>
     <RaiseLimitDialog
       v-model="isRaisingLimit"
       :pages-read="current.pages_crawled ?? 0"
       :pages-found="current.pages_found"
-      :on-raise="onRaiseLimit"
+      :on-raise="() => onSync(true)"
     />
   </div>
-  <ImportFailedPages
-    v-if="hasFailedPages && isOpen"
-    :source="current.name"
-    @retried="emit('retried')"
-  />
+  <template v-if="isOpen && hasDetails">
+    <ImportFailedPages
+      v-if="hasFailedPages"
+      :source="current.name"
+      @retried="emit('retried')"
+    />
+    <div
+      class="flex h-11 items-center justify-between gap-3 border-t border-outline-gray-1 pe-2 ps-3"
+    >
+      <span class="tabular-nums text-ink-gray-6">{{ readText }}</span>
+      <Button theme="red" :label="__('Cancel')" @click="emit('dismiss')" />
+    </div>
+  </template>
 </template>
 
 <script setup lang="ts">
 import { __ } from "@/translation";
 import { getErrorMessage } from "@/utils";
+import { countLabel } from "@helpdesk/shared/utils";
 import { Button, toast } from "frappe-ui";
 import { computed, ref } from "vue";
-import { newDraftsText } from "./importDisplay";
+import { newDraftsText } from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
 import ImportFailedPages from "./ImportFailedPages.vue";
 import RaiseLimitDialog from "./RaiseLimitDialog.vue";
 import type { WebsiteImport } from "./websiteImportState";
@@ -57,7 +67,6 @@ import type { WebsiteImport } from "./websiteImportState";
 const props = defineProps<{
   current: WebsiteImport;
   onSync: (resume: boolean) => Promise<void>;
-  onRaiseLimit: (limit: number) => Promise<void>;
 }>();
 const emit = defineEmits<{ dismiss: []; retried: [] }>();
 
@@ -69,6 +78,11 @@ const isOpen = ref(false);
 const isFailed = computed(() => props.current.status === "Failed");
 const hasFailedPages = computed(
   () => !isFailed.value && Boolean(props.current.pages_failed)
+);
+
+const hasDetails = computed(
+  () =>
+    !props.current.error && (hasFailedPages.value || Boolean(stoppedText.value))
 );
 
 const icon = computed(() => {
@@ -85,18 +99,10 @@ const title = computed(
 );
 
 const details = computed(() => {
-  const { error, status, pages_failed: failed } = props.current;
+  const { error, pages_failed: failed } = props.current;
   if (error) return [];
-  return [
-    {
-      text: failed ? __("{0} couldn't be read", [failed]) : "",
-      color: "text-ink-amber-6",
-    },
-    {
-      text: status === "Stopped" ? stoppedText() : "",
-      color: "text-ink-gray-5",
-    },
-  ].filter((detail) => detail.text);
+  const unread = failed ? __("{0} couldn't be read", [failed]) : "";
+  return [unread, stoppedText.value].filter(Boolean);
 });
 
 // as the server's `can_resume`: stopped early, with pages left to read
@@ -130,13 +136,17 @@ async function sync(resume: boolean) {
   }
 }
 
-function stoppedText(): string {
-  const { stopped_reason: reason, pages_crawled: read = 0 } = props.current;
-  if (reason === "cancelled") return __("Stopped");
-  if (reason === "time_limit") return __("Time limit reached");
-  const found = props.current.pages_found ?? 0;
+const readText = computed(() => {
+  const { pages_crawled: read = 0, pages_found: found = 0 } = props.current;
   return found > read
     ? __("{0} of {1} pages read", [read, found])
-    : __("Page limit reached");
-}
+    : countLabel(read, __("1 page read"), __("{0} pages read"));
+});
+
+const stoppedText = computed(() => {
+  const { status, stopped_reason: reason } = props.current;
+  if (status !== "Stopped") return "";
+  if (reason === "time_limit") return __("Time limit reached");
+  return reason === "page_limit" ? __("Page limit reached") : __("Stopped");
+});
 </script>

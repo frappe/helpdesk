@@ -6,14 +6,14 @@ from frappe import _
 KILOBYTE = 1024
 MEGABYTE = 1024 * KILOBYTE
 USER_AGENT = "Frappe-Helpdesk-Crawler"
-# The most each HD Settings limit can be set to, so a typo cannot flood a site or a worker.
+# The most each HD Settings limit can be set to, so a typo cannot flood a site or a worker. None has no ceiling.
 SETTINGS_CEILINGS = {
     "crawl_max_pages": 10000,
     "crawl_max_minutes": 240,
     "crawl_max_depth": 10,
     "crawl_concurrency": 10,
-    # the cleaned page must fit one database packet (16 MB by default)
-    "crawl_max_page_size": 10,
+    # a cleaned page over the database's packet size (16 MB by default) fails its sync
+    "crawl_max_page_size": None,
 }
 
 

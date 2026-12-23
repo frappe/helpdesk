@@ -373,7 +373,6 @@ def make_docs_import(category: str, url: str = "https://docs.example.com", **val
             "doctype": "HD Docs Import",
             "url": url,
             "category": category,
-            "page_limit": 10,
             **values,
         }
     ).insert()

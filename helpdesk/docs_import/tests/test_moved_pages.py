@@ -3,7 +3,7 @@ import frappe
 from helpdesk.docs_import.source_crawl import SourceCrawl
 from helpdesk.docs_import.tests.source_test_case import GUIDE, HOME, DocsImportTestCase
 
-NEW = f"{HOME}/start/guide"
+NEW = f"{HOME}/start-guide"
 OTHER = f"{HOME}/other"
 
 
@@ -100,10 +100,10 @@ class TestMovedPages(DocsImportTestCase):
         for links in ((GUIDE, OTHER), (GUIDE, NEW, OTHER)):
             with self.subTest(links=links):
                 self.link(*links)
-                self.source.db_set("page_limit", 2)
+                self.site.set_max_pages(2)
                 self.crawl()
                 self.assertEqual(self.source.stopped_reason, "page_limit")
-                self.source.db_set("page_limit", 3)
+                self.site.set_max_pages(3)
                 self.source.start_crawl(resume=True)
                 pages = self.crawl(resume=True)
                 self.assertEqual(set(pages), {HOME, NEW, OTHER})

@@ -55,6 +55,8 @@ class TestScope(UnitTestCase):
         for url in (
             "http://www.example.com/docs/",
             "https://example.com/docs/index.html",
+            "https://example.com/docs.html",
+            "https://example.com/docs.md",
             "https://example.com/docs/index.php?utm_source=mail&fbclid=1",
         ):
             with self.subTest(url=url):

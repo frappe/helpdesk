@@ -16,6 +16,7 @@
 <script setup lang="ts">
 import { __ } from "@/translation";
 import { getErrorMessage } from "@/utils";
+import { setValues } from "@helpdesk/shared/utils";
 import {
   createDocumentResource,
   Dialog,
@@ -28,13 +29,14 @@ const props = defineProps<{
   pagesRead: number;
   /** Pages the import saw on the site, when it is known. */
   pagesFound?: number;
-  onRaise: (limit: number) => Promise<void>;
+  onRaise: () => Promise<void>;
 }>();
 const open = defineModel<boolean>({ required: true });
 
+const SETTINGS = "HD Settings";
 const settings = createDocumentResource({
-  doctype: "HD Settings",
-  name: "HD Settings",
+  doctype: SETTINGS,
+  name: SETTINGS,
   auto: true,
 });
 const maxPages = computed(() => settings.doc?.crawl_max_pages ?? 1000);
@@ -43,7 +45,7 @@ const maxPages = computed(() => settings.doc?.crawl_max_pages ?? 1000);
 const suggested = computed(() => {
   const isKnown = (props.pagesFound ?? 0) > props.pagesRead;
   const pages = isKnown ? props.pagesFound! : props.pagesRead * 2;
-  return Math.min(Math.ceil(pages / 10) * 10, maxPages.value);
+  return Math.ceil(pages / 10) * 10;
 });
 const typed = ref<string>();
 const limit = computed({
@@ -56,29 +58,23 @@ watch(open, () => {
 });
 
 const description = computed(() => {
-  if (props.pagesRead >= maxPages.value)
-    return __(
-      "{0} pages is the most an import can read. Raise Pages per sync in Settings, under Docs import, to read more.",
-      [maxPages.value]
-    );
-  const most = __("An import can read up to {0}.", [maxPages.value]);
-  if (!props.pagesFound) return most;
-  return `${__("The site has about {0} pages.", [props.pagesFound])} ${most}`;
+  const found = props.pagesFound
+    ? __("The site has about {0} pages.", [props.pagesFound])
+    : "";
+  const raises = __(
+    "This raises the Page limit in the Docs import settings from {0}, for every import.",
+    [maxPages.value]
+  );
+  return `${found} ${raises}`.trim();
 });
 const limitError = computed(() => {
-  // the description already says there is no more to raise
-  if (props.pagesRead >= maxPages.value) return "";
   const pages = Number(limit.value);
   if (!Number.isInteger(pages)) return __("Enter a whole number");
-  if (pages <= props.pagesRead)
-    return __("Enter more than the {0} pages already read.", [props.pagesRead]);
-  return pages > maxPages.value
-    ? __("Enter {0} or less.", [maxPages.value])
+  return pages <= props.pagesRead
+    ? __("Enter more than the {0} pages already read.", [props.pagesRead])
     : "";
 });
-const isValid = computed(
-  () => props.pagesRead < maxPages.value && !limitError.value
-);
+const isValid = computed(() => !limitError.value);
 
 const isStarting = ref(false);
 const serverError = ref("");
@@ -97,12 +93,18 @@ async function raise() {
   isStarting.value = true;
   serverError.value = "";
   try {
-    await props.onRaise(Number(limit.value));
+    await raiseMost(Number(limit.value));
+    await props.onRaise();
     open.value = false;
   } catch (error) {
     serverError.value = getErrorMessage(error);
   } finally {
     isStarting.value = false;
   }
+}
+
+async function raiseMost(pages: number) {
+  await setValues(SETTINGS, SETTINGS, { crawl_max_pages: pages });
+  settings.reload();
 }
 </script>

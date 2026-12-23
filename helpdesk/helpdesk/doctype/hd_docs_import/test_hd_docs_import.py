@@ -36,12 +36,12 @@ class TestDocsImportSync(DocsImportTestCase):
         self.assertIn("Install it.", pages[GUIDE].html)
 
     def test_a_raised_limit_reads_on_from_the_pages_already_read(self):
-        self.source.db_set("page_limit", 1)
+        self.site.set_max_pages(1)
         self.crawl()
         self.assertEqual(
             (self.source.stopped_reason, self.source.pages_crawled), ("page_limit", 1)
         )
-        self.source.db_set("page_limit", 2)
+        self.site.set_max_pages(2)
         self.source.start_crawl(resume=True)
         self.assertTrue(self.enqueue.call_args.kwargs["resume"])
         self.site.requested.clear()
@@ -83,10 +83,11 @@ class TestDocsImportSync(DocsImportTestCase):
         )
 
     def test_a_crawl_stopped_by_hand_reads_on_from_the_pages_already_read(self):
-        self.source.db_set("page_limit", 1)
+        self.site.set_max_pages(1)
         self.crawl()
         # stopped after the home page, with a limit that leaves more to read
-        self.source.db_set({"stopped_reason": "cancelled", "page_limit": 2})
+        self.source.db_set("stopped_reason", "cancelled")
+        self.site.set_max_pages(2)
         self.source.start_crawl(resume=True)
         self.site.requested.clear()
         run_crawl(self.source.name, resume=True)
@@ -221,13 +222,6 @@ class TestDocsImportSync(DocsImportTestCase):
         settings.crawl_max_minutes = 0
         self.assertRaises(frappe.ValidationError, settings.save)
 
-    def test_a_lowered_cap_does_not_block_other_edits(self):
-        with self.site.settings(max_pages=1):
-            self.source.auto_sync = "Daily"
-            self.source.save()
-            self.source.page_limit = 3
-            self.assertRaises(frappe.ValidationError, self.source.save)
-
     def test_failed_page_keeps_its_last_good_content(self):
         self.crawl()
         self.site.add(GUIDE, status=503)
@@ -237,7 +231,7 @@ class TestDocsImportSync(DocsImportTestCase):
         self.assertEqual(self.source.pages_failed, 1)
 
     def test_page_limit_stops_the_crawl(self):
-        self.source.db_set("page_limit", 1)
+        self.site.set_max_pages(1)
         self.crawl()
         self.assertEqual(
             (self.source.status, self.source.stopped_reason), ("Stopped", "page_limit")
@@ -320,12 +314,12 @@ class TestDocsImportSync(DocsImportTestCase):
         )
 
     def test_a_source_tells_how_many_drafts_its_last_import_made(self):
-        self.source.db_set("page_limit", 1)
+        self.site.set_max_pages(1)
         self.crawl()
         self.assertEqual(api.get_source(self.source.name)["drafts_created"], 1)
 
         # reading on makes more drafts, and adds them
-        self.source.db_set("page_limit", 10)
+        self.site.set_max_pages(10)
         self.site.page(f"{HOME}/more", "<p>More.</p>", "More")
         self.site.page(GUIDE, '<a href="/more">More</a>', "Guide")
         self.source.start_crawl(resume=True)
@@ -337,7 +331,7 @@ class TestDocsImportSync(DocsImportTestCase):
         self.assertEqual(self.source.drafts_created, 0)
 
     def test_progress_counts_the_pages_past_the_limit(self):
-        self.source.db_set("page_limit", 1)
+        self.site.set_max_pages(1)
         with patch("frappe.publish_realtime") as publish:
             self.crawl()
         updates = [
@@ -363,7 +357,6 @@ class TestDocsImportSync(DocsImportTestCase):
         name = api.create_source(
             GUIDE,
             "Example",
-            page_limit=7,
             auto_sync="Off",
             include_paths="/guide/",
             exclude_paths="/blog/",
@@ -372,19 +365,10 @@ class TestDocsImportSync(DocsImportTestCase):
             frappe.db.get_value(
                 "HD Docs Import",
                 name,
-                ["page_limit", "auto_sync", "include_paths", "exclude_paths"],
+                ["auto_sync", "include_paths", "exclude_paths"],
             ),
-            (7, "Off", "/guide/", "/blog/"),
+            ("Off", "/guide/", "/blog/"),
         )
-
-    def test_a_cap_below_the_default_limit_does_not_refuse_a_new_import(self):
-        for cap, page_limit in ((20, 20), (200, 50)):
-            with self.subTest(cap=cap), self.site.settings(max_pages=cap):
-                name = api.create_source(f"{GUIDE}/{cap}", "Example")
-                self.assertEqual(
-                    frappe.db.get_value("HD Docs Import", name, "page_limit"),
-                    page_limit,
-                )
 
     def test_two_imports_share_a_category_of_the_same_name(self):
         name = api.create_source(GUIDE, "Example")
@@ -407,13 +391,13 @@ class TestDocsImportSync(DocsImportTestCase):
         self.assertEqual(str(self.source.last_synced_on), "2026-01-01 00:00:00")
         self.assertIn("doesn't allow automated readers", self.source.error)
 
-    def test_a_cancelled_sync_keeps_the_page_count(self):
+    def test_a_sync_stopped_before_it_starts_has_read_no_page(self):
         self.crawl()
         self.source.start_crawl()
         self.source.cancel_crawl()
         self.crawl()
         self.assertEqual(
-            (self.source.stopped_reason, self.source.pages_crawled), ("cancelled", 2)
+            (self.source.stopped_reason, self.source.pages_crawled), ("cancelled", 0)
         )
         self.assertFalse(self.source.error)
 
@@ -527,14 +511,8 @@ class TestDocsImportSync(DocsImportTestCase):
         self.assertIsNone(self.source.error)
         self.assertIsNone(self.source.last_synced_on)
 
-    def test_page_limit_under_one_or_over_the_settings_cap_is_refused(self):
-        for page_limit in (0, 500):
-            with self.subTest(page_limit=page_limit):
-                self.source.page_limit = page_limit
-                self.assertRaises(frappe.ValidationError, self.source.save)
-
     def test_a_resumed_job_run_again_at_its_limit_reads_nothing_more(self):
-        self.source.db_set("page_limit", 1)
+        self.site.set_max_pages(1)
         self.crawl()
         pages = self.crawl(resume=True)
         self.assertEqual((len(pages), self.source.pages_crawled), (1, 1))

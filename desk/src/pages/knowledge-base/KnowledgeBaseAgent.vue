@@ -28,7 +28,6 @@
         :phase="websiteImport.phase.value"
         :on-stop="websiteImport.stop"
         :on-sync="websiteImport.sync"
-        :on-raise-limit="websiteImport.raiseLimit"
         @dismiss="websiteImport.dismiss"
         @retried="listViewRef?.reload()"
       />

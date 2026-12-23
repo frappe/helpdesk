@@ -6,25 +6,24 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.query_builder.functions import IfNull
 from frappe.realtime import get_doctype_room
-from frappe.utils import add_to_date, cint, get_datetime, now_datetime
+from frappe.utils import add_to_date, get_datetime, now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
 from pypika.terms import Criterion
 
 from helpdesk.docs_import.crawler import validate_url
-from helpdesk.docs_import.limits import CrawlLimits, at_most
+from helpdesk.docs_import.limits import CrawlLimits
 from helpdesk.docs_import.scope import website_key
-from helpdesk.docs_import.source_crawl import SourceCrawl, starting_counts
+from helpdesk.docs_import.source_crawl import PAUSED_BY, SourceCrawl
 
 SOURCE = "HD Docs Import"
 RUNNING = ("Queued", "Syncing")
-RESUMABLE = ("page_limit", "time_limit", "cancelled", "rate_limited")
+RESUMABLE = ("page_limit", *PAUSED_BY)
 SYNC_EVERY_DAYS = {"Daily": 1, "Weekly": 7}
 PROGRESS_EVENT = "helpdesk:docs-import"
 PROGRESS_FIELDS = (
     "status",
     "stopped_reason",
     "error",
-    "page_limit",
     "pages_crawled",
     "pages_failed",
     "drafts_created",
@@ -38,15 +37,6 @@ class HDDocsImport(Document):
         if self.has_value_changed("url"):
             self.url = validate_url(self.url)
             self.validate_not_imported()
-        # only when changed, so a cap lowered since does not block the other settings
-        if self.has_value_changed("page_limit"):
-            self.validate_page_limit()
-
-    def validate_page_limit(self):
-        self.page_limit = cint(self.page_limit)
-        if self.page_limit < 1:
-            frappe.throw(_("Page limit must be at least 1."))
-        at_most(CrawlLimits.from_settings().max_pages, self.page_limit, _("Page limit"))
 
     def validate_not_imported(self):
         if set(self.names_for_url(self.url)) - {self.name}:
@@ -102,8 +92,12 @@ class HDDocsImport(Document):
         )
 
     @property
+    def is_paused(self) -> bool:
+        return self.status == "Stopped" and self.stopped_reason in PAUSED_BY
+
+    @property
     def allowed_pages(self) -> int:
-        return min(self.page_limit, CrawlLimits.from_settings().max_pages)
+        return CrawlLimits.from_settings().max_pages
 
     @property
     def job_id(self) -> str:
@@ -111,15 +105,14 @@ class HDDocsImport(Document):
 
     @property
     def job_timeout(self) -> int:
-        return CrawlLimits.from_settings(self.allowed_pages).job_timeout()
+        return CrawlLimits.from_settings().job_timeout()
 
     def start_crawl(self, resume: bool = False):
         self.lock_row()
         self.validate_can_start(resume)
         frappe.cache.delete_value(self.cancel_key)
-        self.update_status(
-            "Queued", stopped_reason=None, error=None, **starting_counts(resume)
-        )
+        counts = SourceCrawl(self, resume).starting_counts
+        self.update_status("Queued", stopped_reason=None, error=None, **counts)
         frappe.enqueue(
             "helpdesk.helpdesk.doctype.hd_docs_import.hd_docs_import.run_crawl",
             source=self.name,
@@ -182,7 +175,7 @@ class HDDocsImport(Document):
         has_read_a_page = self.pages_crawled > self.pages_failed
         if has_read_a_page and not error:
             values["last_synced_on"] = now_datetime()
-        if error or stopped_reason == "cancelled":
+        if error:
             # not the few it got to: the pages of earlier syncs are still here
             values["pages_crawled"] = self.kept_pages
         self.db_set(values)
@@ -195,9 +188,21 @@ class HDDocsImport(Document):
             "HD Imported Page", {"source": self.name, "status": ("!=", "Removed")}
         )
 
+    @property
+    def failed_pages(self) -> int:
+        return frappe.db.count(
+            "HD Imported Page", {"source": self.name, "status": "Failed"}
+        )
+
     def recount_pages(self):
-        self.db_set("pages_crawled", self.kept_pages)
+        self.db_set(
+            {"pages_crawled": self.kept_pages, "pages_failed": self.failed_pages}
+        )
         self.publish_progress()
+
+    def add_skip_path(self, path: str):
+        self.exclude_paths = "\n".join(filter(None, [self.exclude_paths, path]))
+        self.save()
 
     def update_status(self, status: str, **values):
         self.db_set({"status": status, **values})
@@ -208,6 +213,7 @@ class HDDocsImport(Document):
             PROGRESS_EVENT,
             {
                 "name": self.name,
+                "page_limit": self.allowed_pages,
                 **{field: self.get(field) for field in PROGRESS_FIELDS},
                 **details,
             },
@@ -228,8 +234,9 @@ def sync_due_source():
     name = longest_due_source()
     if name:
         source = frappe.get_doc(SOURCE, name)
-        # one that ran out of time reads on, or its later pages would never be read
-        source.start_crawl(resume=source.stopped_reason == "time_limit")
+        # one a limit stopped reads on, or its later pages would never be read
+        is_stopped_by_hand = source.stopped_reason == "cancelled"
+        source.start_crawl(resume=source.can_resume and not is_stopped_by_hand)
 
 
 def reset_stuck_sources():

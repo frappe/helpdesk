@@ -1,3 +1,5 @@
+from functools import cached_property
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -6,11 +8,15 @@ from frappe.utils import now_datetime
 from helpdesk.docs_import.crawler import WebCrawler
 from helpdesk.docs_import.page import CrawledPage
 from helpdesk.docs_import.scope import is_storable_url, normalize_url, site_root
+from helpdesk.docs_import.sections import Sections
 from helpdesk.docs_import.urls import display_url
 from helpdesk.helpdesk.doctype.hd_article_category.hd_article_category import (
     batched_article_index,
 )
 from helpdesk.helpdesk.doctype.hd_imported_page.hd_imported_page import HDImportedPage
+
+# A sync stopped for one of these reads on from where it stopped, and drafts its pages once the rest is read.
+PAUSED_BY = ("cancelled", "time_limit", "rate_limited")
 
 
 class SourceCrawl:
@@ -23,7 +29,7 @@ class SourceCrawl:
             self.source.finish("Stopped", "cancelled")
             return
         # again, as a retry of the job finds the failed run's counts
-        self.source.update_status("Syncing", **starting_counts(self.resume))
+        self.source.update_status("Syncing", **self.starting_counts)
         frappe.db.commit()  # progress shows while the crawl runs  # nosemgrep
         try:
             with batched_article_index():
@@ -31,6 +37,22 @@ class SourceCrawl:
         except Exception:
             self.fail_crawl()
             raise
+
+    @property
+    def starting_counts(self) -> dict:
+        if self.resume:
+            # the failed pages are read again, and count again then
+            return {"pages_crawled": self.pages_read_so_far, "pages_failed": 0}
+        return {
+            "started_on": now_datetime(),
+            "pages_crawled": 0,
+            "pages_failed": 0,
+            "drafts_created": 0,
+        }
+
+    @property
+    def pages_read_so_far(self) -> int:
+        return frappe.db.count("HD Imported Page", self.read_by_this_sync)
 
     def retry_page(self, url: str) -> str | None:
         crawled = WebCrawler(self.source.url).read_now(url)
@@ -40,8 +62,8 @@ class SourceCrawl:
         page = HDImportedPage.for_crawled(self.source.name, crawled)
         was_failed = page.status == "Failed"
         page.record(crawled)
-        if crawled.ok and not page.imported_on:
-            page.create_article(self.source.category)
+        if crawled.ok and not page.imported_on and not self.source.is_paused:
+            page.create_article(self.category_for(page.url))
         if crawled.ok and was_failed:
             self.source.db_set("pages_failed", max(self.source.pages_failed - 1, 0))
         self.source.publish_progress()
@@ -61,11 +83,18 @@ class SourceCrawl:
             self.source.url,
             limit=self.pages_left,
             known=self.known_pages() if self.resume else None,
+            index=self.listed_pages,
             revisit=self.pages_to_revisit(),
             include_paths=tuple((self.source.include_paths or "").split()),
             exclude_paths=tuple((self.source.exclude_paths or "").split()),
             should_stop=lambda: self.source.is_cancel_requested,
         )
+
+    @property
+    def listed_pages(self) -> list[str] | None:
+        """What the site's index named when this sync began. None asks the site."""
+        listed = self.source.listed_pages if self.resume else None
+        return listed.split() if listed else None
 
     @property
     def pages_left(self) -> int:
@@ -75,17 +104,19 @@ class SourceCrawl:
         return max(self.source.allowed_pages - self.source.pages_crawled, 0)
 
     def known_pages(self) -> dict[str, list[str]]:
-        """The pages this sync has read so far. The rest were last read by an earlier one."""
         pages = frappe.get_all(
-            "HD Imported Page",
-            filters={
-                "source": self.source.name,
-                "status": ("!=", "Failed"),
-                "last_crawled_on": (">=", self.source.started_on),
-            },
-            fields=["url", "links"],
+            "HD Imported Page", filters=self.read_by_this_sync, fields=["url", "links"]
         )
         return {normalize_url(page.url): (page.links or "").split() for page in pages}
+
+    @property
+    def read_by_this_sync(self) -> dict:
+        """Filters for the pages this sync has read so far. The rest were last read by an earlier one."""
+        return {
+            "source": self.source.name,
+            "status": ("!=", "Failed"),
+            "last_crawled_on": (">=", self.source.started_on),
+        }
 
     def pages_to_revisit(self) -> list[str]:
         return frappe.get_all(
@@ -137,14 +168,21 @@ class SourceCrawl:
     def finish_crawl(self, crawler: WebCrawler):
         if not self.source.favicon:
             self.source.db_set("favicon", f"{site_root(crawler.url)}/favicon.ico")
-        drafts_created = self.draft_new_pages()
+        if not self.resume:
+            self.source.db_set("listed_pages", "\n".join(crawler.index or []))
         reason = crawler.stopped_reason
+        drafts_created = self.drafts_after(reason)
         error = turned_away_error(reason, self.source.url)
         if self.has_only_failures and not error and reason != "cancelled":
             self.source.finish("Failed", error=unreadable_error(self.source.url))
             return
         status = "Stopped" if reason else "Completed"
         self.source.finish(status, reason, error, drafts_created)
+
+    def drafts_after(self, stopped_reason: str | None) -> int:
+        if stopped_reason in PAUSED_BY:
+            return self.source.drafts_created
+        return self.draft_new_pages()
 
     @property
     def has_only_failures(self) -> bool:
@@ -166,12 +204,21 @@ class SourceCrawl:
         """Whether the page became a draft. One that can't fails alone, and the next sync tries it again."""
         frappe.db.savepoint("draft_page")
         try:
-            page.create_article(self.source.category)
+            page.create_article(self.category_for(page.url))
         except frappe.ValidationError:
             frappe.db.rollback(save_point="draft_page")
             page.fail_draft()
             return False
         return True
+
+    def category_for(self, url: str) -> str:
+        if not self.source.group_by_section:
+            return self.source.category
+        return self.sections.category_for(url)
+
+    @cached_property
+    def sections(self) -> Sections:
+        return Sections(self.source)
 
     def show_drafting(self, drafts_created: int):
         self.source.publish_progress(phase="drafting", drafts_created=drafts_created)
@@ -213,14 +260,3 @@ def unreadable_error(url: str) -> str:
     return _("Couldn't read any page of {0}. No articles were changed.").format(
         display_url(url)
     )
-
-
-def starting_counts(resume: bool) -> dict[str, int]:
-    if resume:
-        return {}
-    return {
-        "started_on": now_datetime(),
-        "pages_crawled": 0,
-        "pages_failed": 0,
-        "drafts_created": 0,
-    }

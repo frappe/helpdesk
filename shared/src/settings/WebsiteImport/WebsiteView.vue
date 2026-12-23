@@ -13,13 +13,12 @@
         @sync="sync"
       />
 
-      <div v-if="data" class="mt-6 empty:hidden">
-        <SyncStatus
-          :source="data"
-          :is-running="isRunning"
-          :is-cancelling="isCancelling"
-        />
-      </div>
+      <Alert
+        v-if="data?.error && !isRunning"
+        class="mt-6"
+        theme="red"
+        :title="data.error"
+      />
 
       <div v-if="pages.data?.length" class="mt-6 flex items-center gap-2">
         <TextInput
@@ -89,6 +88,7 @@ import { __ } from "../../translation";
 import { runAction } from "../../utils";
 import { useDebounceFn, useIntervalFn } from "@vueuse/core";
 import {
+  Alert,
   Button,
   call,
   createResource,
@@ -102,7 +102,6 @@ import LucideFileSearch from "~icons/lucide/file-search";
 import EmptyState from "../../EmptyState.vue";
 import PageList from "./PageList.vue";
 import SourceHeader from "./SourceHeader.vue";
-import SyncStatus from "./SyncStatus.vue";
 import {
   errorText,
   type Page,
@@ -203,7 +202,11 @@ async function sync() {
       call("helpdesk.api.docs_import.start_crawl", {
         source: props.name,
       }).finally(() => source.reload()),
-    { busy: isStarting, fallback: __("Couldn't sync this website") }
+    {
+      busy: isStarting,
+      success: __("Sync started"),
+      fallback: __("Couldn't sync this website"),
+    }
   );
 }
 

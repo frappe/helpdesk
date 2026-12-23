@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 import hashlib
+from urllib.parse import urlsplit
 
 import frappe
 from frappe import _
@@ -10,7 +11,7 @@ from frappe.utils import get_datetime, now_datetime, strip_html
 
 from helpdesk.api.knowledge_base import _delete_article
 from helpdesk.docs_import.page import CrawledPage
-from helpdesk.docs_import.scope import normalize_url
+from helpdesk.docs_import.scope import bare_host, normalize_url
 
 PAGE = "HD Imported Page"
 IMPORT_FIELDS = ("article", "imported_on", "imported_hash", "content_hash")
@@ -56,6 +57,15 @@ class HDImportedPage(Document):
 
     def after_delete(self):
         self.docs_import.recount_pages()
+
+    def skip(self):
+        """Leaves the page out of later syncs: its address joins the import's skip paths and the page goes."""
+        self.docs_import.add_skip_path(self.skip_path)
+        self.delete(ignore_permissions=True)
+
+    @property
+    def skip_path(self) -> str:
+        return f"{bare_host(self.url)}{urlsplit(self.url).path}"
 
     @property
     def docs_import(self) -> Document:

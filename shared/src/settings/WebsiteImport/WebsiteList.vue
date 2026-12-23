@@ -177,7 +177,11 @@ async function sync(source: Source) {
       call("helpdesk.api.docs_import.start_crawl", {
         source: source.name,
       }).finally(() => props.sources.reload()),
-    { busy: isStarting, fallback: __("Couldn't sync this website") }
+    {
+      busy: isStarting,
+      success: __("Sync started"),
+      fallback: __("Couldn't sync this website"),
+    }
   );
 }
 

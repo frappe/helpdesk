@@ -61,6 +61,9 @@ class FakeSite:
         limit = at_most(self.limits.max_pages, max_pages, "Page limit")
         return replace(self.limits, max_pages=limit)
 
+    def set_max_pages(self, pages: int):
+        self.limits = replace(self.limits, max_pages=pages)
+
     @contextmanager
     def settings(self, **settings):
         """Changes the limits until the block ends."""

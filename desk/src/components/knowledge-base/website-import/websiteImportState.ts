@@ -6,7 +6,6 @@ import {
   type Source,
   useSourceProgress,
 } from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
-import { setValues } from "@helpdesk/shared/utils";
 import { useIntervalFn } from "@vueuse/core";
 import { call } from "frappe-ui";
 import { computed, onMounted, ref, watch } from "vue";
@@ -15,9 +14,33 @@ import { PHASE, useShownPhase } from "./importDisplay";
 export type WebsiteImport = Partial<Source> & {
   name: string;
   phase?: "drafting";
-  /** What was already done when this import read on from a limit. */
-  before?: { pages: number; failed: number };
 };
+
+/** A part of a website by the first folder of its pages' address. */
+export type Section = {
+  name: string;
+  /** The first folder of its pages' address. */
+  folder: string;
+  pages: number;
+  /** The skip path that leaves the section out. */
+  skip_path: string;
+  picked: boolean;
+};
+
+/** What a website's index files name, before it is imported. */
+export type SiteIndex = {
+  sections: Omit<Section, "picked">[];
+  /** Pages outside every section. */
+  other_pages: number;
+  /** The most pages one sync may read, from the settings. */
+  max_pages: number;
+};
+
+/** The pages an import of the picked sections reads: theirs and those outside every section. */
+export function pagesToRead(sections: Section[], index: SiteIndex): number {
+  const picked = sections.filter((each) => each.picked);
+  return picked.reduce((sum, each) => sum + each.pages, index.other_pages);
+}
 
 export type ImportedSite = Pick<
   WebsiteImport,
@@ -63,7 +86,11 @@ export function useWebsiteImport(onEnd: () => void) {
     }
     // it may run again, started from the settings
     if (!isRunning.value) {
-      if (!isRunningNow) return onEnd();
+      if (!isRunningNow) {
+        // a page retried or skipped after the end changes the counts
+        Object.assign(current.value, values);
+        return onEnd();
+      }
       current.value = nextRun(current.value, Boolean(values.pages_crawled));
     }
     Object.assign(current.value, values, { phase: values.phase });
@@ -82,18 +109,12 @@ export function useWebsiteImport(onEnd: () => void) {
     });
   }
 
-  async function raiseLimit(limit: number) {
-    await setValues(SOURCE, current.value!.name, { page_limit: limit });
-    await syncImport(true);
-  }
-
   return {
     current,
     phase,
     isRunning,
     start: startImport,
     sync: syncImport,
-    raiseLimit,
     stop: () => call(`${API}.cancel_crawl`, { source: current.value?.name }),
     dismiss: () => (current.value = null),
   };
@@ -102,7 +123,7 @@ export function useWebsiteImport(onEnd: () => void) {
 export async function startImport(
   url: string,
   categoryName: string,
-  settings?: ImportSettings
+  settings?: Partial<ImportSettings>
 ) {
   const name = await call(`${API}.create_source`, {
     ...settings,
@@ -135,14 +156,10 @@ function nextRun(last: ImportedSite, resume: boolean): WebsiteImport {
   };
 }
 
-/** The server counts on from the pages already read, so the new ones start at `before`. */
+/** The server counts on from the pages already read and found. */
 function countsSoFar(last: Partial<WebsiteImport>): Partial<WebsiteImport> {
-  const { pages_crawled = 0, pages_failed = 0 } = last;
-  return {
-    pages_crawled,
-    pages_failed,
-    before: { pages: pages_crawled, failed: pages_failed },
-  };
+  const { pages_crawled = 0, pages_failed = 0, pages_found, page_limit } = last;
+  return { pages_crawled, pages_failed, pages_found, page_limit };
 }
 
 /** What a source itself tells of its import. It stores its drafts only once the crawl ended. */
@@ -168,7 +185,6 @@ async function runningImport(): Promise<WebsiteImport | null> {
       "name",
       "url",
       "status",
-      "page_limit",
       "pages_crawled",
       "pages_failed",
       "category.category_name as category_name",

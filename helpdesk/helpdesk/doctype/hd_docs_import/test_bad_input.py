@@ -12,10 +12,12 @@ class TestBadInput(DocsImportTestCase):
         settings.crawl_concurrency = 500
         self.assertRaises(frappe.ValidationError, settings.save)
 
-    def test_a_page_limit_sent_as_text_is_read_as_a_number(self):
-        self.source.page_limit = "3"
-        self.source.save()
-        self.assertEqual(self.source.reload().page_limit, 3)
+    def test_the_largest_page_has_no_ceiling(self):
+        settings = frappe.get_doc("HD Settings")
+        settings.crawl_max_page_size = 500
+        settings.save()
+        settings.crawl_max_page_size = 0
+        self.assertRaises(frappe.ValidationError, settings.save)
 
     def test_an_import_needs_a_category_name(self):
         for blank in ("", "   ", "<script></script>"):

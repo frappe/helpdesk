@@ -50,8 +50,8 @@ const { settings } = useKnowledgeBaseDraft();
 const limits = computed(() => [
   {
     fieldname: "crawl_max_pages",
-    label: __("Pages per sync"),
-    description: __("No sync reads more pages than this."),
+    label: __("Page limit"),
+    description: __("The most pages an import reads from a website."),
   },
   {
     fieldname: "crawl_max_minutes",
@@ -61,7 +61,9 @@ const limits = computed(() => [
   {
     fieldname: "crawl_max_depth",
     label: __("Link depth"),
-    description: __("How many clicks away from the start page to follow."),
+    description: __(
+      "How many clicks away from the start page to follow, on a website with no sitemap or llms.txt."
+    ),
   },
   {
     fieldname: "crawl_concurrency",
