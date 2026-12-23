@@ -92,6 +92,17 @@ class TestGetListData(IntegrationTestCase):
             self.assertEqual([row.name for row in result["data"]], names)
             self.assertEqual(result["total_count"], 3)
 
+    def test_link_columns_come_with_the_titles_of_what_they_link_to(self) -> None:
+        contact = self.customer["contact"]
+        columns = [{"label": "Contact", "type": "Link", "key": "contact"}]
+
+        result = get_list_data(
+            "HD Ticket", filters=[["name", "=", self.own_ticket]], columns=columns
+        )
+
+        self.assertEqual(result["data"][0].contact, contact)
+        self.assertEqual(result["link_titles"]["Contact"], {contact: "DocList"})
+
     def test_custom_columns_are_fetched_as_rows(self) -> None:
         columns = [{"label": "Priority", "type": "Link", "key": "priority"}]
         view = {"view_type": "list", "group_by_field": "agent_group"}

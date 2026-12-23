@@ -1,6 +1,7 @@
 import frappe
 from frappe import _
 from frappe.desk.form.assign_to import set_status
+from frappe.desk.link_title import get_link_title_field, get_link_titles
 from frappe.model import no_value_fields, optional_fields
 from frappe.model.document import get_controller
 from frappe.query_builder.functions import Date
@@ -258,7 +259,24 @@ def get_list_data(
         "row_count": len(data),
         "group_by_field": group_by_field,
         "view_type": view_type,
+        "link_titles": _get_link_titles(doctype, data),
     }
+
+
+def _get_link_titles(doctype: str, data: list[dict]) -> dict[str, dict[str, str]]:
+    """{linked doctype: {name: title}} for the Link values in `data` whose doctype
+    shows its title in links. Only documents the user may read."""
+    names_by_doctype = {}
+    for field in frappe.get_meta(doctype).get_link_fields():
+        names = {row.get(field.fieldname) for row in data} - {None, ""}
+        if names:
+            names_by_doctype.setdefault(field.options, set()).update(names)
+
+    titles = {}
+    for linked_doctype, names in names_by_doctype.items():
+        if title_field := get_link_title_field(linked_doctype):
+            titles[linked_doctype] = get_link_titles(linked_doctype, title_field, names)
+    return titles
 
 
 def _get_group_by_option_details(

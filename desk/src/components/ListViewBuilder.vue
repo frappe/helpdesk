@@ -746,8 +746,24 @@ function listCell(column: any, row: any, item: any, idx: number) {
   return h("span", {
     class: "truncate flex-1",
     textContent:
-      item && isUserField(column.key) ? getUser(item).full_name : item,
+      linkTitle(column, item) ||
+      (item && isUserField(column.key) ? getUser(item).full_name : item),
   });
+}
+
+// `link_titles` is keyed by the linked doctype. `fields` (sent for HD Ticket
+// only) names a column's doctype; without it, the value is looked up in each.
+function linkTitle(column: any, item: any): string | undefined {
+  const titles: Record<string, Record<string, string>> | undefined =
+    list.data?.link_titles;
+  if (!titles || !item || column.type !== "Link") return undefined;
+  const doctype = list.data.fields?.find(
+    (field) => field.value === column.key
+  )?.options;
+  const known = doctype
+    ? titles[doctype]
+    : Object.values(titles).find((names) => item in names);
+  return known?.[item] || undefined;
 }
 
 function isUserField(fieldname: string): boolean {
