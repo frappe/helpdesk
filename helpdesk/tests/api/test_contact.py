@@ -5,10 +5,12 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from helpdesk.api.contact import create_contact as create_contact_api
-from helpdesk.api.contact import delete_contact, get_contact_info
+from helpdesk.api.contact import delete_contact, edit_contact, get_contact_info
 from helpdesk.test_utils import (
+    create_agent,
     create_contact,
     create_customer,
+    make_agent_manager,
     make_invitation,
     make_ticket,
     unique_email,
@@ -95,6 +97,38 @@ class TestContactInvitation(IntegrationTestCase):
         latest.db_set("status", "Cancelled")
 
         self.assertNotIn("invitation", get_contact_info(contact))
+
+
+class TestEditContact(IntegrationTestCase):
+    def test_a_portal_user_is_renamed_with_their_contact(self) -> None:
+        from frappe.core.doctype.user.user import create_contact as sync_contact
+
+        contact = create_contact("Before", unique_email("rename-contact"))
+        agent = make_agent_manager("rename-manager")
+
+        with self.set_user(agent):
+            edit_contact(
+                contact["contact"], {"first_name": "After", "last_name": "Edit"}
+            )
+
+        user = frappe.get_doc("User", contact["user"])
+        self.assertEqual((user.first_name, user.last_name), ("After", "Edit"))
+        # what the user's next change does to the contact
+        sync_contact(user)
+        self.assertEqual(
+            frappe.db.get_value("Contact", contact["contact"], "full_name"),
+            "After Edit",
+        )
+
+    def test_a_manager_cannot_rename_an_agent_through_their_contact(self) -> None:
+        agent = make_agent_manager("renaming-manager")
+        other = create_agent(unique_email("renamed-agent"), first_name="Other").name
+        contact = frappe.db.get_value("Contact", {"user": other})
+
+        with self.set_user(agent):
+            edit_contact(contact, {"first_name": "Renamed"})
+
+        self.assertEqual(frappe.db.get_value("User", other, "first_name"), "Other")
 
 
 class TestCreateContact(IntegrationTestCase):
