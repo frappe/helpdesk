@@ -11,6 +11,7 @@
     <ImportSections
       v-else-if="step === 'sections'"
       v-model="sections"
+      v-model:raises-limit="raisesLimit"
       :website="displayUrl(address)"
       :site-index="siteIndex!"
       :category-name="chosenCategory"
@@ -95,6 +96,8 @@ import {
 import { computed, ref, watch } from "vue";
 import ImportSections from "./ImportSections.vue";
 import {
+  limitNeeded,
+  raisePageLimit,
   type ImportedSite,
   type Section,
   type SiteIndex,
@@ -130,6 +133,7 @@ const step = computed(() => steps.value?.[0]);
 const sections = ref<Section[]>([]);
 const siteIndex = ref<SiteIndex | null>(null);
 const isSorted = ref(true);
+const raisesLimit = ref(false);
 // the site's earlier import, which is synced instead of copied
 const existing = ref<ImportedSite | null>(null);
 watch(open, (isOpen) => {
@@ -137,6 +141,7 @@ watch(open, (isOpen) => {
   steps.value = null;
   sections.value = [];
   isSorted.value = true;
+  raisesLimit.value = false;
   existing.value = null;
   serverError.value = "";
 });
@@ -206,8 +211,14 @@ function asPicked(section: Omit<Section, "picked">): Section {
   return { ...section, picked: true };
 }
 
-function importSite() {
+async function importSite() {
+  if (raisesLimit.value) await raiseLimitToFit();
   return props.onStart(address.value, chosenCategory.value, sectionSettings());
+}
+
+async function raiseLimitToFit() {
+  const needed = limitNeeded(sections.value, siteIndex.value!);
+  if (needed) await raisePageLimit(needed);
 }
 
 function sectionSettings() {

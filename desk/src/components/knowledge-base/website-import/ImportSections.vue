@@ -36,18 +36,25 @@
         </ul>
       </ScrollArea>
     </div>
-    <p
-      v-if="isOverLimit"
-      class="mt-2 flex items-center gap-1.5 text-p-sm text-ink-gray-5"
+    <div
+      v-if="neededLimit"
+      class="mt-3 rounded-5 border border-outline-gray-2 px-3 py-2.5"
     >
-      <span class="lucide-info size-3.5 shrink-0" aria-hidden="true" />
-      {{
-        __(
-          "An import reads up to {0} pages. Raise the Page limit in the settings to read more.",
-          [siteIndex.max_pages.toLocaleString()]
-        )
-      }}
-    </p>
+      <Checkbox
+        v-model="raisesLimit"
+        :label="
+          __('Raise the Page limit to {0} to import everything', [
+            neededLimit.toLocaleString(),
+          ])
+        "
+        :description="
+          __(
+            'An import stops at {0} pages now. You can also change this in the Docs import settings.',
+            [siteIndex.max_pages.toLocaleString()]
+          )
+        "
+      />
+    </div>
   </div>
 </template>
 
@@ -57,7 +64,7 @@ import { countLabel } from "@helpdesk/shared/utils";
 import { Checkbox, ScrollArea } from "frappe-ui";
 import { computed } from "vue";
 import {
-  pagesToRead,
+  limitNeeded,
   type Section,
   type SiteIndex,
 } from "./websiteImportState";
@@ -75,14 +82,15 @@ const introduction = computed(() => {
     : __("Each ticked section of {0} is imported into {1}.", names);
 });
 const sections = defineModel<Section[]>({ required: true });
+const raisesLimit = defineModel<boolean>("raisesLimit", { required: true });
 
 const picked = computed(() => sections.value.filter((each) => each.picked));
 const allPicked = computed({
   get: () => picked.value.length === sections.value.length,
   set: (all) => sections.value.forEach((each) => (each.picked = all)),
 });
-const isOverLimit = computed(
-  () => pagesToRead(sections.value, props.siteIndex) > props.siteIndex.max_pages
+const neededLimit = computed(() =>
+  limitNeeded(sections.value, props.siteIndex)
 );
 
 function pagesLabel(pages: number) {

@@ -16,7 +16,6 @@
 <script setup lang="ts">
 import { __ } from "@/translation";
 import { getErrorMessage } from "@/utils";
-import { setValues } from "@helpdesk/shared/utils";
 import {
   createDocumentResource,
   Dialog,
@@ -24,6 +23,7 @@ import {
   FormControl,
 } from "frappe-ui";
 import { computed, ref, watch } from "vue";
+import { raisePageLimit } from "./websiteImportState";
 
 const props = defineProps<{
   pagesRead: number;
@@ -104,7 +104,7 @@ async function raise() {
 }
 
 async function raiseMost(pages: number) {
-  await setValues(SETTINGS, SETTINGS, { crawl_max_pages: pages });
+  await raisePageLimit(pages);
   settings.reload();
 }
 </script>

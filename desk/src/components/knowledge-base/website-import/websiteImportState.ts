@@ -7,6 +7,7 @@ import {
   useSourceProgress,
 } from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
 import { useIntervalFn } from "@vueuse/core";
+import { setValues } from "@helpdesk/shared/utils";
 import { call } from "frappe-ui";
 import { computed, onMounted, ref, watch } from "vue";
 import { PHASE, useShownPhase } from "./importDisplay";
@@ -40,6 +41,21 @@ export type SiteIndex = {
 export function pagesToRead(sections: Section[], index: SiteIndex): number {
   const picked = sections.filter((each) => each.picked);
   return picked.reduce((sum, each) => sum + each.pages, index.other_pages);
+}
+
+/** The Page limit that fits the picked sections. Nothing when they fit already. */
+export function limitNeeded(
+  sections: Section[],
+  index: SiteIndex
+): number | undefined {
+  const pages = pagesToRead(sections, index);
+  return pages > index.max_pages ? Math.ceil(pages / 10) * 10 : undefined;
+}
+
+/** Raises the Page limit of the Docs import settings, which every import shares. */
+export function raisePageLimit(pages: number) {
+  const SETTINGS = "HD Settings";
+  return setValues(SETTINGS, SETTINGS, { crawl_max_pages: pages });
 }
 
 export type ImportedSite = Pick<
