@@ -6,6 +6,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import set_request
+from frappe.website.doctype.website_settings.website_settings import get_signup_roles
 from frappe.website.serve import get_response
 from frappe.website.utils import get_home_page, get_role_home_page
 
@@ -17,6 +18,7 @@ from helpdesk.helpdesk.doctype.hd_settings.helpers import (
 from helpdesk.patches.clear_customer_role_home_page import (
     execute as clear_role_home_page,
 )
+from helpdesk.setup.install import before_uninstall, set_portal_defaults
 from helpdesk.test_utils import create_agent, get_or_make_user
 
 CUSTOMER = "home-page-customer@example.com"
@@ -357,3 +359,12 @@ class TestLoginHomePage(IntegrationTestCase):
         self.assertEqual(
             frappe.db.get_value("Role", "HD Customer", "home_page"), "/my-portal"
         )
+
+    def test_signups_become_customers_until_uninstall(self) -> None:
+        set_portal_defaults()
+        self.assertIn("HD Customer", get_signup_roles())
+
+        frappe.db.set_value("Role", "HD Customer", "home_page", "/helpdesk")
+        before_uninstall()
+        self.assertNotIn("HD Customer", get_signup_roles())
+        self.assertIsNone(frappe.db.get_value("Role", "HD Customer", "home_page"))
