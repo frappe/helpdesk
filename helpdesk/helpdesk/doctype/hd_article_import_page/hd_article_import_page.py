@@ -60,7 +60,7 @@ class HDArticleImportPage(Document):
     def skip(self):
         """Leaves the page out of later syncs: its address joins the import's skip paths and the page goes."""
         self.docs_import.add_skip_path(self.skip_path)
-        self.delete(ignore_permissions=True)
+        self.delete()
 
     @property
     def skip_path(self) -> str:
@@ -80,7 +80,7 @@ class HDArticleImportPage(Document):
             self.store_content(crawled)
         else:
             self.store_failure(crawled)
-        self.save(ignore_permissions=True)
+        self.save()
         if has_new_content and self.can_update_article():
             self.update_article()
 
@@ -152,7 +152,7 @@ class HDArticleImportPage(Document):
         # after the article's save, so its modified is never later than imported_on
         self.imported_hash = self.content_hash
         self.imported_on = now_datetime()
-        self.save(ignore_permissions=True)
+        self.save()
 
 
 def forget_deleted_article(doc, method=None):
