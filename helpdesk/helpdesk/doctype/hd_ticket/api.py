@@ -271,7 +271,11 @@ def duplicate_list_retain_timestamp(doctype, activities: list, target: str, cont
         )
         for attachment in attachments:
             controller.attach_file_with_doc(
-                duplicate_doc, doctype, duplicate_doc.name, attachment["file_url"]
+                duplicate_doc,
+                doctype,
+                duplicate_doc.name,
+                attachment["file_url"],
+                attachment["file_name"],
             )
 
         frappe.db.set_value(
@@ -606,6 +610,7 @@ def show_banner_next_day(ticket):
 
 @frappe.whitelist()
 def show_outside_hours_banner(ticket_name: str):
+    frappe.has_permission("HD Ticket", "read", ticket_name, throw=True)
     show_banner_settings = frappe.db.get_single_value(
         "HD Settings", "enable_outside_hours_banner"
     )

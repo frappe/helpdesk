@@ -1364,6 +1364,46 @@ class TestHDTicket(FrappeTestCase):
         contact1_ticket2 = make_ticket(customer=customer2.name, save=False)
         self.assertRaises(frappe.ValidationError, contact1_ticket2.save)
 
+    def make_file(self, file_name: str, content: str):
+        return frappe.get_doc(
+            {"doctype": "File", "file_name": file_name, "content": content}
+        ).insert()
+
+    def get_file_names(self, doctype: str, name: str) -> list[str]:
+        return frappe.get_all(
+            "File",
+            filters={"attached_to_doctype": doctype, "attached_to_name": name},
+            pluck="file_name",
+        )
+
+    def test_a_reply_keeps_the_name_of_a_file_identical_to_an_older_one(self):
+        content = frappe.generate_hash()
+        older = self.make_file(f"scan-{content}.txt", content)
+        file = self.make_file(f"contract-{content}.txt", content)
+        self.assertEqual(file.file_url, older.file_url)
+        source, target = make_ticket(), make_ticket()
+
+        with patch("frappe.sendmail") as sendmail:
+            reply = source.reply_via_agent(message="Signed", attachments=[file.name])
+        merge_ticket(source=source.name, target=target.name)
+
+        self.assertEqual(self.get_file_names("Communication", reply), [file.file_name])
+        self.assertIn(file.file_name, self.get_file_names("HD Ticket", source.name))
+        self.assertEqual(sendmail.call_args.kwargs["attachments"], [{"fid": file.name}])
+        merged_replies = frappe.get_all(
+            "Communication",
+            filters={
+                "reference_doctype": "HD Ticket",
+                "reference_name": target.name,
+                "content": ["like", "%Signed%"],
+            },
+            pluck="name",
+        )
+        self.assertEqual(len(merged_replies), 1)
+        self.assertEqual(
+            self.get_file_names("Communication", merged_replies[0]), [file.file_name]
+        )
+
     def test_reply_via_agent_without_recipients_goes_to_the_customer(self):
         ticket = make_ticket(raised_by="customer@test.com")
         ticket.reply_via_agent(message="Test reply")
@@ -2865,6 +2905,18 @@ class TestHDTicketFieldPermissions(FrappeTestCase):
         ticket.save()
         ticket.reload()
         self.assertEqual(ticket.priority, new_priority)
+
+    def test_outside_hours_banner_needs_read_permission(self):
+        """The banner endpoint reads the ticket server-side and returns a
+        rendered message, so it needs the same read check every other endpoint
+        in that module makes. Without it any signed-in user could probe any
+        ticket id."""
+        from helpdesk.helpdesk.doctype.hd_ticket.api import show_outside_hours_banner
+
+        others = make_ticket(raised_by=PERMS_OTHER_CUSTOMER)
+        frappe.set_user(PERMS_CUSTOMER)
+        with self.assertRaises(frappe.PermissionError):
+            show_outside_hours_banner(others.name)
 
     def test_customer_cannot_spoof_fields_on_insert(self):
         other_contact = frappe.db.get_value(
