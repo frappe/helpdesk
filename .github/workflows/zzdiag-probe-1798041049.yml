@@ -1,7 +1,0 @@
-name: zzdiagprobe
-on: workflow_dispatch
-jobs:
-  b:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo hello
