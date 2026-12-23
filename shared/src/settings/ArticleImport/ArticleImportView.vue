@@ -76,8 +76,8 @@
       v-else
       :article-import="articleImport"
       :pages="pages.data"
-      :has-more="pages.data.length >= pagesShown"
-      :is-loading-more="pages.loading"
+      :has-more="pages.hasNextPage"
+      :is-loading-more="pages.list.loading"
       @load-more="pagesShown += PAGES_PER_LOAD"
       @changed="pages.reload()"
     />
@@ -105,14 +105,14 @@ import ArticleImportHeader from "./ArticleImportHeader.vue";
 import {
   API,
   type ArticleImport,
+  createPageList,
   isRunning,
+  PAGES_PER_LOAD,
   pauseSync,
   POLL_INTERVAL_MS,
   startSyncThenReload,
   useImportProgress,
 } from "./articleImport";
-
-const PAGES_PER_LOAD = 50;
 
 const props = defineProps<{ name: string; title: string }>();
 const emit = defineEmits<{ back: []; edit: [name: string] }>();
@@ -130,17 +130,22 @@ const isImportRunning = computed(() => isRunning(articleImport.value));
 const pagesShown = ref(PAGES_PER_LOAD);
 const search = ref("");
 const shownStatusFilter = ref("All");
-const pages = createResource({
-  url: `${API}.get_pages`,
-  makeParams: () => ({
-    article_import: props.name,
-    status: shownStatusFilter.value === "All" ? null : shownStatusFilter.value,
-    search: search.value.trim(),
-    page_length: pagesShown.value,
-  }),
-  auto: true,
-});
-watch([search, shownStatusFilter, pagesShown], () => pages.reload());
+const pages = createPageList({ article_import: props.name });
+watch([search, shownStatusFilter, pagesShown], showMatchingPages);
+
+function showMatchingPages() {
+  const status = shownStatusFilter.value;
+  const text = `%${search.value.trim()}%`;
+  pages.update({
+    filters: {
+      article_import: props.name,
+      status: status === "All" ? undefined : status,
+    },
+    orFilters: { title: ["like", text], url: ["like", text] },
+    pageLength: pagesShown.value,
+  });
+  pages.reload();
+}
 
 const isFiltered = computed(
   () => Boolean(search.value.trim()) || shownStatusFilter.value !== "All"

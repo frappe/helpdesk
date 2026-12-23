@@ -5,7 +5,6 @@ from frappe.model.document import Document
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date
 
-from helpdesk.api import article_import as api
 from helpdesk.article_import.tests.fake_site import FakeSite
 from helpdesk.helpdesk.doctype.hd_article_import import hd_article_import
 from helpdesk.helpdesk.doctype.hd_article_import_page.hd_article_import_page import (
@@ -71,13 +70,6 @@ class ArticleImportTestCase(IntegrationTestCase):
         )
         self.enterContext(
             patch.object(hd_article_import, "is_job_enqueued", return_value=False)
-        )
-
-    def needs_review(self, url: str) -> bool:
-        return next(
-            page.needs_review
-            for page in api.get_pages(self.article_import.name)
-            if page.url == url
         )
 
     def page(self, url: str):

@@ -10,9 +10,6 @@ from helpdesk.helpdesk.doctype.hd_article_import.hd_article_import import (
     PROGRESS_FIELDS,
     HDArticleImport,
 )
-from helpdesk.helpdesk.doctype.hd_article_import_page.hd_article_import_page import (
-    get_shown_pages,
-)
 from helpdesk.utils import agent_manager_only
 
 # without the pages the site listed: only the sync needs them, and there can be thousands
@@ -144,18 +141,6 @@ def get_import(article_import: str) -> dict:
             "HD Article Category", import_values.category, "category_name"
         ),
     }
-
-
-@frappe.whitelist()
-def get_pages(
-    article_import: str,
-    status: str | None = None,
-    search: str | None = None,
-    page_length: int = 50,
-) -> list[dict]:
-    """The first `page_length` pages, the unread ones first. `status` is the one the list shows."""
-    frappe.has_permission("HD Article Import", "read", article_import, throw=True)
-    return get_shown_pages(article_import, status, search, page_length)
 
 
 def delete_unused_imports_for(url: str):

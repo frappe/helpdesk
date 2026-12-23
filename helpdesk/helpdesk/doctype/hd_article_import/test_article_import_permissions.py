@@ -32,7 +32,10 @@ class TestArticleImportPermissions(ArticleImportTestCase):
         name = self.article_import.name
         with self.set_user(self.agent):
             self.assertEqual(api.get_import(name)["name"], name)
-            self.assertEqual(api.get_pages(name), [])
+            pages = frappe.get_list(
+                "HD Article Import Page", filters={"article_import": name}
+            )
+            self.assertEqual(pages, [])
             for call in (
                 lambda: api.create_import(HOME, "Imported"),
                 lambda: api.find_import(HOME),

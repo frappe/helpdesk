@@ -1,5 +1,5 @@
 import { getSocketInstance } from "@framework/ui/socket";
-import { call } from "frappe-ui";
+import { call, createListResource } from "frappe-ui";
 import {
   inject,
   type InjectionKey,
@@ -54,13 +54,20 @@ export type ImportPage = {
   status: string;
   error?: string;
   article?: string;
-  needs_review: boolean;
 };
 
-/** The status the list shows: a synced page whose article is behind the website is "Out of sync". */
-export function shownStatus(page: ImportPage) {
-  if (["Failed", "Removed"].includes(page.status)) return page.status;
-  return page.needs_review ? "Out of sync" : "Synced";
+export const PAGES_PER_LOAD = 50;
+
+/** A part of an import's pages: the unread first, then by address. */
+export function createPageList(filters: object) {
+  return createListResource({
+    doctype: "HD Article Import Page",
+    fields: ["name", "url", "title", "status", "error", "article"],
+    filters,
+    orderBy: "status asc, url asc",
+    pageLength: PAGES_PER_LOAD,
+    auto: true,
+  });
 }
 
 export function isRunning(articleImport?: Partial<ArticleImport> | null) {

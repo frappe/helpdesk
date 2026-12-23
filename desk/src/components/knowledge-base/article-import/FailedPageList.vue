@@ -57,6 +57,7 @@ import { __ } from "@/translation";
 import {
   API,
   canRetry,
+  createPageList,
   type ImportPage,
   noRetryReason,
   pageErrorText,
@@ -64,14 +65,7 @@ import {
   urlPath,
 } from "@helpdesk/shared/settings/ArticleImport/articleImport";
 import { runAction } from "@helpdesk/shared/utils";
-import {
-  Button,
-  call,
-  createResource,
-  LoadingIndicator,
-  ScrollArea,
-  Tooltip,
-} from "frappe-ui";
+import { Button, call, LoadingIndicator, ScrollArea, Tooltip } from "frappe-ui";
 import { computed, ref } from "vue";
 
 const props = defineProps<{ articleImportName: string }>();
@@ -82,10 +76,9 @@ const skippingPageName = ref("");
 const isBusy = computed(() =>
   Boolean(retryingPageName.value || skippingPageName.value)
 );
-const pages = createResource({
-  url: `${API}.get_pages`,
-  params: { article_import: props.articleImportName, status: "Failed" },
-  auto: true,
+const pages = createPageList({
+  article_import: props.articleImportName,
+  status: "Failed",
 });
 const failedPages = computed<ImportPage[]>(() => pages.data ?? []);
 

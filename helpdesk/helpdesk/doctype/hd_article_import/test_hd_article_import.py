@@ -101,7 +101,7 @@ class TestArticleImportSync(ArticleImportTestCase):
             ("Guide", "Draft", self.category),
         )
         self.assertIn("Install it.", article.content)
-        self.assertFalse(self.needs_review(GUIDE))
+        self.assertEqual(self.page(GUIDE).status, "Synced")
         self.assertTrue(self.page(HOME).article)
 
     def test_unchanged_page_leaves_the_article(self):
@@ -117,7 +117,7 @@ class TestArticleImportSync(ArticleImportTestCase):
         self.site.page(GUIDE, "<p>Install it with one command.</p>", "Guide")
         page = self.crawl()[GUIDE]
         self.assertEqual(page.status, "Synced")
-        self.assertFalse(self.needs_review(GUIDE))
+        self.assertEqual(self.page(GUIDE).status, "Synced")
         self.assertIn(
             "one command", frappe.db.get_value("HD Article", article, "content")
         )
@@ -128,7 +128,7 @@ class TestArticleImportSync(ArticleImportTestCase):
         self.site.page(GUIDE, "<p>Install it with one command.</p>", "Guide")
 
         self.crawl()
-        self.assertTrue(self.needs_review(GUIDE))
+        self.assertEqual(self.page(GUIDE).status, "Out of sync")
         self.assertEqual(article.reload().content, "<p>Our own words.</p>")
 
     def test_updating_a_flagged_article_takes_the_website_text(self):
@@ -139,7 +139,7 @@ class TestArticleImportSync(ArticleImportTestCase):
 
         api.update_article(self.page(GUIDE).name)
 
-        self.assertFalse(self.needs_review(GUIDE))
+        self.assertEqual(self.page(GUIDE).status, "Synced")
         self.assertIn("one command", article.reload().content)
 
     def test_a_changed_page_whose_article_row_is_gone_still_syncs(self):
@@ -149,7 +149,7 @@ class TestArticleImportSync(ArticleImportTestCase):
         self.crawl()
         self.assertEqual(
             (self.article_import.status, self.page(GUIDE).status),
-            ("Completed", "Synced"),
+            ("Completed", "Out of sync"),
         )
 
     def test_a_sync_does_not_bring_back_a_deleted_article(self):

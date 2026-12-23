@@ -170,7 +170,7 @@ class TestMovedPages(ArticleImportTestCase):
         self.move_guide("<p>Install it with one command.</p>")
         self.link_from_home(NEW)
         self.crawl()
-        self.assertTrue(self.needs_review(NEW))
+        self.assertEqual(self.page(NEW).status, "Out of sync")
         self.assertNotIn(
             "one command", frappe.db.get_value("HD Article", article, "content")
         )

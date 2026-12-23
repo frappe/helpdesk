@@ -47,7 +47,6 @@ import {
   isRunning,
   pageErrorText,
   retryPage,
-  shownStatus,
   urlPath,
   useArticleImportHost,
 } from "./articleImport";
@@ -78,8 +77,7 @@ const STATUS_THEMES = {
 function pageBadge(page: ImportPage) {
   if (page.name === retryingPageName.value)
     return { label: __("Retrying"), theme: "gray" };
-  const status = shownStatus(page);
-  return { label: __(status), theme: STATUS_THEMES[status] };
+  return { label: __(page.status), theme: STATUS_THEMES[page.status] };
 }
 
 const options = (page: ImportPage) => [
@@ -93,7 +91,7 @@ const options = (page: ImportPage) => [
   {
     label: __("Update article"),
     icon: "lucide-file-down",
-    condition: () => shownStatus(page) === "Out of sync",
+    condition: () => page.status === "Out of sync",
     onClick: () => confirmUpdate(page),
   },
   {

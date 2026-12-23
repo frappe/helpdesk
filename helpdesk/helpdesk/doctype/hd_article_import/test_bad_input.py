@@ -41,9 +41,3 @@ class TestBadInput(ArticleImportTestCase):
                 self.assertEqual(
                     api.find_import(same)["name"], self.article_import.name
                 )
-
-    def test_only_the_failed_pages_can_be_asked_for(self):
-        self.site.add(f"{HOME}/guide", "", status=500)
-        self.crawl()
-        failed = api.get_pages(self.article_import.name, status="Failed")
-        self.assertEqual([page.url for page in failed], [f"{HOME}/guide"])

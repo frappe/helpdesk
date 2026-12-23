@@ -1,46 +1,48 @@
 import frappe
 
-from helpdesk.api import article_import as api
 from helpdesk.article_import.tests.article_import_test_case import (
     GUIDE,
     HOME,
     ArticleImportTestCase,
 )
+from helpdesk.patches import mark_out_of_sync_import_pages
 from helpdesk.test_utils import make_article_feedback
 
-GONE = f"{HOME}/gone"
+NEW_TEXT = "<p>Install it with one command.</p>"
 
 
-class TestPageList(ArticleImportTestCase):
-    """The part of an import's pages that its list asks for."""
+class TestPageStatus(ArticleImportTestCase):
+    """A page whose edited article is behind the website."""
 
     def setUp(self):
         super().setUp()
-        links = '<a href="/guide">Guide</a><a href="/gone">Gone</a>'
-        self.site.page(f"{HOME}/", links, "Home")
+        self.import_guide()
+        self.article = self.edit_guide_article()
+        self.site.page(GUIDE, NEW_TEXT, "Guide")
         self.crawl()
 
-    def listed(self, **asked) -> list[str]:
-        pages = api.get_pages(self.article_import.name, **asked)
-        return [page.url.rstrip("/") for page in pages]
+    def test_only_the_page_behind_the_website_is_out_of_sync(self):
+        self.assertEqual(self.page(GUIDE).status, "Out of sync")
+        self.assertEqual(self.page(HOME).status, "Synced")
 
-    def test_unread_pages_come_first(self):
-        self.assertEqual(self.listed(), [GONE, HOME, GUIDE])
+    def test_a_failed_read_then_a_good_one_is_out_of_sync_again(self):
+        self.site.add(GUIDE, "", status=500)
+        self.assertEqual(self.crawl()[GUIDE].status, "Failed")
+        self.site.page(GUIDE, NEW_TEXT, "Guide")
+        self.assertEqual(self.crawl()[GUIDE].status, "Out of sync")
 
-    def test_the_list_comes_a_part_at_a_time(self):
-        self.assertEqual(self.listed(page_length=2), [GONE, HOME])
+    def test_deleting_the_article_makes_the_page_synced(self):
+        self.article.delete()
+        page = self.page(GUIDE)
+        self.assertEqual((page.status, page.article), ("Synced", None))
 
-    def test_a_search_finds_pages_by_title_or_address(self):
-        self.assertEqual(self.listed(search="Guide"), [GUIDE])
-        self.assertEqual(self.listed(search="gone"), [GONE])
-
-    def test_a_page_is_listed_under_the_status_it_shows(self):
-        self.edit_guide_article()
-        self.site.page(GUIDE, "<p>Install it with one command.</p>", "Guide")
-        self.crawl()
-        self.assertEqual(self.listed(status="Out of sync"), [GUIDE])
-        self.assertEqual(self.listed(status="Synced"), [HOME])
-        self.assertEqual(self.listed(status="Failed"), [GONE])
+    def test_the_patch_marks_pages_that_were_only_listed_as_out_of_sync(self):
+        name = self.page(GUIDE).name
+        frappe.db.set_value("HD Article Import Page", name, "status", "Synced")
+        mark_out_of_sync_import_pages.execute()
+        mark_out_of_sync_import_pages.execute()
+        self.assertEqual(self.page(GUIDE).status, "Out of sync")
+        self.assertEqual(self.page(HOME).status, "Synced")
 
 
 class TestDeletingAPage(ArticleImportTestCase):
