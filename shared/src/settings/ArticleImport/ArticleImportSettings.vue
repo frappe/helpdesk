@@ -38,6 +38,7 @@ import {
   SettingsHeader,
   SettingsRow,
   TextInput,
+  toast,
 } from "frappe-ui";
 import { until } from "@vueuse/core";
 
@@ -48,12 +49,14 @@ const LIMITS = [
   {
     fieldname: "crawl_max_pages",
     label: __("Page limit"),
-    description: __("The most pages one import or sync can read."),
+    description: __(
+      "Maximum number of pages a single crawl can read while an import."
+    ),
   },
   {
     fieldname: "crawl_max_minutes",
-    label: __("Time limit (minutes)"),
-    description: __("The longest one import or sync can run."),
+    label: __("Max crawl time"),
+    description: __("Time limit upto which a crawl can run."),
   },
   {
     fieldname: "crawl_max_depth",
@@ -66,7 +69,7 @@ const LIMITS = [
     fieldname: "crawl_concurrency",
     label: __("Pages read at once"),
     description: __(
-      "Number of web pages read at the same time. Setting more than 5 can trip a site's bot protection."
+      "Number of web pages a crawl reads at one time. Setting more than 5 can trip a site's bot protection."
     ),
   },
   {
@@ -76,10 +79,15 @@ const LIMITS = [
   },
 ];
 
-/** Each limit saves when it changes. The server checks it, and a refused value snaps back. */
 async function save(fieldname: string, input: HTMLInputElement) {
   // a quick second edit waits for the first, as one save runs at a time
   await until(() => settings.setValue.loading).toBe(false);
-  saveSetting(settings, fieldname, Number(input.value));
+  const number = Number(input.value);
+  if (Number.isInteger(number) && number >= 1) {
+    saveSetting(settings, fieldname, number);
+    return;
+  }
+  toast.error(__("Enter a whole number of at least 1"));
+  input.value = settings.doc[fieldname];
 }
 </script>

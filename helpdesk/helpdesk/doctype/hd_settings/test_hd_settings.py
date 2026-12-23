@@ -313,11 +313,13 @@ class TestCrawlLimits(IntegrationTestCase):
                 settings.set(fieldname, refused)
                 self.assertRaisesRegex(
                     frappe.ValidationError,
-                    "Value cannot be (less|more) than",
+                    "must be at least 1|can be at most",
                     settings.save,
                 )
 
     def test_a_crawl_limit_cannot_be_emptied(self) -> None:
         settings = frappe.get_doc("HD Settings")
         settings.crawl_max_depth = None
-        self.assertRaises(frappe.MandatoryError, settings.save)
+        self.assertRaisesRegex(
+            frappe.ValidationError, "must be at least 1", settings.save
+        )

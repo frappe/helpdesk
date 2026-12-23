@@ -1,12 +1,6 @@
 import frappe
 
-CRAWL_LIMIT_FIELDS = (
-    "crawl_max_pages",
-    "crawl_max_minutes",
-    "crawl_max_depth",
-    "crawl_concurrency",
-    "crawl_max_page_size",
-)
+from helpdesk.article_import.limits import SETTINGS_CEILINGS
 
 
 def execute():
@@ -15,7 +9,7 @@ def execute():
     meta = frappe.get_meta("HD Settings")
     missing = {
         field: meta.get_field(field).default
-        for field in CRAWL_LIMIT_FIELDS
+        for field in SETTINGS_CEILINGS
         if current.get(field) is None
     }
     if missing:
