@@ -4,7 +4,10 @@ import frappe
 from frappe.tests import IntegrationTestCase, UnitTestCase
 from frappe.utils import get_user_by_email
 
-from helpdesk.patches import relabel_comment_search_index
+from helpdesk.patches import (
+    relabel_comment_search_index,
+    set_communication_search_ticket,
+)
 from helpdesk.search_sqlite import HelpdeskSearch
 from helpdesk.test_utils import create_user, make_ticket, use_test_index
 
@@ -61,6 +64,23 @@ class TestSearchPermissionFilter(IntegrationTestCase):
             [HelpdeskSearch._ticket_of(r) for r in kept],
             [self.own_ticket.name, self.own_ticket.name],
         )
+
+    def test_an_email_is_indexed_under_its_ticket(self):
+        """Without reference_ticket the prefilter drops every email row."""
+        ticket = str(self.own_ticket.name)
+        email = frappe._dict(
+            doctype="Communication",
+            name="search-mail",
+            content="refund promised",
+            modified=frappe.utils.now(),
+            reference_doctype="HD Ticket",
+            reference_name=ticket,
+            sender=RESTRICTED_USER,
+        )
+
+        document = HelpdeskSearch().prepare_document(email)
+
+        self.assertEqual(document["reference_ticket"], ticket)
 
     def test_filter_options_bind_a_constant_number_of_variables(self):
         """Runs the json_each facets query for real."""
@@ -143,3 +163,29 @@ class TestSearchIndexRelabel(UnitTestCase):
         ticket = self.row("10")
         self.assertEqual(ticket["ticket_type"], "text")
         self.assertEqual(ticket["reference_ticket"], "10")
+
+
+class TestEmailSearchTicketPatch(UnitTestCase):
+    TEST_INDEX = "test_email_ticket_search.db"
+
+    def test_indexed_emails_get_their_ticket(self):
+        search = use_test_index(
+            self, HelpdeskSearch, self.TEST_INDEX, set_communication_search_ticket
+        )
+        search._ensure_fts_table()
+        search.sql(
+            """INSERT INTO search_fts
+                (doc_id, title, content, doctype, name, reference_doctype,
+                reference_name)
+            VALUES ('Communication:mail01', '', 'refund promised', 'Communication',
+                'mail01', 'HD Ticket', '42')""",
+            commit=True,
+        )
+
+        set_communication_search_ticket.execute()
+
+        row = search.sql(
+            "SELECT reference_ticket FROM search_fts WHERE name = 'mail01'",
+            read_only=True,
+        )[0]
+        self.assertEqual(row["reference_ticket"], "42")
