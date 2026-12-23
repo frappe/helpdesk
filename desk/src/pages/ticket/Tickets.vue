@@ -265,16 +265,7 @@ async function exportRows(
   const fields = JSON.stringify(list.data.columns.map((f) => f.key));
   const order_by = list.params.order_by;
 
-  // Resolve `@me` filters to the current session user before export
-  const resolveAtMe = (entry: any) => {
-    if (Array.isArray(entry)) return entry.map(resolveAtMe);
-    if (entry === "@me") return userId;
-    if (entry === "%@me%") return `%${userId}%`;
-    return entry;
-  };
-  const conditions = normalizeFilters(list.params.filters).map(
-    ([field, operator, value]) => [field, operator, resolveAtMe(value)]
-  );
+  const conditions = normalizeFilters(list.params.filters);
   let pageLength: number;
 
   if (export_all) {
@@ -283,7 +274,8 @@ async function exportRows(
     pageLength = listSelections.value.size;
     conditions.push(["name", "in", Array.from(listSelections.value)]);
   }
-  postDownload("/api/method/frappe.desk.reportview.export_query", {
+  // resolves `@me` and "Assigned on" on the server, as the list does
+  postDownload("/api/method/helpdesk.api.doc.export_grouped_list", {
     file_format_type: export_type,
     title: "HD Ticket",
     doctype: "HD Ticket",
