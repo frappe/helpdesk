@@ -30,6 +30,7 @@ from helpdesk.helpdesk.doctype.hd_ticket.api import (
     split_ticket,
 )
 from helpdesk.helpdesk.doctype.hd_ticket.hd_ticket import (
+    HDTicket,
     close_tickets_after_n_days,
     has_permission,
     permission_query,
@@ -2289,6 +2290,41 @@ class TestHDTicket(IntegrationTestCase):
             1,
             "one copy of the file, not two",
         )
+
+    def test_bulk_reply_reports_the_ticket_that_failed_and_leaves_it_untouched(self):
+        frappe.set_user(get_user_by_email(agent))
+        file = upload_test_file("article.png")
+        broken = make_ticket(raised_by="customer1@test.com")
+        fine = make_ticket(raised_by="customer2@test.com")
+        reply_via_agent = HDTicket.reply_via_agent
+
+        def fail_after_writing(ticket, *args, **kwargs):
+            reply_via_agent(ticket, *args, **kwargs)
+            if ticket.name == broken.name:
+                frappe.throw("SMTP is down")  # nosemgrep
+
+        with patch.object(HDTicket, "reply_via_agent", fail_after_writing):
+            result = bulk_reply(
+                ticket_ids=[broken.name, fine.name],
+                message="Test Message",
+                attachments=[file],
+            )
+
+        self.assertEqual(result["sent"], [fine.name])
+        self.assertEqual(
+            result["failed"], [{"ticket": broken.name, "reason": "SMTP is down"}]
+        )
+        self.assertFalse(sent_replies(broken.name))
+        self.assertEqual(len(sent_replies(fine.name)), 1)
+        attached_to = frappe.get_all(
+            "File",
+            {
+                "attached_to_doctype": "HD Ticket",
+                "attached_to_name": ["in", [broken.name, fine.name]],
+            },
+            pluck="attached_to_name",
+        )
+        self.assertEqual(attached_to, [fine.name])
 
     def test_auto_close_respects_inactivity_cutoff_boundary(self):
         """`close_tickets_after_n_days` closes a ticket whose last communication is
