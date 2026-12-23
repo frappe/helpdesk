@@ -231,7 +231,25 @@ class TestTicketTextSteps(UnitTestCase):
             "Q1w2e3",
         ):
             self.assertNotIn(secret, text)
-        self.assertIn("API key : [removed]", text)
+        self.assertIn("API key: [removed]", text)
+
+    def test_inline_tags_inside_a_value_do_not_split_it(self):
+        for html, cleaned in (
+            ("<p>My card is <b>4111</b> 1111 1111 1111</p>", "My card is [removed]"),
+            ("<div>key sk_live_51Habc<wbr>DEFghijklmnop12</div>", "key [removed]"),
+            ("<p>Password: hun<b>ter2</b></p>", "Password: [removed]"),
+            (
+                "<p><span>Pass</span><span>word</span>: hunter2</p>",
+                "Password: [removed]",
+            ),
+            (
+                "<p>My PIN is <span class=SpellE>x7k</span>92Q</p>",
+                "My PIN is [removed]",
+            ),
+            ("<span>jane.doe</span>@example.com", "⟦EMAIL_1⟧"),
+        ):
+            text, _ = build_ticket_text(HEADER, [ticket_text_entry(html=html)])
+            self.assertTrue(text.endswith(f"\n{cleaned}"), html)
 
     def test_long_crafted_input_is_cleaned_fast(self):
         for body in (
@@ -245,6 +263,7 @@ class TestTicketTextSteps(UnitTestCase):
             "![" * 20_000,
             "<img<td" * 10_000,
             "(212) " * 10_000,
+            "+1 212 555 " * 6000,
         ):
             start = time.perf_counter()
             build_ticket_text(HEADER, [ticket_text_entry(html=body)])

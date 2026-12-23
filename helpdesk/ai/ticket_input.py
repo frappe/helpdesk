@@ -6,6 +6,7 @@ from datetime import date, datetime
 
 import frappe
 import phonenumbers
+from bs4 import BeautifulSoup
 from email_reply_parser import EmailReplyParser
 from frappe.core.utils import html_to_plain_text
 from frappe.utils import get_datetime, getdate
@@ -34,6 +35,10 @@ QUOTED_MAIL = (
     ".gmail_quote, blockquote[type=cite], .moz-cite-prefix,"
     " #divRplyFwdMsg, #divRplyFwdMsg ~ *"
 )
+# html_to_plain_text puts a space between text nodes, so "hun<b>ter2</b>" would
+# split a secret, card or email that the browser shows as one word
+INLINE_TAGS = ["b", "strong", "i", "em", "u", "s", "span", "font", "code", "small"]
+INLINE_TAGS += ["sub", "sup", "mark", "abbr", "del", "ins", "wbr", "o:p"]
 # Outlook and forwarded mail quote with a header block, not ">" lines
 QUOTE_HEADER = re.compile(
     r"(?im)^[ \t]*(-{2,}[ \t]*(original message|forwarded message)[ \t]*-{2,}"
@@ -301,6 +306,10 @@ def clean_entry(entry: dict) -> str | None:
 def to_text(html: str, quotes: str | None = None) -> str:
     """Plain text of `html`, an image as "[image]" without its URL, `quotes` left out."""
     html = IMG_TAG.sub("[image] <img", CELL_TAG.sub(r"| \g<0>", html))
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup.find_all(INLINE_TAGS):
+        tag.unwrap()
+    html = str(soup)
     exclude = f"img, {quotes}" if quotes else "img"
     # &nbsp; stays as \xa0, which would hide "Password:&nbsp;x" from SECRET_LABELLED
     return html_to_plain_text(html, exclude).replace("\xa0", " ")
@@ -409,10 +418,11 @@ class Swapper:
             if phone in text:
                 label = self.label_for_value("PHONE", digits_of(phone), phone)
                 text = text.replace(phone, label)
-        # VALID, so order numbers and other IDs that only look like phones stay
+        # VALID, so order numbers and other IDs that only look like phones stay.
+        # Limit: after 1000 invalid candidates in one block, later phones stay as is.
         parts, end = [], 0
         for match in phonenumbers.PhoneNumberMatcher(
-            text, self.region, leniency=phonenumbers.Leniency.VALID
+            text, self.region, leniency=phonenumbers.Leniency.VALID, max_tries=1000
         ):
             number = match.raw_string
             parts += [
