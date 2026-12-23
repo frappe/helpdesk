@@ -1040,6 +1040,39 @@ class TestHDTicket(IntegrationTestCase):
             ticket2_doc.name,
         )
 
+    def test_split_ticket_starts_its_own_sla_clock(self):
+        raised_at = get_current_week_monday(hours=12)
+        with self.freeze_time(raised_at):
+            original = make_ticket(description="Old request", priority="High")
+            original.reply_via_agent(message="Reply to split at")
+        # an original that failed its SLA and no longer has one attached
+        original.db_set(
+            {
+                "sla": None,
+                "agreement_status": "Failed",
+                "first_response_failed_by": 3600,
+                "resolution_failed_by": 3600,
+            }
+        )
+
+        split_at = add_to_date(raised_at, days=3)
+        with self.freeze_time(split_at):
+            new_ticket = frappe.get_doc(
+                "HD Ticket",
+                split_ticket(
+                    subject="New request",
+                    communication_id=sent_replies(original.name)[0].name,
+                ),
+            )
+
+        self.assertTrue(new_ticket.sla)
+        self.assertEqual(
+            get_datetime(new_ticket.service_level_agreement_creation), split_at
+        )
+        self.assertEqual(new_ticket.agreement_status, "First Response Due")
+        self.assertFalse(new_ticket.first_response_failed_by)
+        self.assertFalse(new_ticket.resolution_failed_by)
+
     def test_split_needs_write_on_the_ticket(self):
         make_team("Split Team A", members=[get_user_by_email(agent)])
         make_team("Split Team B", members=[get_user_by_email(agent2)])

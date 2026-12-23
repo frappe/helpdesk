@@ -516,6 +516,7 @@ def duplicate_ticket(ticket_doc, subject):
     new_ticket = deepcopy(ticket_doc)
     new_ticket.subject = subject
     new_ticket.status = "Open"
+    new_ticket.status_category = None
     new_ticket.ticket_split_from = ticket_doc.name
     new_ticket.description = None
     new_ticket.first_response_time = 0
@@ -530,18 +531,20 @@ def duplicate_ticket(ticket_doc, subject):
     # an agent made it; where the customer started belongs to the original
     new_ticket.update(dict.fromkeys(TICKET_ORIGIN_FIELDS))
 
-    if new_ticket.sla:
-        new_ticket.sla = None
-        new_ticket.agreement_status = "First Response Due"
-        new_ticket.resolution_by = None
-        new_ticket.service_level_agreement_creation = now_datetime()
-        new_ticket.on_hold_since = None
-        new_ticket.total_hold_time = None
-        new_ticket.response_by = None
-        new_ticket.response_date = None
-        new_ticket.resolution_date = None
-        new_ticket.resolution_time = None
-        new_ticket.user_resolution_time = None
+    # the SLA clock starts at the split, whether or not the original had an SLA
+    new_ticket.sla = None
+    new_ticket.agreement_status = None
+    new_ticket.service_level_agreement_creation = None
+    new_ticket.first_response_failed_by = None
+    new_ticket.resolution_failed_by = None
+    new_ticket.resolution_by = None
+    new_ticket.on_hold_since = None
+    new_ticket.total_hold_time = None
+    new_ticket.response_by = None
+    new_ticket.response_date = None
+    new_ticket.resolution_date = None
+    new_ticket.resolution_time = None
+    new_ticket.user_resolution_time = None
 
     new_ticket.insert(ignore_permissions=True)
 
