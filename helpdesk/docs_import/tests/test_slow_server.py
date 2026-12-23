@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from frappe.tests import IntegrationTestCase
 
+from helpdesk.docs_import.crawler import WebCrawler
 from helpdesk.docs_import.limits import CrawlLimits
 from helpdesk.docs_import.tests.fake_site import limits
 from helpdesk.docs_import.tests.test_fetch import scrape
@@ -31,6 +32,13 @@ class TestSlowServer(IntegrationTestCase):
         started = time.monotonic()
         self.assertEqual(scrape(self.url).error, "timed_out")
         self.assertLess(time.monotonic() - started, 3)
+
+    def test_a_page_the_crawl_has_no_time_left_for_stops_at_its_time_limit(self):
+        crawler = WebCrawler(self.url)
+        started = time.monotonic()
+        crawler.fetcher.deadline = started + 0.3
+        self.assertEqual(crawler.fetch(self.url).error, "time_limit")
+        self.assertLess(time.monotonic() - started, 1)
 
 
 class DripHandler(http.server.BaseHTTPRequestHandler):

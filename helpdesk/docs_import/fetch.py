@@ -75,8 +75,23 @@ class Fetcher:
         )
 
     def get(self, url: str, max_bytes: int, timeout: float) -> Download:
-        if self.deadline and time.monotonic() >= self.deadline:
+        """No request outlasts the crawl's own time: one it cuts short is a `TIME_LIMIT`, not a slow page."""
+        if self.time_left <= 0:
             raise FetchError(TIME_LIMIT)
+        try:
+            return self.download(url, max_bytes, min(timeout, self.time_left))
+        except FetchError as e:
+            if e.code == "timed_out" and self.time_left <= 0:
+                raise FetchError(TIME_LIMIT) from e
+            raise
+
+    @property
+    def time_left(self) -> float:
+        if self.deadline is None:
+            return float("inf")
+        return self.deadline - time.monotonic()
+
+    def download(self, url: str, max_bytes: int, timeout: float) -> Download:
         deadline = time.monotonic() + timeout
         response = self.send(url, timeout)
         try:

@@ -6,7 +6,7 @@ from helpdesk.docs_import.fetch import Download, Fetcher, FetchError
 from helpdesk.docs_import.scope import Robots, Scope, bare_host, site_root
 from helpdesk.docs_import.urls import absolute_url
 
-LOCATION = re.compile(r"<loc>([^<]*)</loc>")
+LOCATION = re.compile(r"<loc>\s*(?:<!\[CDATA\[)?([^<]*?)(?:\]\]>)?\s*</loc>")
 LLMS_LINK = re.compile(r"^[ \t]*[-*] \[([^\]\n]+)\]\(([^)\s]+)\)", re.M)
 # Mintlify lists big sites as /_llms/<section>.txt.
 LLMS_CHILD_INDEX = re.compile(r"/llms\.txt$|/_llms/.+\.txt$")
@@ -100,7 +100,7 @@ def parse_sitemap(download: Download | None) -> tuple[str | None, list[str]]:
     """A sitemap's kind and locations. A DOCTYPE is refused, as it can declare entities."""
     if not download or "<!DOCTYPE" in download.text:
         return None, []
-    text = download.text.replace("<![CDATA[", "").replace("]]>", "")
+    text = download.text
     kind = next(
         (kind for kind in ("sitemapindex", "urlset") if f"<{kind}" in text), None
     )

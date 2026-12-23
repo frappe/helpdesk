@@ -51,7 +51,13 @@ class CrawlLimits:
 
     def for_web_request(self) -> "CrawlLimits":
         return replace(
-            self, max_crawl_time=30, sitemap_timeout=10, max_retries=0, max_wait=0
+            self,
+            max_crawl_time=30,
+            sitemap_timeout=10,
+            # a web worker holds each file whole
+            max_sitemap_size=min(self.max_sitemap_size, 10 * MEGABYTE),
+            max_retries=0,
+            max_wait=0,
         )
 
     def wait_seconds(self, crawl_delay: float | None) -> float:
