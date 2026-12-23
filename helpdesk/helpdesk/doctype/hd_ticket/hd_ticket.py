@@ -1197,6 +1197,11 @@ class HDTicket(Document, CustomerEditController):
         self.first_responded_on = self.first_responded_on or frappe.utils.now_datetime()
         self.last_agent_response = frappe.utils.now_datetime()
 
+        # A merged ticket stays closed, and a notice the system posts (merge, split)
+        # is not an answer that should move the ticket.
+        if self.is_merged or frappe.flags.hd_system_notice:
+            return
+
         # TODO: remove this feature once we add automation feature
         if frappe.db.get_single_value("HD Settings", "auto_update_status"):
             self.status = frappe.db.get_single_value("HD Settings", "update_status_to")

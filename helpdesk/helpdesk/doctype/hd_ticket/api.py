@@ -354,10 +354,7 @@ def merge_ticket(source: str, target: str):
     message = _(
         "This ticket (#{0}) has been merged with ticket <a href = '/helpdesk/tickets/{1}'>#{1}</a>."
     ).format(source, target)
-    controller.reply_via_agent(
-        doc,
-        message=message,
-    )
+    send_system_notice(doc, message)
 
     # comment in target ticket that
     c = frappe.new_doc("Comment")
@@ -492,16 +489,25 @@ def split_ticket(subject: str, communication_id: str):
 
     new_ticket_link = frappe.utils.get_url("/helpdesk/tickets/" + str(new_ticket))
 
-    controller = get_controller("HD Ticket")
-    controller.reply_via_agent(
+    send_system_notice(
         ticket_doc,
-        message=_(
+        _(
             "This ticket has been split to a new ticket. Please follow up on ticket <a href={0}>#{1}</a>."
         ).format(new_ticket_link, new_ticket),
     )
 
     # Email on the old ticket that it has been split to new_ticket
     return new_ticket
+
+
+def send_system_notice(ticket_doc, message: str):
+    """Email the customer a merge or split notice as a reply on the ticket,
+    without the status change an agent's own reply can bring."""
+    frappe.flags.hd_system_notice = True
+    try:
+        ticket_doc.reply_via_agent(message=message)
+    finally:
+        frappe.flags.hd_system_notice = False
 
 
 def duplicate_ticket(ticket_doc, subject):

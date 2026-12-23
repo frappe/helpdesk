@@ -871,6 +871,33 @@ class TestHDTicket(IntegrationTestCase):
             len(comments), 3
         )  # 2 original comments + 1 merge comment (Ticket 1 merged into Ticket 2)
 
+    def test_merge_and_split_notices_do_not_move_the_ticket_status(self):
+        source = make_ticket(description="Merged away")
+        target = make_ticket(description="Merge target")
+        original = make_ticket(description="Split from")
+        original.reply_via_agent(message="Reply to split at")
+        original.reload()
+        original.status = "Resolved"
+        original.save()
+
+        with change_settings(
+            "HD Settings", {"auto_update_status": 1, "update_status_to": "Replied"}
+        ):
+            merge_ticket(source=source.name, target=target.name)
+            split_ticket(
+                subject="Split away",
+                communication_id=sent_replies(original.name)[0].name,
+            )
+
+        self.assertEqual(
+            frappe.db.get_value("HD Ticket", source.name, "status"), "Closed"
+        )
+        self.assertEqual(
+            frappe.db.get_value("HD Ticket", original.name, "status"), "Resolved"
+        )
+        self.assertTrue(sent_replies(source.name), "the merge notice is still posted")
+        self.assertTrue(sent_replies(original.name), "the split notice is still posted")
+
     def test_agent_merge_moves_emails_and_every_attachment(self):
         source = make_ticket(description="Agent merge source")
         target = make_ticket(description="Agent merge target")
