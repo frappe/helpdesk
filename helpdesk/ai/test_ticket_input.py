@@ -9,6 +9,7 @@ from helpdesk.ai.ticket_input import (
     CUSTOMER_EMAIL,
     LIMIT,
     build_ticket_text,
+    load_ticket,
     restore,
     ticket_as_text,
 )
@@ -91,7 +92,7 @@ class TestTicketTextSteps(UnitTestCase):
         self.assertIn("Order ORD_12 *late*", text)
         self.assertIn("[image]", text)
         self.assertNotIn("base64", text)
-        self.assertIn("* one", text)
+        self.assertIn("one\nAttachments", text)
         self.assertIn("Attachments: invoice.pdf, log.txt", text)
 
     def test_quoted_older_emails_are_cut(self):
@@ -230,7 +231,7 @@ class TestTicketTextSteps(UnitTestCase):
             "Q1w2e3",
         ):
             self.assertNotIn(secret, text)
-        self.assertIn("API key: [removed]", text)
+        self.assertIn("API key : [removed]", text)
 
     def test_long_crafted_input_is_cleaned_fast(self):
         for body in (
@@ -242,6 +243,8 @@ class TestTicketTextSteps(UnitTestCase):
             "<pre>a" + " " * 20_000 + "b</pre>",
             "<a" * 20_000,
             "![" * 20_000,
+            "<img<td" * 10_000,
+            "(212) " * 10_000,
         ):
             start = time.perf_counter()
             build_ticket_text(HEADER, [ticket_text_entry(html=body)])
@@ -249,7 +252,7 @@ class TestTicketTextSteps(UnitTestCase):
 
     def test_people_details_become_placeholders(self):
         text, mapping = build_ticket_text(
-            HEADER,
+            HEADER | {"region": "US"},
             [
                 ticket_text_entry(
                     html="Hi Priya, call me on +1 415 555 0100 or (212) 555-0199, mail"
@@ -267,6 +270,54 @@ class TestTicketTextSteps(UnitTestCase):
         self.assertEqual(mapping["⟦PHONE_1⟧"], "+1 415 555 0100")
         self.assertEqual(mapping["⟦COMPANY⟧"], "Acme Corp")
         self.assertNotIn("Carter", text)
+
+    def test_local_phone_needs_the_site_region(self):
+        body = "Call 98765 43210 or +91 98765 43210"
+        text, mapping = build_ticket_text(
+            HEADER | {"region": "IN"}, [ticket_text_entry(html=body)]
+        )
+        self.assertIn("Call ⟦PHONE_1⟧ or ⟦PHONE_2⟧", text)
+        self.assertEqual(mapping["⟦PHONE_1⟧"], "98765 43210")
+        text, _ = build_ticket_text(HEADER, [ticket_text_entry(html=body)])
+        self.assertIn("Call 98765 43210 or ⟦PHONE_1⟧", text)
+
+    def test_order_number_like_a_phone_is_kept(self):
+        body = "Order 1234567890, ORD4155550100 and 2024-0012-3456 are late"
+        text, _ = build_ticket_text(
+            HEADER | {"region": "US"}, [ticket_text_entry(html=body)]
+        )
+        self.assertIn(body, text)
+
+    def test_gmail_and_outlook_html_quotes_are_cut(self):
+        gmail = (
+            '<div dir="ltr">Any update?</div><br><div class="gmail_quote gmail_quote_container">'
+            '<div dir="ltr" class="gmail_attr">On Tue, Dec 6, 2025 at 9:00 AM Support'
+            ' &lt;s@example.com&gt; wrote:<br></div><blockquote class="gmail_quote">'
+            "OLD gmail reply</blockquote></div>"
+        )
+        outlook = (
+            "<div>Refund received, thanks.</div><div id=appendonsend></div><hr>"
+            "<div id=divRplyFwdMsg><font><b>From:</b> Support &lt;s@example.com&gt;<br>"
+            "<b>Sent:</b> Tuesday</font></div><div>OLD outlook reply</div>"
+        )
+        apple = (
+            "<div>Works now</div><blockquote type=cite><div>OLD apple reply</div>"
+            "</blockquote>"
+        )
+        text, _ = build_ticket_text(
+            HEADER,
+            [ticket_text_entry(html=h) for h in (gmail, outlook, apple)],
+        )
+        for kept in ("Any update?", "Refund received, thanks.", "Works now"):
+            self.assertIn(kept, text)
+        self.assertNotIn("OLD", text)
+        self.assertNotIn("Sent:", text)
+
+    def test_inline_image_url_never_reaches_the_model(self):
+        html = '<p>See <img src="https://cdn.example.com/a.png?sig=Img9secret" alt="x"></p>'
+        text, _ = build_ticket_text(HEADER, [ticket_text_entry(html=html)])
+        self.assertIn("See [image]", text)
+        self.assertNotIn("cdn.example.com", text)
 
     def test_shared_first_name_is_left_alone(self):
         header = HEADER | {"assignees": ["John Smith"]}
@@ -440,3 +491,10 @@ class TestTicketAsText(IntegrationTestCase):
         self.assertEqual(mapping["⟦CUSTOMER⟧"], "Dana")
         self.assertEqual(mapping["⟦AGENT_1⟧"], "Ravi Kumar")
         self.assertLess(text.index("It jams"), text.index("Try a reset"))
+
+    def test_region_is_the_site_country_code(self):
+        ticket = make_ticket("Call me", "<p>On 98765 43210</p>")
+        frappe.db.set_single_value("System Settings", "country", "India")
+        self.assertEqual(load_ticket(ticket)[0]["region"], "IN")
+        frappe.db.set_single_value("System Settings", "country", None)
+        self.assertIsNone(load_ticket(ticket)[0]["region"])

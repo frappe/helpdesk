@@ -5,9 +5,10 @@ import re
 from datetime import date, datetime
 
 import frappe
+import phonenumbers
 from email_reply_parser import EmailReplyParser
+from frappe.core.utils import html_to_plain_text
 from frappe.utils import get_datetime, getdate
-from markdownify import markdownify
 
 from helpdesk.helpdesk.doctype.hd_ticket.api import get_attachments_by_name
 from helpdesk.utils import is_agent
@@ -24,9 +25,15 @@ KIND_LABELS = {
 REMOVED = "[removed]"
 FEEDBACK_LIMIT = 2_000
 
-# no "<" or "[" inside a match, so a long run of "<a" or "![" stays linear
-HTML_TAG = re.compile(r"<[a-zA-Z][^<>]*>")
-MD_IMAGE = re.compile(r"!\[[^\[\]]*\]\([^()]*\)")
+# html_to_plain_text drops data: images and joins table cells with a space, which
+# would hide "Password | x" from SECRET_LABELLED; a fixed prefix, so linear
+IMG_TAG = re.compile(r"<img\b", re.I)
+CELL_TAG = re.compile(r"<t[dh]\b", re.I)
+# quoted older mail of Gmail, Apple Mail, Thunderbird and Outlook on the web
+QUOTED_MAIL = (
+    ".gmail_quote, blockquote[type=cite], .moz-cite-prefix,"
+    " #divRplyFwdMsg, #divRplyFwdMsg ~ *"
+)
 # Outlook and forwarded mail quote with a header block, not ">" lines
 QUOTE_HEADER = re.compile(
     r"(?im)^[ \t]*(-{2,}[ \t]*(original message|forwarded message)[ \t]*-{2,}"
@@ -71,11 +78,6 @@ URL_USERINFO = re.compile(r"(?<=://)[^\s/@]++@")
 
 # the lookbehind starts a match only at a word edge; without it long words are quadratic
 EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-PHONE = re.compile(
-    r"(?<![\w+-])(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?|\d{2,4}[\s.-])"
-    r"\d{3,4}[\s.-]?\d{3,4}(?![\w-])"
-    r"|(?<![\w+-])\+\d{8,15}(?![\w-])"
-)
 PLACEHOLDER = re.compile(r"⟦\s*([^⟧]*?)\s*⟧")
 
 
@@ -196,6 +198,7 @@ def load_ticket(doc) -> tuple[dict, list[dict]]:
 
     resolved = doc.status_category == "Resolved"
     language = frappe.db.get_single_value("System Settings", "language") or "en"
+    country = frappe.db.get_single_value("System Settings", "country")
     header = {
         "subject": doc.subject,
         "status": doc.status,
@@ -212,6 +215,10 @@ def load_ticket(doc) -> tuple[dict, list[dict]]:
         "language": frappe.db.get_value("Language", language, "language_name")
         or language,
         "phones": [p for p in phones if p],
+        # without it only "+" numbers are found
+        "region": country
+        and (frappe.db.get_value("Country", country, "code") or "").upper()
+        or None,
     }
     return header, entries
 
@@ -225,6 +232,7 @@ def build_ticket_text(header: dict, entries: list[dict]) -> tuple[str, dict[str,
         agents=(header.get("assignees") or [])
         + [e.get("author") for e in entries if e["kind"] != CUSTOMER_EMAIL],
         phones=header.get("phones") or [],
+        region=header.get("region"),
     )
     head = swapper.swap(remove_secrets(header_text(header)))
     head += f"\nWrite in: {header.get('language') or 'English'}"
@@ -280,7 +288,7 @@ def clean_entry(entry: dict) -> str | None:
     ):
         return None
 
-    text = to_text(entry.get("html") or "")
+    text = to_text(entry.get("html") or "", QUOTED_MAIL if kind != COMMENT else None)
     if kind != COMMENT:
         text = cut_quotes(text)
         text = remove_signature(text, entry.get("signature"))
@@ -290,22 +298,12 @@ def clean_entry(entry: dict) -> str | None:
     return text or None
 
 
-def to_text(html: str) -> str:
-    if HTML_TAG.search(html):
-        # escaping would put backslashes into IDs like ORD_12; bold "**" between
-        # a label and its value would hide a password from SECRET_LABELLED
-        html = markdownify(
-            html,
-            heading_style="ATX",
-            escape_underscores=False,
-            escape_asterisks=False,
-            strip=["b", "strong", "em", "i", "u", "code"],
-        )
-    # markdownify keeps &nbsp; as \xa0, which would hide "Password:&nbsp;x" from SECRET_LABELLED
-    text = MD_IMAGE.sub("[image]", html.replace("\xa0", " "))
-    # the lookbehind starts one match per run of spaces; else a long run is quadratic
-    text = re.sub(r"(?<![ \t])[ \t]+$", "", text, flags=re.M)
-    return re.sub(r"\n{3,}", "\n\n", text).strip()
+def to_text(html: str, quotes: str | None = None) -> str:
+    """Plain text of `html`, an image as "[image]" without its URL, `quotes` left out."""
+    html = IMG_TAG.sub("[image] <img", CELL_TAG.sub(r"| \g<0>", html))
+    exclude = f"img, {quotes}" if quotes else "img"
+    # &nbsp; stays as \xa0, which would hide "Password:&nbsp;x" from SECRET_LABELLED
+    return html_to_plain_text(html, exclude).replace("\xa0", " ")
 
 
 def cut_quotes(text: str) -> str:
@@ -357,7 +355,7 @@ def is_card(number: str) -> bool:
 class Swapper:
     """Swaps people's details for ⟦…⟧ labels, the same label for the same value."""
 
-    def __init__(self, customer, company, agents: list, phones: list):
+    def __init__(self, customer, company, agents: list, phones: list, region=None):
         self.mapping: dict[str, str] = {}
         self.names: list[tuple[str, str]] = []
         self.values: dict[tuple[str, str], str] = {}
@@ -369,6 +367,7 @@ class Swapper:
             if agent and not self.label_of(agent):
                 self.add_name(agent, f"AGENT_{self.count('AGENT') + 1}")
         self.phones = [p for p in phones if digits_of(p)]
+        self.region = region
         self.first_names = self.unique_first_names()
 
     def count(self, kind: str) -> int:
@@ -410,10 +409,18 @@ class Swapper:
             if phone in text:
                 label = self.label_for_value("PHONE", digits_of(phone), phone)
                 text = text.replace(phone, label)
-        text = PHONE.sub(
-            lambda m: self.label_for_value("PHONE", digits_of(m.group()), m.group()),
-            text,
-        )
+        # VALID, so order numbers and other IDs that only look like phones stay
+        parts, end = [], 0
+        for match in phonenumbers.PhoneNumberMatcher(
+            text, self.region, leniency=phonenumbers.Leniency.VALID
+        ):
+            number = match.raw_string
+            parts += [
+                text[end : match.start],
+                self.label_for_value("PHONE", digits_of(number), number),
+            ]
+            end = match.end
+        text = "".join(parts) + text[end:]
         for name, label in sorted(self.names, key=lambda n: -len(n[0])):
             text = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", label, text, flags=re.I)
         for first, label in self.first_names:
