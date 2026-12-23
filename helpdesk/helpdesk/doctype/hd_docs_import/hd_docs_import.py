@@ -58,7 +58,7 @@ class HDDocsImport(Document):
     def on_trash(self):
         self.reset_if_stuck()
         if self.is_running:
-            frappe.throw(_("Stop the sync before deleting this website."))
+            frappe.throw(_("Pause the sync before deleting this website."))
         frappe.db.delete("HD Imported Page", {"source": self.name})
         frappe.cache.delete_value(self.cancel_key)
 
@@ -146,6 +146,22 @@ class HDDocsImport(Document):
         frappe.cache.set_value(self.cancel_key, 1)
         if self.status == "Queued":
             self.finish("Stopped", "cancelled")
+
+    def discard_unfinished_sync(self):
+        """Throws away the pages a stopped sync read and never drafted. An import that has nothing else goes with them."""
+        if not self.is_paused:
+            frappe.throw(_("Only a paused import can be cancelled."))
+        frappe.db.delete(
+            "HD Imported Page", {"source": self.name, "imported_on": ("is", "not set")}
+        )
+        if not self.is_in_use:
+            return self.delete()
+        self.update_status(
+            "Completed",
+            stopped_reason=None,
+            pages_crawled=self.kept_pages,
+            pages_failed=0,
+        )
 
     def reset_if_stuck(self):
         if self.is_stuck:

@@ -203,7 +203,7 @@ const importOption = {
   onClick: () => {
     if (websiteImport.isRunning.value)
       toast.warning(
-        __("An import is running. Stop it or let it finish first.")
+        __("An import is running. Pause it or let it finish first.")
       );
     else showWebsiteImport.value = true;
   },

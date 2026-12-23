@@ -76,7 +76,7 @@ export function pagesToRead(source: Source): number {
 }
 
 export function newDraftsText(source: Partial<Source>): string {
-  if (isPaused(source)) return __("No new drafts yet");
+  if (isPaused(source)) return __("Drafts are made when the import finishes");
   const drafts = source.drafts_created ?? 0;
   if (!drafts) return __("No new drafts");
   return countLabel(drafts, __("1 new draft"), __("{0} new drafts"));
@@ -156,7 +156,7 @@ export function noRetryReason(code?: string): string | undefined {
     too_large: __(
       "The page is too large. Markdown pages can be up to 50 KB, others up to the largest page in the settings."
     ),
-    too_many_redirects: __("The address redirects too many times."),
+    too_many_redirects: __("The page keeps sending us somewhere else."),
     not_html: __("This is a file, not a web page."),
     empty: __("The page has no text to import."),
     off_scope: __("The link leads to another site."),

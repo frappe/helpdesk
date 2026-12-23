@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model:open="open" :title="title" :actions="actions">
+  <Dialog v-model:open="open" :title="title">
     <p v-if="existing" class="text-p-base text-ink-gray-7">
       {{
         __(
@@ -34,12 +34,41 @@
           __('Where the drafts go. A new name makes a new category.')
         "
       />
-      <SortChoice v-model="isSorted" :category-name="chosenCategory" />
+      <Switch v-model="isSorted">
+        <template #label>
+          <span class="flex items-center gap-1.5">
+            {{ __("Smart import") }}
+            <HoverCard :hover-delay="250" side="right">
+              <template #trigger>
+                <span
+                  class="lucide-info size-3.5 cursor-pointer text-ink-gray-5"
+                />
+              </template>
+              <p
+                class="max-w-64 rounded-5 bg-surface-base p-2.5 text-p-sm text-ink-gray-6"
+              >
+                {{ SMART_IMPORT_HELP }}
+              </p>
+            </HoverCard>
+          </span>
+        </template>
+      </Switch>
     </div>
     <ErrorMessage
       class="mt-4"
       :message="serverError || (url && urlError(url))"
     />
+    <template #actions>
+      <div class="flex justify-end">
+        <Button
+          variant="solid"
+          :label="existing ? __('Sync now') : __('Start import')"
+          :loading="isStarting"
+          :disabled="Boolean(urlError(url)) || hasNoSectionPicked"
+          @click="start"
+        />
+      </div>
+    </template>
   </Dialog>
 </template>
 
@@ -54,10 +83,17 @@ import {
 } from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
 import RoughImportNotice from "@helpdesk/shared/settings/WebsiteImport/RoughImportNotice.vue";
 import type { ImportSettings } from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
-import { call, Dialog, ErrorMessage, FormControl } from "frappe-ui";
+import {
+  Button,
+  call,
+  Dialog,
+  ErrorMessage,
+  FormControl,
+  HoverCard,
+  Switch,
+} from "frappe-ui";
 import { computed, ref, watch } from "vue";
 import ImportSections from "./ImportSections.vue";
-import SortChoice from "./SortChoice.vue";
 import {
   type ImportedSite,
   type Section,
@@ -65,6 +101,9 @@ import {
 } from "./websiteImportState";
 
 const API = "helpdesk.api.docs_import";
+const SMART_IMPORT_HELP = __(
+  "Sorts pages by section. For example, docs.site.com/guide/install goes under the Guide category."
+);
 const TITLES = {
   sections: __("Choose sections to import"),
   rough: __("Here's what to expect"),
@@ -115,16 +154,6 @@ const title = computed(() => {
   if (existing.value) return __("Already imported");
   return step.value ? TITLES[step.value] : __("Import from a website");
 });
-
-const actions = computed(() => [
-  {
-    label: existing.value ? __("Sync now") : __("Start import"),
-    variant: "solid",
-    loading: isStarting.value,
-    disabled: Boolean(urlError(url.value)) || hasNoSectionPicked.value,
-    onClick: start,
-  },
-]);
 
 async function start() {
   if (urlError(url.value) || isStarting.value) return;

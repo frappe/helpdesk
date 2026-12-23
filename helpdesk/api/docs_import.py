@@ -88,6 +88,12 @@ def cancel_crawl(source: str):
 
 @frappe.whitelist(methods=["POST"])
 @agent_manager_only
+def discard_sync(source: str):
+    get_source_doc(source, "write").discard_unfinished_sync()
+
+
+@frappe.whitelist(methods=["POST"])
+@agent_manager_only
 def retry_page(page: str) -> str | None:
     """Reads a failed page again and drafts its article. Returns the reason code if it still can't be read."""
     failed = frappe.get_doc(PAGE, page)

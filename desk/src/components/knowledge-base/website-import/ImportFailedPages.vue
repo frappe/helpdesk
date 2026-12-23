@@ -8,7 +8,7 @@
         v-else-if="!failed.length"
         class="flex h-9 items-center ps-3 text-ink-gray-5"
       >
-        {{ __("Every page is read now") }}
+        {{ __("All pages are read") }}
       </li>
       <li
         v-for="page in failed"

@@ -9,7 +9,7 @@
         v-if="isRunning"
         theme="red"
         icon-left="lucide-x"
-        :label="__('Stop sync')"
+        :label="__('Pause sync')"
         :loading="isCancelling"
         @click="emit('stop')"
       />

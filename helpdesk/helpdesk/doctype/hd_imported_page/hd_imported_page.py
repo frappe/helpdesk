@@ -51,7 +51,7 @@ class HDImportedPage(Document):
         """A page deleted by hand takes its untouched draft along; an article someone edited or published stays.
         A later sync drafts the page again."""
         if self.docs_import.is_running:
-            frappe.throw(_("Stop the sync before deleting this page."))
+            frappe.throw(_("Pause the sync before deleting this page."))
         if self.article and self.is_article_untouched():
             _delete_article(self.article)
 

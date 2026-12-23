@@ -48,7 +48,13 @@
       class="flex h-11 items-center justify-between gap-3 border-t border-outline-gray-1 pe-2 ps-3"
     >
       <span class="tabular-nums text-ink-gray-6">{{ readText }}</span>
-      <Button theme="red" :label="__('Cancel')" @click="emit('dismiss')" />
+      <Button
+        v-if="isPaused(current)"
+        theme="red"
+        :label="__('Cancel import')"
+        @click="confirmCancel"
+      />
+      <Button v-else :label="__('Dismiss')" @click="emit('dismiss')" />
     </div>
   </template>
 </template>
@@ -57,9 +63,12 @@
 import { __ } from "@/translation";
 import { getErrorMessage } from "@/utils";
 import { countLabel } from "@helpdesk/shared/utils";
-import { Button, toast } from "frappe-ui";
+import { Button, call, dialog, toast } from "frappe-ui";
 import { computed, ref } from "vue";
-import { newDraftsText } from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
+import {
+  isPaused,
+  newDraftsText,
+} from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
 import ImportFailedPages from "./ImportFailedPages.vue";
 import RaiseLimitDialog from "./RaiseLimitDialog.vue";
 import type { WebsiteImport } from "./websiteImportState";
@@ -101,7 +110,13 @@ const title = computed(
 const details = computed(() => {
   const { error, pages_failed: failed } = props.current;
   if (error) return [];
-  const unread = failed ? __("{0} couldn't be read", [failed]) : "";
+  const unread = failed
+    ? countLabel(
+        failed,
+        __("1 page couldn't be read"),
+        __("{0} pages couldn't be read")
+      )
+    : "";
   return [unread, stoppedText.value].filter(Boolean);
 });
 
@@ -115,13 +130,13 @@ const canContinue = computed(() => {
 const action = computed(() => {
   if (props.current.stopped_reason === "page_limit")
     return {
-      label: __("Continue"),
+      label: __("Read more pages"),
       onClick: () => (isRaisingLimit.value = true),
     };
   if (canContinue.value)
-    return { label: __("Continue"), onClick: () => sync(true) };
+    return { label: __("Resume"), onClick: () => sync(true) };
   if (isFailed.value || props.current.error)
-    return { label: __("Try again"), onClick: () => sync(false) };
+    return { label: __("Retry"), onClick: () => sync(false) };
   return null;
 });
 
@@ -136,6 +151,25 @@ async function sync(resume: boolean) {
   }
 }
 
+function confirmCancel() {
+  dialog.danger({
+    title: __("Cancel this import?"),
+    message: __(
+      "The pages read so far are deleted and no drafts are made from them. You can't undo this."
+    ),
+    confirmLabel: __("Cancel import"),
+    cancelLabel: __("Keep it"),
+    onConfirm: cancelImport,
+  });
+}
+
+async function cancelImport() {
+  await call("helpdesk.api.docs_import.discard_sync", {
+    source: props.current.name,
+  });
+  emit("dismiss");
+}
+
 const readText = computed(() => {
   const { pages_crawled: read = 0, pages_found: found = 0 } = props.current;
   return found > read
@@ -147,6 +181,6 @@ const stoppedText = computed(() => {
   const { status, stopped_reason: reason } = props.current;
   if (status !== "Stopped") return "";
   if (reason === "time_limit") return __("Time limit reached");
-  return reason === "page_limit" ? __("Page limit reached") : __("Stopped");
+  return reason === "page_limit" ? __("Page limit reached") : __("Paused");
 });
 </script>

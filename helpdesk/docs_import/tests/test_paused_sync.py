@@ -9,6 +9,7 @@ from helpdesk.helpdesk.doctype.hd_docs_import.hd_docs_import import HDDocsImport
 
 SITEMAP = f"{HOME}/sitemap.xml"
 LISTED = f"{HOME}/listed"
+NEW = f"{HOME}/new"
 
 
 class TestPausedSync(DocsImportTestCase):
@@ -18,7 +19,7 @@ class TestPausedSync(DocsImportTestCase):
         super().setUp()
         self.site.add(SITEMAP, urlset(LISTED), XML)
         self.site.page(LISTED, "<p>Listed.</p>", "Listed")
-        self.stop_after_the_first_page()
+        self.stop_after(pages=1)
 
     def test_a_stopped_sync_makes_no_drafts(self):
         self.assertEqual(
@@ -47,8 +48,31 @@ class TestPausedSync(DocsImportTestCase):
         SourceCrawl(self.source).retry_page(GUIDE)
         self.assertIsNone(self.page(GUIDE).article)
 
-    def stop_after_the_first_page(self):
-        is_cancelled = PropertyMock(side_effect=[False, False, True])
+    def test_cancelling_a_first_import_removes_it(self):
+        self.source.discard_unfinished_sync()
+        self.assertFalse(frappe.db.exists("HD Docs Import", self.source.name))
+        self.assertFalse(
+            frappe.db.exists("HD Imported Page", {"source": self.source.name})
+        )
+
+    def test_cancelling_a_later_sync_keeps_the_drafts_made_before(self):
+        self.read_on()
+        self.site.add(SITEMAP, urlset(NEW, LISTED), XML)
+        self.site.page(NEW, "<p>New.</p>", "New")
+        self.source.start_crawl()
+        self.stop_after(pages=2)
+        self.assertIsNotNone(self.page(NEW))
+        self.source.discard_unfinished_sync()
+        self.source.reload()
+        self.assertEqual((self.source.status, self.drafts()), ("Completed", 2))
+        self.assertIsNone(self.page(NEW))
+
+    def test_an_import_that_is_not_stopped_cannot_be_cancelled(self):
+        self.read_on()
+        self.assertRaises(frappe.ValidationError, self.source.discard_unfinished_sync)
+
+    def stop_after(self, pages: int):
+        is_cancelled = PropertyMock(side_effect=[False] * (pages + 1) + [True])
         with (
             self.site.settings(concurrent_requests=1),
             patch.object(HDDocsImport, "is_cancel_requested", is_cancelled),

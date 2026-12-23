@@ -57,7 +57,7 @@
               <Button
                 v-if="phase < PHASE.draft"
                 theme="red"
-                :label="__('Stop')"
+                :label="__('Pause')"
                 :loading="isStopping"
                 @click="stop"
               />
@@ -107,7 +107,7 @@ const share = computed(() => {
 const nowText = computed(() => {
   // open, the steps below say it
   if (isOpen.value) return "";
-  if (props.phase === PHASE.find) return __("Looking for pages");
+  if (props.phase === PHASE.find) return __("Finding pages");
   return props.phase === PHASE.draft
     ? __("Creating drafts")
     : __("Reading pages");
