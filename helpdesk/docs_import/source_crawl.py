@@ -28,7 +28,9 @@ class SourceCrawl:
 
     def run(self):
         if self.source.is_cancel_requested:
-            self.source.finish("Stopped", "cancelled")
+            # stopped while the job waited in the queue; the import may have been cancelled since
+            if self.source.is_running:
+                self.source.finish("Stopped", "cancelled")
             return
         # again, as a retry of the job finds the failed run's counts
         self.source.update_status("Syncing", **self.starting_counts)

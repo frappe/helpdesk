@@ -5,6 +5,7 @@ from frappe.utils import add_to_date
 
 from helpdesk.docs_import.source_crawl import SourceCrawl
 from helpdesk.docs_import.tests.source_test_case import GUIDE, DocsImportTestCase
+from helpdesk.helpdesk.doctype.hd_article_import.hd_article_import import run_crawl
 from helpdesk.test_utils import make_article_category
 
 IS_JOB_ENQUEUED = (
@@ -22,6 +23,23 @@ class TestBusyBench(DocsImportTestCase):
         self.assertEqual(
             (self.source.status, self.source.stopped_reason), ("Stopped", "cancelled")
         )
+
+    def test_a_job_that_waited_does_not_undo_a_cancel(self):
+        self.crawl()
+        self.source.start_crawl()
+        self.source.cancel_crawl()
+        self.source.discard_unfinished_sync()
+        self.crawl()
+        self.assertEqual(
+            (self.source.status, self.source.stopped_reason), ("Completed", None)
+        )
+
+    def test_a_job_that_waited_finds_its_import_deleted(self):
+        self.source.start_crawl()
+        self.source.cancel_crawl()
+        self.source.discard_unfinished_sync()
+        run_crawl(self.source.name)
+        self.assertFalse(frappe.db.exists("HD Article Import", self.source.name))
 
     def test_an_import_whose_job_is_gone_can_be_deleted(self):
         self.source.start_crawl()

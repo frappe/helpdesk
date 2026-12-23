@@ -241,7 +241,9 @@ class HDArticleImport(Document):
 
 
 def run_crawl(source: str, resume: bool = False):
-    SourceCrawl(frappe.get_doc(SOURCE, source), resume).run()
+    # an import cancelled while its job waited in the queue is gone
+    if frappe.db.exists(SOURCE, source):
+        SourceCrawl(frappe.get_doc(SOURCE, source), resume).run()
 
 
 def sync_due_source():
