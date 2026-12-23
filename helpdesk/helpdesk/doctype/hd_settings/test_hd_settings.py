@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 # Copyright (c) 2018, Frappe Technologies Pvt. Ltd. and Contributors
 # See license.txt
+from unittest.mock import patch
+
 import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import set_request
@@ -57,6 +59,21 @@ class TestCustomerHomePage(IntegrationTestCase):
     def test_a_deep_link_is_left_to_the_desk_router(self) -> None:
         response = self.open_desk(self.customer, "/helpdesk/tickets/1")
         self.assertEqual(response.status_code, 200)
+
+    def test_the_site_setup_wizard_comes_before_the_desk(self) -> None:
+        with patch("frappe.is_setup_complete", return_value=False):
+            response = self.open_desk("Administrator")
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual(response.headers["Location"], "/desk/setup-wizard")
+            # an agent cannot finish the wizard, so is not sent to it
+            self.assertEqual(self.open_desk(self.agent_customer).status_code, 200)
+            # a site that opted out of the wizard
+            with patch.dict(frappe.conf, {"skip_setup_wizard": 1}):
+                self.assertEqual(self.open_desk("Administrator").status_code, 200)
+
+    def test_the_desk_opens_once_the_site_is_set_up(self) -> None:
+        with patch("frappe.is_setup_complete", return_value=True):
+            self.assertEqual(self.open_desk("Administrator").status_code, 200)
 
 
 class TestEmailBrandImage(IntegrationTestCase):

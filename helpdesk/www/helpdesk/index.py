@@ -1,6 +1,7 @@
 import frappe
 from frappe import _
 from frappe.core.doctype.user.user import needs_password_setup
+from frappe.desk.page.setup_wizard.setup_wizard import get_setup_wizard_url
 from frappe.integrations.frappe_providers.frappecloud_billing import is_fc_site
 from frappe.utils import get_system_timezone
 from frappe.utils.jinja_globals import is_rtl
@@ -17,6 +18,7 @@ no_cache = 1
 
 def get_context(context):
     frappe.db.commit()  # nosemgrep
+    redirect_to_site_setup()
     redirect_customer_home()
     context.boot = get_boot()
 
@@ -24,6 +26,20 @@ def get_context(context):
     if frappe.session.user != "Guest":
         capture("active_site", "helpdesk")
     return context
+
+
+def redirect_to_site_setup():
+    """The site's own setup wizard comes before the app. Only for those who can
+    finish it, and not on a site that opted out of the wizard. Helpdesk's first-run
+    setup (`setup_pending`) starts once this one is done."""
+    if (
+        frappe.is_setup_complete()
+        or frappe.conf.skip_setup_wizard
+        or "System Manager" not in frappe.get_roles()
+    ):
+        return
+    frappe.local.flags.redirect_location = get_setup_wizard_url()
+    raise frappe.Redirect(302)
 
 
 def redirect_customer_home():
