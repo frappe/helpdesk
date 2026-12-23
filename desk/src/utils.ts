@@ -290,13 +290,27 @@ export function uploadFunction(
   isPrivate: boolean = true,
   options: { signal?: AbortSignal; onProgress?: (p: unknown) => void } = {}
 ) {
-  let fileUpload = useFileUpload();
-  return fileUpload.upload(file, {
-    private: isPrivate,
-    doctype: doctype,
-    docname: docname,
-    ...options,
-  });
+  const upload = (isPrivate: boolean) =>
+    useFileUpload().upload(file, {
+      private: isPrivate,
+      doctype: doctype,
+      docname: docname,
+      ...options,
+    });
+  // Ticket uploads follow HD Ticket's "Make Attachments Public" setting,
+  // whatever the caller passed. They stay private until the meta has loaded.
+  if (doctype === "HD Ticket") {
+    const meta = getMeta("HD Ticket").doctypeMeta["HD Ticket"];
+    if (meta?.make_attachments_public && !meta.force_private_attachments) {
+      // System Settings can limit public files to System Managers; the server
+      // then answers 417, and the file is uploaded as private instead.
+      return upload(false).catch((error) =>
+        error?.status === 417 ? upload(true) : Promise.reject(error)
+      );
+    }
+    return upload(true);
+  }
+  return upload(isPrivate);
 }
 
 export const convertToConditions = ({
