@@ -174,10 +174,7 @@
                 </h3>
                 <TicketAgentFields
                   :ticket="ticketWithFields"
-                  @update="
-                    ({ field, value }) =>
-                      ticket.setValue.submit({ [field]: value })
-                  "
+                  @update="({ field, value }) => saveField(field, value)"
                   class="!border-0"
                 />
               </div>
@@ -309,6 +306,7 @@ import TicketSLA from "@/components/ticket-agent/TicketSLA.vue";
 import TicketTags from "@/components/ticket-agent/TicketTags.vue";
 import TicketAgentFields from "@/components/ticket/TicketAgentFields.vue";
 import { parseField } from "@/composables/fieldDependsOn";
+import { useNotifyTicketUpdate } from "@/composables/realtime";
 import { setupCustomizations } from "@helpdesk/shared/formScripts";
 import { useScreenSize } from "@/composables/screen";
 import { useActiveTabManager } from "@/composables/useActiveTabManager";
@@ -365,6 +363,7 @@ const ticket = computed(() => ticketComposable.value.ticket);
 const assignees = computed(() => ticketComposable.value.assignees);
 const contact = computed(() => ticketComposable.value.contact);
 const whatsapp = useTicketWhatsApp(() => ticket.value?.doc);
+const { notifyTicketUpdate } = useNotifyTicketUpdate(String(props.ticketId));
 
 const customizations: Resource<Customizations> = createResource({
   url: "helpdesk.helpdesk.doctype.hd_ticket.api.get_ticket_customizations",
@@ -377,6 +376,20 @@ const { getField, getFields } = getMeta("HD Ticket");
 
 function updateField(name: string, value: string) {
   ticket.value.setValue.submit({ [name]: value });
+}
+
+// Fields the desktop sidebar shows as core fields; agent_group has its own
+// picker in the header.
+const CORE_FIELDS = ["priority", "ticket_type", "customer"];
+
+// Same as the desktop sidebar: skip a no-op, tell other viewers about a core
+// field change.
+function saveField(fieldname: string, value: string) {
+  if ((ticket.value.doc[fieldname] ?? "") == (value ?? "")) return;
+  if (CORE_FIELDS.includes(fieldname)) {
+    notifyTicketUpdate(getField(fieldname)?.label || fieldname, value);
+  }
+  updateField(fieldname, value);
 }
 
 const customizationCtx = computed(() => ({
@@ -426,18 +439,17 @@ const ticketFields = computed(() => {
   const fieldsMeta = getFields();
   if (!fieldsMeta || fieldsMeta.length === 0) return [];
 
-  const coreFieldNames = [
-    "ticket_type",
-    "agent_group",
-    "priority",
-    "customer",
-    "subject",
-    "status",
-  ];
+  // Shown elsewhere on this page: team in the header, subject and status above
+  const shownElsewhere = ["agent_group", "subject", "status"];
   let custom_fields = customizations.data?.fields || [];
-  custom_fields = custom_fields.filter(
-    (f) => !coreFieldNames.includes(f.fieldname)
-  );
+  custom_fields = custom_fields
+    .filter((f) => !shownElsewhere.includes(f.fieldname))
+    // core fields first, as on desktop
+    .sort(
+      (a, b) =>
+        Number(CORE_FIELDS.includes(b.fieldname)) -
+        Number(CORE_FIELDS.includes(a.fieldname))
+    );
 
   return custom_fields
     .map((f) => {
