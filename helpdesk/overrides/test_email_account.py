@@ -336,6 +336,28 @@ class TestSubjectThreading(IntegrationTestCase):
         self.assertEqual(ticket, str(self.ticket.name))
 
 
+class TestInboundNotification(IntegrationTestCase):
+    def test_the_email_about_a_reply_links_to_the_ticket_in_helpdesk(self):
+        ticket = make_ticket(subject="Reply link")
+        reply = frappe.get_doc(
+            {
+                "doctype": "Communication",
+                "sent_or_received": "Received",
+                "subject": "Re: Reply link",
+                "content": "Any update?",
+                "sender": unique_email("reply-link"),
+                "reference_doctype": "HD Ticket",
+                "reference_name": ticket.name,
+            }
+        )
+
+        content = reply.get_inbound_notification()["content"]
+
+        link = frappe.utils.get_url(f"/helpdesk/tickets/{ticket.name}")
+        self.assertIn(f'href="{link}"', content)
+        self.assertNotIn("/desk/hd-ticket/", content)
+
+
 class TestBlockedSenderMail(IntegrationTestCase):
     def setUp(self):
         super().setUp()

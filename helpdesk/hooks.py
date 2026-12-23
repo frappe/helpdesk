@@ -263,6 +263,10 @@ override_doctype_class = {
     "User Invitation": "helpdesk.overrides.user_invitation.HelpdeskUserInvitation",
 }
 
+extend_doctype_class = {
+    "Communication": ["helpdesk.extends.communication.HelpdeskCommunication"],
+}
+
 ignore_links_on_delete = [
     "HD Notification",
     "HD Ticket Comment",

@@ -2,8 +2,24 @@ import frappe
 from frappe import _
 from frappe.core.doctype.communication import email
 from frappe.model.document import Document
+from frappe.utils import get_url, get_url_to_form
 
 from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
+
+
+class HelpdeskCommunication:
+    """Mixed into Communication through `extend_doctype_class`."""
+
+    def get_inbound_notification(self) -> dict:
+        """The email telling assignees about a customer's reply opens the ticket in
+        Helpdesk, not its desk form."""
+        notification = super().get_inbound_notification()
+        if self.reference_doctype == "HD Ticket":
+            notification["content"] = notification["content"].replace(
+                get_url_to_form("HD Ticket", self.reference_name),
+                get_url(f"/helpdesk/tickets/{self.reference_name}"),
+            )
+        return notification
 
 
 @frappe.whitelist()
