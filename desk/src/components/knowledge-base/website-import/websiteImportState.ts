@@ -1,6 +1,7 @@
 import { globalStore } from "@/stores/globalStore";
 import {
   type ImportSettings,
+  PAUSED_BY,
   RUNNING,
   SOURCE,
   type Source,
@@ -71,7 +72,7 @@ const API = "helpdesk.api.docs_import";
 // kept outside the page, so a look at a draft does not lose the result
 const current = ref<WebsiteImport | null>(null);
 
-/** The import running on this site, or the one this page started and that just ended. `onEnd` runs as its end is shown, and when the settings change the articles of an import not shown here. */
+/** The import running on this site, the one paused last, or the one this page started and that just ended. `onEnd` runs as its end is shown, and when the settings change the articles of an import not shown here. */
 export function useWebsiteImport(onEnd: () => void) {
   const phase = useShownPhase(current);
   const isRunning = computed(() =>
@@ -86,7 +87,7 @@ export function useWebsiteImport(onEnd: () => void) {
   useIntervalFn(pollProgress, 3000);
   onMounted(async () => {
     if (current.value) await pollProgress();
-    else current.value = await runningImport();
+    else current.value = (await runningImport()) ?? (await pausedImport());
   });
 
   async function applyProgress({ page, ...values }: Update) {
@@ -193,10 +194,24 @@ function sourceProgress(source: Source): Partial<WebsiteImport> {
   return RUNNING.includes(status) ? progress : { ...progress, drafts_created };
 }
 
-async function runningImport(): Promise<WebsiteImport | null> {
+function runningImport() {
+  return latestImport({ status: ["in", RUNNING] });
+}
+
+/** It stays on the page across visits, until it is resumed or cancelled. */
+async function pausedImport(): Promise<WebsiteImport | null> {
+  const paused = await latestImport({
+    status: "Stopped",
+    stopped_reason: ["in", PAUSED_BY],
+  });
+  // the list lacks what the paused card shows, such as the Page limit
+  return paused && call(`${API}.get_source`, { source: paused.name });
+}
+
+async function latestImport(filters: object): Promise<WebsiteImport | null> {
   const [row] = await call("frappe.client.get_list", {
     doctype: SOURCE,
-    filters: { status: ["in", RUNNING] },
+    filters,
     fields: [
       "name",
       "url",
