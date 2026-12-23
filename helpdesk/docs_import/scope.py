@@ -17,7 +17,7 @@ WEB_SCHEMES = ("http", "https")
 INDEX_FILE = re.compile(r"/index\.(?:html?|php|md)$")
 # a site can name one page as page, page.html and page.md
 PAGE_SUFFIX = re.compile(r"\.(?:html?|md)$")
-# What the URL fields of HD Docs Import and HD Imported Page have room for.
+# What the URL fields of HD Article Import and HD Article Import Page have room for.
 MAX_URL_FIELD_LENGTH = 500
 DEFAULT_PORT = re.compile(r":(?:80|443)$")
 TRACKING_PARAMETERS = re.compile(r"^(?:utm_.*|fbclid|gclid|msclkid|mc_cid|mc_eid)$")

@@ -8,15 +8,15 @@
   "url",
   "category",
   "group_by_section",
-  "favicon",
   "column_break_crawl",
   "status",
+  "favicon",
   "stopped_reason",
   "error",
   "scope_section",
   "auto_sync",
-  "column_break_scope",
   "include_paths",
+  "column_break_scope",
   "exclude_paths",
   "progress_section",
   "pages_crawled",
@@ -29,6 +29,7 @@
  ],
  "fields": [
   {
+   "description": "Link of content source which you want to import.",
    "fieldname": "url",
    "fieldtype": "Data",
    "in_list_view": 1,
@@ -39,12 +40,14 @@
    "set_only_once": 1
   },
   {
+   "description": "Destination for the draft articles created after import.",
    "fieldname": "category",
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Category",
    "options": "HD Article Category",
-   "reqd": 1
+   "reqd": 1,
+   "set_only_once": 1
   },
   {
    "default": "1",
@@ -53,14 +56,6 @@
    "label": "Sort into subcategories",
    "set_only_once": 1,
    "hidden": 1
-  },
-  {
-   "fieldname": "favicon",
-   "fieldtype": "Data",
-   "label": "Site icon",
-   "length": 500,
-   "options": "URL",
-   "read_only": 1
   },
   {
    "fieldname": "column_break_crawl",
@@ -74,6 +69,14 @@
    "in_standard_filter": 1,
    "label": "Status",
    "options": "Idle\nQueued\nSyncing\nCompleted\nStopped\nFailed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "favicon",
+   "fieldtype": "Data",
+   "label": "Site icon",
+   "length": 500,
+   "options": "URL",
    "read_only": 1
   },
   {
@@ -94,28 +97,28 @@
   {
    "fieldname": "scope_section",
    "fieldtype": "Section Break",
-   "label": "What to read"
+   "label": "Import settings"
   },
   {
    "default": "Weekly",
-   "description": "Reads the site again on its own. New pages become drafts and unedited drafts are updated.",
+   "description": "Automatically sync your articles on a weekly or daily basis.",
    "fieldname": "auto_sync",
    "fieldtype": "Select",
    "label": "Sync automatically",
    "options": "Off\nDaily\nWeekly"
   },
   {
-   "fieldname": "column_break_scope",
-   "fieldtype": "Column Break"
-  },
-  {
-   "description": "One per line. Only pages whose address contains the text are read. * matches anything. Leave empty to read every page.",
+   "description": "To import only part of the site, type what those page links have in common, like /guide/. One per line. Leave empty to import everything.",
    "fieldname": "include_paths",
    "fieldtype": "Small Text",
    "label": "Include paths"
   },
   {
-   "description": "One per line. A page is skipped if its address contains the text. * matches anything.",
+   "fieldname": "column_break_scope",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "To leave pages out, type what their links have in common, like /blog/. One per line.",
    "fieldname": "exclude_paths",
    "fieldtype": "Small Text",
    "label": "Skip paths"
@@ -123,7 +126,7 @@
   {
    "fieldname": "progress_section",
    "fieldtype": "Section Break",
-   "label": "Crawl results"
+   "label": "Import results"
   },
   {
    "fieldname": "pages_crawled",
@@ -171,14 +174,14 @@
  "links": [
   {
    "group": "Pages",
-   "link_doctype": "HD Imported Page",
+   "link_doctype": "HD Article Import Page",
    "link_fieldname": "source"
   }
  ],
- "modified": "2026-12-23 16:30:00.000000",
+ "modified": "2026-12-23 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
- "name": "HD Docs Import",
+ "name": "HD Article Import",
  "owner": "Administrator",
  "permissions": [
   {

@@ -4,7 +4,7 @@
       :columns="columns"
       :items="failedFirst"
       :options="options"
-      @open="open"
+      :openable="false"
       @menu-open="isConfirmingDelete = false"
     >
       <template #page="{ item }">
@@ -27,7 +27,7 @@
 
 <script setup lang="ts">
 import { __ } from "../../translation";
-import { ConfirmDelete, runAction } from "../../utils";
+import { askConfirm, ConfirmDelete, runAction } from "../../utils";
 import { Badge, call, SettingsBody, toast } from "frappe-ui";
 import { computed, ref } from "vue";
 import RecordList from "./RecordList.vue";
@@ -57,7 +57,7 @@ const columns = [
 
 const THEMES = {
   Read: "green",
-  Changed: "amber",
+  "Out of sync": "amber",
   Failed: "red",
   Removed: "gray",
 };
@@ -82,6 +82,18 @@ const options = (page: Page) => [
     disabled:
       Boolean(retryingPage.value) || RUNNING.includes(props.source.status),
     onClick: () => retry(page),
+  },
+  {
+    label: __("Update article"),
+    icon: "lucide-file-down",
+    condition: () => shownStatus(page) === "Out of sync",
+    onClick: () => confirmUpdate(page),
+  },
+  {
+    label: __("Open article"),
+    icon: "lucide-file-text",
+    condition: () => Boolean(page.article),
+    onClick: () => importHost.openArticle(page.article!),
   },
   {
     label: __("Open original"),
@@ -109,11 +121,33 @@ async function readAgain(page: Page) {
   emit("changed");
 }
 
+function confirmUpdate(page: Page) {
+  askConfirm({
+    title: __("Update this article"),
+    message: __(
+      "This replaces the article with the latest version from the website. Your edits to it will be lost."
+    ),
+    label: __("Update"),
+    action: () => updateArticle(page),
+  });
+}
+
+async function updateArticle(page: Page) {
+  await runAction(
+    () => call("helpdesk.api.docs_import.update_article", { page: page.name }),
+    {
+      success: __("Article updated"),
+      fallback: __("Couldn't update the article"),
+    }
+  );
+  emit("changed");
+}
+
 async function remove(page: Page) {
   await runAction(
     () =>
       call("frappe.client.delete", {
-        doctype: "HD Imported Page",
+        doctype: "HD Article Import Page",
         name: page.name,
       }),
     {
@@ -122,11 +156,6 @@ async function remove(page: Page) {
     }
   );
   emit("changed");
-}
-
-function open(page: Page) {
-  if (page.article) importHost.openArticle(page.article);
-  else openOriginal(page);
 }
 
 function openOriginal(page: Page) {

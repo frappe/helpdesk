@@ -1,6 +1,6 @@
 const API = "helpdesk.api.docs_import";
 
-frappe.ui.form.on("HD Docs Import", {
+frappe.ui.form.on("HD Article Import", {
   refresh(frm) {
     if (frm.is_new() || !frm.perm[0].write) return;
     if (["Queued", "Syncing"].includes(frm.doc.status))

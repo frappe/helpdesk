@@ -5,11 +5,13 @@ from frappe.utils import strip_html
 from helpdesk.docs_import.crawler import WebCrawler
 from helpdesk.docs_import.sections import list_sections, new_category
 from helpdesk.docs_import.source_crawl import SourceCrawl
-from helpdesk.helpdesk.doctype.hd_docs_import.hd_docs_import import HDDocsImport
+from helpdesk.helpdesk.doctype.hd_article_import.hd_article_import import (
+    HDArticleImport,
+)
 from helpdesk.utils import agent_manager_only
 
-SOURCE = "HD Docs Import"
-PAGE = "HD Imported Page"
+SOURCE = "HD Article Import"
+PAGE = "HD Article Import Page"
 CATEGORY = "HD Article Category"
 PAGE_FIELDS = [
     "name",
@@ -109,6 +111,15 @@ def skip_page(page: str):
     skipped.skip()
 
 
+@frappe.whitelist(methods=["POST"])
+@agent_manager_only
+def update_article(page: str):
+    """Replaces a changed page's article with the text last read from the website."""
+    changed = frappe.get_doc(PAGE, page)
+    get_source_doc(changed.source, "write")
+    changed.update_article()
+
+
 @frappe.whitelist()
 def get_source(source: str) -> dict:
     doc = get_source_doc(source, "read")
@@ -147,8 +158,8 @@ def category_named(category_name: str) -> str:
     return existing or new_category(category_name)
 
 
-def sources_for_url(url: str) -> list[HDDocsImport]:
-    return [frappe.get_doc(SOURCE, name) for name in HDDocsImport.names_for_url(url)]
+def sources_for_url(url: str) -> list[HDArticleImport]:
+    return [frappe.get_doc(SOURCE, name) for name in HDArticleImport.names_for_url(url)]
 
 
 def get_source_doc(source: str, permission: str):

@@ -162,10 +162,10 @@ def get_cited_articles(
 def delete_docs_imports(categories: list[str]) -> None:
     """The websites imported into `categories` go with their articles, or a later sync would bring them all back."""
     imports = frappe.get_all(
-        "HD Docs Import", filters={"category": ["in", categories]}, pluck="name"
+        "HD Article Import", filters={"category": ["in", categories]}, pluck="name"
     )
     for name in imports:
-        frappe.delete_doc("HD Docs Import", name)
+        frappe.delete_doc("HD Article Import", name)
 
 
 def _delete_or_archive(articles: list[str], archive_linked: bool) -> int:

@@ -13,13 +13,13 @@ from helpdesk.api.knowledge_base import _delete_article
 from helpdesk.docs_import.page import CrawledPage
 from helpdesk.docs_import.scope import bare_host, normalize_url
 
-PAGE = "HD Imported Page"
+PAGE = "HD Article Import Page"
 IMPORT_FIELDS = ("article", "imported_on", "imported_hash", "content_hash")
 
 
-class HDImportedPage(Document):
+class HDArticleImportPage(Document):
     @classmethod
-    def for_crawled(cls, source: str, crawled: CrawledPage) -> "HDImportedPage":
+    def for_crawled(cls, source: str, crawled: CrawledPage) -> "HDArticleImportPage":
         """The source's one page at the address that answered, new when no crawl has seen it before.
         A page that moved there hands over its article, unless the address had one already, even if deleted since.
         """
@@ -35,11 +35,11 @@ class HDImportedPage(Document):
         return page
 
     @classmethod
-    def at(cls, source: str, url: str) -> "HDImportedPage | None":
+    def at(cls, source: str, url: str) -> "HDArticleImportPage | None":
         name = page_name(source, url)
         return frappe.get_doc(PAGE, name) if frappe.db.exists(PAGE, name) else None
 
-    def take_over(self, earlier: "HDImportedPage"):
+    def take_over(self, earlier: "HDArticleImportPage"):
         if self.imported_on:
             earlier.db_set("status", "Removed")
             return
@@ -69,7 +69,7 @@ class HDImportedPage(Document):
 
     @property
     def docs_import(self) -> Document:
-        return frappe.get_doc("HD Docs Import", self.source)
+        return frappe.get_doc("HD Article Import", self.source)
 
     def autoname(self):
         self.name = page_name(self.source, self.url)

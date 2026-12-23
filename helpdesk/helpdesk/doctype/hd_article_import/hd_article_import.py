@@ -15,7 +15,7 @@ from helpdesk.docs_import.limits import CrawlLimits
 from helpdesk.docs_import.scope import website_key
 from helpdesk.docs_import.source_crawl import PAUSED_BY, SourceCrawl
 
-SOURCE = "HD Docs Import"
+SOURCE = "HD Article Import"
 RUNNING = ("Queued", "Syncing")
 RESUMABLE = ("page_limit", *PAUSED_BY)
 SYNC_EVERY_DAYS = {"Daily": 1, "Weekly": 7}
@@ -32,7 +32,7 @@ PROGRESS_FIELDS = (
 )
 
 
-class HDDocsImport(Document):
+class HDArticleImport(Document):
     def validate(self):
         if self.has_value_changed("url"):
             self.url = validate_url(self.url)
@@ -59,7 +59,7 @@ class HDDocsImport(Document):
         self.reset_if_stuck()
         if self.is_running:
             frappe.throw(_("Pause the sync before deleting this website."))
-        frappe.db.delete("HD Imported Page", {"source": self.name})
+        frappe.db.delete("HD Article Import Page", {"source": self.name})
         frappe.cache.delete_value(self.cancel_key)
 
     @property
@@ -70,14 +70,15 @@ class HDDocsImport(Document):
     def is_in_use(self) -> bool:
         return self.is_running or bool(
             frappe.db.exists(
-                "HD Imported Page", {"source": self.name, "article": ("is", "set")}
+                "HD Article Import Page",
+                {"source": self.name, "article": ("is", "set")},
             )
         )
 
     @property
     def cancel_key(self) -> str:
         # In the cache, not the row: the crawl writes the row, and a stop written there mid-batch fails its next update.
-        return f"hd_docs_import:cancel:{self.name}"
+        return f"hd_article_import:cancel:{self.name}"
 
     @property
     def is_cancel_requested(self) -> bool:
@@ -101,7 +102,7 @@ class HDDocsImport(Document):
 
     @property
     def job_id(self) -> str:
-        return f"hd_docs_import::{self.name}"
+        return f"hd_article_import::{self.name}"
 
     @property
     def job_timeout(self) -> int:
@@ -114,7 +115,7 @@ class HDDocsImport(Document):
         counts = SourceCrawl(self, resume).starting_counts
         self.update_status("Queued", stopped_reason=None, error=None, **counts)
         frappe.enqueue(
-            "helpdesk.helpdesk.doctype.hd_docs_import.hd_docs_import.run_crawl",
+            "helpdesk.helpdesk.doctype.hd_article_import.hd_article_import.run_crawl",
             source=self.name,
             resume=resume,
             queue="long",
@@ -152,7 +153,8 @@ class HDDocsImport(Document):
         if not self.is_paused:
             frappe.throw(_("Only a paused import can be cancelled."))
         frappe.db.delete(
-            "HD Imported Page", {"source": self.name, "imported_on": ("is", "not set")}
+            "HD Article Import Page",
+            {"source": self.name, "imported_on": ("is", "not set")},
         )
         if not self.is_in_use:
             return self.delete()
@@ -201,13 +203,13 @@ class HDDocsImport(Document):
     @property
     def kept_pages(self) -> int:
         return frappe.db.count(
-            "HD Imported Page", {"source": self.name, "status": ("!=", "Removed")}
+            "HD Article Import Page", {"source": self.name, "status": ("!=", "Removed")}
         )
 
     @property
     def failed_pages(self) -> int:
         return frappe.db.count(
-            "HD Imported Page", {"source": self.name, "status": "Failed"}
+            "HD Article Import Page", {"source": self.name, "status": "Failed"}
         )
 
     def recount_pages(self):
@@ -217,7 +219,7 @@ class HDDocsImport(Document):
         self.publish_progress()
 
     def add_skip_path(self, path: str):
-        self.exclude_paths = "\n".join(filter(None, [self.exclude_paths, path]))
+        self.exclude_paths = f"{self.exclude_paths or ''}\n{path}".strip()
         self.save()
 
     def update_status(self, status: str, **values):

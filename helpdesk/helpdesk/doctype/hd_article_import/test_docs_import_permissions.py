@@ -25,7 +25,7 @@ class TestDocsImportAPI(IntegrationTestCase):
         frappe.set_user(self.manager)
         name = api.create_source("https://docs.example.com/docs", "Imported")
         self.assertEqual(
-            frappe.db.get_value("HD Docs Import", name, "status"), "Queued"
+            frappe.db.get_value("HD Article Import", name, "status"), "Queued"
         )
 
     def test_an_agent_can_read_but_not_crawl(self):

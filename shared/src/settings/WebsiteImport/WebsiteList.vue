@@ -2,12 +2,8 @@
   <div class="flex h-full w-full flex-col">
     <SettingsHeader
       class="pb-6"
-      :title="__('Docs import')"
-      :description="
-        __(
-          'Sites you\'ve imported. Open one to see its pages, or sync it from its menu.'
-        )
-      "
+      :title="__('Article import')"
+      :description="__('Manage past imported articles in one place.')"
     >
       <template #actions>
         <Button

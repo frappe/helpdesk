@@ -5,22 +5,26 @@
     </p>
     <div class="mt-4 overflow-hidden rounded-5 border border-outline-gray-2">
       <div
-        class="flex items-center justify-between gap-3 bg-surface-gray-1 px-3 py-2"
+        class="flex h-8 items-center justify-between gap-3 bg-surface-gray-1 px-3"
       >
-        <Checkbox v-model="allPicked" :label="__('All sections')" />
+        <Checkbox
+          v-model="allPicked"
+          :indeterminate="isPartlyPicked"
+          :label="__('All sections')"
+        />
         <span class="text-p-sm tabular-nums text-ink-gray-6">
           {{ __("{0} of {1}", [picked.length, sections.length]) }}
         </span>
       </div>
       <ScrollArea
         class="border-t border-outline-gray-2"
-        viewport-class="max-h-52"
+        viewport-class="max-h-[50vh]"
       >
-        <ul class="divide-y divide-outline-gray-1">
+        <ul class="py-1">
           <li
             v-for="section in sections"
             :key="section.skip_path"
-            class="flex min-h-10 items-center gap-2 px-3 text-base"
+            class="flex min-h-8 items-center gap-2 px-3 text-base"
           >
             <Checkbox v-model="section.picked" :label="section.name" />
             <span class="truncate text-p-sm text-ink-gray-4">
@@ -49,7 +53,7 @@
         "
         :description="
           __(
-            'An import stops at {0} pages now. You can also change this in the Docs import settings.',
+            'An import stops at {0} pages now. You can also change this in the Article import settings.',
             [siteIndex.max_pages.toLocaleString()]
           )
         "
@@ -89,6 +93,9 @@ const allPicked = computed({
   get: () => picked.value.length === sections.value.length,
   set: (all) => sections.value.forEach((each) => (each.picked = all)),
 });
+const isPartlyPicked = computed(
+  () => picked.value.length > 0 && !allPicked.value
+);
 const neededLimit = computed(() =>
   limitNeeded(sections.value, props.siteIndex)
 );

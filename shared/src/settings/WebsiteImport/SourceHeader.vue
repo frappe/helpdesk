@@ -7,9 +7,8 @@
     <div v-if="source" class="flex shrink-0 items-center gap-2">
       <Button
         v-if="isRunning"
-        theme="red"
-        icon-left="lucide-x"
-        :label="__('Pause sync')"
+        icon-left="lucide-pause"
+        :label="__('Pause')"
         :loading="isCancelling"
         @click="emit('stop')"
       />

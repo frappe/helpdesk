@@ -52,7 +52,7 @@ export function limitNeeded(
   return pages > index.max_pages ? Math.ceil(pages / 10) * 10 : undefined;
 }
 
-/** Raises the Page limit of the Docs import settings, which every import shares. */
+/** Raises the Page limit of the Article import settings, which every import shares. */
 export function raisePageLimit(pages: number) {
   const SETTINGS = "HD Settings";
   return setValues(SETTINGS, SETTINGS, { crawl_max_pages: pages });

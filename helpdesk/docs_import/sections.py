@@ -56,7 +56,7 @@ class Sections:
     @cached_property
     def pages(self) -> list[dict]:
         return frappe.get_all(
-            "HD Imported Page",
+            "HD Article Import Page",
             filters={"source": self.source.name, "status": ("!=", "Removed")},
             fields=["url", "article"],
         )

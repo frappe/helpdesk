@@ -726,22 +726,22 @@
   {
    "fieldname": "web_crawl_limits_section",
    "fieldtype": "Section Break",
-   "label": "Docs import limits"
+   "label": "Article import limits"
   },
   {
    "fieldname": "crawl_max_pages",
    "fieldtype": "Int",
    "label": "Page limit",
    "default": "1000",
-   "description": "The most pages an import reads from a website.",
+   "description": "Maximum number of pages a single crawl can read while an import.",
    "non_negative": 1
   },
   {
    "fieldname": "crawl_max_minutes",
    "fieldtype": "Int",
-   "label": "Minutes per sync",
+   "label": "Max crawl time",
    "default": "30",
-   "description": "The longest a sync can run.",
+   "description": "Time limit upto which a crawl can run.",
    "non_negative": 1
   },
   {
@@ -761,22 +761,22 @@
    "fieldtype": "Int",
    "label": "Pages read at once",
    "default": "4",
-   "description": "More than 5 can trip a site's bot protection.",
+   "description": "Number of web pages a crawl reads at one time. Setting more than 5 can trip a site's bot protection.",
    "non_negative": 1
   },
   {
    "fieldname": "crawl_max_page_size",
    "fieldtype": "Int",
-   "label": "Largest page (MB)",
+   "label": "Max page size (MB)",
    "default": "5",
-   "description": "The largest a page can be. Bigger pages are not imported.",
+   "description": "Pages beyond this size are not imported.",
    "non_negative": 1
   }
  ],
  "grid_page_length": 50,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-23 17:30:00.000000",
+ "modified": "2026-12-23 20:30:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
  "name": "HD Settings",

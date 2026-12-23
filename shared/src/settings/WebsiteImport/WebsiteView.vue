@@ -137,7 +137,7 @@ const shownStatusFilter = ref("All");
 const statusOptions = [
   { label: __("All"), value: "All" },
   { label: __("Read"), value: "Read" },
-  { label: __("Changed"), value: "Changed" },
+  { label: __("Out of sync"), value: "Out of sync" },
   { label: __("Failed"), value: "Failed" },
   { label: __("Removed"), value: "Removed" },
 ];

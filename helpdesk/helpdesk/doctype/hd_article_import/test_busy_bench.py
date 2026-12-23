@@ -8,7 +8,7 @@ from helpdesk.docs_import.tests.source_test_case import GUIDE, DocsImportTestCas
 from helpdesk.test_utils import make_article_category
 
 IS_JOB_ENQUEUED = (
-    "helpdesk.helpdesk.doctype.hd_docs_import.hd_docs_import.is_job_enqueued"
+    "helpdesk.helpdesk.doctype.hd_article_import.hd_article_import.is_job_enqueued"
 )
 INDEX_JOB = "helpdesk.search.update_article_indexes"
 
@@ -26,7 +26,7 @@ class TestBusyBench(DocsImportTestCase):
     def test_an_import_whose_job_is_gone_can_be_deleted(self):
         self.source.start_crawl()
         frappe.db.set_value(
-            "HD Docs Import",
+            "HD Article Import",
             self.source.name,
             "modified",
             add_to_date(None, minutes=-2),
@@ -34,7 +34,7 @@ class TestBusyBench(DocsImportTestCase):
         )
         with patch(IS_JOB_ENQUEUED, return_value=False):
             self.source.reload().delete()
-        self.assertFalse(frappe.db.exists("HD Docs Import", self.source.name))
+        self.assertFalse(frappe.db.exists("HD Article Import", self.source.name))
 
     def test_a_row_changed_meanwhile_does_not_fail_the_sync(self):
         save_page = SourceCrawl.save_page
@@ -59,7 +59,7 @@ class TestBusyBench(DocsImportTestCase):
 
         def move_then_read(crawl):
             frappe.db.set_value(
-                "HD Docs Import", self.source.name, "category", moved_to
+                "HD Article Import", self.source.name, "category", moved_to
             )
             return read_site(crawl)
 

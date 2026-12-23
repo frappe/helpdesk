@@ -11,24 +11,24 @@
     <div class="flex shrink-0 items-center gap-1">
       <Button
         v-if="action"
+        :icon-left="action.icon"
         :label="action.label"
         :loading="isSyncing"
         @click="action.onClick"
       />
       <Button
-        v-if="!hasDetails"
-        variant="ghost"
-        icon="lucide-x"
-        :aria-label="__('Dismiss')"
-        @click="emit('dismiss')"
-      />
-      <Button
-        v-else
+        v-if="hasDetails"
         variant="ghost"
         :icon="isOpen ? 'lucide-chevron-up' : 'lucide-chevron-down'"
         :aria-label="isOpen ? __('Hide details') : __('Show details')"
         :aria-expanded="isOpen"
         @click="isOpen = !isOpen"
+      />
+      <Button
+        variant="ghost"
+        icon="lucide-x"
+        :aria-label="__('Close')"
+        @click="emit('dismiss')"
       />
     </div>
     <RaiseLimitDialog
@@ -51,10 +51,10 @@
       <Button
         v-if="isPaused(current)"
         theme="red"
+        icon-left="lucide-trash-2"
         :label="__('Cancel import')"
         @click="confirmCancel"
       />
-      <Button v-else :label="__('Dismiss')" @click="emit('dismiss')" />
     </div>
   </template>
 </template>
@@ -130,13 +130,22 @@ const canContinue = computed(() => {
 const action = computed(() => {
   if (props.current.stopped_reason === "page_limit")
     return {
+      icon: "lucide-file-plus",
       label: __("Read more pages"),
       onClick: () => (isRaisingLimit.value = true),
     };
   if (canContinue.value)
-    return { label: __("Resume"), onClick: () => sync(true) };
+    return {
+      icon: "lucide-play",
+      label: __("Resume"),
+      onClick: () => sync(true),
+    };
   if (isFailed.value || props.current.error)
-    return { label: __("Retry"), onClick: () => sync(false) };
+    return {
+      icon: "lucide-refresh-cw",
+      label: __("Retry"),
+      onClick: () => sync(false),
+    };
   return null;
 });
 

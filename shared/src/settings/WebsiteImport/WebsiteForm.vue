@@ -18,7 +18,9 @@
         <div class="divide-y divide-outline-gray-1 [&>*]:py-3.5">
           <SettingsRow
             :title="__('Website')"
-            :description="__('Usually the home page of your docs.')"
+            :description="
+              __('Link of content source which you want to import.')
+            "
           >
             <div class="w-72">
               <TextInput
@@ -35,8 +37,8 @@
             :title="__('Category')"
             :description="
               source
-                ? __('Drafts land here. You can move them later.')
-                : __('Where the drafts go. A new name makes a new category.')
+                ? __('Parsed content is stored in the above selected category.')
+                : __('Destination for the draft articles created after import.')
             "
           >
             <div class="w-72">
@@ -45,26 +47,13 @@
                 v-model="form.category"
                 :placeholder="defaultCategory"
               />
-              <Combobox
-                v-else
-                v-model="form.category"
-                class="w-full"
-                :options="categoryOptions"
-                :placeholder="__('Pick a category')"
-              >
-                <template #item-prefix="{ item }">
-                  <CategoryIcon
-                    :icon="item.categoryIcon"
-                    class="size-4 text-ink-gray-6"
-                  />
-                </template>
-              </Combobox>
+              <TextInput v-else :model-value="source.category_name" disabled />
             </div>
           </SettingsRow>
           <SettingsRow
             :title="__('Sync automatically')"
             :description="
-              __('New pages become drafts. Unedited drafts are updated.')
+              __('Automatically sync your articles on a weekly or daily basis.')
             "
           >
             <div class="w-72">
@@ -83,7 +72,7 @@
             :title="__('Include paths')"
             :description="
               __(
-                'One per line. Only pages whose address contains the text are read. * matches anything. Leave empty to read every page.'
+                'To import only part of the site, type what those page links have in common, like /guide/. One per line. Leave empty to import everything.'
               )
             "
           >
@@ -100,7 +89,7 @@
             :title="__('Skip paths')"
             :description="
               __(
-                'One per line. A page is skipped if its address contains the text. * matches anything.'
+                'To leave pages out, type what their links have in common, like /blog/. One per line.'
               )
             "
           >
@@ -143,7 +132,6 @@
 </template>
 
 <script setup lang="ts">
-import CategoryIcon from "../../CategoryIcon.vue";
 import FieldError from "./FieldError.vue";
 import SettingsBackButton from "../SettingsBackButton.vue";
 import { __ } from "../../translation";
@@ -151,8 +139,6 @@ import { getErrorMessage, setValues } from "../../utils";
 import {
   Button,
   call,
-  Combobox,
-  createListResource,
   Dialog,
   ErrorMessage,
   FormControl,
@@ -216,26 +202,8 @@ const title = computed(() => {
   return props.source.category_name || displayUrl(props.source.url);
 });
 
-const categories = createListResource({
-  doctype: "HD Article Category",
-  fields: ["name", "category_name", "icon"],
-  orderBy: "category_name asc",
-  pageLength: 999,
-  auto: true,
-});
-const categoryOptions = computed(() =>
-  (categories.data || []).map((row) => ({
-    label: row.category_name,
-    value: row.name,
-    categoryIcon: row.icon,
-  }))
-);
-
 const urlError = computed(() => urlErrorOf(form.url));
-const canSave = computed(() => {
-  if (!isDirty.value || urlError.value) return false;
-  return !props.source || Boolean(form.category);
-});
+const canSave = computed(() => isDirty.value && !urlError.value);
 
 function leave() {
   if (isDirty.value) isLeaving.value = true;
@@ -260,10 +228,10 @@ async function submit(action: () => Promise<void>) {
 }
 
 async function update() {
-  // the website is fixed once the import exists
-  const { url, ...settings } = form;
+  // the website and its category are fixed once the import exists
+  const { url, category, ...settings } = form;
   await setValues(SOURCE, props.source!.name, settings);
-  toast.success(__("Settings saved"));
+  toast.success(__("Import updated"));
   emit("saved");
 }
 

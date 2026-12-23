@@ -13,7 +13,9 @@ from helpdesk.docs_import.urls import display_url
 from helpdesk.helpdesk.doctype.hd_article_category.hd_article_category import (
     batched_article_index,
 )
-from helpdesk.helpdesk.doctype.hd_imported_page.hd_imported_page import HDImportedPage
+from helpdesk.helpdesk.doctype.hd_article_import_page.hd_article_import_page import (
+    HDArticleImportPage,
+)
 
 # A sync stopped for one of these reads on from where it stopped, and drafts its pages once the rest is read.
 PAUSED_BY = ("cancelled", "time_limit", "rate_limited")
@@ -52,14 +54,14 @@ class SourceCrawl:
 
     @property
     def pages_read_so_far(self) -> int:
-        return frappe.db.count("HD Imported Page", self.read_by_this_sync)
+        return frappe.db.count("HD Article Import Page", self.read_by_this_sync)
 
     def retry_page(self, url: str) -> str | None:
         crawled = WebCrawler(self.source.url).read_now(url)
         # only now, so nothing is locked during the wait for the site
         self.source.lock_row()
         self.source.validate_can_start(resume=False)
-        page = HDImportedPage.for_crawled(self.source.name, crawled)
+        page = HDArticleImportPage.for_crawled(self.source.name, crawled)
         was_failed = page.status == "Failed"
         page.record(crawled)
         if crawled.ok and not page.imported_on and not self.source.is_paused:
@@ -105,7 +107,9 @@ class SourceCrawl:
 
     def known_pages(self) -> dict[str, list[str]]:
         pages = frappe.get_all(
-            "HD Imported Page", filters=self.read_by_this_sync, fields=["url", "links"]
+            "HD Article Import Page",
+            filters=self.read_by_this_sync,
+            fields=["url", "links"],
         )
         return {normalize_url(page.url): (page.links or "").split() for page in pages}
 
@@ -120,7 +124,7 @@ class SourceCrawl:
 
     def pages_to_revisit(self) -> list[str]:
         return frappe.get_all(
-            "HD Imported Page",
+            "HD Article Import Page",
             filters={
                 "source": self.source.name,
                 "content_hash": ("is", "set"),
@@ -140,7 +144,7 @@ class SourceCrawl:
             self.save_page(crawled, pages_found)
 
     def save_page(self, crawled: CrawledPage, pages_found: int):
-        HDImportedPage.for_crawled(self.source.name, crawled).record(crawled)
+        HDArticleImportPage.for_crawled(self.source.name, crawled).record(crawled)
         values = {"pages_crawled": self.source.pages_crawled + 1}
         if not crawled.ok:
             values["pages_failed"] = self.source.pages_failed + 1
@@ -154,7 +158,7 @@ class SourceCrawl:
 
     def save_redirected_page(self, crawled: CrawledPage):
         """The page it leads to is already saved, so only a move or a failure is news."""
-        page = HDImportedPage.for_crawled(self.source.name, crawled)
+        page = HDArticleImportPage.for_crawled(self.source.name, crawled)
         if page.flags.has_moved or not crawled.ok:
             page.record(crawled)
 
@@ -195,12 +199,12 @@ class SourceCrawl:
         drafts_created = self.source.drafts_created
         self.show_drafting(drafts_created)
         for name in self.new_pages():
-            if self.draft_page(frappe.get_doc("HD Imported Page", name)):
+            if self.draft_page(frappe.get_doc("HD Article Import Page", name)):
                 drafts_created += 1
             self.show_drafting(drafts_created)
         return drafts_created
 
-    def draft_page(self, page: HDImportedPage) -> bool:
+    def draft_page(self, page: HDArticleImportPage) -> bool:
         """Whether the page became a draft. One that can't fails alone, and the next sync tries it again."""
         frappe.db.savepoint("draft_page")
         try:
@@ -227,7 +231,7 @@ class SourceCrawl:
     def new_pages(self) -> list[str]:
         """Readable pages never drafted, also when an earlier crawl died before it could. One whose article was deleted keeps its import date, so it is not drafted again."""
         return frappe.get_all(
-            "HD Imported Page",
+            "HD Article Import Page",
             filters={
                 "source": self.source.name,
                 "imported_on": ("is", "not set"),

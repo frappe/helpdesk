@@ -201,7 +201,7 @@
             "componentName": "TextBlock",
             "componentProps": {
              "tag": "span",
-             "text": "{{ t('Docs import') }}"
+             "text": "{{ t('Article import') }}"
             },
             "componentSlots": {}
            }
@@ -1678,7 +1678,7 @@
         ]
        },
        {
-        "blockName": "Docs import",
+        "blockName": "Article import",
         "children": [
          {
           "classes": [

@@ -27,7 +27,7 @@
    "fieldtype": "Link",
    "in_standard_filter": 1,
    "label": "Website",
-   "options": "HD Docs Import",
+   "options": "HD Article Import",
    "read_only": 1,
    "reqd": 1,
    "search_index": 1
@@ -136,7 +136,7 @@
  "modified": "2026-12-23 05:00:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
- "name": "HD Imported Page",
+ "name": "HD Article Import Page",
  "owner": "Administrator",
  "permissions": [
   {

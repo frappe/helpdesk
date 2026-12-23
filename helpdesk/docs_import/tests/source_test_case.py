@@ -5,8 +5,10 @@ from frappe.tests import IntegrationTestCase
 
 from helpdesk.api import docs_import as api
 from helpdesk.docs_import.tests.fake_site import FakeSite
-from helpdesk.helpdesk.doctype.hd_docs_import.hd_docs_import import run_crawl
-from helpdesk.helpdesk.doctype.hd_imported_page.hd_imported_page import HDImportedPage
+from helpdesk.helpdesk.doctype.hd_article_import.hd_article_import import run_crawl
+from helpdesk.helpdesk.doctype.hd_article_import_page.hd_article_import_page import (
+    HDArticleImportPage,
+)
 from helpdesk.test_utils import make_article_category, make_docs_import
 
 HOME = "https://docs.example.com"
@@ -32,12 +34,14 @@ class DocsImportTestCase(IntegrationTestCase):
         run_crawl(self.source.name, resume)
         self.source.reload()
         pages = frappe.get_all(
-            "HD Imported Page", filters={"source": self.source.name}, pluck="name"
+            "HD Article Import Page", filters={"source": self.source.name}, pluck="name"
         )
         return {
             # the home page answers at HOME with a slash
             page.url.rstrip("/"): page
-            for page in (frappe.get_doc("HD Imported Page", name) for name in pages)
+            for page in (
+                frappe.get_doc("HD Article Import Page", name) for name in pages
+            )
         }
 
     def import_guide(self) -> str:
@@ -52,4 +56,4 @@ class DocsImportTestCase(IntegrationTestCase):
         )
 
     def page(self, url: str):
-        return HDImportedPage.at(self.source.name, url)
+        return HDArticleImportPage.at(self.source.name, url)

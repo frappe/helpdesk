@@ -15,8 +15,8 @@ from helpdesk.api.knowledge_base import (
 from helpdesk.docs_import.source_crawl import SourceCrawl
 from helpdesk.docs_import.tests.source_test_case import GUIDE, HOME, DocsImportTestCase
 from helpdesk.helpdesk.doctype.hd_article.hd_article import HDArticle
-from helpdesk.helpdesk.doctype.hd_docs_import.hd_docs_import import (
-    HDDocsImport,
+from helpdesk.helpdesk.doctype.hd_article_import.hd_article_import import (
+    HDArticleImport,
     run_crawl,
 )
 from helpdesk.patches import set_default_crawl_limits
@@ -145,6 +145,18 @@ class TestDocsImportSync(DocsImportTestCase):
         self.assertTrue(self.needs_review(GUIDE))
         self.assertEqual(article.reload().content, "<p>Our own words.</p>")
 
+    def test_updating_a_flagged_article_takes_the_website_text(self):
+        article = frappe.get_doc("HD Article", self.import_guide())
+        article.content = "<p>Our own words.</p>"
+        article.save()
+        self.site.page(GUIDE, "<p>Install it with one command.</p>", "Guide")
+        self.crawl()
+
+        api.update_article(self.page(GUIDE).name)
+
+        self.assertFalse(self.needs_review(GUIDE))
+        self.assertIn("one command", article.reload().content)
+
     def test_a_changed_page_whose_article_row_is_gone_still_syncs(self):
         frappe.db.delete("HD Article", self.import_guide())
         self.site.page(GUIDE, "<p>Install it with one command.</p>", "Guide")
@@ -204,7 +216,7 @@ class TestDocsImportSync(DocsImportTestCase):
     def test_a_website_goes_with_its_category_deleted_with_its_articles(self):
         self.import_guide()
         delete_category(self.category, with_articles=True)
-        self.assertFalse(frappe.db.exists("HD Docs Import", self.source.name))
+        self.assertFalse(frappe.db.exists("HD Article Import", self.source.name))
 
     def test_patch_fills_only_the_empty_crawl_limits(self):
         frappe.db.delete(
@@ -248,11 +260,13 @@ class TestDocsImportSync(DocsImportTestCase):
     def test_cancel_leaves_the_source_row_alone(self):
         # The crawl updates the row between batches; a stop written there makes that update fail.
         self.source.update_status("Syncing")
-        modified = frappe.db.get_value("HD Docs Import", self.source.name, "modified")
+        modified = frappe.db.get_value(
+            "HD Article Import", self.source.name, "modified"
+        )
         self.source.cancel_crawl()
         self.assertTrue(self.source.is_cancel_requested)
         self.assertEqual(
-            frappe.db.get_value("HD Docs Import", self.source.name, "modified"),
+            frappe.db.get_value("HD Article Import", self.source.name, "modified"),
             modified,
         )
 
@@ -347,7 +361,7 @@ class TestDocsImportSync(DocsImportTestCase):
 
     def test_an_import_can_name_a_new_category(self):
         name = api.create_source(GUIDE, category_name="Example")
-        category = frappe.db.get_value("HD Docs Import", name, "category")
+        category = frappe.db.get_value("HD Article Import", name, "category")
         self.assertEqual(
             frappe.db.get_value("HD Article Category", category, "category_name"),
             "Example",
@@ -363,7 +377,7 @@ class TestDocsImportSync(DocsImportTestCase):
         )
         self.assertEqual(
             frappe.db.get_value(
-                "HD Docs Import",
+                "HD Article Import",
                 name,
                 ["auto_sync", "include_paths", "exclude_paths"],
             ),
@@ -374,7 +388,7 @@ class TestDocsImportSync(DocsImportTestCase):
         name = api.create_source(GUIDE, "Example")
         other = api.create_source("https://two-imports.example.org", "Example")
         categories = [
-            frappe.db.get_value("HD Docs Import", source, "category")
+            frappe.db.get_value("HD Article Import", source, "category")
             for source in (name, other)
         ]
         self.assertEqual(categories[0], categories[1])
@@ -437,8 +451,8 @@ class TestDocsImportSync(DocsImportTestCase):
         delete_category(self.category, with_articles=True)
         self.assertIsNone(api.find_source(HOME))
         name = api.create_source(HOME, category_name="Imported again")
-        self.assertFalse(frappe.db.exists("HD Docs Import", self.source.name))
-        self.source = frappe.get_doc("HD Docs Import", name)
+        self.assertFalse(frappe.db.exists("HD Article Import", self.source.name))
+        self.source = frappe.get_doc("HD Article Import", name)
         self.assertTrue(self.import_guide())
 
     def test_a_website_being_read_is_not_imported_again(self):
@@ -451,17 +465,17 @@ class TestDocsImportSync(DocsImportTestCase):
         self.assertEqual(self.source.status, "Queued")
         self.assertEqual(self.enqueue.call_args.kwargs["source"], self.source.name)
         with patch(
-            "helpdesk.helpdesk.doctype.hd_docs_import.hd_docs_import.is_job_enqueued",
+            "helpdesk.helpdesk.doctype.hd_article_import.hd_article_import.is_job_enqueued",
             return_value=True,
         ):
             self.assertRaises(frappe.ValidationError, self.source.start_crawl)
 
     def test_overlapping_starts_queue_one_crawl(self):
-        second = frappe.get_doc("HD Docs Import", self.source.name)
+        second = frappe.get_doc("HD Article Import", self.source.name)
         self.source.start_crawl()
         # the first one's job is not there yet, as its request only just committed
         with patch(
-            "helpdesk.helpdesk.doctype.hd_docs_import.hd_docs_import.is_job_enqueued",
+            "helpdesk.helpdesk.doctype.hd_article_import.hd_article_import.is_job_enqueued",
             return_value=False,
         ):
             self.assertRaises(frappe.ValidationError, second.start_crawl)
@@ -470,14 +484,14 @@ class TestDocsImportSync(DocsImportTestCase):
     def test_a_crawl_whose_job_is_gone_is_marked_failed(self):
         self.source.start_crawl()
         frappe.db.set_value(
-            "HD Docs Import",
+            "HD Article Import",
             self.source.name,
             "modified",
             add_to_date(None, minutes=-2),
             update_modified=False,
         )
         with patch(
-            "helpdesk.helpdesk.doctype.hd_docs_import.hd_docs_import.is_job_enqueued",
+            "helpdesk.helpdesk.doctype.hd_article_import.hd_article_import.is_job_enqueued",
             return_value=False,
         ):
             self.assertEqual(api.get_source(self.source.name)["status"], "Failed")
@@ -502,7 +516,7 @@ class TestDocsImportSync(DocsImportTestCase):
     def test_a_sync_stopped_before_it_read_a_page_is_neither_failed_nor_synced(self):
         self.site.add(f"{HOME}/", status=403)
         with patch.object(
-            HDDocsImport,
+            HDArticleImport,
             "is_cancel_requested",
             PropertyMock(side_effect=[False, False, True]),
         ):
@@ -544,7 +558,7 @@ class TestDocsImportSync(DocsImportTestCase):
         article = self.import_guide()
         self.source.delete()
         self.assertFalse(
-            frappe.db.exists("HD Imported Page", {"source": self.source.name})
+            frappe.db.exists("HD Article Import Page", {"source": self.source.name})
         )
         self.assertTrue(frappe.db.exists("HD Article", article))
 

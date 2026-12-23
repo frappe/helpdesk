@@ -4,7 +4,7 @@ import { dayjsLocal } from "../../timezone";
 import { __ } from "../../translation";
 import { countLabel } from "../../utils";
 
-export const SOURCE = "HD Docs Import";
+export const SOURCE = "HD Article Import";
 export const RUNNING = ["Queued", "Syncing"];
 
 export type Source = {
@@ -48,10 +48,10 @@ export type Page = {
   needs_review: boolean;
 };
 
-/** The status the list shows: a read page whose article is behind the website is "Changed". */
+/** The status the list shows: a read page whose article is behind the website is "Out of sync". */
 export function shownStatus(page: Page) {
   if (["Failed", "Removed"].includes(page.status)) return page.status;
-  return page.needs_review ? "Changed" : "Read";
+  return page.needs_review ? "Out of sync" : "Read";
 }
 
 /** Reads a failed page again. Resolves to the reason code if it still can't be read. */
@@ -207,4 +207,9 @@ export function useSourceProgress(
     socket.off("connect", subscribe);
     socket.off("helpdesk:docs-import", onProgress);
   });
+}
+
+/** For a `beforeinput` listener on a field that takes a whole number. */
+export function keepDigitsOnly(event: InputEvent) {
+  if (/\D/.test(event.data ?? "")) event.preventDefault();
 }

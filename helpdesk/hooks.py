@@ -55,7 +55,7 @@ scheduler_events = {
         "helpdesk.helpdesk.doctype.hd_ticket.hd_ticket.close_tickets_after_n_days"
     ],
     "hourly": [
-        "helpdesk.helpdesk.doctype.hd_docs_import.hd_docs_import.sync_due_source"
+        "helpdesk.helpdesk.doctype.hd_article_import.hd_article_import.sync_due_source"
     ],
     "hourly_long": [
         "helpdesk.helpdesk.doctype.hd_ticket.hd_ticket.update_sla_status_in_ticket"
@@ -153,7 +153,7 @@ doc_events = {
         "on_update": "helpdesk.api.knowledge_base_sitemap.clear_public_articles",
         "on_trash": [
             "helpdesk.api.knowledge_base_sitemap.clear_public_articles",
-            "helpdesk.helpdesk.doctype.hd_imported_page.hd_imported_page.forget_deleted_article",
+            "helpdesk.helpdesk.doctype.hd_article_import_page.hd_article_import_page.forget_deleted_article",
         ],
     },
     "HD Settings": {

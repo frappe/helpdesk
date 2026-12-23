@@ -2,7 +2,7 @@
   <div class="flex h-full w-full flex-col">
     <SettingsHeader class="pb-6">
       <SettingsBackButton
-        :label="__('Docs import settings')"
+        :label="__('Article import settings')"
         @click="emit('back')"
       />
     </SettingsHeader>
@@ -14,7 +14,7 @@
           :title="limit.label"
           :description="limit.description"
         >
-          <div class="w-24">
+          <div class="w-24" @beforeinput="keepDigitsOnly">
             <TextInput
               type="number"
               :model-value="settings.doc?.[limit.fieldname]"
@@ -40,6 +40,7 @@ import {
   TextInput,
   toast,
 } from "frappe-ui";
+import { keepDigitsOnly } from "./websiteImport";
 import { until } from "@vueuse/core";
 import { computed } from "vue";
 
@@ -51,12 +52,14 @@ const limits = computed(() => [
   {
     fieldname: "crawl_max_pages",
     label: __("Page limit"),
-    description: __("The most pages an import reads from a website."),
+    description: __(
+      "Maximum number of pages a single crawl can read while an import."
+    ),
   },
   {
     fieldname: "crawl_max_minutes",
-    label: __("Minutes per sync"),
-    description: __("The longest a sync can run."),
+    label: __("Max crawl time"),
+    description: __("Time limit upto which a crawl can run."),
   },
   {
     fieldname: "crawl_max_depth",
@@ -68,14 +71,14 @@ const limits = computed(() => [
   {
     fieldname: "crawl_concurrency",
     label: __("Pages read at once"),
-    description: __("More than 5 can trip a site's bot protection."),
+    description: __(
+      "Number of web pages a crawl reads at one time. Setting more than 5 can trip a site's bot protection."
+    ),
   },
   {
     fieldname: "crawl_max_page_size",
-    label: __("Largest page (MB)"),
-    description: __(
-      "The largest a page can be. Bigger pages are not imported."
-    ),
+    label: __("Max page size (MB)"),
+    description: __("Pages beyond this size are not imported."),
   },
 ]);
 

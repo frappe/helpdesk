@@ -1,6 +1,6 @@
 <template>
   <Dialog v-model:open="open" :title="__('Read more pages')" :actions="actions">
-    <div @keydown.enter="raise">
+    <div @keydown.enter="raise" @beforeinput="keepDigitsOnly">
       <FormControl
         v-model="limit"
         autofocus
@@ -23,6 +23,7 @@ import {
   FormControl,
 } from "frappe-ui";
 import { computed, ref, watch } from "vue";
+import { keepDigitsOnly } from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
 import { raisePageLimit } from "./websiteImportState";
 
 const props = defineProps<{
@@ -62,7 +63,7 @@ const description = computed(() => {
     ? __("The site has about {0} pages.", [props.pagesFound])
     : "";
   const raises = __(
-    "This raises the Page limit in the Docs import settings from {0}, for every import.",
+    "This raises the Page limit in the Article import settings from {0}, for every import.",
     [maxPages.value]
   );
   return `${found} ${raises}`.trim();
@@ -80,7 +81,7 @@ const isStarting = ref(false);
 const serverError = ref("");
 const actions = computed(() => [
   {
-    label: __("Continue import"),
+    label: __("Continue"),
     variant: "solid",
     loading: isStarting.value,
     disabled: !isValid.value,

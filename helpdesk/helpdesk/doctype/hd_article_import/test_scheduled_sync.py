@@ -5,12 +5,14 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, now_datetime
 
 from helpdesk.docs_import.tests.fake_site import FakeSite
-from helpdesk.helpdesk.doctype.hd_docs_import.hd_docs_import import sync_due_source
+from helpdesk.helpdesk.doctype.hd_article_import.hd_article_import import (
+    sync_due_source,
+)
 from helpdesk.test_utils import make_article_category, make_docs_import
 
-SOURCE = "HD Docs Import"
+SOURCE = "HD Article Import"
 IS_JOB_ENQUEUED = (
-    "helpdesk.helpdesk.doctype.hd_docs_import.hd_docs_import.is_job_enqueued"
+    "helpdesk.helpdesk.doctype.hd_article_import.hd_article_import.is_job_enqueued"
 )
 
 

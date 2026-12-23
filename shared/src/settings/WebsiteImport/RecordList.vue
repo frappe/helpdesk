@@ -11,15 +11,16 @@
     <ListRow
       v-for="item in items"
       :key="item.name"
-      class="min-h-12.5 cursor-pointer rounded-4 hover:bg-surface-sidebar"
+      class="min-h-12.5 rounded-4"
+      :class="{ 'cursor-pointer hover:bg-surface-sidebar': openable }"
     >
       <ListCell
         v-for="(column, index) in columns"
         :key="column.key"
         class="self-stretch"
-        :tabindex="index ? undefined : 0"
-        @click="emit('open', item)"
-        @keydown.enter="emit('open', item)"
+        :tabindex="index || !openable ? undefined : 0"
+        @click="open(item)"
+        @keydown.enter="open(item)"
       >
         <slot :name="column.key" :item="item" />
       </ListCell>
@@ -52,12 +53,20 @@ import {
 } from "frappe-ui/list";
 import { computed } from "vue";
 
-const props = defineProps<{
-  columns: { key: string; label: string; width: string }[];
-  items: T[];
-  options: (item: T) => object[];
-}>();
+const props = withDefaults(
+  defineProps<{
+    columns: { key: string; label: string; width: string }[];
+    items: T[];
+    options: (item: T) => object[];
+    openable?: boolean;
+  }>(),
+  { openable: true }
+);
 const emit = defineEmits<{ open: [item: T]; menuOpen: [] }>();
+
+function open(item: T) {
+  if (props.openable) emit("open", item);
+}
 
 const tracks = computed(() => [
   ...props.columns.map((column) => column.width),

@@ -5,7 +5,9 @@ import frappe
 from helpdesk.docs_import.source_crawl import SourceCrawl
 from helpdesk.docs_import.tests.source_test_case import GUIDE, HOME, DocsImportTestCase
 from helpdesk.docs_import.tests.test_discovery import XML, urlset
-from helpdesk.helpdesk.doctype.hd_docs_import.hd_docs_import import HDDocsImport
+from helpdesk.helpdesk.doctype.hd_article_import.hd_article_import import (
+    HDArticleImport,
+)
 
 SITEMAP = f"{HOME}/sitemap.xml"
 LISTED = f"{HOME}/listed"
@@ -50,9 +52,9 @@ class TestPausedSync(DocsImportTestCase):
 
     def test_cancelling_a_first_import_removes_it(self):
         self.source.discard_unfinished_sync()
-        self.assertFalse(frappe.db.exists("HD Docs Import", self.source.name))
+        self.assertFalse(frappe.db.exists("HD Article Import", self.source.name))
         self.assertFalse(
-            frappe.db.exists("HD Imported Page", {"source": self.source.name})
+            frappe.db.exists("HD Article Import Page", {"source": self.source.name})
         )
 
     def test_cancelling_a_later_sync_keeps_the_drafts_made_before(self):
@@ -75,7 +77,7 @@ class TestPausedSync(DocsImportTestCase):
         is_cancelled = PropertyMock(side_effect=[False] * (pages + 1) + [True])
         with (
             self.site.settings(concurrent_requests=1),
-            patch.object(HDDocsImport, "is_cancel_requested", is_cancelled),
+            patch.object(HDArticleImport, "is_cancel_requested", is_cancelled),
         ):
             self.crawl()
 
@@ -85,6 +87,6 @@ class TestPausedSync(DocsImportTestCase):
 
     def drafts(self) -> int:
         return frappe.db.count(
-            "HD Imported Page",
+            "HD Article Import Page",
             {"source": self.source.name, "article": ("is", "set")},
         )

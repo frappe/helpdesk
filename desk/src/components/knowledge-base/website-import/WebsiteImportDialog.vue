@@ -1,5 +1,9 @@
 <template>
-  <Dialog v-model:open="open" :title="title">
+  <Dialog
+    v-model:open="open"
+    :title="title"
+    :size="step === 'sections' ? 'xl' : 'lg'"
+  >
     <p v-if="existing" class="text-p-base text-ink-gray-7">
       {{
         __(
@@ -25,14 +29,14 @@
         type="url"
         :label="__('Website')"
         placeholder="https://docs.example.com"
-        :description="__('Usually the home page of your docs.')"
+        :description="__('Link of content source which you want to import.')"
       />
       <FormControl
         v-model="categoryName"
         :label="__('Category')"
         :placeholder="defaultName"
         :description="
-          __('Where the drafts go. A new name makes a new category.')
+          __('Content will be imported in the selected category above.')
         "
       />
       <Switch v-model="isSorted">

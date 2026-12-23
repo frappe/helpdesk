@@ -2,7 +2,7 @@
   <div :class="BELOW_FILTERS" class="grid grid-rows-[1fr]">
     <div class="min-h-0 overflow-hidden">
       <section
-        :aria-label="__('Docs import')"
+        :aria-label="__('Article import')"
         class="mx-3 mb-4 rounded-5 border border-outline-gray-2 text-base sm:mx-5"
       >
         <ImportResult
@@ -56,7 +56,7 @@
               <span class="tabular-nums text-ink-gray-6">{{ countText }}</span>
               <Button
                 v-if="phase < PHASE.draft"
-                theme="red"
+                icon-left="lucide-pause"
                 :label="__('Pause')"
                 :loading="isStopping"
                 @click="stop"
