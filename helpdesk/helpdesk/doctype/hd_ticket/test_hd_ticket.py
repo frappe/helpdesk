@@ -3894,3 +3894,32 @@ class TestTicketAccess(IntegrationTestCase):
         frappe.db.set_single_value("HD Settings", "allow_anyone_to_create_tickets", 0)
         execute()
         self.assertFalse(self.guest_permission_rows())
+
+    def test_agent_lists_the_tickets_of_a_customer_they_manage(self):
+        def customer_agent(prefix: str) -> tuple[str, str]:
+            email = unique_email(prefix)
+            agent_user = create_agent(email).name
+            contact = create_contact(prefix, email, user=False)["contact"]
+            frappe.db.set_value("Contact", contact, "user", agent_user)
+            return agent_user, contact
+
+        manager, manager_contact = customer_agent("managing-agent")
+        member, member_contact = customer_agent("member-agent")
+        customer = create_customer(
+            "Managed By An Agent",
+            contacts=[
+                {"contact_name": manager_contact, "is_manager": 1},
+                {"contact_name": member_contact, "is_manager": 0},
+            ],
+        )
+        make_team("Team Of Neither Agent")
+        ticket = make_ticket(agent_group="Team Of Neither Agent", raised_by=non_agent)
+        ticket.db_set("customer", customer.name)
+        frappe.db.set_single_value("HD Settings", "restrict_tickets_by_agent_group", 1)
+
+        # the list and the document check agree for both
+        for agent_user, allowed in ((manager, True), (member, False)):
+            frappe.set_user(agent_user)
+            self.assertEqual(has_permission(ticket.reload()), allowed)
+            listed = ticket.name in frappe.get_list("HD Ticket", pluck="name")
+            self.assertEqual(listed, allowed)
