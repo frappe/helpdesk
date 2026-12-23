@@ -5,12 +5,13 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from helpdesk.api.contact import create_contact as create_contact_api
-from helpdesk.api.contact import delete_contact
+from helpdesk.api.contact import delete_contact, get_contact_info
 from helpdesk.test_utils import (
     create_contact,
     create_customer,
     make_invitation,
     make_ticket,
+    unique_email,
 )
 
 
@@ -78,6 +79,22 @@ class TestDeleteContact(IntegrationTestCase):
         ticket = make_ticket(customer=customer.name, contact=contact["contact"])
         invitation = make_invitation(email, customer.name, contact["contact"])
         return contact, customer, ticket, invitation
+
+
+class TestContactInvitation(IntegrationTestCase):
+    def test_a_cancelled_invitation_is_not_reported(self) -> None:
+        email = unique_email("cancelled-invite")
+        contact = create_contact("CancelledInvite", email, user=False)["contact"]
+        customer = create_customer("Test Cancelled Invite Customer", [])
+        expired = make_invitation(email, customer.name, contact)
+        expired.db_set("status", "Expired")
+        latest = make_invitation(email, customer.name, contact)
+        latest.db_set("creation", frappe.utils.add_days(expired.creation, 1))
+        self.assertEqual(get_contact_info(contact)["invitation"].name, latest.name)
+
+        latest.db_set("status", "Cancelled")
+
+        self.assertNotIn("invitation", get_contact_info(contact))
 
 
 class TestCreateContact(IntegrationTestCase):
