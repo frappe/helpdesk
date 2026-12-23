@@ -7,14 +7,19 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Helpdesk VERSION\n"
 "Report-Msgid-Bugs-To: hello@frappe.io\n"
-"POT-Creation-Date: 2026-12-14 02:02+0000\n"
-"PO-Revision-Date: 2026-12-14 02:02+0000\n"
+"POT-Creation-Date: 2026-12-20 15:44+0000\n"
+"PO-Revision-Date: 2026-12-20 15:44+0000\n"
 "Last-Translator: hello@frappe.io\n"
 "Language-Team: hello@frappe.io\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
+
+#: desk/src/components/ticket/TicketMergeModal.vue:213
+#, python-brace-format
+msgid "#{0} will be closed, and the customer will get an email saying so. You can't undo this."
+msgstr ""
 
 #: helpdesk/api/dashboard.py:213
 msgid "% SLA Fulfilled"
@@ -558,10 +563,6 @@ msgstr ""
 
 #: desk/src/components/notifications/NotificationFilters.vue:30
 msgid "All categories"
-msgstr ""
-
-#: desk/src/components/ticket/TicketMergeModal.vue:7
-msgid "All comments and emails from both tickets will be merged into the selected ticket"
 msgstr ""
 
 #: desk/src/pages/home/components/PendingTickets.vue:257
@@ -1420,7 +1421,7 @@ msgstr ""
 msgid "Category deleted successfully."
 msgstr ""
 
-#: desk/src/components/ticket/TicketMergeModal.vue:194
+#: desk/src/components/ticket/TicketMergeModal.vue:229
 msgid "Category is required"
 msgstr ""
 
@@ -1932,7 +1933,7 @@ msgstr ""
 msgid "Could not apply actions from the saved reply."
 msgstr ""
 
-#: desk/src/components/ticket/TicketMergeModal.vue:214
+#: desk/src/components/ticket/TicketMergeModal.vue:249
 msgid "Could not confirm the merge. Reloading the ticket."
 msgstr ""
 
@@ -2032,7 +2033,7 @@ msgstr ""
 msgid "Create New"
 msgstr ""
 
-#: desk/src/pages/ticket/Tickets.vue:420 desk/src/pages/ticket/Tickets.vue:424
+#: desk/src/pages/ticket/Tickets.vue:445 desk/src/pages/ticket/Tickets.vue:449
 msgid "Create View"
 msgstr ""
 
@@ -2315,7 +2316,7 @@ msgstr ""
 msgid "Default Ticket Status"
 msgstr ""
 
-#: desk/src/composables/useView.ts:204 desk/src/pages/ticket/Tickets.vue:377
+#: desk/src/composables/useView.ts:204 desk/src/pages/ticket/Tickets.vue:402
 msgid "Default Views"
 msgstr ""
 
@@ -2983,6 +2984,11 @@ msgstr ""
 #. Description of the 'Fields' (Table) field in DocType 'HD Ticket Template'
 #: helpdesk/helpdesk/doctype/hd_ticket_template/hd_ticket_template.json:31
 msgid "Everyone or Agents: who sees this field. It also needs the field's permission level to permit them, or it stays hidden regardless. Editable after creation lets customers change the field after they create the ticket. Agents can always change it. Read more about permission levels <a href=\"https://docs.frappe.io/helpdesk/customization/perm-levels-in-helpdesk\" target=\"_blank\" rel=\"noopener noreferrer\">here</a>."
+msgstr ""
+
+#: desk/src/components/ticket/TicketMergeModal.vue:201
+#, python-brace-format
+msgid "Everything in #{0} (messages, comments and files) will move into #{1}."
 msgstr ""
 
 #: desk/src/components/ticket/ExportModal.vue:11
@@ -4365,13 +4371,13 @@ msgstr ""
 #: desk/src/components/Settings/Holiday/HolidayView.vue:151
 #: desk/src/components/command-palette/ticketListCommands.ts:102
 #: desk/src/composables/useView.ts:390 desk/src/composables/useView.ts:405
-#: desk/src/pages/ticket/Tickets.vue:464
+#: desk/src/pages/ticket/Tickets.vue:489
 #: helpdesk/helpdesk/doctype/hd_form_script/hd_form_script.json:35
 #: helpdesk/helpdesk/doctype/hd_view/hd_view.json:118
 msgid "List"
 msgstr ""
 
-#: desk/src/pages/ticket/Tickets.vue:380
+#: desk/src/pages/ticket/Tickets.vue:405
 msgid "List View"
 msgstr ""
 
@@ -4554,6 +4560,11 @@ msgstr ""
 msgid "Merge Ticket"
 msgstr ""
 
+#: desk/src/components/ticket/TicketMergeModal.vue:99
+#, python-brace-format
+msgid "Merge into #{0}"
+msgstr ""
+
 #: desk/src/components/command-palette/ticketCommands.ts:188
 msgid "Merge ticket"
 msgstr ""
@@ -4630,6 +4641,10 @@ msgstr ""
 #: desk/src/pages/knowledge-base/Article.vue:666
 #: desk/src/pages/knowledge-base/KnowledgeBaseAgent.vue:192
 msgid "Move To"
+msgstr ""
+
+#: desk/src/components/ticket/TicketMergeModal.vue:61
+msgid "Move into ticket"
 msgstr ""
 
 #: desk/src/pages/dashboard/Dashboard.vue:269
@@ -5393,6 +5408,10 @@ msgstr ""
 msgid "Photo"
 msgstr ""
 
+#: desk/src/components/ticket/TicketMergeModal.vue:100
+msgid "Pick a ticket"
+msgstr ""
+
 #: helpdesk/helpdesk/doctype/hd_agent/hd_agent.py:90
 msgid "Pick a time in the future."
 msgstr ""
@@ -5619,7 +5638,7 @@ msgid "Private"
 msgstr ""
 
 #: desk/src/components/layouts/AppSidebar.vue:267
-#: desk/src/pages/ticket/Tickets.vue:400
+#: desk/src/pages/ticket/Tickets.vue:425
 msgid "Private Views"
 msgstr ""
 
@@ -5652,7 +5671,7 @@ msgid "Public"
 msgstr ""
 
 #: desk/src/components/layouts/AppSidebar.vue:260
-#: desk/src/pages/ticket/Tickets.vue:415
+#: desk/src/pages/ticket/Tickets.vue:440
 msgid "Public Views"
 msgstr ""
 
@@ -6311,7 +6330,7 @@ msgstr ""
 msgid "Saved Replies"
 msgstr ""
 
-#: desk/src/pages/ticket/Tickets.vue:394
+#: desk/src/pages/ticket/Tickets.vue:419
 msgid "Saved Views"
 msgstr ""
 
@@ -7491,7 +7510,6 @@ msgstr ""
 msgid "This Assignment Rule is linked to the Team {0}.</br> User {1} is added in the Assignment Rule but not in the linked Team. Please add the user in the {2} to ensure proper team structure."
 msgstr ""
 
-#: desk/src/components/ticket/TicketMergeModal.vue:83
 #: desk/src/components/ticket/TicketSplitModal.vue:24
 msgid "This action is irreversible."
 msgstr ""
@@ -7574,7 +7592,6 @@ msgstr ""
 #: desk/src/components/command-palette/CommandPalette.vue:27
 #: desk/src/components/command-palette/CommandPalette.vue:91
 #: desk/src/components/layouts/Sidebar.vue:407
-#: desk/src/components/ticket/TicketMergeModal.vue:61
 #: desk/src/pages/call-logs/CallLogModal.vue:102
 #: helpdesk/helpdesk/doctype/hd_email_feedback/hd_email_feedback.json:37
 #: helpdesk/helpdesk/doctype/hd_notification/hd_notification.json:49
@@ -7720,7 +7737,7 @@ msgstr ""
 msgid "Ticket form successfully updated"
 msgstr ""
 
-#: desk/src/components/ticket/TicketMergeModal.vue:198
+#: desk/src/components/ticket/TicketMergeModal.vue:233
 msgid "Ticket merged successfully."
 msgstr ""
 
@@ -7762,7 +7779,7 @@ msgstr ""
 msgid "Ticket status"
 msgstr ""
 
-#: desk/src/components/ticket/TicketMergeModal.vue:195
+#: desk/src/components/ticket/TicketMergeModal.vue:230
 msgid "Ticket to merged with is required"
 msgstr ""
 
@@ -7794,7 +7811,7 @@ msgstr ""
 #: desk/src/pages/ticket/MobileTicketAgent.vue:498
 #: desk/src/pages/ticket/TicketCustomer.vue:384
 #: desk/src/pages/ticket/TicketNew.vue:326 desk/src/pages/ticket/Tickets.vue:6
-#: desk/src/pages/ticket/Tickets.vue:483 helpdesk/api/dashboard.py:182
+#: desk/src/pages/ticket/Tickets.vue:508 helpdesk/api/dashboard.py:182
 #: helpdesk/api/dashboard.py:348 helpdesk/api/dashboard_tags.py:50
 #: helpdesk/api/dashboard_tags.py:78 helpdesk/tests/api/test_dashboard.py:98
 #: helpdesk/tests/api/test_dashboard.py:113
