@@ -14,7 +14,12 @@
           :loading="saving"
           @click="save"
         />
-        <Dropdown v-if="!isNew && !record.error" align="end" :options="actions">
+        <Dropdown
+          v-if="!isNew && !record.error"
+          align="end"
+          :options="actions"
+          @update:open="(open) => open && (isConfirmingDelete = false)"
+        >
           <Button icon="lucide-more-horizontal" :label="__('Options')" />
         </Dropdown>
       </div>
@@ -230,6 +235,7 @@ import SlaWorkDaysList from "../Sla/SlaWorkDaysList.vue";
 import WorkingHoursAgents from "./WorkingHoursAgents.vue";
 import { slaActiveScreen } from "@/stores/sla";
 import { __ } from "@/translation";
+import { ConfirmDelete } from "@/utils";
 import {
   disableSettingModalOutsideClick,
   setActiveSettingsTab,
@@ -442,6 +448,7 @@ async function update(): Promise<string> {
   return savedName.value;
 }
 
+const isConfirmingDelete = ref(false);
 const actions = [
   {
     label: __("Duplicate"),
@@ -452,12 +459,7 @@ const actions = [
         __("Duplicate the saved hours? Unsaved changes will be lost.")
       ),
   },
-  {
-    label: __("Delete"),
-    icon: "lucide-trash-2",
-    theme: "red" as const,
-    onClick: confirmDelete,
-  },
+  ...ConfirmDelete({ isConfirmingDelete, onConfirmDelete: remove }),
 ];
 
 /** Copies the saved record, so unsaved edits stay out of the copy. */
@@ -479,11 +481,17 @@ async function duplicate() {
   }
 }
 
-function confirmDelete() {
-  deleteWorkingHours(savedName.value, () => {
-    emit("saved");
-    leave();
-  });
+async function remove() {
+  try {
+    await deleteWorkingHours(savedName.value, () => {
+      emit("saved");
+      leave();
+    });
+  } catch (error) {
+    toast.error(
+      error?.messages?.[0] || __("Could not delete the working hours.")
+    );
+  }
 }
 
 function goBack() {

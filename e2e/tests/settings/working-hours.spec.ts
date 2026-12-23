@@ -42,6 +42,8 @@ for (const [label, viewport] of [
     await api.insert(HOLIDAYS, { holiday_list_name: holidayList, from_date: "2027-01-01", to_date: "2027-12-31" });
     await page.goto("/helpdesk/tickets");
     const dialog = await openSettings(page, "Working Hours");
+    // the description links the docs, as SLA policies do
+    await expect(dialog.getByRole("link", { name: "here." })).toHaveAttribute("href", "https://docs.frappe.io/helpdesk/working-hours");
 
     await dialog.getByRole("button", { name: "New", exact: true }).click();
     await dialog.getByLabel("Name").fill(name);
@@ -105,10 +107,10 @@ for (const [label, viewport] of [
     await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
     expect(await api.exists(WORKING_HOURS, { name })).toBeFalsy();
 
+    // Delete turns into Confirm Delete in the same menu; no dialog opens
     await recordMenu(page, dialog, "Delete");
-    const confirm = page.getByRole("dialog", { name: "Delete working hours" });
-    await expect(confirm).toContainText(`Delete "${renamed}"?`);
-    await confirm.getByRole("button", { name: "Delete" }).click();
+    await page.getByRole("menuitem", { name: "Confirm Delete" }).click();
+    await expect(page.getByRole("dialog", { name: "Delete working hours" })).toHaveCount(0);
     await expect.poll(() => api.exists(WORKING_HOURS, { name: renamed })).toBeFalsy();
     await expect(dialog.getByRole("button", { name: "New", exact: true })).toBeVisible();
 
@@ -246,9 +248,8 @@ for (const [label, viewport] of [
     for (const policy of policies) await expect(section.getByRole("button", { name: policy, exact: true })).toBeVisible();
 
     await recordMenu(page, dialog, "Delete");
-    const blocked = page.getByRole("dialog", { name: "Cannot delete" });
-    await expect(blocked).toContainText(`4 SLA policies use "${name}".`);
-    await blocked.getByRole("button", { name: "OK" }).click();
+    await page.getByRole("menuitem", { name: "Confirm Delete" }).click();
+    await expect(page.getByText(`4 SLA policies use "${name}".`)).toBeVisible();
     expect(await api.exists(WORKING_HOURS, { name })).toBeTruthy();
 
     // A row opens its SLA policy.
@@ -394,18 +395,15 @@ for (const [label, viewport] of [
     await dialog.getByRole("button", { name: copy2, exact: true }).click();
 
     await rowOptions(dialog, copy).click();
-    await page.getByRole("menuitem", { name: "Delete" }).click();
-    const confirm = page.getByRole("dialog", { name: "Delete working hours" });
-    await expect(confirm).toContainText(`Delete "${copy}"?`);
-    await confirm.getByRole("button", { name: "Delete" }).click();
+    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Confirm Delete" }).click();
     await expect.poll(() => api.exists(WORKING_HOURS, { name: copy })).toBeFalsy();
     await expect(rowOptions(dialog, copy)).toHaveCount(0);
 
     await rowOptions(dialog, used).click();
-    await page.getByRole("menuitem", { name: "Delete" }).click();
-    const blocked = page.getByRole("dialog", { name: "Cannot delete" });
-    await expect(blocked).toContainText(`1 SLA policy uses "${used}".`);
-    await blocked.getByRole("button", { name: "OK" }).click();
+    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Confirm Delete" }).click();
+    await expect(page.getByText(`1 SLA policy uses "${used}".`)).toBeVisible();
     expect(await api.exists(WORKING_HOURS, { name: used })).toBeTruthy();
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -456,11 +454,11 @@ function tableRow(dialog: Locator, value: string) {
 
 async function rowMenu(page: Page, row: Locator, action: string) {
   await row.getByRole("button").click();
-  await page.getByRole("menuitem", { name: action }).click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
 }
 
 /** The edit view's "..." menu, right of Save. */
 async function recordMenu(page: Page, dialog: Locator, action: string) {
   await dialog.getByRole("button", { name: "Options" }).click();
-  await page.getByRole("menuitem", { name: action }).click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
 }

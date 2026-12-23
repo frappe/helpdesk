@@ -147,6 +147,33 @@ class TestHDWorkingHours(IntegrationTestCase):
             update_agents(evening.name, add=[asha])
         self.assertEqual(linked_hours(asha), [morning.name])
 
+    def test_update_agents_with_custom_agent_permissions(self):
+        """Custom DocPerm rows replace the standard ones, so no role writes permlevel 1."""
+        morning = make_working_hours([("Monday", "08:00", "17:00")])
+        ravi = create_agent(f"{unique_name('ravi')}@example.com").name
+        for role in ["System Manager", "Agent Manager", "Agent"]:
+            frappe.get_doc(
+                {
+                    "doctype": "Custom DocPerm",
+                    "parent": "HD Agent",
+                    "parenttype": "DocType",
+                    "parentfield": "permissions",
+                    "role": role,
+                    "read": 1,
+                    "write": 1,
+                }
+            ).insert()
+        self.addCleanup(frappe.clear_cache, doctype="HD Agent")
+        self.addCleanup(frappe.db.delete, "Custom DocPerm", {"parent": "HD Agent"})
+        frappe.clear_cache(doctype="HD Agent")
+
+        frappe.set_user(make_agent_manager())
+        update_agents(morning.name, add=[ravi])
+        self.assertEqual(linked_hours(ravi), [morning.name])
+
+        update_agents(morning.name, remove=[ravi])
+        self.assertEqual(linked_hours(ravi), [])
+
     def test_agent_counts_leave_out_inactive_agents(self):
         morning = make_working_hours([("Monday", "08:00", "17:00")])
         unused = make_working_hours([("Monday", "16:00", "00:00")])
@@ -179,7 +206,7 @@ class TestHDWorkingHours(IntegrationTestCase):
         self.assertEqual(
             [a.name for a in get_agents(morning.name, search="no such agent")], []
         )
-        first = get_agents(morning.name, search=on_hours[0])[0]
+        first = get_agents(morning.name, search=f"{prefix}-0@")[0]
         self.assertEqual(
             first.working_hours,
             [{"working_hours": morning.name}, {"working_hours": evening.name}],
