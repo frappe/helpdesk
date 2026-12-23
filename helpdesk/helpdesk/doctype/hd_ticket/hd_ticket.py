@@ -684,6 +684,13 @@ class HDTicket(Document, CustomerEditController):
 
         :return: `Email Account`
         """
+        # The account the ticket came in on wins over the newest email's: a CC'd
+        # personal mailbox can fetch its own copy of a customer reply.
+        if self.email_account and frappe.db.get_value(
+            "Email Account", self.email_account, "enable_outgoing"
+        ):
+            return frappe.get_doc("Email Account", self.email_account)
+
         if email_account := self.last_communication_email():
             return email_account
 

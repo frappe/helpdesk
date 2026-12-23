@@ -2990,6 +2990,25 @@ class TestTicketSenderAccount(IntegrationTestCase):
             "Email Account", {}, {"enable_outgoing": 0, "default_outgoing": 0}
         )
 
+    def test_reply_goes_out_from_the_account_the_ticket_came_in_on(self):
+        support = make_inbox()
+        personal = make_inbox()
+        ticket = make_ticket()
+        ticket.db_set("email_account", support)
+        # the newest email was fetched by a CC'd colleague's own mailbox
+        add_message(ticket.name, "Received", unique_email("customer"))
+        frappe.db.set_value(
+            "Communication",
+            ticket.get_last_communication().name,
+            "email_account",
+            personal,
+        )
+
+        self.assertEqual(ticket.sender_email().name, support)
+
+        frappe.db.set_value("Email Account", support, "enable_outgoing", 0)
+        self.assertEqual(ticket.sender_email().name, personal)
+
     def test_default_ticket_account_need_not_be_the_system_default(self):
         other = frappe.get_doc("Email Account", make_inbox(default_outgoing=1))
         other.imap_folder[0].append_to = "ToDo"
