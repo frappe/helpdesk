@@ -3,10 +3,11 @@
 
 import re
 from datetime import date, datetime
+from urllib.parse import urlparse
 
 import frappe
 import phonenumbers
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Comment
 from email_reply_parser import EmailReplyParser
 from frappe.core.utils import html_to_plain_text
 from frappe.utils import get_datetime, getdate
@@ -35,10 +36,10 @@ QUOTED_MAIL = (
     ".gmail_quote, blockquote[type=cite], .moz-cite-prefix,"
     " #divRplyFwdMsg, #divRplyFwdMsg ~ *"
 )
-# html_to_plain_text puts a space between text nodes, so "hun<b>ter2</b>" would
-# split a secret, card or email that the browser shows as one word
-INLINE_TAGS = ["b", "strong", "i", "em", "u", "s", "span", "font", "code", "small"]
-INLINE_TAGS += ["sub", "sup", "mark", "abbr", "del", "ins", "wbr", "o:p"]
+# html_to_plain_text puts a space between text nodes, so "hun<b>ter2</b>" would split
+# a secret, card or email; every other tag is unwrapped to join them
+LAYOUT_TAGS = {"p", "div", "tr", "li", "td", "th", "table", "br", "img", "blockquote"}
+LAYOUT_TAGS |= {"pre", "head", "script", "style", "h1", "h2", "h3", "h4", "h5", "h6"}
 # Outlook and forwarded mail quote with a header block, not ">" lines
 QUOTE_HEADER = re.compile(
     r"(?im)^[ \t]*(-{2,}[ \t]*(original message|forwarded message)[ \t]*-{2,}"
@@ -307,12 +308,31 @@ def to_text(html: str, quotes: str | None = None) -> str:
     """Plain text of `html`, an image as "[image]" without its URL, `quotes` left out."""
     html = IMG_TAG.sub("[image] <img", CELL_TAG.sub(r"| \g<0>", html))
     soup = BeautifulSoup(html, "html.parser")
-    for tag in soup.find_all(INLINE_TAGS):
-        tag.unwrap()
-    html = str(soup)
-    exclude = f"img, {quotes}" if quotes else "img"
+    # before the unwrap, which would drop a quote class on an inline tag
+    for tag in soup.select(quotes) if quotes else []:
+        tag.decompose()
+    for comment in soup.find_all(string=lambda s: isinstance(s, Comment)):
+        comment.extract()
+    for tag in soup.find_all(True):
+        if tag.name == "a" and urlparse(tag.get("href") or "").scheme in (
+            "http",
+            "https",
+        ):
+            # else a URL label joins the text before it and hides from URL_QUERY
+            tag.insert_before(" ")
+        elif tag.name not in LAYOUT_TAGS:
+            tag.unwrap()
+    # one line per cell, so "Password | x" stays one line for SECRET_LABELLED; a cell
+    # that holds a table is a layout wrapper, so it keeps its lines
+    for cell in soup.find_all(["td", "th"]):
+        if cell.find("table"):
+            continue
+        for tag in cell.find_all(["p", "div"]):
+            tag.unwrap()
+        for br in cell.find_all("br"):
+            br.replace_with(" ")
     # &nbsp; stays as \xa0, which would hide "Password:&nbsp;x" from SECRET_LABELLED
-    return html_to_plain_text(html, exclude).replace("\xa0", " ")
+    return html_to_plain_text(str(soup), "img").replace("\xa0", " ")
 
 
 def cut_quotes(text: str) -> str:

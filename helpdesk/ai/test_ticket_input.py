@@ -217,6 +217,10 @@ class TestTicketTextSteps(UnitTestCase):
             "<p><strong>Password:</strong> Hunter2pass</p>"
             "<p><b>API key</b>: abc123def456</p>"
             "<table><tr><td>Password</td><td>Tbl9secret</td></tr></table>"
+            "<table><tr><td><p class=MsoNormal>Password<o:p></o:p></p></td>"
+            "<td><p class=MsoNormal>Mso9secret<o:p></o:p></p></td></tr>"
+            "<tr><td><div>API key</div></td><td><div>Div9secret</div></td></tr>"
+            "<tr><td>PIN<br></td><td>Br9secret<br></td></tr></table>"
             "<p>Password:&nbsp;hunter2</p><p>My password&nbsp;is&nbsp;Nbsp2pass</p>"
             "<p>Open \"https://x.com/cb?code=SplxlOBeZQ\" or 'https://x.com/r?key=Q1w2e3'</p>"
         )
@@ -225,6 +229,9 @@ class TestTicketTextSteps(UnitTestCase):
             "Hunter2pass",
             "abc123def456",
             "Tbl9secret",
+            "Mso9secret",
+            "Div9secret",
+            "Br9secret",
             "hunter2",
             "Nbsp2pass",
             "SplxlOBeZQ",
@@ -247,6 +254,13 @@ class TestTicketTextSteps(UnitTestCase):
                 "My PIN is [removed]",
             ),
             ("<span>jane.doe</span>@example.com", "⟦EMAIL_1⟧"),
+            ("<p>Password: hun<tt>ter2</tt></p>", "Password: [removed]"),
+            ("<p>Password: hun<!-- x -->ter2</p>", "Password: [removed]"),
+            ("<p>card 4111 1111 <strike>1111</strike> 1111</p>", "card [removed]"),
+            (
+                "<p>card 4111 1111 1111 <a href='mailto:a@b.co'>1111</a></p>",
+                "card [removed]",
+            ),
         ):
             text, _ = build_ticket_text(HEADER, [ticket_text_entry(html=html)])
             self.assertTrue(text.endswith(f"\n{cleaned}"), html)
@@ -337,6 +351,10 @@ class TestTicketTextSteps(UnitTestCase):
         text, _ = build_ticket_text(HEADER, [ticket_text_entry(html=html)])
         self.assertIn("See [image]", text)
         self.assertNotIn("cdn.example.com", text)
+        url = "https://app.example.com/dl?sig=Zq81xKp0aa"
+        html = f"<p>Link:<a href='{url}'>{url}</a></p>"
+        text, _ = build_ticket_text(HEADER, [ticket_text_entry(html=html)])
+        self.assertNotIn("Zq81xKp0aa", text)
 
     def test_shared_first_name_is_left_alone(self):
         header = HEADER | {"assignees": ["John Smith"]}
