@@ -263,7 +263,8 @@ const categoryOptions = computed(() =>
 const urlError = computed(() => urlErrorOf(form.url));
 const limitError = computed(() => {
   const limit = Number(form.page_limit);
-  if (!Number.isInteger(limit) || limit < 1) return __("At least 1");
+  if (!Number.isInteger(limit)) return __("Enter a whole number");
+  if (limit < 1) return __("At least 1");
   // a cap lowered since must not block the other settings
   if (form.page_limit === savedValues().page_limit) return undefined;
   return limit > maxPages.value ? __("Max {0}", [maxPages.value]) : undefined;

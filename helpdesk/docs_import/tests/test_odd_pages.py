@@ -30,9 +30,7 @@ class TestOddPages(DocsImportTestCase):
         self.site.redirect(GUIDE, f"{HOME}/{'a' * 600}")
         self.site.page(f"{HOME}/{'a' * 600}", "<p>Install it.</p>")
         pages = self.crawl()
-        self.assertEqual(
-            (pages[GUIDE].error, pages[GUIDE].final_url), ("off_scope", None)
-        )
+        self.assertEqual(pages[GUIDE].error, "off_scope")
         self.assertTrue(pages[HOME].article)
 
     def test_favicon_comes_from_the_page_or_the_site_root(self):

@@ -6,13 +6,13 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.query_builder.functions import IfNull
 from frappe.realtime import get_doctype_room
-from frappe.utils import add_to_date, get_datetime, now_datetime
+from frappe.utils import add_to_date, cint, get_datetime, now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
 from pypika.terms import Criterion
 
 from helpdesk.docs_import.crawler import validate_url
 from helpdesk.docs_import.limits import CrawlLimits, at_most
-from helpdesk.docs_import.scope import normalize_url
+from helpdesk.docs_import.scope import website_key
 from helpdesk.docs_import.source_crawl import SourceCrawl, starting_counts
 
 SOURCE = "HD Docs Import"
@@ -43,6 +43,7 @@ class HDDocsImport(Document):
             self.validate_page_limit()
 
     def validate_page_limit(self):
+        self.page_limit = cint(self.page_limit)
         if self.page_limit < 1:
             frappe.throw(_("Page limit must be at least 1."))
         at_most(CrawlLimits.from_settings().max_pages, self.page_limit, _("Page limit"))
@@ -61,13 +62,15 @@ class HDDocsImport(Document):
         return [
             source.name
             for source in sources
-            if normalize_url(source.url) == normalize_url(url)
+            if website_key(source.url) == website_key(url)
         ]
 
     def on_trash(self):
+        self.reset_if_stuck()
         if self.is_running:
             frappe.throw(_("Stop the sync before deleting this website."))
         frappe.db.delete("HD Imported Page", {"source": self.name})
+        frappe.cache.delete_value(self.cancel_key)
 
     @property
     def is_running(self) -> bool:
@@ -143,8 +146,13 @@ class HDDocsImport(Document):
             )
 
     def cancel_crawl(self):
-        if self.is_running:
-            frappe.cache.set_value(self.cancel_key, 1, expires_in_sec=self.job_timeout)
+        self.reset_if_stuck()
+        if not self.is_running:
+            return
+        # no expiry: a job that waits in a full queue must still find it
+        frappe.cache.set_value(self.cancel_key, 1)
+        if self.status == "Queued":
+            self.finish("Stopped", "cancelled")
 
     def reset_if_stuck(self):
         if self.is_stuck:
@@ -179,6 +187,7 @@ class HDDocsImport(Document):
             values["pages_crawled"] = self.kept_pages
         self.db_set(values)
         self.publish_progress()
+        self.notify_update()
 
     @property
     def kept_pages(self) -> int:
@@ -218,7 +227,9 @@ def sync_due_source():
         return
     name = longest_due_source()
     if name:
-        frappe.get_doc(SOURCE, name).start_crawl()
+        source = frappe.get_doc(SOURCE, name)
+        # one that ran out of time reads on, or its later pages would never be read
+        source.start_crawl(resume=source.stopped_reason == "time_limit")
 
 
 def reset_stuck_sources():

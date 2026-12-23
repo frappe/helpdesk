@@ -1,9 +1,11 @@
 import frappe
+from frappe import _
+from frappe.utils import strip_html
 
 from helpdesk.docs_import.crawler import WebCrawler
 from helpdesk.docs_import.source_crawl import SourceCrawl
 from helpdesk.helpdesk.doctype.hd_docs_import.hd_docs_import import HDDocsImport
-from helpdesk.utils import agent_manager_only, agent_only
+from helpdesk.utils import agent_manager_only
 
 SOURCE = "HD Docs Import"
 PAGE = "HD Imported Page"
@@ -59,7 +61,7 @@ def find_source(url: str) -> dict | None:
     return None
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 @agent_manager_only
 def has_markdown(url: str) -> bool:
     return WebCrawler(url).has_markdown()
@@ -86,7 +88,6 @@ def retry_page(page: str) -> str | None:
 
 
 @frappe.whitelist()
-@agent_only
 def get_source(source: str) -> dict:
     doc = get_source_doc(source, "read")
     doc.reset_if_stuck()
@@ -98,20 +99,22 @@ def get_source(source: str) -> dict:
 
 
 @frappe.whitelist()
-@agent_only
-def get_pages(source: str) -> list[dict]:
+def get_pages(source: str, status: str | None = None) -> list[dict]:
     get_source_doc(source, "read")
+    filters = {"source": source, **({"status": status} if status else {})}
     pages = frappe.get_all(
-        PAGE, filters={"source": source}, fields=PAGE_FIELDS, order_by="url asc"
+        PAGE, filters=filters, fields=PAGE_FIELDS, order_by="url asc"
     )
     for page in pages:
-        page.needs_review = (
-            bool(page.article) and page.imported_hash != page.content_hash
-        )
+        imported, current = page.pop("imported_hash"), page.pop("content_hash")
+        page.needs_review = bool(page.article) and imported != current
     return pages
 
 
 def category_named(category_name: str) -> str:
+    category_name = strip_html(category_name or "").strip()
+    if not category_name:
+        frappe.throw(_("Enter a category for the drafts."))
     existing = frappe.db.get_value(
         CATEGORY,
         {"category_name": category_name, "parent_article_category": ("is", "not set")},

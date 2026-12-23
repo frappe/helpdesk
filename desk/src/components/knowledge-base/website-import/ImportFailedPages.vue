@@ -80,12 +80,10 @@ const emit = defineEmits<{ retried: [] }>();
 const retrying = ref("");
 const pages = createResource({
   url: "helpdesk.api.docs_import.get_pages",
-  params: { source: props.source },
+  params: { source: props.source, status: "Failed" },
   auto: true,
 });
-const failed = computed<Page[]>(() =>
-  (pages.data ?? []).filter((page: Page) => page.status === "Failed")
-);
+const failed = computed<Page[]>(() => pages.data ?? []);
 
 /** A page that is read leaves the list; one that still fails shows its reason. */
 async function retry(page: Page) {

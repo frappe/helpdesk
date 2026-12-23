@@ -1,6 +1,6 @@
 import frappe
 
-from helpdesk.docs_import.limits import SETTINGS_FIELDS
+from helpdesk.docs_import.limits import SETTINGS_CEILINGS
 
 
 def execute():
@@ -9,7 +9,7 @@ def execute():
     meta = frappe.get_meta("HD Settings")
     missing = {
         field: meta.get_field(field).default
-        for field in SETTINGS_FIELDS
+        for field in SETTINGS_CEILINGS
         if current.get(field) is None
     }
     if missing:

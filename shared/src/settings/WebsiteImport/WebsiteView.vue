@@ -104,6 +104,7 @@ import PageList from "./PageList.vue";
 import SourceHeader from "./SourceHeader.vue";
 import SyncStatus from "./SyncStatus.vue";
 import {
+  errorText,
   type Page,
   RUNNING,
   shownStatus,
@@ -144,14 +145,18 @@ const statusOptions = [
 const matchingPages = computed(() => pages.data.filter(isMatch));
 
 function isMatch(page: Page) {
-  const text = search.value.trim().toLowerCase();
   const hasStatus = ["All", shownStatus(page)].includes(
     shownStatusFilter.value
   );
   return (
-    hasStatus &&
-    `${page.title ?? ""} ${urlPath(page.url)}`.toLowerCase().includes(text)
+    hasStatus && shownText(page).includes(search.value.trim().toLowerCase())
   );
+}
+
+/** What a row shows: its title, its address and, when it failed, why. */
+function shownText(page: Page) {
+  const reason = page.error ? errorText(page.error) : "";
+  return `${page.title ?? ""} ${urlPath(page.url)} ${reason}`.toLowerCase();
 }
 const isStarting = ref(false);
 const isCancelling = ref(false);
@@ -167,9 +172,9 @@ const noPages = computed(() =>
       }
 );
 
-// Pages stream in while a crawl runs; reload them at most once a second.
-const reloadPages = useDebounceFn(() => pages.reload(), 1000, {
-  maxWait: 1000,
+// Pages stream in while a sync runs; a long list is too heavy to reload more often.
+const reloadPages = useDebounceFn(() => pages.reload(), 3000, {
+  maxWait: 3000,
 });
 useSourceProgress(importHost.socket, (update) => {
   if (update.name !== props.name || !source.data) return;

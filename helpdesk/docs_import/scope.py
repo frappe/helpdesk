@@ -17,6 +17,7 @@ WEB_SCHEMES = ("http", "https")
 INDEX_FILE = re.compile(r"/index\.(?:html?|php|md)$")
 # What the URL fields of HD Docs Import and HD Imported Page have room for.
 MAX_URL_FIELD_LENGTH = 500
+DEFAULT_PORT = re.compile(r":(?:80|443)$")
 TRACKING_PARAMETERS = re.compile(r"^(?:utm_.*|fbclid|gclid|msclkid|mc_cid|mc_eid)$")
 
 
@@ -76,7 +77,15 @@ class Robots:
             self.parser.allow_all = is_missing(e.status)
             self.parser.disallow_all = not self.parser.allow_all
         else:
-            self.parser.parse(robots_txt.text.splitlines())
+            self.parse(robots_txt.text)
+
+    def parse(self, text: str):
+        try:
+            # a byte order mark would hide the first rule
+            self.parser.parse(text.lstrip("\ufeff").splitlines())
+        except ValueError:
+            # a number too long to read: as unreadable as no answer
+            self.parser.disallow_all = True
 
     def allows(self, url: str) -> bool:
         return self.parser.can_fetch(self.user_agent, url)
@@ -99,9 +108,15 @@ def is_storable_url(url: str) -> bool:
 def normalize_url(url: str) -> str:
     parts = urlsplit(url.strip())
     scheme = "https" if parts.scheme.lower() in WEB_SCHEMES else parts.scheme.lower()
-    host = canonical_host(parts.netloc.rsplit("@", 1)[-1]).removeprefix("www.")
+    netloc = DEFAULT_PORT.sub("", parts.netloc.rsplit("@", 1)[-1])
+    host = canonical_host(netloc).removeprefix("www.")
     path = INDEX_FILE.sub("", parts.path).removesuffix(".md").rstrip("/") or "/"
     return urlunsplit((scheme, host, path, normalize_query(parts.query), ""))
+
+
+def website_key(url: str) -> str:
+    """What makes two start addresses the same website: a query string does not change what is read."""
+    return normalize_url(url).partition("?")[0]
 
 
 def normalize_query(query: str) -> str:

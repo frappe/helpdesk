@@ -8,6 +8,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import get_datetime, now_datetime, strip_html
 
+from helpdesk.api.knowledge_base import _delete_article
 from helpdesk.docs_import.page import CrawledPage
 from helpdesk.docs_import.scope import normalize_url
 
@@ -46,11 +47,12 @@ class HDImportedPage(Document):
         self.flags.has_moved = True
 
     def on_trash(self):
-        """A page deleted by hand takes its article along. A later sync drafts it again."""
+        """A page deleted by hand takes its untouched draft along; an article someone edited or published stays.
+        A later sync drafts the page again."""
         if self.docs_import.is_running:
             frappe.throw(_("Stop the sync before deleting this page."))
-        if self.article:
-            frappe.delete_doc("HD Article", self.article)
+        if self.article and self.is_article_untouched():
+            _delete_article(self.article)
 
     def after_delete(self):
         self.docs_import.recount_pages()

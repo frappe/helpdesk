@@ -176,9 +176,18 @@ class WebCrawler:
         if not self.robots.allows(url):
             return CrawledPage(url, url, error="blocked")
         page = self.fetch(url)
-        if page.error != TIME_LIMIT and not self.scope.contains(page.final_url):
+        if page.error == TIME_LIMIT:
+            return page
+        if not self.scope.contains(page.final_url):
             return CrawledPage(url, page.final_url, page.status, "off_scope")
+        if self.is_redirected_to_a_skipped_page(url, page.final_url):
+            return CrawledPage(url, page.final_url, page.status, "blocked")
         return page
+
+    def is_redirected_to_a_skipped_page(self, url: str, final_url: str) -> bool:
+        """A redirect must not get around robots.txt or the include and skip paths. The start page is read wherever it leads."""
+        has_moved = normalize_url(final_url) != normalize_url(url)
+        return url != self.url and has_moved and not self.allows(final_url)
 
     def fetch(self, url: str) -> CrawledPage:
         page = self.get_page(url)
@@ -253,6 +262,12 @@ def validate_url(url: str) -> str:
             _("Use the full address, starting with https://"),
             title=_("Invalid URL"),
         )
+    if urlsplit(url).username:
+        # it would be stored and shown to every agent
+        frappe.throw(
+            _("Remove the user name and password from the address."),
+            title=_("Invalid URL"),
+        )
     validate_reachable_url(url)
     return url
 
@@ -262,7 +277,7 @@ def validate_reachable_url(url: str):
 
     try:
         validate_request_url(url)
-    except BlockedRequest:
+    except BlockedRequest, UnicodeError:
         frappe.throw(
             _(
                 "{0} can't be imported. It must be a public web address that this server can reach."

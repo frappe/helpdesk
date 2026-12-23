@@ -98,13 +98,17 @@ class PageParser:
 
     def build(self, title, main, links, icon=None, markdown_url=None) -> CrawledPage:
         text = plain_text(main)
+        html = PAGE_CLEANER.clean(self.absolute_links(tidy(prune_deep(main))))
+        # escaping can make the cleaned page several times its download
+        if len(html.encode()) > self.limits.max_page_size:
+            return self.failed("too_large")
         return CrawledPage(
             url=self.download.url,
             final_url=self.download.final_url,
             status=self.download.status,
             error=None if text else "empty",
             title=title,
-            html=PAGE_CLEANER.clean(self.absolute_links(tidy(prune_deep(main)))),
+            html=html,
             text=text,
             icon=icon,
             links=links,

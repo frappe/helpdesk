@@ -1,7 +1,7 @@
-import codecs
 import time
 from dataclasses import dataclass
 from email.message import Message
+from functools import cached_property
 from urllib.parse import urldefrag
 
 import requests
@@ -41,7 +41,7 @@ class Download:
     charset: str | None
     content: bytes
 
-    @property
+    @cached_property
     def text(self) -> str:
         return self.content.decode(self.charset or "utf-8", errors="replace")
 
@@ -158,7 +158,8 @@ def known_charset(charset: str | None) -> str | None:
     if not charset:
         return None
     try:
-        codecs.lookup(charset)
-    except LookupError:
+        # some codecs are not text, or decode to what cannot be stored
+        b"\\ud83d".decode(charset, errors="replace").encode()
+    except LookupError, ValueError:
         return None
     return charset

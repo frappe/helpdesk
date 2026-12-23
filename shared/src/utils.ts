@@ -83,7 +83,11 @@ export function saveSetting(
   if (settings.setValue.loading) return false;
   settings.setValue.submit(
     { [fieldname]: value },
-    { onSuccess: () => toast.success(__("Settings updated")) }
+    {
+      onSuccess: () => toast.success(__("Settings updated")),
+      onError: (error) =>
+        getErrorMessage(error, true, __("Couldn't save the setting")),
+    }
   );
   return true;
 }

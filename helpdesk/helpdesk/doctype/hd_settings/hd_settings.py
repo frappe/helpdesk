@@ -13,7 +13,7 @@ from frappe.utils import cint
 from frappe.utils.jinja import validate_template
 
 from helpdesk.api.auth import validate_uploaded_image
-from helpdesk.docs_import.limits import SETTINGS_FIELDS as CRAWL_LIMITS
+from helpdesk.docs_import.limits import SETTINGS_CEILINGS as CRAWL_LIMIT_CEILINGS
 from helpdesk.helpdesk.doctype.hd_settings.helpers import (
     sync_brand_to_website_settings,
     sync_home_page_to_website_settings,
@@ -102,11 +102,13 @@ class HDSettings(Document):
 
     def validate_crawl_limits(self):
         """Checked only when changed, so a site with an unset limit still saves its other settings."""
-        for fieldname in CRAWL_LIMITS:
-            if self.has_value_changed(fieldname) and cint(self.get(fieldname)) < 1:
+        for fieldname, ceiling in CRAWL_LIMIT_CEILINGS.items():
+            if not self.has_value_changed(fieldname):
+                continue
+            if not 1 <= cint(self.get(fieldname)) <= ceiling:
                 frappe.throw(
-                    _("{0} must be at least 1").format(
-                        frappe.bold(_(self.meta.get_label(fieldname)))
+                    _("{0} must be between 1 and {1}").format(
+                        frappe.bold(_(self.meta.get_label(fieldname))), ceiling
                     )
                 )
 

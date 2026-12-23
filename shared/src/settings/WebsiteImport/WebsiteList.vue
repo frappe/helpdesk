@@ -83,7 +83,7 @@
           </Tooltip>
           <Tooltip
             v-else-if="item.last_synced_on"
-            :text="fullDate(item.last_synced_on)"
+            :text="dateFormat(item.last_synced_on, 'MMM D, YYYY, h:mm A')"
           >
             <span class="text-sm tabular-nums text-ink-gray-6">
               {{ timeAgo(item.last_synced_on) }}
@@ -111,10 +111,10 @@ import {
 import { ref } from "vue";
 import LucideGlobe from "~icons/lucide/globe";
 import EmptyState from "../../EmptyState.vue";
+import { dateFormat } from "../../timezone";
 import RecordList from "./RecordList.vue";
 import RecordTitle from "./RecordTitle.vue";
 import {
-  fullDate,
   displayUrl,
   progressText,
   RUNNING,
@@ -147,12 +147,7 @@ const columns = [
 ];
 
 const options = (source: Source) => [
-  {
-    label: __("Sync"),
-    icon: "lucide-refresh-cw",
-    disabled: isStarting.value,
-    onClick: () => sync(source),
-  },
+  ...(RUNNING.includes(source.status) ? [] : [syncOption(source)]),
   {
     label: __("Edit"),
     icon: "lucide-edit",
@@ -168,6 +163,13 @@ const options = (source: Source) => [
     onConfirmDelete: () => remove(source),
   }),
 ];
+
+const syncOption = (source: Source) => ({
+  label: __("Sync"),
+  icon: "lucide-refresh-cw",
+  disabled: isStarting.value,
+  onClick: () => sync(source),
+});
 
 async function sync(source: Source) {
   await runAction(

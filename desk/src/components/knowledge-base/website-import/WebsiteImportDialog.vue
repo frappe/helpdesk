@@ -27,7 +27,10 @@
         "
       />
     </div>
-    <ErrorMessage class="mt-4" :message="serverError" />
+    <ErrorMessage
+      class="mt-4"
+      :message="serverError || (url && urlError(url))"
+    />
   </Dialog>
 </template>
 
@@ -65,6 +68,7 @@ watch(open, (isOpen) => {
   existing.value = null;
   serverError.value = "";
 });
+watch(url, () => (serverError.value = ""));
 const address = computed(() => fullUrl(url.value));
 const defaultName = computed(() =>
   urlError(url.value) ? "" : siteName(address.value)

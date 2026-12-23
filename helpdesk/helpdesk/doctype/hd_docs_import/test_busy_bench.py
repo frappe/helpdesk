@@ -1,0 +1,91 @@
+from unittest.mock import patch
+
+import frappe
+from frappe.utils import add_to_date
+
+from helpdesk.docs_import.source_crawl import SourceCrawl
+from helpdesk.docs_import.tests.source_test_case import GUIDE, DocsImportTestCase
+from helpdesk.test_utils import make_article_category
+
+IS_JOB_ENQUEUED = (
+    "helpdesk.helpdesk.doctype.hd_docs_import.hd_docs_import.is_job_enqueued"
+)
+INDEX_JOB = "helpdesk.search.update_article_indexes"
+
+
+class TestBusyBench(DocsImportTestCase):
+    """What other users and jobs do while an import waits or runs."""
+
+    def test_a_queued_sync_stops_at_once(self):
+        self.source.start_crawl()
+        self.source.cancel_crawl()
+        self.assertEqual(
+            (self.source.status, self.source.stopped_reason), ("Stopped", "cancelled")
+        )
+
+    def test_an_import_whose_job_is_gone_can_be_deleted(self):
+        self.source.start_crawl()
+        frappe.db.set_value(
+            "HD Docs Import",
+            self.source.name,
+            "modified",
+            add_to_date(None, minutes=-2),
+            update_modified=False,
+        )
+        with patch(IS_JOB_ENQUEUED, return_value=False):
+            self.source.reload().delete()
+        self.assertFalse(frappe.db.exists("HD Docs Import", self.source.name))
+
+    def test_a_row_changed_meanwhile_does_not_fail_the_sync(self):
+        save_page = SourceCrawl.save_page
+        conflicts = [frappe.QueryDeadlockError]
+
+        def conflict_once(crawl, *args):
+            if conflicts:
+                raise conflicts.pop()
+            save_page(crawl, *args)
+
+        with (
+            patch.object(SourceCrawl, "save_page", conflict_once),
+            patch.object(frappe.db, "rollback"),
+        ):
+            pages = self.crawl()
+        self.assertEqual(self.source.status, "Completed")
+        self.assertTrue(pages[GUIDE].article)
+
+    def test_drafts_go_to_the_category_the_import_has_when_they_are_made(self):
+        moved_to = make_article_category("Moved").name
+        read_site = SourceCrawl.read_site
+
+        def move_then_read(crawl):
+            frappe.db.set_value(
+                "HD Docs Import", self.source.name, "category", moved_to
+            )
+            return read_site(crawl)
+
+        with patch.object(SourceCrawl, "read_site", move_then_read):
+            article = self.import_guide()
+        self.assertEqual(
+            frappe.db.get_value("HD Article", article, "category"), moved_to
+        )
+
+    def test_a_resync_stopped_and_continued_still_rereads_the_other_pages(self):
+        article = self.import_guide()
+        self.site.page(GUIDE, "<p>Upgrade it.</p>", "Guide")
+        self.source.db_set("page_limit", 1)
+        self.crawl()
+        # stopped by hand after the home page: the count then covers the earlier sync's pages too
+        self.source.finish("Stopped", "cancelled")
+        self.source.db_set("page_limit", 10)
+        self.source.start_crawl(resume=True)
+        self.crawl(resume=True)
+        self.assertIn("Upgrade", frappe.db.get_value("HD Article", article, "content"))
+
+    def test_a_sync_queues_one_search_index_job(self):
+        self.crawl()
+        index_jobs = [
+            call
+            for call in self.enqueue.call_args_list
+            if call.args[:1] == (INDEX_JOB,)
+        ]
+        self.assertEqual(len(index_jobs), 1)

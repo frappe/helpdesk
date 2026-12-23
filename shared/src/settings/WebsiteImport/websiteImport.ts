@@ -94,18 +94,20 @@ export function siteName(url: string): string {
 
 export function fullUrl(url: string): string {
   const address = url.trim();
-  return /^https?:/.test(address) ? address : `https://${address}`;
+  return /^[a-z][a-z\d+.-]*:\/\//i.test(address)
+    ? address
+    : `https://${address}`;
 }
 
 export function urlError(url: string): string | undefined {
-  return /^https?:\/\/\S+\.\S+/.test(fullUrl(url))
+  return /^https?:\/\/\S+\.\S+/i.test(fullUrl(url))
     ? undefined
     : __("Enter an address like docs.example.com");
 }
 
 export function urlPath(url: string): string {
   try {
-    return new URL(url).pathname;
+    return decodeURI(new URL(url).pathname);
   } catch {
     return url;
   }
@@ -131,7 +133,9 @@ export function errorText(code?: string): string {
 export function noRetryReason(code?: string): string | undefined {
   const reasons: Record<string, string> = {
     not_found: __("The page no longer exists on the site."),
-    too_large: __("The page is bigger than the page size in the settings."),
+    too_large: __(
+      "The page is too large. Markdown pages can be up to 50 KB, others up to the largest page in the settings."
+    ),
     too_many_redirects: __("The address redirects too many times."),
     not_html: __("This is a file, not a web page."),
     empty: __("The page has no text to import."),
@@ -168,10 +172,6 @@ export function useWebsiteImportHost(): WebsiteImportHost {
   const host = inject(HOST);
   if (!host) throw new Error("Website import needs provideWebsiteImportHost()");
   return host;
-}
-
-export function fullDate(date: string) {
-  return dayjsLocal(date).format("D MMM YYYY, HH:mm");
 }
 
 export function useSourceProgress(

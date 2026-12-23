@@ -69,7 +69,8 @@ const limitError = computed(() => {
   // the description already says there is no more to raise
   if (props.pagesRead >= maxPages.value) return "";
   const pages = Number(limit.value);
-  if (!Number.isInteger(pages) || pages <= props.pagesRead)
+  if (!Number.isInteger(pages)) return __("Enter a whole number");
+  if (pages <= props.pagesRead)
     return __("Enter more than the {0} pages already read.", [props.pagesRead]);
   return pages > maxPages.value
     ? __("Enter {0} or less.", [maxPages.value])

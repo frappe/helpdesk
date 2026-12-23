@@ -159,6 +159,15 @@ def get_cited_articles(
     return _get_cited_articles(list(names))
 
 
+def delete_docs_imports(categories: list[str]) -> None:
+    """The websites imported into `categories` go with their articles, or a later sync would bring them all back."""
+    imports = frappe.get_all(
+        "HD Docs Import", filters={"category": ["in", categories]}, pluck="name"
+    )
+    for name in imports:
+        frappe.delete_doc("HD Docs Import", name)
+
+
 def _delete_or_archive(articles: list[str], archive_linked: bool) -> int:
     """Delete `articles`; with `archive_linked`, archive the ones a ticket cites
     instead. Returns how many were archived."""
@@ -1027,6 +1036,7 @@ def delete_category(
             "HD Article", filters={"category": ["in", branch]}, pluck="name"
         )
         archived = _delete_or_archive(articles, archive_linked)
+        delete_docs_imports(branch)
         # subcategories first: the category's on_trash would promote them
         for name in reversed(branch):
             frappe.delete_doc("HD Article Category", name)

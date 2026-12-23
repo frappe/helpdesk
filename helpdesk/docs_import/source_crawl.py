@@ -1,11 +1,15 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import now_datetime
 
 from helpdesk.docs_import.crawler import WebCrawler
 from helpdesk.docs_import.page import CrawledPage
 from helpdesk.docs_import.scope import is_storable_url, normalize_url, site_root
 from helpdesk.docs_import.urls import display_url
+from helpdesk.helpdesk.doctype.hd_article_category.hd_article_category import (
+    batched_article_index,
+)
 from helpdesk.helpdesk.doctype.hd_imported_page.hd_imported_page import HDImportedPage
 
 
@@ -22,7 +26,8 @@ class SourceCrawl:
         self.source.update_status("Syncing", **starting_counts(self.resume))
         frappe.db.commit()  # progress shows while the crawl runs  # nosemgrep
         try:
-            self.finish_crawl(self.read_site())
+            with batched_article_index():
+                self.finish_crawl(self.read_site())
         except Exception:
             self.fail_crawl()
             raise
@@ -33,16 +38,19 @@ class SourceCrawl:
         self.source.lock_row()
         self.source.validate_can_start(resume=False)
         page = HDImportedPage.for_crawled(self.source.name, crawled)
+        was_failed = page.status == "Failed"
         page.record(crawled)
         if crawled.ok and not page.imported_on:
             page.create_article(self.source.category)
+        if crawled.ok and was_failed:
+            self.source.db_set("pages_failed", max(self.source.pages_failed - 1, 0))
         self.source.publish_progress()
         return crawled.error
 
     def read_site(self) -> WebCrawler:
         crawler = self.make_crawler()
         for page in crawler.crawl():
-            self.save_page(page, crawler.pages_found)
+            self.save_page_after_a_conflict(page, crawler.pages_found)
             frappe.db.commit()  # each page is kept if the job dies later  # nosemgrep
         for page in crawler.redirected:
             self.save_redirected_page(page)
@@ -67,18 +75,17 @@ class SourceCrawl:
         return max(self.source.allowed_pages - self.source.pages_crawled, 0)
 
     def known_pages(self) -> dict[str, list[str]]:
+        """The pages this sync has read so far. The rest were last read by an earlier one."""
         pages = frappe.get_all(
             "HD Imported Page",
-            filters={"source": self.source.name},
-            fields=["url", "links", "status"],
-            order_by="last_crawled_on desc",
+            filters={
+                "source": self.source.name,
+                "status": ("!=", "Failed"),
+                "last_crawled_on": (">=", self.source.started_on),
+            },
+            fields=["url", "links"],
         )
-        return {
-            normalize_url(page.url): (page.links or "").split()
-            # the latest ones; the rest were last read by an earlier crawl
-            for page in pages[: self.source.pages_crawled]
-            if page.status != "Failed"
-        }
+        return {normalize_url(page.url): (page.links or "").split() for page in pages}
 
     def pages_to_revisit(self) -> list[str]:
         return frappe.get_all(
@@ -91,6 +98,15 @@ class SourceCrawl:
             pluck="url",
             order_by="last_crawled_on asc",
         )
+
+    def save_page_after_a_conflict(self, crawled: CrawledPage, pages_found: int):
+        """A row someone else changed meanwhile fails the write once. A new transaction sees their change."""
+        try:
+            self.save_page(crawled, pages_found)
+        except frappe.QueryDeadlockError:
+            frappe.db.rollback()
+            self.source.reload()
+            self.save_page(crawled, pages_found)
 
     def save_page(self, crawled: CrawledPage, pages_found: int):
         HDImportedPage.for_crawled(self.source.name, crawled).record(crawled)
@@ -135,6 +151,8 @@ class SourceCrawl:
         return 0 < self.source.pages_crawled <= self.source.pages_failed
 
     def draft_new_pages(self) -> int:
+        # its category may have been merged or deleted while the site was read
+        self.source.reload()
         # a crawl that reads on adds to the drafts of the part before it
         drafts_created = self.source.drafts_created
         self.show_drafting(drafts_created)
@@ -200,4 +218,9 @@ def unreadable_error(url: str) -> str:
 def starting_counts(resume: bool) -> dict[str, int]:
     if resume:
         return {}
-    return {"pages_crawled": 0, "pages_failed": 0, "drafts_created": 0}
+    return {
+        "started_on": now_datetime(),
+        "pages_crawled": 0,
+        "pages_failed": 0,
+        "drafts_created": 0,
+    }

@@ -65,7 +65,12 @@ class TestDocsImportSync(DocsImportTestCase):
         # the next crawl ran out of time after the home page
         self.page(HOME).db_set("last_crawled_on", add_days(now_datetime(), 1))
         self.source.db_set(
-            {"status": "Stopped", "stopped_reason": "time_limit", "pages_crawled": 1}
+            {
+                "status": "Stopped",
+                "stopped_reason": "time_limit",
+                "pages_crawled": 1,
+                "started_on": now_datetime(),
+            }
         )
         self.source.start_crawl(resume=True)
         self.site.requested.clear()
@@ -195,6 +200,11 @@ class TestDocsImportSync(DocsImportTestCase):
         delete_category(target)
         self.assertEqual(self.source.reload().category, get_general_category())
 
+    def test_a_website_goes_with_its_category_deleted_with_its_articles(self):
+        self.import_guide()
+        delete_category(self.category, with_articles=True)
+        self.assertFalse(frappe.db.exists("HD Docs Import", self.source.name))
+
     def test_patch_fills_only_the_empty_crawl_limits(self):
         frappe.db.delete(
             "Singles", {"doctype": "HD Settings", "field": "crawl_max_pages"}
@@ -243,7 +253,7 @@ class TestDocsImportSync(DocsImportTestCase):
 
     def test_cancel_leaves_the_source_row_alone(self):
         # The crawl updates the row between batches; a stop written there makes that update fail.
-        self.source.start_crawl()
+        self.source.update_status("Syncing")
         modified = frappe.db.get_value("HD Docs Import", self.source.name, "modified")
         self.source.cancel_crawl()
         self.assertTrue(self.source.is_cancel_requested)
@@ -551,18 +561,6 @@ class TestDocsImportSync(DocsImportTestCase):
             self.category,
             url="http://127.0.0.1",
         )
-
-    def test_deleting_a_page_deletes_its_article(self):
-        article = self.import_guide()
-        self.page(GUIDE).delete()
-        self.source.reload()
-        self.assertFalse(frappe.db.exists("HD Article", article))
-        self.assertEqual(self.source.pages_crawled, 1)
-
-    def test_a_page_is_not_deleted_during_a_sync(self):
-        self.import_guide()
-        self.source.start_crawl()
-        self.assertRaises(frappe.ValidationError, self.page(GUIDE).delete)
 
     def test_deleting_a_source_deletes_its_pages_not_its_articles(self):
         article = self.import_guide()

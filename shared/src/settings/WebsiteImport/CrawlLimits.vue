@@ -40,6 +40,7 @@ import {
   TextInput,
   toast,
 } from "frappe-ui";
+import { until } from "@vueuse/core";
 import { computed } from "vue";
 
 const emit = defineEmits<{ back: [] }>();
@@ -74,7 +75,9 @@ const limits = computed(() => [
   },
 ]);
 
-function save(fieldname: string, input: HTMLInputElement) {
+async function save(fieldname: string, input: HTMLInputElement) {
+  // a quick second edit waits for the first, as one save runs at a time
+  await until(() => settings.setValue.loading).toBe(false);
   const number = Number(input.value);
   const isValid = Number.isInteger(number) && number >= 1;
   if (!isValid) toast.error(__("Enter a whole number of at least 1"));

@@ -22,6 +22,11 @@ class TestRetryPage(DocsImportTestCase):
             ("Guide", self.category, "Draft"),
         )
 
+    def test_a_page_read_on_retry_no_longer_counts_as_failed(self):
+        self.site.page(GUIDE, "<p>Install it.</p>", "Guide")
+        self.retry()
+        self.assertEqual(self.source.reload().pages_failed, 0)
+
     def test_only_the_page_is_read(self):
         self.site.requested.clear()
         self.retry()
