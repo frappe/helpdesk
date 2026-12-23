@@ -22,7 +22,7 @@
           v-if="isViewUpdated && canSaveView"
           @click="handleViewUpdate"
         />
-        <Reload @click="handleReload" :loading="list.loading" />
+        <Reload @click="reload()" :loading="list.loading" />
         <Filter />
         <!-- a grouped list sorts and sizes from its own column headers -->
         <SortBy v-if="!groupBy" :hide-label="isMobileView" />
@@ -44,7 +44,7 @@
       <div v-else class="flex justify-between items-center w-full">
         <Filter />
         <div class="flex items-center gap-2">
-          <Reload @click="handleReload" :loading="list.loading" />
+          <Reload @click="reload()" :loading="list.loading" />
           <SortBy v-if="!groupBy" :hide-label="isMobileView" />
           <GroupBy
             v-if="options.groupBy"
@@ -1034,11 +1034,6 @@ const canSaveView = computed(() => {
   }
   return false;
 });
-
-function handleReload() {
-  handleViewChanges();
-  isViewUpdated.value = false;
-}
 
 function handleViewChanges() {
   if (!switchToView(route.query.view as string)) return;
