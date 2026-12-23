@@ -141,7 +141,7 @@
 
 <script setup lang="ts">
 import BackButton from "./BackButton.vue";
-import { useDevice } from "../device";
+import { isMac } from "../utils";
 import { __ } from "../translation";
 import { useDebounceFn, useEventListener } from "@vueuse/core";
 import {
@@ -202,7 +202,6 @@ const operatorLabel = computed(
     operators.value.find((option) => option.value === operator.value)?.label ||
     operator.value
 );
-const { isMac } = useDevice();
 const operatorTooltip = __("Change operator ({0})", isMac ? "⌥↓/↑" : "Alt+↓/↑");
 const operatorOptions = computed(() =>
   operators.value.map((option) => ({
@@ -292,10 +291,12 @@ const dateRangeValue = computed(() =>
   Array.isArray(value.value) ? value.value : []
 );
 
-// desk's sidebar mints Tag masters too; the picker only lists helpdesk's
+// Tags are shared across apps; list only those with a helpdesk Tag App row.
 const linkSearch = useLinkSearch(
   linkDoctype(props.field),
-  props.field.options === "Tag" ? { app: "helpdesk" } : undefined
+  props.field.options === "Tag"
+    ? [["Tag App", "app_name", "=", "helpdesk"]]
+    : undefined
 );
 
 // Link options are fetched from the server, so reflect the in-flight request

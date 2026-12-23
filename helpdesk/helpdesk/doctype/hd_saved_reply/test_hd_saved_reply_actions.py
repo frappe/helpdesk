@@ -6,6 +6,8 @@ import json
 import frappe
 from frappe.cache_manager import clear_doctype_map
 from frappe.tests.utils import FrappeTestCase
+from frappe.utils import get_user_by_email
+from jinja2 import UndefinedError
 
 from helpdesk.api.saved_replies import (
     apply_saved_reply_actions,
@@ -45,8 +47,8 @@ class TestHDSavedReplyActions(FrappeTestCase):
     def setUpClass(cls):
         super().setUpClass()
         make_agent(AGENT)
-        frappe.get_doc("User", AGENT).add_roles("Agent")
-        make_team(TEAM, [AGENT])
+        frappe.get_doc("User", get_user_by_email(AGENT)).add_roles("Agent")
+        make_team(TEAM, [get_user_by_email(AGENT)])
         make_ticket_type(TICKET_TYPE)
 
     @classmethod
@@ -69,7 +71,7 @@ class TestHDSavedReplyActions(FrappeTestCase):
                 {"action_type": "Set Status", "value": "Resolved"},
                 {"action_type": "Set Priority", "value": "High"},
                 {"action_type": "Set Team", "value": TEAM},
-                {"action_type": "Assign Agent", "value": AGENT},
+                {"action_type": "Assign Agent", "value": get_user_by_email(AGENT)},
             ],
         )
         self.assertEqual(len(json.loads(reply.actions)), 4)
@@ -116,28 +118,51 @@ class TestHDSavedReplyActions(FrappeTestCase):
             "With Actions",
             [
                 {"action_type": "Set Status", "value": status.name},
-                {"action_type": "Assign Agent", "value": AGENT},
+                {"action_type": "Assign Agent", "value": get_user_by_email(AGENT)},
             ],
         )
         ticket = make_ticket()
         frappe.delete_doc("HD Ticket Status", status.name, force=True)
 
-        frappe.set_user(AGENT)
+        frappe.set_user(get_user_by_email(AGENT))
         rendered = get_rendered_saved_reply(
             ticket_id=ticket.name, saved_reply_id=reply.name
         )
         self.assertEqual(rendered["message"], "Hello")
-        agent_name = frappe.db.get_value("HD Agent", AGENT, "agent_name")
+        agent_name = frappe.db.get_value(
+            "HD Agent", get_user_by_email(AGENT), "agent_name"
+        )
         self.assertEqual(
             rendered["actions"],
-            [{"action_type": "Assign Agent", "value": AGENT, "label": agent_name}],
+            [
+                {
+                    "action_type": "Assign Agent",
+                    "value": get_user_by_email(AGENT),
+                    "label": agent_name,
+                }
+            ],
         )
+
+    def test_rendered_saved_reply_reads_fields_only(self):
+        ticket = make_ticket(subject="Fields Only Ticket")
+        fields = make_saved_reply_with_actions("Fields Only", [])
+        fields.db_set("message", "Re: {{ subject }}{{ no_such_field }}")
+        query = make_saved_reply_with_actions("Database Read", [])
+        query.db_set("message", "{{ frappe.db.get_all('User', pluck='name') }}")
+
+        frappe.set_user(get_user_by_email(AGENT))
+        rendered = get_rendered_saved_reply(
+            ticket_id=ticket.name, saved_reply_id=fields.name
+        )
+        self.assertEqual(rendered["message"], "Re: Fields Only Ticket")
+        with self.assertRaises(UndefinedError):
+            get_rendered_saved_reply(ticket_id=ticket.name, saved_reply_id=query.name)
 
     def test_rendered_saved_reply_respects_permissions(self):
         reply = make_saved_reply_with_actions("Private Reply", [], scope="Personal")
         ticket = make_ticket()
 
-        frappe.set_user(AGENT)
+        frappe.set_user(get_user_by_email(AGENT))
         with self.assertRaises(frappe.PermissionError):
             get_rendered_saved_reply(ticket_id=ticket.name, saved_reply_id=reply.name)
 
@@ -145,7 +170,7 @@ class TestHDSavedReplyActions(FrappeTestCase):
         ticket = make_ticket(subject="Apply Actions Ticket")
         note = "Escalated via macro. " * 10  # > 140 chars, needs Small Text
 
-        frappe.set_user(AGENT)
+        frappe.set_user(get_user_by_email(AGENT))
         result = apply_saved_reply_actions(
             ticket_id=ticket.name,
             actions=[
@@ -153,7 +178,7 @@ class TestHDSavedReplyActions(FrappeTestCase):
                 {"action_type": "Set Priority", "value": "High"},
                 {"action_type": "Set Team", "value": TEAM},
                 {"action_type": "Set Ticket Type", "value": TICKET_TYPE},
-                {"action_type": "Assign Agent", "value": AGENT},
+                {"action_type": "Assign Agent", "value": get_user_by_email(AGENT)},
                 {"action_type": "Add Comment", "value": note},
             ],
         )
@@ -165,7 +190,9 @@ class TestHDSavedReplyActions(FrappeTestCase):
         self.assertEqual(ticket.priority, "High")
         self.assertEqual(ticket.agent_group, TEAM)
         self.assertEqual(ticket.ticket_type, TICKET_TYPE)
-        self.assertIn(AGENT, frappe.parse_json(ticket._assign or "[]"))
+        self.assertIn(
+            get_user_by_email(AGENT), frappe.parse_json(ticket._assign or "[]")
+        )
         self.assertTrue(
             frappe.db.exists(
                 "Comment",
@@ -181,20 +208,22 @@ class TestHDSavedReplyActions(FrappeTestCase):
     def test_assign_to_me_action(self):
         ticket = make_ticket(subject="No Value Actions Ticket")
 
-        frappe.set_user(AGENT)
+        frappe.set_user(get_user_by_email(AGENT))
         apply_saved_reply_actions(
             ticket_id=ticket.name,
             actions=[{"action_type": "Assign to Me", "value": ""}],
         )
         ticket.reload()
-        self.assertIn(AGENT, frappe.parse_json(ticket._assign or "[]"))
+        self.assertIn(
+            get_user_by_email(AGENT), frappe.parse_json(ticket._assign or "[]")
+        )
 
     def test_assignment_actions_mutually_exclusive(self):
         with self.assertRaises(frappe.ValidationError):
             make_saved_reply_with_actions(
                 "Conflicting Assignment",
                 [
-                    {"action_type": "Assign Agent", "value": AGENT},
+                    {"action_type": "Assign Agent", "value": get_user_by_email(AGENT)},
                     {"action_type": "Assign to Me", "value": ""},
                 ],
             )
@@ -204,7 +233,7 @@ class TestHDSavedReplyActions(FrappeTestCase):
         ticket = make_ticket(subject="Skip Invalid Ticket")
         original_status = ticket.status
 
-        frappe.set_user(AGENT)
+        frappe.set_user(get_user_by_email(AGENT))
         result = apply_saved_reply_actions(
             ticket_id=ticket.name,
             actions=[
@@ -225,7 +254,7 @@ class TestHDSavedReplyActions(FrappeTestCase):
     def test_apply_actions_rejects_malformed_payload(self):
         ticket = make_ticket(subject="Malformed Payload Ticket")
 
-        frappe.set_user(AGENT)
+        frappe.set_user(get_user_by_email(AGENT))
         with self.assertRaises(frappe.ValidationError):
             apply_saved_reply_actions(
                 ticket_id=ticket.name, actions='{"action_type": "Set Status"}'
@@ -236,7 +265,7 @@ class TestHDSavedReplyActions(FrappeTestCase):
         frappe.db.set_value("HD Agent", inactive, "is_active", 0)
         ticket = make_ticket(subject="Inactive Agent Ticket")
 
-        frappe.set_user(AGENT)
+        frappe.set_user(get_user_by_email(AGENT))
         result = apply_saved_reply_actions(
             ticket_id=ticket.name,
             actions=[{"action_type": "Assign Agent", "value": inactive}],
@@ -286,7 +315,7 @@ class TestHDSavedReplyActions(FrappeTestCase):
         ticket = make_ticket(subject="Tag Apply Ticket")
         ticket.add_tag("stale-tag")
 
-        frappe.set_user(AGENT)
+        frappe.set_user(get_user_by_email(AGENT))
         result = apply_saved_reply_actions(
             ticket_id=ticket.name,
             actions=[
@@ -303,7 +332,7 @@ class TestHDSavedReplyActions(FrappeTestCase):
     def test_apply_actions_accepts_json_string(self):
         ticket = make_ticket(subject="JSON Actions Ticket")
 
-        frappe.set_user(AGENT)
+        frappe.set_user(get_user_by_email(AGENT))
         result = apply_saved_reply_actions(
             ticket_id=ticket.name,
             actions='[{"action_type": "Set Priority", "value": "Low"}]',

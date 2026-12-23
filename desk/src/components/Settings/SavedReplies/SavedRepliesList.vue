@@ -72,7 +72,13 @@
         variant="badge"
         :icon="ZapIcon"
         :title="__('No saved replies found')"
-        :description="__('Add one to get started.')"
+        :on-create="goToNew"
+        documentation-link="https://docs.frappe.io/helpdesk/saved-replies"
+        :on-clear-filters="
+          savedRepliesSearchQuery || ['Team', 'Global'].includes(activeFilter)
+            ? clearFilters
+            : undefined
+        "
       />
       <div
         v-if="
@@ -185,7 +191,7 @@
 <script setup lang="ts">
 import LucideChevronUp from "~icons/lucide/chevron-up";
 import LucideChevronDown from "~icons/lucide/chevron-down";
-import EmptyState from "@/components/EmptyState.vue";
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import { useConfigStore } from "@/stores/config";
 import { __ } from "@/translation";
 import { ConfirmDelete } from "@/utils";
@@ -324,6 +330,11 @@ const activeFilterLabel = computed(() => {
       ?.label ?? activeFilter.value
   );
 });
+
+const clearFilters = () => {
+  savedRepliesSearchQuery.value = "";
+  applyFilter("All");
+};
 
 const applyFilter = (scope: string) => {
   if (!savedRepliesListResource) return;

@@ -5,7 +5,7 @@ import { createListResource } from "frappe-ui";
 export const useAgentStore = defineStore("agent", () => {
   const agents = createListResource({
     doctype: "HD Agent",
-    fields: ["name", "agent_name", "user", "user.user_image"],
+    fields: ["name", "agent_name", "user", "user.user_image", "user.email"],
     filters: { is_active: 1 },
     pageLength: 99999,
   });
@@ -24,9 +24,15 @@ export const useAgentStore = defineStore("agent", () => {
     );
   }
 
+  // Readers of the list share one fetch; a fetch already in flight counts.
+  function loadOnce() {
+    if (!agents.data && !agents.loading) agents.fetch();
+  }
+
   return {
     dropdown,
     agents,
     searchAgents,
+    loadOnce,
   };
 });

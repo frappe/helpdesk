@@ -1,13 +1,17 @@
 <template>
-  <Button
+  <Tooltip
     v-if="content && isSidebarCollapsed"
-    variant="ghost"
-    :theme="content.theme === 'red' ? 'red' : 'gray'"
-    icon="lucide-circle-alert"
-    :label="content.title"
-    :tooltip="content.title"
-    @click="choosePlan"
-  />
+    :text="content.title"
+    side="right"
+  >
+    <Button
+      variant="ghost"
+      :theme="content.theme === 'red' ? 'red' : 'gray'"
+      icon="lucide-circle-alert"
+      :label="content.title"
+      @click="choosePlan"
+    />
+  </Tooltip>
   <SidebarCard
     v-else-if="content"
     :theme="content.theme"
@@ -31,6 +35,7 @@ import {
   dayjsLocal,
   SidebarCard,
   type SidebarCardProps,
+  Tooltip,
 } from "frappe-ui";
 import { computed } from "vue";
 

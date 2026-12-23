@@ -1,15 +1,18 @@
 import { shallowRef } from 'vue'
 
-// Pages pass their router; the editor passes a readonly proxy.
+// Bound once by router.ts; the editor has none.
 const router = shallowRef<any>(null)
 
 export function bindRouter(value: unknown) {
-  if (value) router.value = value
+  router.value = value
 }
 
-// A page script's router proxy unwraps refs.
+export function getRouter() {
+  return router.value
+}
+
 export function currentRoute() {
-  return router.value?.currentRoute?.value || router.value?.currentRoute || {}
+  return router.value?.currentRoute.value || {}
 }
 
 export function navigateTo(location: unknown, { replace = false } = {}) {

@@ -151,10 +151,9 @@ test.describe("list", () => {
     await expect(row(page, tickets[1].subject)).toBeVisible();
 
     await page.getByRole("textbox", { name: "Subject" }).fill(`${token} nothing`);
-    await expect(page.getByText("No tickets found")).toBeVisible();
-    await expect(
-      page.getByText("No tickets match the applied filters. Try adjusting or clearing them.")
-    ).toBeVisible();
+    await expect(page.getByText("No matching records")).toBeVisible();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(page.getByRole("textbox", { name: "Subject" })).toHaveValue("");
   });
 
   test("sort flips direction", async ({ page, apiAs }) => {
@@ -164,9 +163,8 @@ test.describe("list", () => {
     const rows = page.getByRole("button", { name: new RegExp(`${token} walk`) });
     await expect(rows.first()).toContainText("walk 1");
 
-    await page.getByRole("button", { name: "Created On" }).click();
     const reloaded = page.waitForResponse(/frappe.client.get_count/);
-    await page.getByRole("dialog", { name: "Created On" }).getByRole("button").first().click();
+    await page.getByRole("button", { name: "Descending" }).click();
     await reloaded;
     await expect(rows.first()).toContainText("walk 0");
   });
@@ -175,14 +173,12 @@ test.describe("list", () => {
     await page.goto("/help/my-tickets");
     await page.getByRole("button", { name: "Columns" }).click();
     const dialog = page.getByRole("dialog", { name: "Columns" });
-    const priority = dialog.locator("input[value='Priority']");
-    await priority.locator("xpath=following-sibling::button | ../following-sibling::button").first().click();
+    await dialog.getByRole("switch", { name: "Hide Priority" }).click();
     await page.keyboard.press("Escape");
     await expect(page.getByText("Priority", { exact: true })).toHaveCount(0);
 
     await page.getByRole("button", { name: "Columns" }).click();
-    await dialog.getByRole("button", { name: "Add Column" }).click();
-    await page.getByRole("option", { name: "Priority", exact: true }).click();
+    await dialog.getByRole("switch", { name: "Show Priority" }).click();
     await page.keyboard.press("Escape");
     await expect(page.getByText("Priority", { exact: true }).first()).toBeVisible();
   });
@@ -234,7 +230,7 @@ test.describe("organisations", () => {
   test("a member of two organisations switches between them", async ({ browser, baseURL, api }) => {
     const id = uid();
     const email = `e2e-two-orgs-${id}@example.com`;
-    await api.insert("User", {
+    const user = await api.insert("User", {
       email,
       first_name: "Twoorgs",
       send_welcome_email: 0,
@@ -245,7 +241,7 @@ test.describe("organisations", () => {
     const contact = await api.insert("Contact", {
       first_name: "Twoorgs",
       email_id: email,
-      user: email,
+      user: user.name,
       email_ids: [{ email_id: email, is_primary: 1 }],
     });
     const orgs = [];
@@ -355,8 +351,7 @@ test.describe("saved views", () => {
     await expect(page.getByRole("button", { name: /^\d{4} / }).first()).toBeVisible();
     await drag(1, -100);
     await page.getByRole("button", { name: "Columns" }).click();
-    await page.getByRole("dialog", { name: "Columns" }).getByRole("button", { name: "Add Column" }).click();
-    await page.getByRole("option", { name: "Ticket Type", exact: true }).click();
+    await page.getByRole("dialog", { name: "Columns" }).getByRole("switch", { name: "Show Ticket Type" }).click();
     await page.keyboard.press("Escape");
     // fixed width: an `fr` column lets the `auto` ID column size per row
     await expect.poll(grid).toMatch(/px .* 10rem$/);
@@ -503,7 +498,7 @@ test.describe("saved views", () => {
     await expect(page).toHaveURL(/\?view=/);
     const name = new URL(page.url()).searchParams.get("view")!;
     const saved = await api.get("HD View", name);
-    expect(saved).toMatchObject({ is_customer_portal: 1, owner: personas.customer.email, icon: "text-align-justify" });
+    expect(saved).toMatchObject({ is_customer_portal: 1, owner: (await api.userId(personas.customer.email)), icon: "text-align-justify" });
     expect(saved.filters).toContain(token);
 
     await openViews(page, label);
@@ -517,9 +512,7 @@ test.describe("saved views", () => {
     await page.goto(`/help/my-tickets?view=${encodeURIComponent(name)}`);
     await expect(page.getByRole("button", { name: label, exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: "Created On" }).click();
-    await page.getByRole("dialog", { name: "Created On" }).getByRole("button").first().click();
-    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Descending" }).click();
     await page.getByRole("button", { name: "Save Changes" }).click();
     await expect(page.getByText("View updated")).toBeVisible();
     await expect.poll(async () => (await api.get("HD View", name)).order_by).toBe("creation asc");
@@ -542,14 +535,14 @@ test.describe("saved views", () => {
     await expect.poll(() => api.exists("HD View", { name })).toBeFalsy();
   });
 
-  test("another user's view is not offered and its link falls back to List", async ({ page, apiAs, pageAs }) => {
+  test("another user's view is not offered and its link falls back to List", async ({ page, api, apiAs, pageAs }) => {
     const manager = await apiAs("customerManager");
     const view = await manager.insert("HD View", {
       label: `E2E view ${uid()}`,
       dt: "HD Ticket",
       type: "list",
       is_customer_portal: 1,
-      user: personas.customerManager.email,
+      user: (await api.userId(personas.customerManager.email)),
       filters: "[]",
     });
     try {

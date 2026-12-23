@@ -3,6 +3,7 @@
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
+from frappe.utils import get_user_by_email
 
 from helpdesk.helpdesk.doctype.hd_customer.hd_customer import (
     is_customer_manager,
@@ -519,7 +520,7 @@ class TestHDCustomer(FrappeTestCase):
         invitation = frappe.get_doc("User Invitation", get_invitation(email).name)
         invitation.accept(ignore_permissions=True)
 
-        roles = frappe.get_roles(email)
+        roles = frappe.get_roles(get_user_by_email(email))
         # the invite only carries the manager role; the base role must still be synced
         self.assertIn("HD Customer", roles)
         self.assertIn("HD Customer Manager", roles)

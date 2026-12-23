@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
+from frappe.utils import get_user_by_email
 
 from helpdesk.patches import relabel_comment_search_index
 from helpdesk.search_sqlite import HelpdeskSearch
@@ -53,7 +54,7 @@ class TestSearchPermissionFilter(FrappeTestCase):
             {"reference_ticket": None, "reference_name": None},
         ]
 
-        frappe.set_user(RESTRICTED_USER)
+        frappe.set_user(get_user_by_email(RESTRICTED_USER))
         kept = HelpdeskSearch()._drop_unpermitted(rows)
 
         self.assertEqual(

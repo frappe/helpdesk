@@ -86,7 +86,7 @@ test.describe("assignment rules", () => {
       rule: "Round Robin",
       priority: 0,
       assign_condition: `agent_group == "${rule}"`,
-      users: [{ user: personas.agent2.email }],
+      users: [{ user: (await api.userId(personas.agent2.email)) }],
       assignment_days: DAYS.map((day) => ({ day })),
     });
   });
@@ -114,7 +114,7 @@ test.describe("assignment rules", () => {
     await duplicate.getByRole("button", { name: "Duplicate" }).click();
     await expect.poll(() => api.exists(RULE, { name: `${rule} (Copy)` })).toBeTruthy();
     expect((await api.get(RULE, `${rule} (Copy)`)).users.map((u: { user: string }) => u.user)).toEqual([
-      personas.agent2.email,
+      (await api.userId(personas.agent2.email)),
     ]);
 
     await dialog.getByRole("button", { name: `${rule} (Copy)` }).first().click();

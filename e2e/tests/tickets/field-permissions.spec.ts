@@ -12,11 +12,13 @@ test.describe("field permission notice", () => {
     restoreSettings = await snapshotSettings(api, [
       NOTICE,
       "show_customer_portal_permission_notice",
+      "show_ticket_source_notice",
     ]);
-    // the customer portal notice has its own Learn more button
+    // the other notices have their own Learn more buttons
     await api.update("HD Settings", "HD Settings", {
       [NOTICE]: 1,
       show_customer_portal_permission_notice: 0,
+      show_ticket_source_notice: 0,
     });
   });
 
@@ -34,6 +36,8 @@ test.describe("field permission notice", () => {
     const banner = page.getByText(text);
     await expect(banner).toBeVisible();
 
+    // the folded notice stack shows only the title row until hovered
+    await page.getByText("Ticket fields update", { exact: true }).hover();
     await page.getByRole("button", { name: "Learn more" }).click();
     const dialog = page.getByRole("dialog", { name: "Ticket fields have changed" });
     await expect(dialog.getByRole("link", { name: "See how" })).toHaveAttribute(

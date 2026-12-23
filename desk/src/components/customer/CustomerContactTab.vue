@@ -68,7 +68,7 @@ const existingContacts = computed(() => {
 
   return [
     ...new Set([
-      ...(agents.data?.map((a) => a.user) || []),
+      ...(agents.data?.map((a) => a.email) || []),
       ...(customer.getContacts?.data?.map((c) => c.email_id) || []),
       "Guest",
     ]),

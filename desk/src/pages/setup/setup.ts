@@ -36,6 +36,8 @@ export type TicketRow = {
   status: string;
   response: string;
   assigned: string;
+  /** The assignee's full name; sample rows have none. */
+  assignedName?: string;
   priority: string;
   created: string;
 };
@@ -225,6 +227,7 @@ function createSetupFlow() {
       await shellReady;
       // The router sends a pending setup back here, so it reads the boot flag first.
       window.setup_pending = false;
+      freezePreviewHeader();
       await router.replace(
         ticket
           ? { name: "TicketAgent", params: { ticketId: ticket } }
@@ -234,6 +237,17 @@ function createSetupFlow() {
       reportError("complete_setup", e);
       toast.error(__("Could not finish setup. Please try again."));
     }
+  }
+
+  /**
+   * Vue drops the fading preview's teleported header as soon as it unmounts, so a plain copy
+   * stands in until the fade ends, without the id the desk's own header teleports to.
+   */
+  function freezePreviewHeader() {
+    const header = document.getElementById("app-header");
+    const copy = header?.cloneNode(true) as HTMLElement | undefined;
+    copy?.removeAttribute("id");
+    if (copy) header?.replaceWith(copy);
   }
 
   return {

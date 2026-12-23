@@ -7,14 +7,23 @@ export async function openTicket(page: Page, name: string, hash = "") {
   await expect(page.getByRole("tab", { name: "Activity" })).toBeVisible();
 }
 
-/** The composer's editor; the last one on the page is the open reply or comment box. */
+/** The open reply or comment box: the last visible editor on the page. */
 export function composer(page: Page) {
-  return page.locator(".ProseMirror[contenteditable=true]").last();
+  return page.locator(".ProseMirror[contenteditable=true]").locator("visible=true").last();
+}
+
+/** Open the composer from its pill on one channel; a WhatsApp ticket's Email channel is WhatsApp. */
+export async function openComposer(page: Page, channel: "Email" | "Comment" | "WhatsApp") {
+  await page.getByRole("button", { name: /Send a reply/ }).click();
+  await page
+    .locator(".ticket-composer-window")
+    .getByRole("radio", { name: channel, exact: true })
+    .click();
 }
 
 /** Post a comment through the composer and wait for the server to store it. */
 export async function postComment(page: Page, text: string) {
-  await page.getByRole("button", { name: "Comment", exact: true }).click();
+  await openComposer(page, "Comment");
   await composer(page).click();
   await composer(page).pressSequentially(text);
   const saved = page.waitForResponse(
@@ -58,7 +67,7 @@ export async function setHelpdeskSetting(api: Api, field: string, value: unknown
 export async function createTeam(api: Api, name: string, users: string[]) {
   return api.insert("HD Team", {
     team_name: name,
-    users: users.map((user) => ({ user })),
+    users: await Promise.all(users.map(async (email) => ({ user: await api.userId(email) }))),
   });
 }
 

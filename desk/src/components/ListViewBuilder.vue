@@ -1,12 +1,7 @@
 <template>
   <!-- View Controls -->
   <div
-    :class="[
-      'flex items-center justify-between gap-2 px-5 pb-4 pt-3 ',
-      groupBy || isLoadingRows || list?.data?.data?.length > 0
-        ? 'relative'
-        : 'absolute w-[stretch]',
-    ]"
+    class="relative flex items-center justify-between gap-2 px-5 pb-4 pt-3"
     v-if="!options.hideViewControls"
   >
     <ViewControlsSkeleton
@@ -189,6 +184,9 @@
       class="list-rows"
     >
       <ListRowItem :item="item" :column="column" :row="row">
+        <template v-if="idx === 0 && options.rowPrefix" #prefix>
+          <component :is="options.rowPrefix(row)" />
+        </template>
         <component
           :is="listCell(column, row, item, idx)"
           :key="column.key"
@@ -199,14 +197,36 @@
     <ListSelectBanner v-if="options.showSelectBanner">
       <template #actions="{ selections, unselectAll }">
         <div class="flex items-center gap-1">
-          <Button
+          <template
             v-for="action in selectBannerOptions(selections, unselectAll, true)"
             :key="action.label"
-            :label="action.label"
-            :icon-left="action.icon"
-            variant="ghost"
-            @click="action.onClick"
-          />
+          >
+            <Button
+              :label="action.label"
+              :icon-left="action.icon"
+              :disabled="Boolean(action.unavailable)"
+              variant="ghost"
+              @click="action.onClick"
+            />
+            <HoverCard v-if="action.unavailable" :hover-delay="150" side="top">
+              <template #trigger="{ setOpen }">
+                <button
+                  type="button"
+                  class="-ms-1 me-1 rounded-4 p-1 text-ink-gray-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+                  :aria-label="action.unavailable.message"
+                  @click="setOpen(true)"
+                >
+                  <LucideInfo class="size-4" />
+                </button>
+              </template>
+              <div class="max-w-72 p-2 text-p-sm text-ink-gray-7">
+                <p>{{ action.unavailable.message }}</p>
+                <p class="mt-1.5 text-ink-gray-9">
+                  {{ action.unavailable.items.join(", ") }}
+                </p>
+              </div>
+            </HoverCard>
+          </template>
           <Dropdown :options="selectBannerOptions(selections, unselectAll)">
             <Button icon="lucide-more-horizontal" variant="ghost" />
           </Dropdown>
@@ -246,12 +266,12 @@
     </ListFooter>
   </div>
   <!-- Empty State -->
-  <EmptyState
-    v-else-if="!groupBy && !isLoadingRows"
-    :title="emptyState.title"
-    :icon="emptyState.icon"
-    :description="emptyState.description"
-  />
+  <div v-else-if="!groupBy && !isLoadingRows" class="relative min-h-60 flex-1">
+    <EmptyState
+      v-bind="emptyState"
+      :on-clear-filters="isFiltered ? () => applyFilters([]) : undefined"
+    />
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -296,6 +316,7 @@ import {
   dayjsLocal,
   Dropdown,
   frappeRequest,
+  HoverCard,
   Rating,
   TabButtons,
   toast,
@@ -318,12 +339,14 @@ import {
   provide,
   reactive,
   ref,
+  type Component,
   VNode,
   watch,
 } from "vue";
+import LucideInfo from "~icons/lucide/info";
 import { useRoute, useRouter } from "vue-router";
 
-import EmptyState from "./EmptyState.vue";
+import EmptyState from "@helpdesk/shared/EmptyState.vue";
 import { listFilters } from "./listViewFilters";
 import ListRows from "./ListRows.vue";
 
@@ -332,13 +355,17 @@ interface P {
     doctype: string;
     defaultFilters?: Record<string, any>;
     columnConfig?: Record<string, any>;
+    // drawn before the first column, whichever column an agent puts first
+    rowPrefix?: (row: any) => VNode | null;
     // what a Link quick filter shows for its value, by fieldname
     quickFilterTitles?: Record<string, (value: string) => string | undefined>;
     emptyState?: {
-      // type of a h componnt
-      icon?: string | VNode;
+      icon?: Component;
       title: string;
       description?: string;
+      filteredDescription?: string;
+      onCreate?: () => void;
+      documentationLink?: string;
     };
     hideViewControls?: boolean;
     hideColumnSetting?: boolean;
@@ -494,7 +521,6 @@ const options = computed(() => {
 const { isMobileView } = useScreenSize();
 
 const defaultEmptyState = {
-  icon: "",
   title: __("No Data Found"),
 };
 
@@ -519,6 +545,10 @@ const defaultParams = reactive({
 const emptyState = computed(() => {
   return options.value?.emptyState || defaultEmptyState;
 });
+
+const isFiltered = computed(
+  () => normalizeFilters(defaultParams.filters).length > 0
+);
 
 const isViewUpdated = ref(false);
 
@@ -550,7 +580,7 @@ const exposeFunctions = {
   unselectAll: () => {},
 };
 
-/** Banner actions. `inline` picks the ones shown as buttons; the rest fill the "..." menu. */
+/** Banner actions: `inline` ones are buttons, the rest fill "..."; `unavailable(rows)` disables a button and says why. */
 function selectBannerOptions(
   selections: Set<string>,
   unselectAll = () => {},
@@ -559,8 +589,12 @@ function selectBannerOptions(
   exposeFunctions["unselectAll"] = unselectAll;
 
   // Get the user-provided actions
+  const selectedRows = (list.data?.data ?? []).filter((row) =>
+    selections.has(row.name)
+  );
   const userActions = options.value.selectBannerActions.map((action) => ({
     ...action,
+    unavailable: action.unavailable?.(selectedRows),
     onClick: () => action.onClick?.(selections),
   }));
 
@@ -710,8 +744,17 @@ function listCell(column: any, row: any, item: any, idx: number) {
   }
   return h("span", {
     class: "truncate flex-1",
-    textContent: item,
+    textContent:
+      item && isUserField(column.key) ? getUser(item).full_name : item,
   });
+}
+
+function isUserField(fieldname: string): boolean {
+  return Boolean(
+    list.data?.fields?.some(
+      (field) => field.value === fieldname && field.options === "User"
+    )
+  );
 }
 
 function handleFieldClick(e: MouseEvent, column, row, item) {
@@ -1002,6 +1045,7 @@ function switchToView(view: string): boolean {
     groupBy.value = options.value.groupBy
       ? parseGroupBy(currentView.list_group_by)
       : null;
+    setHeaderView(view ? currentView : null);
     return true;
   }
   if (view) {
@@ -1018,9 +1062,16 @@ function switchToView(view: string): boolean {
   defaultParams.rows = [];
   groupBy.value = null;
   defaultParams.is_default = true;
-  headerView.value.label = __("List");
-  headerView.value.icon = LucideAlignJustify;
+  setHeaderView(null);
   return true;
+}
+
+/** The breadcrumb names the view in the URL; without one it is the plain list, even when a default view supplies its settings. */
+function setHeaderView(view: View | null) {
+  headerView.value = {
+    label: view?.label || __("List"),
+    icon: view ? getIcon(view.icon) : LucideAlignJustify,
+  };
 }
 
 /** Touches `filters` only, so filtering never resets the user's sort. */
@@ -1104,15 +1155,6 @@ onMounted(async () => {
   } else {
     await views.list.promise;
     handleViewChanges();
-  }
-  if (route.query.view || defaultView.value) {
-    if (route.query.view) {
-      const currentView = findCurrentView();
-      if (!currentView) return;
-      headerView.value.label = currentView.label || __("List");
-      headerView.value.icon = getIcon(currentView.icon);
-    }
-    return;
   }
 });
 

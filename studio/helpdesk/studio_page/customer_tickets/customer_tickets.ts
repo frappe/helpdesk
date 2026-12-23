@@ -7,8 +7,10 @@ import {
   resolutionCell, responseCell, statusCell, subjectCell, textCell,
 } from '@app/components/list/ticketCells'
 import { ROUTES } from '@helpdesk/shared/portalRoutes'
+import { usePage } from '@app/composables/usePage'
 import { navigateTo } from '@app/stores/router'
-import { useSettingsModal } from '@app/stores/settings'
+import { useSession } from '@app/stores/session'
+import { ensureSettings, organizations, settingsLoaded, settingsUser } from '@app/stores/settings'
 import { useViews } from '@app/stores/views'
 
 // permission_query scopes rows to what the requester may see.
@@ -77,8 +79,8 @@ function withLabel(column) {
 }
 
 export default function setup(context) {
-  const settings = useSettingsModal(context)
-  settings.ensureSettings()
+  const session = useSession()
+  ensureSettings()
 
   // Seeded before `useListData`, which fetches on creation.
   const view = useListView(DOCTYPE)
@@ -143,16 +145,30 @@ export default function setup(context) {
   function cellFor(column) {
     // `_seen` holds User docnames, not emails.
     if (column.key === 'subject')
-      return (props) => subjectCell(props, settings.settingsUser.value.name)
+      return (props) => subjectCell(props, settingsUser.value.name)
     return CELLS[column.key] || CELLS_BY_TYPE[column.type] || textCell
   }
 
   const emptyState = computed(() => ({
     title: __('No tickets found'),
-    description: view.filters.conditions.value.length
-      ? __('No tickets match the applied filters. Try adjusting or clearing them.')
-      : __('Tickets you raise will show up here.'),
+    description: __('Tickets you raise will show up here.'),
+    actions: pageActionLabel.value
+      ? [{ label: pageActionLabel.value, iconLeft: 'lucide-plus', onClick: raiseTicket }]
+      : [],
+    onClearFilters: view.filters.conditions.value.length ? clearFilters : undefined,
   }))
+
+  const pageActionLabel = computed(() =>
+    session.canCreateTicket.value ? session.raiseTicketLabel.value : '',
+  )
+
+  function raiseTicket() {
+    navigateTo(ROUTES.newTicket({ from: 'ticket-list' }))
+  }
+
+  function clearFilters() {
+    view.filters.conditions.value = []
+  }
 
   // get_list's permission query limits the export to readable tickets.
   function exportTickets({ exportType, names }) {
@@ -203,15 +219,20 @@ export default function setup(context) {
     auto: true,
   })
 
-  // The organization switcher replaces the customer quick filter.
+  // The organization switcher replaces the customer filter; source is agent only.
   const quickFilterFields = computed({
-    get: () => view.quickFilter.fields.value.filter((field) => field.fieldname !== 'customer'),
+    get: () =>
+      view.quickFilter.fields.value.filter(
+        (field) => !['customer', 'source'].includes(field.fieldname),
+      ),
     set: (fields) => (view.quickFilter.fields.value = fields),
   })
 
   return {
-    ...settings,
+    ...usePage(),
     ...views,
+    settingsLoaded,
+    organizations,
     selectedOrganizations,
     selectOrganization,
     filters: view.filters.conditions,
@@ -224,9 +245,8 @@ export default function setup(context) {
     emptyState,
     openTicket,
     exportTickets,
-    pageActionLabel: computed(() => (settings.canCreateTicket.value ? settings.raiseTicketLabel.value : '')),
-    pageActionIcon: 'lucide-plus',
-    onPageAction: () => navigateTo(ROUTES.newTicket({ from: 'ticket-list' })),
+    pageActionLabel,
+    onPageAction: raiseTicket,
     rows: data.rows,
     listLoading: data.loading,
     rowCount: data.rowCount,

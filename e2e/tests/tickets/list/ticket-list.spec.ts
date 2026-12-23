@@ -208,7 +208,7 @@ test("clicking an assignee avatar filters the list by that agent", async ({
   await expect(list.rows()).toHaveCount(3);
 
   // Regression: a single assignee arrives as a string and the click did nothing.
-  await list.row(`${id} solo`).locator(`.user-avatar[data-name="${agent.email}"]`).click();
+  await list.row(`${id} solo`).locator(`.user-avatar[data-name="${await api.userId(agent.email)}"]`).click();
   await expect(list.rows()).toHaveCount(2);
   await expect(list.row(`${id} other`)).toHaveCount(0);
 
@@ -216,7 +216,7 @@ test("clicking an assignee avatar filters the list by that agent", async ({
   await list.clearFilters();
   await list.searchSubject(id);
   await expect(list.rows()).toHaveCount(3);
-  await list.row(`${id} both`).locator(`.user-avatar[data-name="${agent2.email}"]`).click();
+  await list.row(`${id} both`).locator(`.user-avatar[data-name="${await api.userId(agent2.email)}"]`).click();
   await expect(list.rows()).toHaveCount(2);
   await expect(list.row(`${id} solo`)).toHaveCount(0);
 });
@@ -247,7 +247,7 @@ test("bulk edit, assign and reply act on every selected ticket", async ({
   await assignDialog.getByRole("button", { name: "Assign 2 tickets" }).click();
   await expect(page.getByText("Assigned 2 ticket(s)")).toHaveCount(1);
   for (const name of names) {
-    await expect.poll(() => assignees(api, name)).toContain(personas.agent2.email);
+    await expect.poll(() => assignees(api, name)).toContain((await api.userId(personas.agent2.email)));
   }
 
   await list.select(`${id} first`, `${id} second`);
@@ -297,7 +297,7 @@ async function assign(api: Api, name: string, users: string[]) {
   await api.call("frappe.desk.form.assign_to.add", {
     doctype: "HD Ticket",
     name,
-    assign_to: JSON.stringify(users),
+    assign_to: JSON.stringify(await Promise.all(users.map((email) => api.userId(email)))),
   });
 }
 

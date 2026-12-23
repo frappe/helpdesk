@@ -1,6 +1,8 @@
 import { computed, h, markRaw, ref } from "vue";
 import Agents from "./Agents.vue";
 import EmailConfig from "./EmailConfig.vue";
+import BlockedSenders from "./BlockedSenders.vue";
+import LucideBan from "~icons/lucide/ban";
 import TeamsConfig from "./Teams/TeamsConfig.vue";
 import Sla from "./Sla/Sla.vue";
 import HolidayList from "./Holiday/Holiday.vue";
@@ -24,6 +26,9 @@ import {
 import ERPNextIntegrationSettings from "@/components/erpnext-integration/ERPNextIntegrationSettings.vue";
 import { FieldDependencyIcon, PhoneIcon, SlidersIcon } from "@/components/icons";
 import TelephonyPage from "./Telephony/TelephonyPage.vue";
+import WhatsApp from "./WhatsApp/WhatsApp.vue";
+import { isWhatsAppInstalled } from "@/components/whatsapp/conversationTab";
+import WhatsAppIcon from "@/components/whatsapp/WhatsAppIcon.vue";
 import { EmailNotifications } from "./EmailNotifications";
 import { __ } from "@/translation";
 import SavedReplies from "./SavedReplies/SavedReplies.vue";
@@ -93,6 +98,11 @@ export const tabs = computed(() => {
           label: __("Email Notifications"),
           icon: markRaw(LucideMailOpen),
           component: markRaw(EmailNotifications),
+        },
+        {
+          label: __("Blocked Senders"),
+          icon: markRaw(LucideBan),
+          component: markRaw(BlockedSenders),
         },
       ],
     },
@@ -184,6 +194,12 @@ export const tabs = computed(() => {
           component: markRaw(ERPNextIntegrationSettings),
           condition: () => auth.isAdmin || auth.isManager,
         },
+        {
+          label: __("WhatsApp"),
+          icon: markRaw(WhatsAppIcon),
+          component: markRaw(WhatsApp),
+          condition: () => auth.isAdmin && isWhatsAppInstalled(),
+        },
       ],
     },
     {
@@ -249,6 +265,7 @@ type TabName =
   | "Field Dependencies"
   | "Telephony"
   | "ERPNext"
+  | "WhatsApp"
   | "Saved Replies"
   | "Billing";
 

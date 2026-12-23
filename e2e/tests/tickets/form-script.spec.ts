@@ -6,6 +6,7 @@ import {
   clicksOn,
   countingAction,
   ensureTemplate,
+  expectReadOnly,
 } from "../../helpers/form-script";
 
 const NEW_WITH_TEMPLATE = `/helpdesk/tickets/new/${encodeURIComponent(TEMPLATE)}`;
@@ -137,7 +138,7 @@ test.describe("new ticket form", () => {
     await page.keyboard.press("Escape");
 
     await pick(page, "E2E trigger", "Hide");
-    await expect(field(page, "E2E choice").getByRole("combobox")).toBeDisabled();
+    await expectReadOnly(page, "E2E choice");
   });
 
   test("depends_on and mandatory_depends_on follow other values", async ({ pageAs }) => {
@@ -155,7 +156,7 @@ test.describe("new ticket form", () => {
     const page = await pageAs("agent");
     await page.goto(NEW_WITH_TEMPLATE);
     await pick(page, "E2E trigger", "Show");
-    await expect(field(page, "E2E locked").getByRole("textbox")).toBeDisabled();
+    await expectReadOnly(page, "E2E locked");
   });
 });
 

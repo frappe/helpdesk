@@ -2,6 +2,7 @@ import frappe
 from frappe.client import get as client_get
 from frappe.permissions import update_permission_property
 from frappe.tests.utils import FrappeTestCase
+from frappe.utils import get_user_by_email
 
 from helpdesk.api.doc import get_visible_custom_fields
 from helpdesk.consts import (
@@ -45,10 +46,10 @@ class TestTicketFieldVisibility(FrappeTestCase):
         self.addCleanup(set_default_template_visibility("response_by", "Agents"))
         ticket = make_customer_ticket(self, CUSTOMER_EMAIL)
 
-        frappe.set_user(CUSTOMER_EMAIL)
+        frappe.set_user(get_user_by_email(CUSTOMER_EMAIL))
         self.assertFalse(get_one(ticket.name).get("response_by"))
         self.assertTrue(client_get("HD Ticket", ticket.name).get("response_by"))
-        frappe.set_user(AGENT_EMAIL)
+        frappe.set_user(get_user_by_email(AGENT_EMAIL))
         self.assertTrue(get_one(ticket.name).get("response_by"))
 
     def test_hiding_the_contact_fields_still_returns_a_ticket(self):
@@ -57,7 +58,7 @@ class TestTicketFieldVisibility(FrappeTestCase):
         self.addCleanup(set_default_template_visibility("raised_by", "Agents"))
         ticket = make_customer_ticket(self, CUSTOMER_EMAIL)
 
-        frappe.set_user(CUSTOMER_EMAIL)
+        frappe.set_user(get_user_by_email(CUSTOMER_EMAIL))
         result = get_one(ticket.name)
         self.assertEqual(result["contact"]["name"], "")
         self.assertFalse(result["contact"]["email_id"])
@@ -79,7 +80,7 @@ class TestTicketFieldVisibility(FrappeTestCase):
         source = make_customer_ticket(self, CUSTOMER_EMAIL)
         target = make_customer_ticket(self, CUSTOMER_EMAIL)
 
-        frappe.set_user(AGENT_EMAIL)
+        frappe.set_user(get_user_by_email(AGENT_EMAIL))
         merge_ticket(source=source.name, target=target.name)
 
         self.assertEqual(
@@ -136,7 +137,7 @@ class TestTicketFieldVisibility(FrappeTestCase):
     def test_details_tab_lists_the_template_then_the_core_fields(self):
         """The order a layout editor will build on: template rows, then core."""
         self.addCleanup(set_default_template_visibility("priority", "Everyone"))
-        frappe.set_user(AGENT_EMAIL)
+        frappe.set_user(get_user_by_email(AGENT_EMAIL))
         fields = TicketFields()
         form = [f.fieldname for f in fields.get_form()]
         details = [f.fieldname for f in fields.get_layout()]
@@ -153,12 +154,12 @@ class TestTicketFieldVisibility(FrappeTestCase):
             {"_user_tags": ",Internal Tag", "_assign": '["agent@test.com"]'},
         )
 
-        frappe.set_user(CUSTOMER_EMAIL)
+        frappe.set_user(get_user_by_email(CUSTOMER_EMAIL))
         result = get_one(ticket.name)
         self.assertFalse(result.get("_user_tags"))
         self.assertFalse(result.get("_assign"))
 
-        frappe.set_user(AGENT_EMAIL)
+        frappe.set_user(get_user_by_email(AGENT_EMAIL))
         self.assertIn(
             "Internal Tag", client_get("HD Ticket", ticket.name).get("_user_tags")
         )
@@ -170,7 +171,7 @@ class TestTicketFieldVisibility(FrappeTestCase):
         self.addCleanup(set_default_template_visibility("response_by", "Agents"))
         ticket = make_customer_ticket(self, CUSTOMER_EMAIL)
 
-        frappe.set_user(CUSTOMER_EMAIL)
+        frappe.set_user(get_user_by_email(CUSTOMER_EMAIL))
         rows = get_one(ticket.name)["template"]["fields"]
         self.assertEqual(["priority"], [row["fieldname"] for row in rows])
         # nothing ships the tier to the client, so no page can re-filter on it
@@ -178,7 +179,7 @@ class TestTicketFieldVisibility(FrappeTestCase):
         fields = get_ticket_form(DEFAULT_TICKET_TEMPLATE)["fields"]
         self.assertEqual(["priority"], [field.fieldname for field in fields])
 
-        frappe.set_user(AGENT_EMAIL)
+        frappe.set_user(get_user_by_email(AGENT_EMAIL))
         rows = get_one(ticket.name)["template"]["fields"]
         self.assertIn("response_by", [row["fieldname"] for row in rows])
         fields = get_ticket_form(DEFAULT_TICKET_TEMPLATE)["fields"]
@@ -195,7 +196,7 @@ class TestTicketFieldVisibility(FrappeTestCase):
         frappe.db.set_single_value("HD Settings", setting, 1)  # nosemgrep
         self.addCleanup(frappe.db.set_single_value, "HD Settings", setting, original)
 
-        frappe.set_user(CUSTOMER_EMAIL)
+        frappe.set_user(get_user_by_email(CUSTOMER_EMAIL))
         fields = get_ticket_form(DEFAULT_TICKET_TEMPLATE)["fields"]
         customer_field = next(f for f in fields if f.fieldname == "customer")
         self.assertTrue(customer_field.required)

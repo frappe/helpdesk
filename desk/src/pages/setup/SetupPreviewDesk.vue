@@ -68,38 +68,6 @@
         </nav>
 
         <div class="mt-auto flex flex-col gap-2">
-          <Button
-            v-if="rail"
-            class="mx-auto"
-            icon="lucide-list-checks"
-            tabindex="-1"
-          />
-          <div
-            v-else
-            class="mx-2 flex flex-col gap-3 rounded-6 bg-surface-elevation-2 px-3 py-2.5 text-base shadow-sm"
-          >
-            <div class="inline-flex gap-2 text-ink-gray-9">
-              <span class="lucide-list-checks my-0.5 size-4 shrink-0" />
-              <div class="flex flex-col gap-0.5 text-p-sm">
-                <span class="font-medium">{{ __("Getting started") }}</span>
-                <Transition
-                  mode="out-in"
-                  enter-active-class="transition duration-300"
-                  enter-from-class="opacity-0"
-                >
-                  <span :key="done" class="text-ink-gray-7">
-                    {{ __("{0}/10 steps", [done]) }}
-                  </span>
-                </Transition>
-              </div>
-            </div>
-            <Button
-              :label="done ? __('Continue') : __('Start now')"
-              theme="blue"
-              icon-left="lucide-chevrons-right"
-              tabindex="-1"
-            />
-          </div>
           <SidebarItem :label="__('Help')">
             <template #prefix>
               <span class="lucide-circle-help size-4 text-ink-gray-7" />
@@ -239,7 +207,7 @@
                             class="flex min-w-0 items-center gap-1.5 text-base text-ink-gray-8"
                           >
                             <Avatar
-                              :label="item.assigned"
+                              :label="assigneeName(item)"
                               :image="
                                 item.assigned === authStore.userId
                                   ? authStore.userImage
@@ -248,7 +216,7 @@
                               size="sm"
                             />
                             <span class="truncate">{{
-                              nameOf(item.assigned)
+                              assigneeName(item)
                             }}</span>
                           </span>
                         </Transition>
@@ -602,7 +570,10 @@
         <div class="flex border-b pe-5 rtl:pe-6">
           <div id="app-header" class="w-full flex-1" />
         </div>
-        <TicketAgent :ticket-id="setup.landingTicket" />
+        <TicketAgent
+          class="flex flex-1 flex-col overflow-auto"
+          :ticket-id="setup.landingTicket"
+        />
       </div>
     </div>
   </div>
@@ -623,7 +594,7 @@ import {
 } from "frappe-ui/list";
 import { computed, defineAsyncComponent, defineComponent, h } from "vue";
 import { SAMPLE_TICKET, avatarUrl, nameOf } from "./preview";
-import { useSetupFlow } from "./setup";
+import { type TicketRow, useSetupFlow } from "./setup";
 
 const { brand, invitees, setup } = useSetupFlow();
 const TicketAgent = defineAsyncComponent(
@@ -636,9 +607,10 @@ const authStore = useAuthStore();
 
 const agent = computed(() => invitees.value[0]);
 const replied = computed(() => !!agent.value?.sent);
-const done = computed(
-  () => Number(!!setup.mailbox) + Number(invitees.value.some((a) => a.sent))
-);
+const assigneeName = (item: TicketRow) =>
+  item.assigned === authStore.userId
+    ? authStore.userName
+    : item.assignedName || nameOf(item.assigned);
 
 const NAV = [
   { icon: "lucide-house", label: __("Home") },

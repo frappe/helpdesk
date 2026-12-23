@@ -8,15 +8,18 @@ from helpdesk.utils import can_read_knowledge_base, capture_customer_event
 
 def get_boot() -> dict:
     """In boot so the timezone is there before the first date renders."""
+    # Guest has a zone too, set at install, which says nothing about the visitor.
+    user = (
+        frappe.session.user != "Guest"
+        and frappe.db.get_value(
+            "User", frappe.session.user, ["time_zone", "email"], as_dict=True
+        )
+    ) or {}
     return {
         "system_timezone": get_system_timezone(),
         # The zone the customer picked in Settings, else the system's, as on the desk.
-        # Guest has a zone too, set at install, which says nothing about the visitor.
-        "user_timezone": (
-            frappe.session.user != "Guest"
-            and frappe.db.get_value("User", frappe.session.user, "time_zone")
-        )
-        or get_system_timezone(),
+        "user_timezone": user.get("time_zone") or get_system_timezone(),
+        "user_email": user.get("email"),
         # Read before the first render, so a private knowledge base never flashes for a guest
         "send_guest_to_login": not can_read_knowledge_base(),
         # Frappe renders the home page at `/` instead of redirecting to it

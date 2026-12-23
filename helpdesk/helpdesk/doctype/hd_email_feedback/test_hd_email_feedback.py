@@ -3,6 +3,7 @@
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
+from frappe.utils import get_user_by_email
 
 from helpdesk.test_utils import close_emailed_ticket, create_contact
 
@@ -61,7 +62,7 @@ class TestHDEmailFeedback(FrappeTestCase):
         name = close_emailed_ticket(CUSTOMER)
         self.addCleanup(frappe.delete_doc, "HD Ticket", name, force=True)
 
-        frappe.set_user(CUSTOMER)
+        frappe.set_user(get_user_by_email(CUSTOMER))
         doc = frappe.get_doc("HD Ticket", name)
         doc.subject = "edited after closing"
         with self.assertRaises(frappe.PermissionError):

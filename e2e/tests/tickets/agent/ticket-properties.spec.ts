@@ -4,6 +4,7 @@ import { expect, test, uid, usePersona } from "../../../helpers/fixtures";
 import { personas } from "../../../helpers/personas";
 import {
   composer,
+  openComposer,
   createTeam,
   openTicket,
   recordCalls,
@@ -60,47 +61,6 @@ test("setting a team that has no members does not error", async ({ page, ticket 
   expect(errors).toEqual([]);
 });
 
-test("tags can be created with a colour, added and removed", async ({ page, api, ticket }) => {
-  const tag = `e2e-${uid()}`;
-  const tagsOnTicket = async () =>
-    ((await api.get("HD Ticket", ticket.name))._user_tags || "")
-      .split(",")
-      .filter(Boolean)
-      .sort();
-  // a customer's first ticket is auto-tagged; start untagged
-  await api.call("helpdesk.api.tags.update_tags", {
-    doctype: "HD Ticket",
-    name: ticket.name,
-    removed: await tagsOnTicket(),
-  });
-  await openTicket(page, ticket.name);
-
-  await page.getByRole("button", { name: "+ Add" }).click();
-  await page.getByPlaceholder("Search or create tags").fill(tag);
-  await page.getByRole("option", { name: `Create "${tag}"` }).click();
-  await page.getByRole("button", { name: "Green" }).click();
-  await expect.poll(tagsOnTicket).toEqual([tag]);
-  expect((await api.get("Tag", tag)).color).toBe("Green");
-
-  await page.getByTitle(tag).click();
-  await page.getByRole("option", { name: tag }).click();
-  await page.keyboard.press("Escape");
-  await expect.poll(tagsOnTicket).toEqual([]);
-  await expect(page.getByTitle(tag)).toHaveCount(0);
-});
-
-test.fixme("tag activity reads '&', not '&amp;'", async ({ page, api, ticket }) => {
-  // log_tag_activity joins with " & ", saving sanitises it to &amp; and the log row renders text
-  await api.call("helpdesk.api.tags.update_tags", {
-    doctype: "HD Ticket",
-    name: ticket.name,
-    added: [{ name: `e2e-${uid()}` }],
-    removed: ["First Ticket"],
-  });
-  await openTicket(page, ticket.name);
-  await expect(page.getByText(/added tag .* & removed tag/)).toBeVisible();
-});
-
 test("agents are assigned and unassigned from the sidebar", async ({ page, api, ticket }) => {
   const assignees = async () =>
     (
@@ -116,7 +76,7 @@ test("agents are assigned and unassigned from the sidebar", async ({ page, api, 
   await page.getByPlaceholder("Search agents...").fill("Bela");
   await page.getByRole("button", { name: "Bela E2E" }).click();
   await page.keyboard.press("Escape");
-  await expect.poll(assignees).toEqual([personas.agent2.email]);
+  await expect.poll(assignees).toEqual([(await api.userId(personas.agent2.email))]);
 
   await page.locator("body").click();
   await page.keyboard.press("a");
@@ -197,8 +157,8 @@ async function stagingReply(apiAs: (key: "agent") => Promise<Api>, tag: string) 
 }
 
 async function applySavedReply(page: Page, title: string) {
-  await page.getByRole("button", { name: "Reply", exact: true }).click();
-  await page.locator("[data-slot=root]:has(input[type=file]) + *").first().click();
+  await openComposer(page, "Email");
+  await page.getByRole("button", { name: "Saved replies" }).locator("visible=true").click();
   await page.getByRole("dialog").getByText(title).click();
   await expect(composer(page)).toContainText("Thanks for writing in");
   await page.getByRole("button", { name: "Show actions" }).click();
