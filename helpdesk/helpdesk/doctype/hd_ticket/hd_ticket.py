@@ -1574,10 +1574,14 @@ def has_permission(doc, user=None, ptype=None):
     # below would open all of them to any visitor. Guests only create.
     if user == "Guest":
         return ptype == "create"
-    if user == doc.owner:
+    # MariaDB compares these case-insensitively in the list query; do the same here
+    if user.lower() == (doc.owner or "").lower():
         return True
     # a user from before Frappe 17 has the address they raised it from as their ID
-    if doc.raised_by and doc.raised_by in (get_email_address(user), user):
+    if doc.raised_by and doc.raised_by.lower() in (
+        (get_email_address(user) or "").lower(),
+        user.lower(),
+    ):
         return True
     if doc.contact and frappe.db.get_value("Contact", doc.contact, "user") == user:
         return True

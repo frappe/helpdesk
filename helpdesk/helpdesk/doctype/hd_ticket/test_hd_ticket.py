@@ -3993,6 +3993,26 @@ class TestTicketAccess(IntegrationTestCase):
         execute()
         self.assertFalse(self.guest_permission_rows())
 
+    def test_customer_opens_a_ticket_whose_email_differs_only_by_case(self):
+        email = unique_email("cased-customer")
+        user = frappe.get_doc(
+            doctype="User", email=email, first_name="Cased", send_welcome_email=0
+        )
+        user.flags.email_as_id = True
+        user.insert()
+        user.add_roles("HD Customer")
+        raised = make_ticket(raised_by=unique_email("someone-else"))
+        raised.db_set({"raised_by": email.upper(), "contact": None})
+        owned = make_ticket(raised_by=unique_email("someone-else"))
+        owned.db_set({"owner": email.upper(), "contact": None})
+
+        frappe.set_user(user.name)
+        self.assertEqual(
+            set(frappe.get_list("HD Ticket", pluck="name")), {raised.name, owned.name}
+        )
+        for ticket in (raised, owned):
+            self.assertTrue(frappe.has_permission("HD Ticket", "read", doc=ticket.name))
+
     def test_agent_lists_the_tickets_of_a_customer_they_manage(self):
         def customer_agent(prefix: str) -> tuple[str, str]:
             email = unique_email(prefix)
