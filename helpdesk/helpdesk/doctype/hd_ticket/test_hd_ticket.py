@@ -35,6 +35,7 @@ from helpdesk.helpdesk.doctype.hd_ticket.hd_ticket import (
     permission_query,
 )
 from helpdesk.helpdesk.doctype.hd_ticket_template.api import get_one as get_ticket_form
+from helpdesk.helpdesk.utils.email import default_ticket_outgoing_email_account
 from helpdesk.overrides.email_account import CustomInboundMail
 from helpdesk.patches import set_ticket_source
 from helpdesk.patches.set_ticket_source import OLD_FIELD
@@ -60,6 +61,7 @@ from helpdesk.test_utils import (
     make_email_account,
     make_feedback_option,
     make_form_script,
+    make_inbox,
     make_notification_log,
     make_priority,
     make_sla,
@@ -2843,6 +2845,38 @@ class TestHDTicket(IntegrationTestCase):
         remove_holidays()
         frappe.db.set_single_value("HD Settings", "default_ticket_status", "Open")
         frappe.delete_doc("HD Ticket Status", "New", force=True)
+
+
+class TestTicketSenderAccount(IntegrationTestCase):
+    """Which Email Account an agent's reply goes out from."""
+
+    def setUp(self) -> None:
+        # only the accounts each test makes can send
+        frappe.db.set_value(
+            "Email Account", {}, {"enable_outgoing": 0, "default_outgoing": 0}
+        )
+
+    def test_default_ticket_account_need_not_be_the_system_default(self):
+        other = frappe.get_doc("Email Account", make_inbox(default_outgoing=1))
+        other.imap_folder[0].append_to = "ToDo"
+        other.save()
+        self.assertIsNone(default_ticket_outgoing_email_account())
+
+        receive_only = make_inbox(enable_outgoing=0)
+        pop_inbox = make_inbox(use_imap=0, imap_folder=[], append_to="HD Ticket")
+        frappe.db.set_value(
+            "Email Account", pop_inbox, "creation", add_to_date(None, days=-1)
+        )
+        make_inbox()
+
+        # the oldest Helpdesk inbox that can send, IMAP or not
+        self.assertEqual(default_ticket_outgoing_email_account().name, pop_inbox)
+        self.assertEqual(make_ticket().sender_email().name, pop_inbox)
+
+        frappe.db.set_value("Email Account", other.name, "default_outgoing", 0)
+        frappe.db.set_value("Email Account", receive_only, "default_outgoing", 1)
+        frappe.db.set_value("Email Account", receive_only, "enable_outgoing", 1)
+        self.assertEqual(default_ticket_outgoing_email_account().name, receive_only)
 
 
 class TestEmailRecipientsStayWithAgents(IntegrationTestCase):

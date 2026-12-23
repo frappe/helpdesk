@@ -25,20 +25,21 @@ def default_outgoing_email_account():
 
 
 def default_ticket_outgoing_email_account():
-    QBEmailAccount = DocType("Email Account")
-    QBImapFolder = DocType("IMAP Folder")
-
-    r = (
-        frappe.qb.from_(QBEmailAccount)
-        .select(QBEmailAccount.star)
-        .where(QBEmailAccount.default_outgoing == 1)
-        .inner_join(QBImapFolder)
-        .on(QBImapFolder.parent == QBEmailAccount.name)
-        .where(QBImapFolder.append_to == "HD Ticket")
-        .limit(1)
+    """The Helpdesk inbox replies go out from when a ticket has none of its own:
+    one that both receives and sends, the default outgoing account first, then
+    the oldest."""
+    accounts = frappe.get_all(
+        "Email Account",
+        filters={
+            "name": ["in", get_helpdesk_inboxes()],
+            "enable_incoming": 1,
+            "enable_outgoing": 1,
+        },
+        fields=["*"],
+        order_by="default_outgoing desc, creation asc",
+        limit=1,
     )
-
-    return query_get_one(r)
+    return accounts[0] if accounts else None
 
 
 def get_helpdesk_inboxes() -> list[str]:
