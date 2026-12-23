@@ -11,6 +11,7 @@ from helpdesk.test_utils import make_article_category
 IS_JOB_ENQUEUED = (
     "helpdesk.helpdesk.doctype.hd_article_import.hd_article_import.is_job_enqueued"
 )
+GET_JOB = "helpdesk.helpdesk.doctype.hd_article_import.hd_article_import.get_job"
 INDEX_JOB = "helpdesk.search.update_article_indexes"
 
 
@@ -23,6 +24,12 @@ class TestBusyBench(DocsImportTestCase):
         self.assertEqual(
             (self.source.status, self.source.stopped_reason), ("Stopped", "cancelled")
         )
+
+    def test_a_queued_sync_that_stops_leaves_the_queue(self):
+        self.source.start_crawl()
+        with patch(GET_JOB) as get_job:
+            self.source.cancel_crawl()
+        get_job.return_value.delete.assert_called_once()
 
     def test_a_job_that_waited_does_not_undo_a_cancel(self):
         self.crawl()

@@ -7,7 +7,7 @@ from frappe.model.document import Document
 from frappe.query_builder.functions import IfNull
 from frappe.realtime import get_doctype_room
 from frappe.utils import add_to_date, get_datetime, now_datetime
-from frappe.utils.background_jobs import is_job_enqueued
+from frappe.utils.background_jobs import get_job, is_job_enqueued
 from pypika.terms import Criterion
 
 from helpdesk.docs_import.crawler import validate_url
@@ -143,10 +143,17 @@ class HDArticleImport(Document):
         self.reset_if_stuck()
         if not self.is_running:
             return
-        # no expiry: a job that waits in a full queue must still find it
+        # no expiry: a job a worker took just now must still find it
         frappe.cache.set_value(self.cancel_key, 1)
         if self.status == "Queued":
+            self.remove_queued_job()
             self.finish("Stopped", "cancelled")
+
+    def remove_queued_job(self):
+        """Left in the queue, it keeps the next start out and runs in its place."""
+        job = get_job(self.job_id)
+        if job and job.is_queued:
+            job.delete()
 
     def discard_unfinished_sync(self):
         """Throws away the pages a stopped sync read and never drafted. An import that has nothing else goes with them."""
