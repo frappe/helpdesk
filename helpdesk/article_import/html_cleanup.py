@@ -25,13 +25,9 @@ LINE_BREAK, KEPT_SPACE = "\x00", "\x01"
 # nh3 slows down quadratically with nesting depth; real pages stay far below this.
 MAX_NESTING = 100
 # Another site's markup: no styles, classes or ids that could restyle or clobber the page it is shown in.
-PAGE_CLEANER = nh3.Cleaner(
-    tags=(acceptable_elements | mathml_elements).difference(DISALLOWED_TAGS),
-    attributes={
-        "*": acceptable_attributes.difference(
-            {"style", "class", "id", "name", "ping", "background", "longdesc", "poster"}
-        )
-    },
+PAGE_TAGS = (acceptable_elements | mathml_elements).difference(DISALLOWED_TAGS)
+PAGE_ATTRIBUTES = acceptable_attributes.difference(
+    {"style", "class", "id", "name", "ping", "background", "longdesc", "poster"}
 )
 
 
@@ -193,4 +189,14 @@ def is_empty(tag: Tag) -> bool:
         tag.name not in KEPT_WHEN_EMPTY
         and not tag.find(KEPT_WHEN_EMPTY)
         and not tag.get_text(strip=True)
+    )
+
+
+def allowed_html(html: str, page_url: str) -> str:
+    """Only the allowed tags and attributes, with relative addresses resolved against the page's own."""
+    return nh3.clean(
+        html,
+        tags=PAGE_TAGS,
+        attributes={"*": PAGE_ATTRIBUTES},
+        url_relative=("rewrite_with_base", page_url),
     )

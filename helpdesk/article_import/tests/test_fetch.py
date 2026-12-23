@@ -246,6 +246,15 @@ class TestFetchPage(IntegrationTestCase):
         self.assertNotIn("[x", page.html)
         self.assertNotIn('href="/p', page.html)
 
+    def test_a_link_within_the_page_points_at_the_website(self):
+        self.site.page(
+            "https://example.com/guide",
+            '<main><p>See <a href="#setup">setup</a>.</p></main>',
+        )
+        page = read_url("https://example.com/guide")
+
+        self.assertIn('href="https://example.com/guide#setup"', page.html)
+
     def test_page_html_has_no_styling_ids_or_deep_nesting(self):
         attributes = 'style="position:fixed" class="modal" id="frappe" name="boot" data-x="1" ping="/p" poster="/v"'
         nested = "<div>" * (MAX_NESTING + 50) + "Deep" + "</div>" * (MAX_NESTING + 50)

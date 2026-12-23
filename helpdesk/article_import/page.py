@@ -7,7 +7,7 @@ from frappe.core.doctype.file.utils import get_content_hash
 
 from helpdesk.article_import.fetch import Download
 from helpdesk.article_import.html_cleanup import (
-    PAGE_CLEANER,
+    allowed_html,
     flatten_card_links,
     main_content,
     page_title,
@@ -129,8 +129,7 @@ class PageParser:
         remove_deep_tags(main)
         flatten_card_links(main)
         remove_empty_tags(main)
-        self.make_links_absolute(main)
-        return PAGE_CLEANER.clean(str(main))
+        return allowed_html(str(main), self.download.final_url)
 
     def find_links(self, soup: BeautifulSoup) -> list[str]:
         anchors = soup.find_all("a", href=True, limit=self.limits.max_links)
@@ -142,18 +141,6 @@ class PageParser:
     def head_link(self, soup: BeautifulSoup, selector: str) -> str | None:
         tag = soup.select_one(selector)
         return absolute_url(self.download.final_url, tag["href"]) if tag else None
-
-    def make_links_absolute(self, main: Tag):
-        for count, tag in enumerate(main.select("a[href], img[src]")):
-            attribute = "href" if tag.name == "a" else "src"
-            if tag[attribute].startswith("#"):
-                continue
-            if count < self.limits.max_links and (
-                url := absolute_url(self.download.final_url, tag[attribute])
-            ):
-                tag[attribute] = url
-            else:
-                del tag[attribute]
 
     def failed_page(self, error: str) -> CrawledPage:
         return CrawledPage(
