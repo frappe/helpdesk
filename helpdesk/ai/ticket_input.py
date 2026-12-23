@@ -3,14 +3,12 @@
 
 import re
 from datetime import date, datetime
-from urllib.parse import urlparse
 
 import frappe
 import phonenumbers
-from bs4 import BeautifulSoup, Comment
 from email_reply_parser import EmailReplyParser
-from frappe.core.utils import html_to_plain_text
 from frappe.utils import get_datetime, getdate
+from markdownify import markdownify
 
 from helpdesk.helpdesk.doctype.hd_ticket.api import get_attachments_by_name
 from helpdesk.utils import is_agent
@@ -27,19 +25,9 @@ KIND_LABELS = {
 REMOVED = "[removed]"
 FEEDBACK_LIMIT = 2_000
 
-# html_to_plain_text drops data: images and joins table cells with a space, which
-# would hide "Password | x" from SECRET_LABELLED; a fixed prefix, so linear
-IMG_TAG = re.compile(r"<img\b", re.I)
-CELL_TAG = re.compile(r"<t[dh]\b", re.I)
-# quoted older mail of Gmail, Apple Mail, Thunderbird and Outlook on the web
-QUOTED_MAIL = (
-    ".gmail_quote, blockquote[type=cite], .moz-cite-prefix,"
-    " #divRplyFwdMsg, #divRplyFwdMsg ~ *"
-)
-# html_to_plain_text puts a space between text nodes, so "hun<b>ter2</b>" would split
-# a secret, card or email; every other tag is unwrapped to join them
-LAYOUT_TAGS = {"p", "div", "tr", "li", "td", "th", "table", "br", "img", "blockquote"}
-LAYOUT_TAGS |= {"pre", "head", "script", "style", "h1", "h2", "h3", "h4", "h5", "h6"}
+# no "<" or "[" inside a match, so a long run of "<a" or "![" stays linear
+HTML_TAG = re.compile(r"<[a-zA-Z][^<>]*>")
+MD_IMAGE = re.compile(r"!\[[^\[\]]*\]\([^()]*\)")
 # Outlook and forwarded mail quote with a header block, not ">" lines
 QUOTE_HEADER = re.compile(
     r"(?im)^[ \t]*(-{2,}[ \t]*(original message|forwarded message)[ \t]*-{2,}"
@@ -294,7 +282,7 @@ def clean_entry(entry: dict) -> str | None:
     ):
         return None
 
-    text = to_text(entry.get("html") or "", QUOTED_MAIL if kind != COMMENT else None)
+    text = to_text(entry.get("html") or "")
     if kind != COMMENT:
         text = cut_quotes(text)
         text = remove_signature(text, entry.get("signature"))
@@ -304,35 +292,22 @@ def clean_entry(entry: dict) -> str | None:
     return text or None
 
 
-def to_text(html: str, quotes: str | None = None) -> str:
-    """Plain text of `html`, an image as "[image]" without its URL, `quotes` left out."""
-    html = IMG_TAG.sub("[image] <img", CELL_TAG.sub(r"| \g<0>", html))
-    soup = BeautifulSoup(html, "html.parser")
-    # before the unwrap, which would drop a quote class on an inline tag
-    for tag in soup.select(quotes) if quotes else []:
-        tag.decompose()
-    for comment in soup.find_all(string=lambda s: isinstance(s, Comment)):
-        comment.extract()
-    for tag in soup.find_all(True):
-        if tag.name == "a" and urlparse(tag.get("href") or "").scheme in (
-            "http",
-            "https",
-        ):
-            # else a URL label joins the text before it and hides from URL_QUERY
-            tag.insert_before(" ")
-        elif tag.name not in LAYOUT_TAGS:
-            tag.unwrap()
-    # one line per cell, so "Password | x" stays one line for SECRET_LABELLED; a cell
-    # that holds a table is a layout wrapper, so it keeps its lines
-    for cell in soup.find_all(["td", "th"]):
-        if cell.find("table"):
-            continue
-        for tag in cell.find_all(["p", "div"]):
-            tag.unwrap()
-        for br in cell.find_all("br"):
-            br.replace_with(" ")
-    # &nbsp; stays as \xa0, which would hide "Password:&nbsp;x" from SECRET_LABELLED
-    return html_to_plain_text(str(soup), "img").replace("\xa0", " ")
+def to_text(html: str) -> str:
+    if HTML_TAG.search(html):
+        # escaping would put backslashes into IDs like ORD_12; bold "**" between
+        # a label and its value would hide a password from SECRET_LABELLED
+        html = markdownify(
+            html,
+            heading_style="ATX",
+            escape_underscores=False,
+            escape_asterisks=False,
+            strip=["b", "strong", "em", "i", "u", "code"],
+        )
+    # markdownify keeps &nbsp; as \xa0, which would hide "Password:&nbsp;x" from SECRET_LABELLED
+    text = MD_IMAGE.sub("[image]", html.replace("\xa0", " "))
+    # the lookbehind starts one match per run of spaces; else a long run is quadratic
+    text = re.sub(r"(?<![ \t])[ \t]+$", "", text, flags=re.M)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
 def cut_quotes(text: str) -> str:
