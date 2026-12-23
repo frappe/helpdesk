@@ -48,10 +48,10 @@ export type Page = {
   needs_review: boolean;
 };
 
-/** The status the list shows: a read page whose article is behind the website is "Out of sync". */
+/** The status the list shows: a synced page whose article is behind the website is "Out of sync". */
 export function shownStatus(page: Page) {
   if (["Failed", "Removed"].includes(page.status)) return page.status;
-  return page.needs_review ? "Out of sync" : "Read";
+  return page.needs_review ? "Out of sync" : "Synced";
 }
 
 /** Reads a failed page again. Resolves to the reason code if it still can't be read. */
@@ -82,12 +82,13 @@ export function newDraftsText(source: Partial<Source>): string {
   return countLabel(drafts, __("1 new draft"), __("{0} new drafts"));
 }
 
+export const PAUSED_BY = ["cancelled", "time_limit", "rate_limited"];
+
 /** Stopped with pages left to read. Its drafts are made once the rest is read. */
 export function isPaused(source: Partial<Source>): boolean {
-  const pausedBy = ["cancelled", "time_limit", "rate_limited"];
   return (
     source.status === "Stopped" &&
-    pausedBy.includes(source.stopped_reason ?? "")
+    PAUSED_BY.includes(source.stopped_reason ?? "")
   );
 }
 
@@ -146,7 +147,7 @@ export function errorText(code?: string): string {
     off_scope: __("Redirected off the site"),
     not_drafted: __("Couldn't turn it into an article"),
   };
-  return errors[code || ""] || __("Couldn't read the page");
+  return errors[code || ""] || __("Couldn't sync the page");
 }
 
 /** Why reading the page again can't help, for the failures a retry never fixes. */
@@ -154,7 +155,7 @@ export function noRetryReason(code?: string): string | undefined {
   const reasons: Record<string, string> = {
     not_found: __("The page no longer exists on the site."),
     too_large: __(
-      "The page is too large. Markdown pages can be up to 50 KB, others up to the largest page in the settings."
+      "The page is too large. Markdown pages can be up to 50 KB, others up to the Max page size in the settings."
     ),
     too_many_redirects: __("The page keeps sending us somewhere else."),
     not_html: __("This is a file, not a web page."),

@@ -58,7 +58,7 @@ class HDArticleImport(Document):
     def on_trash(self):
         self.reset_if_stuck()
         if self.is_running:
-            frappe.throw(_("Pause the sync before deleting this website."))
+            frappe.throw(_("Pause the sync before deleting this source."))
         frappe.db.delete("HD Article Import Page", {"source": self.name})
         frappe.cache.delete_value(self.cancel_key)
 
@@ -133,7 +133,7 @@ class HDArticleImport(Document):
     def validate_can_start(self, resume: bool):
         self.reset_if_stuck()
         if self.is_running:
-            frappe.throw(_("This website is already being synced."))
+            frappe.throw(_("This source is already being synced."))
         if resume and not self.can_resume:
             frappe.throw(
                 _("Only a sync that stopped with pages left to read can continue.")

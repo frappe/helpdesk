@@ -6,7 +6,7 @@
         <Button
           class="shrink-0"
           variant="solid"
-          :label="source ? __('Save') : __('Start import')"
+          :label="source ? __('Save') : __('Import')"
           :loading="saving"
           :disabled="!canSave"
           @click="save"
@@ -120,7 +120,7 @@
       :title="__('Here\'s what to expect')"
       :actions="[
         {
-          label: __('Start import'),
+          label: __('Import'),
           variant: 'solid',
           onClick: () => submit(startImport),
         },

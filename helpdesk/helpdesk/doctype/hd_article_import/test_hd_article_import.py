@@ -28,7 +28,7 @@ class TestDocsImportSync(DocsImportTestCase):
         pages = self.crawl()
         self.assertEqual(
             {url: page.status for url, page in pages.items()},
-            {HOME: "Read", GUIDE: "Read"},
+            {HOME: "Synced", GUIDE: "Synced"},
         )
         self.assertEqual(self.source.status, "Completed")
         self.assertEqual(self.source.pages_crawled, 2)
@@ -120,7 +120,7 @@ class TestDocsImportSync(DocsImportTestCase):
     def test_unchanged_page_leaves_the_article(self):
         article = self.import_guide()
         modified = frappe.db.get_value("HD Article", article, "modified")
-        self.assertEqual(self.crawl()[GUIDE].status, "Read")
+        self.assertEqual(self.crawl()[GUIDE].status, "Synced")
         self.assertEqual(
             frappe.db.get_value("HD Article", article, "modified"), modified
         )
@@ -129,7 +129,7 @@ class TestDocsImportSync(DocsImportTestCase):
         article = self.import_guide()
         self.site.page(GUIDE, "<p>Install it with one command.</p>", "Guide")
         page = self.crawl()[GUIDE]
-        self.assertEqual(page.status, "Read")
+        self.assertEqual(page.status, "Synced")
         self.assertFalse(self.needs_review(GUIDE))
         self.assertIn(
             "one command", frappe.db.get_value("HD Article", article, "content")
@@ -164,7 +164,7 @@ class TestDocsImportSync(DocsImportTestCase):
         self.crawl()
         self.assertEqual(
             (self.source.status, self.page(GUIDE).status),
-            ("Completed", "Read"),
+            ("Completed", "Synced"),
         )
 
     def test_a_sync_does_not_bring_back_a_deleted_article(self):
@@ -174,7 +174,7 @@ class TestDocsImportSync(DocsImportTestCase):
 
         self.site.page(GUIDE, "<p>Install it with one command.</p>", "Guide")
         page = self.crawl()[GUIDE]
-        self.assertEqual((page.status, page.article), ("Read", None))
+        self.assertEqual((page.status, page.article), ("Synced", None))
 
     def test_removed_page_is_flagged_and_its_article_kept(self):
         article = self.import_guide()
@@ -196,7 +196,7 @@ class TestDocsImportSync(DocsImportTestCase):
     def test_unlinked_page_still_on_the_site_is_not_removed(self):
         self.crawl()
         self.site.page(f"{HOME}/", "<p>Home</p>", "Home")
-        self.assertEqual(self.crawl()[GUIDE].status, "Read")
+        self.assertEqual(self.crawl()[GUIDE].status, "Synced")
 
     def test_page_linked_with_another_spelling_stays_one_page(self):
         self.crawl()
@@ -204,7 +204,7 @@ class TestDocsImportSync(DocsImportTestCase):
         self.site.page(f"{GUIDE}/", "<p>Install it.</p>", "Guide")
         pages = self.crawl()
         self.assertEqual(len(pages), 2)
-        self.assertEqual(pages[GUIDE].status, "Read")
+        self.assertEqual(pages[GUIDE].status, "Synced")
 
     def test_websites_follow_the_articles_of_a_deleted_or_merged_category(self):
         target = make_article_category("Target").name

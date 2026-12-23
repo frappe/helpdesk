@@ -137,7 +137,7 @@ const emptyDescription = importHost.startImport
     );
 
 const columns = [
-  { key: "website", label: __("Website"), width: "minmax(0,1fr)" },
+  { key: "website", label: __("Source"), width: "minmax(0,1fr)" },
   { key: "pages", label: __("Pages"), width: "4rem" },
   { key: "synced", label: __("Last synced"), width: "9rem" },
 ];
@@ -176,7 +176,7 @@ async function sync(source: Source) {
     {
       busy: isStarting,
       success: __("Sync started"),
-      fallback: __("Couldn't sync this website"),
+      fallback: __("Couldn't sync this source"),
     }
   );
 }
@@ -190,8 +190,8 @@ async function remove(source: Source) {
   await runAction(
     () => call("frappe.client.delete", { doctype: SOURCE, name: source.name }),
     {
-      success: __("Website deleted"),
-      fallback: __("Couldn't delete this website"),
+      success: __("Source deleted"),
+      fallback: __("Couldn't delete this source"),
     }
   );
   props.sources.reload();

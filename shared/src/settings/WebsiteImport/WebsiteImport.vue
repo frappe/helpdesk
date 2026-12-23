@@ -103,7 +103,7 @@ function leaveForm() {
 
 async function edit(source?: Source) {
   await runAction(() => openForm(source?.name), {
-    fallback: __("Couldn't open this website"),
+    fallback: __("Couldn't open this source"),
   });
 }
 

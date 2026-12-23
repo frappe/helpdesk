@@ -87,7 +87,7 @@ const failed = computed<Page[]>(() => pages.data ?? []);
 async function retry(page: Page) {
   retrying.value = page.name;
   await runAction(() => readAgain(page), {
-    fallback: __("Couldn't read the page"),
+    fallback: __("Couldn't sync the page"),
   });
   retrying.value = "";
 }

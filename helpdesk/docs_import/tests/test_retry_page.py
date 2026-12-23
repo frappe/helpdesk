@@ -14,7 +14,7 @@ class TestRetryPage(DocsImportTestCase):
         self.site.page(GUIDE, "<p>Install it.</p>", "Guide")
         self.assertIsNone(self.retry())
         page = self.page(GUIDE)
-        self.assertEqual((page.status, page.error), ("Read", None))
+        self.assertEqual((page.status, page.error), ("Synced", None))
         self.assertEqual(
             frappe.db.get_value(
                 "HD Article", page.article, ["title", "category", "status"]
@@ -45,7 +45,7 @@ class TestRetryPage(DocsImportTestCase):
         self.site.page(GUIDE, "<p>Install it.</p>", "Guide")
         self.assertIsNone(self.retry())
         page = self.page(GUIDE)
-        self.assertEqual((page.status, page.article), ("Read", article))
+        self.assertEqual((page.status, page.article), ("Synced", article))
 
     def test_no_page_is_retried_during_a_crawl(self):
         self.source.start_crawl()

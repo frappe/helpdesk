@@ -136,7 +136,7 @@ const search = ref("");
 const shownStatusFilter = ref("All");
 const statusOptions = [
   { label: __("All"), value: "All" },
-  { label: __("Read"), value: "Read" },
+  { label: __("Synced"), value: "Synced" },
   { label: __("Out of sync"), value: "Out of sync" },
   { label: __("Failed"), value: "Failed" },
   { label: __("Removed"), value: "Removed" },
@@ -205,7 +205,7 @@ async function sync() {
     {
       busy: isStarting,
       success: __("Sync started"),
-      fallback: __("Couldn't sync this website"),
+      fallback: __("Couldn't sync this source"),
     }
   );
 }
@@ -217,7 +217,7 @@ async function stop() {
       call("helpdesk.api.docs_import.cancel_crawl", {
         source: props.name,
       }),
-    { fallback: __("Couldn't stop the sync") }
+    { fallback: __("Couldn't pause the sync") }
   );
   // the crawl may have ended already
   await source.reload();

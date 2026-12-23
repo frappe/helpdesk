@@ -99,7 +99,7 @@ class HDArticleImportPage(Document):
     def store_content(self, crawled: CrawledPage):
         self.update(
             {
-                "status": "Read",
+                "status": "Synced",
                 # without tags, as closing a cut one makes the title too long
                 "title": strip_html(crawled.title)[: frappe.db.VARCHAR_LEN],
                 "html": crawled.html,

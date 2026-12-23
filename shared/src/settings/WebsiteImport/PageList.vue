@@ -56,7 +56,7 @@ const columns = [
 ];
 
 const THEMES = {
-  Read: "green",
+  Synced: "green",
   "Out of sync": "amber",
   Failed: "red",
   Removed: "gray",
@@ -109,7 +109,7 @@ const options = (page: Page) => [
 async function retry(page: Page) {
   retryingPage.value = page.name;
   await runAction(() => readAgain(page), {
-    fallback: __("Couldn't read the page"),
+    fallback: __("Couldn't sync the page"),
   });
   retryingPage.value = "";
 }
@@ -117,7 +117,7 @@ async function retry(page: Page) {
 async function readAgain(page: Page) {
   const error = await retryPage(page);
   if (error) toast.error(errorText(error));
-  else toast.success(__("Page read"));
+  else toast.success(__("Page synced"));
   emit("changed");
 }
 

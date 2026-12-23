@@ -67,7 +67,7 @@
       <div class="flex justify-end">
         <Button
           variant="solid"
-          :label="existing ? __('Sync now') : __('Start import')"
+          :label="existing ? __('Sync now') : __('Import')"
           :loading="isStarting"
           :disabled="Boolean(urlError(url)) || hasNoSectionPicked"
           @click="start"

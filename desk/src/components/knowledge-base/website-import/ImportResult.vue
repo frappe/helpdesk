@@ -162,11 +162,11 @@ async function sync(resume: boolean) {
 
 function confirmCancel() {
   dialog.danger({
-    title: __("Cancel this import?"),
+    title: __("Cancel this import"),
     message: __(
-      "The pages read so far are deleted and no drafts are made from them. You can't undo this."
+      "All progress will be lost if the import is cancelled. Once done you will have to start the process again."
     ),
-    confirmLabel: __("Cancel import"),
+    confirmLabel: __("Cancel"),
     cancelLabel: __("Keep it"),
     onConfirm: cancelImport,
   });

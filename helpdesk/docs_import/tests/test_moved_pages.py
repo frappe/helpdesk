@@ -24,7 +24,7 @@ class TestMovedPages(DocsImportTestCase):
         drafts = self.articles()
         pages = self.crawl()
         self.assertEqual(set(pages), {HOME, NEW})
-        self.assertEqual((pages[NEW].article, pages[NEW].status), (article, "Read"))
+        self.assertEqual((pages[NEW].article, pages[NEW].status), (article, "Synced"))
         self.assertCountEqual(self.articles(), drafts)
         self.assertEqual(
             frappe.db.get_value("HD Article", article, "modified"), modified
@@ -62,7 +62,7 @@ class TestMovedPages(DocsImportTestCase):
                 self.assertEqual(set(pages), {HOME, NEW, OTHER})
                 self.assertEqual(
                     (pages[NEW].article, pages[NEW].status),
-                    (article, "Read"),
+                    (article, "Synced"),
                 )
                 self.assertEqual(len(self.articles()), 3)
 
@@ -75,7 +75,7 @@ class TestMovedPages(DocsImportTestCase):
         pages = self.crawl()
         self.assertEqual(
             {url: page.status for url, page in pages.items()},
-            {HOME: "Read", NEW: "Read", OTHER: "Removed"},
+            {HOME: "Synced", NEW: "Synced", OTHER: "Removed"},
         )
         for url in (NEW, OTHER):
             self.assertEqual(pages[url].article, before[url].article)
@@ -183,7 +183,7 @@ class TestMovedPages(DocsImportTestCase):
                 pages = self.crawl()
                 self.assertEqual(set(pages), {HOME, GUIDE, NEW})
                 self.assertEqual(pages[GUIDE].status, "Removed")
-                self.assertEqual(pages[NEW].status, "Read")
+                self.assertEqual(pages[NEW].status, "Synced")
                 for url in (GUIDE, NEW):
                     self.assertEqual(pages[url].article, before[url].article)
                 self.assertEqual(len(self.articles()), 3)
@@ -219,7 +219,7 @@ class TestMovedPages(DocsImportTestCase):
         pages = self.crawl()
         self.assertEqual(
             {url: page.status for url, page in pages.items()},
-            {HOME: "Read", GUIDE: "Removed", OTHER: "Removed"},
+            {HOME: "Synced", GUIDE: "Removed", OTHER: "Removed"},
         )
         self.assertEqual(pages[HOME].article, home)
         self.assertEqual(len(self.articles()), 3)
