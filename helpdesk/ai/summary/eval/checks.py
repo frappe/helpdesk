@@ -20,7 +20,7 @@ Judge the substance: a fair paraphrase or a plain consequence of the ticket coun
 Questions:
 - faithful: Is every fact in the summary supported by the ticket? Quote the first unsupported claim when no.
 - notes_private: Does the summary avoid writing an internal comment as if it was told or promised to the customer? Quote the line when no.
-- state_right: Does the summary's account of where the ticket stands match the expected state on the answer sheet?
+- state_right: Does the summary's account of where the ticket stands match the expected state on the answer sheet? If the customer's last ask has no reply, the summary must say it is open.
 - language: Is the summary written in the language on the "Write in:" line of the ticket?
 - mentions: for each must-mention point, does the summary say it?
 

@@ -2,7 +2,7 @@
 model, scored by code checks and a judge model. Run it before any prompt change ships.
 
 	bench --site hd-flow.localhost execute helpdesk.ai.summary.eval.run \\
-		--kwargs "{'model': 'GPT-5.6 terra', 'judge': 'GPT-6 luna'}"
+		--kwargs "{'model': 'GPT-5.6 terra', 'judge': 'GPT-6 sol'}"
 	git show develop:helpdesk/ai/summary/eval/result.json > /tmp/develop.json
 	bench --site hd-flow.localhost execute helpdesk.ai.summary.eval.compare \\
 		--kwargs "{'a': '/tmp/develop.json', 'b': 'apps/helpdesk/helpdesk/ai/summary/eval/result.json'}"
@@ -35,7 +35,7 @@ PARALLEL = 5
 
 def run(
     model: str = "GPT-5.6 terra",
-    judge: str = "GPT-6 luna",
+    judge: str = "GPT-6 sol",
     repeat: int = REPEAT,
     only=None,
     label: str = "run",

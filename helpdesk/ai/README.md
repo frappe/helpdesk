@@ -84,7 +84,7 @@ Copy `summary/eval/`:
 
 1. Add a hook to `.pre-commit-config.yaml` for your `prompt.py` (copy `summarizer-eval-result`). Then a prompt change cannot be committed without a new full run.
 2. Run it on a dev site with real models, never in CI. The module docstring of `summary/eval/__init__.py` has the run and compare commands.
-3. Cost: a full Ticket summary run is 75 model calls plus 75 judge calls, about $0.63 on GPT-5.6 terra with GPT-6 luna judging.
+3. Cost: a full Ticket summary run is 75 model calls plus 75 judge calls, about $1.40 on GPT-5.6 terra with GPT-6 sol judging (the judge is about $0.80 of it).
 
 ## 7. Tests
 
