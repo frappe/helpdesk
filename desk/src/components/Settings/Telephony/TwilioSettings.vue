@@ -99,7 +99,7 @@
               v-if="telephonyAgent.doc && twilio.doc?.enabled"
             >
               <FormControl
-                label="Twilio number"
+                :label="__('Twilio number')"
                 type="text"
                 required
                 v-model="telephonyAgent.doc.twilio_number"

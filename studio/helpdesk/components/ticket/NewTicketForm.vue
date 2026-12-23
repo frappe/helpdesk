@@ -388,7 +388,9 @@ const fields = computed(() =>
     label: __(row.label),
     options: row.options,
     reqd: Boolean(row.required),
-    placeholder: row.placeholder || defaultPlaceholder(row),
+    placeholder: row.placeholder
+      ? __(row.placeholder)
+      : defaultPlaceholder(row),
     description: row.fieldname === "priority" ? priorityHint.value : undefined,
     dependsOn: row.depends_on,
     mandatoryDependsOn: row.mandatory_depends_on,

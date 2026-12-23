@@ -41,7 +41,7 @@
                 v-if="telephonyAgent.doc && exotel.doc?.enabled"
               >
                 <FormControl
-                  label="Exotel number"
+                  :label="__('Exotel number')"
                   type="text"
                   required
                   v-model="telephonyAgent.doc.exotel_number"

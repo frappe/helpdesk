@@ -462,7 +462,7 @@ const ticketFields = computed(() => {
         fieldtype: fieldMeta?.fieldtype,
         options: fieldMeta?.options || "",
         placeholder:
-          f.placeholder ||
+          __(f.placeholder) ||
           __("Enter {0}", [__(fieldMeta?.label || f.fieldname)]),
         readonly: Boolean(fieldMeta.read_only),
         disabled: Boolean(fieldMeta.read_only),

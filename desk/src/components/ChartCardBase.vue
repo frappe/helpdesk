@@ -34,8 +34,9 @@
               class="flex items-center gap-0.5 text-ink-gray-5 hover:text-ink-gray-6 cursor-pointer shrink-0"
             >
               <div class="flex gap-1">
-                <span>vs</span>
-                <span>{{ __(currentDuration).toLowerCase() }}</span>
+                <span>{{
+                  __("vs {0}", [__(currentDuration).toLowerCase()])
+                }}</span>
               </div>
               <LucideChevronDown class="size-4" />
             </div>
@@ -91,7 +92,7 @@
           <div
             class="flex items-center gap-0.5 text-ink-gray-5 hover:text-ink-gray-6 cursor-pointer shrink-0"
           >
-            vs {{ __(currentDuration).toLowerCase() }}
+            {{ __("vs {0}", [__(currentDuration).toLowerCase()]) }}
             <LucideChevronDown class="size-4" />
           </div>
           <template #item-label="{ item }">

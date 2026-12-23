@@ -281,43 +281,45 @@ interface ChartEmptyState {
 const emptyStateByChart: Record<string, ChartEmptyState> = {
   ticket_trend: {
     chartTitle: "Ticket Trend",
-    title: "No ticket activity",
-    message: "Ticket trends will appear here once tickets are created.",
+    title: __("No ticket activity"),
+    message: __("Ticket trends will appear here once tickets are created."),
   },
   feedback_trend: {
     chartTitle: "Feedback Trend",
-    title: "No feedback data",
-    message: "Feedback insights will appear once responses are collected.",
+    title: __("No feedback data"),
+    message: __("Feedback insights will appear once responses are collected."),
   },
   tickets_by_team: {
     chartTitle: "Tickets by Team",
-    title: "No team data",
-    message: "Tickets will be grouped by team once available.",
+    title: __("No team data"),
+    message: __("Tickets will be grouped by team once available."),
   },
   tickets_by_type: {
     chartTitle: "Tickets by Type",
-    title: "No ticket type data",
-    message: "Tickets will be categorized by type once created.",
+    title: __("No ticket type data"),
+    message: __("Tickets will be categorized by type once created."),
   },
   tickets_by_priority: {
     chartTitle: "Tickets by Priority",
-    title: "No priority data",
-    message: "Ticket priorities will be reflected here once assigned.",
+    title: __("No priority data"),
+    message: __("Ticket priorities will be reflected here once assigned."),
   },
   tickets_by_channel: {
     chartTitle: "Tickets by Channel",
-    title: "No channel data",
-    message: "Tickets will be grouped by channel once received.",
+    title: __("No channel data"),
+    message: __("Tickets will be grouped by channel once received."),
   },
   top_tags: {
     chartTitle: "Top Tags",
-    title: "No tags used yet",
-    message: "The most used tags will be ranked here once tickets are tagged.",
+    title: __("No tags used yet"),
+    message: __(
+      "The most used tags will be ranked here once tickets are tagged."
+    ),
   },
   tag_trend: {
     chartTitle: "Tag Trend",
-    title: "No tag activity",
-    message: "Daily tag volume will appear here once tickets are tagged.",
+    title: __("No tag activity"),
+    message: __("Daily tag volume will appear here once tickets are tagged."),
   },
 };
 
