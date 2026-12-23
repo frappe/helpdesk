@@ -1898,7 +1898,7 @@ def ticket_text_entry(
     author: str = "John Carter",
     **values,
 ) -> dict:
-    """One plain-data entry for `helpdesk.ai.ticket_text.build_ticket_text`."""
+    """One plain-data entry for `helpdesk.ai.ticket_input.build_ticket_text`."""
     return {
         "kind": kind,
         "author": author,

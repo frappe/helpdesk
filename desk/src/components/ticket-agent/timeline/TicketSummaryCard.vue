@@ -228,7 +228,7 @@ const props = defineProps<{
 const REVEAL_MS = 1000;
 const WORD_MS = 22;
 
-const FEEDBACK_API = "helpdesk.ai.feedback";
+const FEEDBACK_API = "helpdesk.ai.summary.api";
 // values are stored on the Flow Run and counted by the Feedback tab
 const REASONS = [
   { value: "Wrong facts", label: __("Wrong facts") },

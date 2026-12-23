@@ -33,7 +33,7 @@ const seedSummary = (api: Api, ticket: string) =>
 
 // the dialog line waits on this read, so a missing line is checked only after it
 const summaryRead = (page: Page) =>
-  page.waitForResponse((r) => r.url().includes("helpdesk.ai.summary.get_summary"));
+  page.waitForResponse((r) => r.url().includes("helpdesk.ai.summary.api.get_summary"));
 
 async function openMergeDialog(page: Page, source: string, target: { name: string; subject: string }) {
   await openTicket(page, source);
@@ -120,7 +120,7 @@ test("the merge dialog drops the last target's summary line when the target chan
     // the next read hangs, then fails
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
-    await page.route("**/helpdesk.ai.summary.get_summary*", async (route) => {
+    await page.route("**/helpdesk.ai.summary.api.get_summary*", async (route) => {
       await held;
       await route.abort();
     });
@@ -135,7 +135,7 @@ test("the merge dialog drops the last target's summary line when the target chan
     await expect(dialog.getByText("will be updated")).toHaveCount(0);
 
     // a fast change: the last target's late reply must not land under the new one
-    await page.unroute("**/helpdesk.ai.summary.get_summary*");
+    await page.unroute("**/helpdesk.ai.summary.api.get_summary*");
     let releaseLate = () => {};
     const late = new Promise<void>((resolve) => (releaseLate = resolve));
     let lateRequest: unknown;
@@ -143,7 +143,7 @@ test("the merge dialog drops the last target's summary line when the target chan
       page.on("requestfinished", (r) => r === lateRequest && resolve("finished"));
       page.on("requestfailed", (r) => r === lateRequest && resolve("failed"));
     });
-    await page.route("**/helpdesk.ai.summary.get_summary*", async (route) => {
+    await page.route("**/helpdesk.ai.summary.api.get_summary*", async (route) => {
       if (lateRequest) return route.continue();
       lateRequest = route.request();
       await late;

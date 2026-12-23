@@ -12,7 +12,7 @@ import {
   watch,
 } from "vue";
 
-const API = "helpdesk.ai.summary";
+const API = "helpdesk.ai.summary.api";
 const EVENT = "helpdesk:ticket-summary";
 
 export interface SummaryRow {

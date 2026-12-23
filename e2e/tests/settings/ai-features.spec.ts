@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test, uid, usePersona } from "../../helpers/fixtures";
 import { openSettings } from "../../helpers/settings";
 
-const API = "helpdesk.ai.settings";
+const API = "helpdesk.ai.summary.api";
 const AGENT = "helpdesk/Summarizer";
 // AI Features shows only while Flow is on, which needs an enabled chat model: the spec adds its own
 const PROVIDER = "cerebras";
@@ -206,13 +206,13 @@ test("the Feedback tab counts the last 7 days and Edit instructions opens Settin
   apiAs,
 }) => {
   // the real endpoint, then a stub for fixed numbers on screen
-  const stats = await api.callGet("helpdesk.ai.feedback.get_stats");
+  const stats = await api.callGet("helpdesk.ai.summary.api.get_stats");
   expect(Object.keys(stats).sort()).toEqual(
     ["down", "down_with_reason", "no_reason", "rated", "reasons", "summaries", "up"].sort()
   );
-  await expect((await apiAs("agent")).callGet("helpdesk.ai.feedback.get_stats")).rejects.toThrow();
+  await expect((await apiAs("agent")).callGet("helpdesk.ai.summary.api.get_stats")).rejects.toThrow();
   let rated = true;
-  await page.route("**/api/method/helpdesk.ai.feedback.get_stats*", (route) => {
+  await page.route("**/api/method/helpdesk.ai.summary.api.get_stats*", (route) => {
     expect(new URL(route.request().url()).searchParams.has("days")).toBe(false);
     return route.fulfill({
       json: {

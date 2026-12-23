@@ -3,7 +3,7 @@ import { expect, test } from "../../../helpers/fixtures";
 
 // The ticket page's summary APIs; ai-ticket-summary.spec.ts covers the card. Rows are
 // seeded over REST, so no run starts and no model is called.
-const API = "helpdesk.ai.summary";
+const API = "helpdesk.ai.summary.api";
 const SETTINGS = "HD AI Settings";
 const SUMMARY = "HD Ticket Summary";
 

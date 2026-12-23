@@ -1,5 +1,5 @@
 """Pre-commit hook: the committed result.json is a complete eval run of the
-Summarizer prompt in agents.py. Stdlib only; it never calls a model and ignores the scores.
+Summarizer prompt in summary/prompt.py. Stdlib only; it never calls a model and ignores the scores.
 """
 
 import ast
@@ -10,8 +10,8 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-AGENTS = "helpdesk/ai/agents.py"
-RESULT = "helpdesk/ai/eval/result.json"
+PROMPT = "helpdesk/ai/summary/prompt.py"
+RESULT = "helpdesk/ai/summary/eval/result.json"
 REPEAT = 3
 
 
@@ -20,7 +20,7 @@ def fingerprint(prompt: str) -> str:
 
 
 def prompt_in(source: str) -> str | None:
-    """SUMMARIZER_PROMPT read from agents.py source, without importing frappe."""
+    """SUMMARIZER_PROMPT read from prompt.py source, without importing frappe."""
     for node in ast.parse(source).body:
         if isinstance(node, ast.Assign) and any(
             getattr(t, "id", None) == "SUMMARIZER_PROMPT" for t in node.targets
@@ -44,7 +44,7 @@ def problems(prompt: str, result: dict | None, cases: list[str]) -> list[str]:
     # pre-commit stashes unstaged edits, so this is the result.json being committed
     if result is None:
         return [
-            f"{RESULT} is missing. Run the evals (see helpdesk/ai/eval/__init__.py)."
+            f"{RESULT} is missing. Run the evals (see helpdesk/ai/summary/eval/__init__.py)."
         ]
     found = []
     if result.get("prompt_fingerprint") != fingerprint(prompt):
@@ -65,7 +65,7 @@ def problems(prompt: str, result: dict | None, cases: list[str]) -> list[str]:
 
 
 def main() -> int:
-    with open(AGENTS) as f:  # nosemgrep
+    with open(PROMPT) as f:  # nosemgrep
         prompt = prompt_in(f.read())
     result = None
     if os.path.exists(RESULT):

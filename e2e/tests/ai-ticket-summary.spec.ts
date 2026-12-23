@@ -20,7 +20,7 @@ const FIELDS = [
 ];
 const PHONE = { width: 390, height: 844 };
 const AGENT = "helpdesk/Summarizer";
-const FEEDBACK = "helpdesk.ai.feedback";
+const FEEDBACK = "helpdesk.ai.summary.api";
 const TEXT = [
   "Cora waits for a refund of the double charge.",
   "1. **Issue:** she paid twice for one order.",
@@ -477,7 +477,7 @@ test("a summary whose run is gone shows no 👍/👎", async ({ page, api, apiAs
     await seedReady(api, ticket, `gone-run-${uid()}`);
     // a page read before the run went still offers the thumbs once
     await page.route(
-      "**/api/method/helpdesk.ai.summary.get_summary",
+      "**/api/method/helpdesk.ai.summary.api.get_summary",
       async (route) => {
         const response = await route.fetch();
         const json = await response.json();
@@ -490,7 +490,7 @@ test("a summary whose run is gone shows no 👍/👎", async ({ page, api, apiAs
     const up = card(page).getByRole("button", { name: "Good summary" });
     const refused = page.waitForResponse((r) => r.url().includes(`${FEEDBACK}.rate`));
     await up.click();
-    // the message itself is checked in helpdesk/ai/test_feedback.py
+    // the message itself is checked in helpdesk/ai/summary/test_api.py
     expect((await refused).ok()).toBe(false);
     await expect(up).toHaveCount(0);
 
@@ -643,7 +643,7 @@ for (const [device, viewport] of [
       // a row left from before: the card would show it on an email ticket
       await api.insert(SUMMARY, { ticket, state: "Ready", summary: TEXT, emails_read: 0 });
       await withSummaries(api, async () => {
-        const read = page.waitForResponse("**/api/method/helpdesk.ai.summary.get_summary");
+        const read = page.waitForResponse("**/api/method/helpdesk.ai.summary.api.get_summary");
         await openTicket(page, ticket);
         expect((await (await read).json()).message.enabled).toBe(false);
         await page.getByRole("tab", { name: "Activity" }).click();
@@ -660,7 +660,7 @@ for (const [device, viewport] of [
           await page.keyboard.press("Escape");
         }
         const agent = await apiAs("agent");
-        await expect(agent.call("helpdesk.ai.summary.summarize", { ticket })).rejects.toThrow(
+        await expect(agent.call("helpdesk.ai.summary.api.summarize", { ticket })).rejects.toThrow(
           /A WhatsApp ticket has no summary/
         );
       });
@@ -671,7 +671,7 @@ for (const [device, viewport] of [
 /** Answer summarize with a Generating row instead of starting a run. */
 async function stubSummarize(page: Page, emailCount: number) {
   const calls: string[] = [];
-  await page.route("**/api/method/helpdesk.ai.summary.summarize", (route) => {
+  await page.route("**/api/method/helpdesk.ai.summary.api.summarize", (route) => {
     calls.push(route.request().postDataJSON().ticket);
     return route.fulfill({
       json: {
@@ -707,7 +707,7 @@ async function shots(page: Page, caption: string) {
  * `summaries` in turn, then repeats the last. */
 async function lostRun(page: Page, ...summaries: object[]) {
   const sent = { calls: 0 };
-  await page.route("**/api/method/helpdesk.ai.summary.get_summary", (route) => {
+  await page.route("**/api/method/helpdesk.ai.summary.api.get_summary", (route) => {
     const summary = summaries[Math.min(sent.calls++, summaries.length - 1)];
     return route.fulfill({
       json: { message: { enabled: true, auto: false, after: 3, summary, new_emails: 3 } },

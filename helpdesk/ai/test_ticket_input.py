@@ -3,7 +3,7 @@ import time
 import frappe
 from frappe.tests import IntegrationTestCase, UnitTestCase
 
-from helpdesk.ai.ticket_text import (
+from helpdesk.ai.ticket_input import (
     AGENT_EMAIL,
     COMMENT,
     CUSTOMER_EMAIL,

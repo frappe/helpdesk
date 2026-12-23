@@ -2,7 +2,8 @@ import { expectDenied } from "../../helpers/api";
 import { expect, test } from "../../helpers/fixtures";
 
 // The AI Features page is built on these APIs; ai-features.spec.ts covers the page itself.
-const API = "helpdesk.ai.settings";
+const API = "helpdesk.ai.summary.api";
+const FEATURES = "helpdesk.ai.features";
 const AGENT = "helpdesk/Summarizer";
 
 test("only a System Manager reads and saves the ticket summary settings", async ({
@@ -27,14 +28,14 @@ test("only a System Manager reads and saves the ticket summary settings", async 
     expect((await api.get("Flow Agent", AGENT)).additional_instructions).toBe(
       "Write the story as short bullet points."
     );
-    const [feature] = await api.callGet(`${API}.get_features`);
+    const [feature] = await api.callGet(`${FEATURES}.get_features`);
     expect(feature).toMatchObject({ name: "ticket_summary", enabled: true });
 
     for (const persona of ["manager", "agent"] as const) {
       const user = await apiAs(persona);
-      await expect(user.callGet(`${API}.get_features`)).rejects.toThrow(/PermissionError/);
+      await expect(user.callGet(`${FEATURES}.get_features`)).rejects.toThrow(/PermissionError/);
       await expect(user.callGet(`${API}.get_summary_settings`)).rejects.toThrow(/PermissionError/);
-      await expectDenied(user.raw(`${API}.set_feature_enabled`, { feature: "ticket_summary", enabled: 0 }));
+      await expectDenied(user.raw(`${FEATURES}.set_feature_enabled`, { feature: "ticket_summary", enabled: 0 }));
       await expectDenied(user.raw(`${API}.save_summary_settings`, { ...before }));
     }
   } finally {

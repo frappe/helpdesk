@@ -107,13 +107,13 @@ const openFeature = ref<string | null>(null);
 const turningOff = ref<Feature | null>(null);
 
 const features = createResource({
-  url: "helpdesk.ai.settings.get_features",
+  url: "helpdesk.ai.features.get_features",
   method: "GET",
   auto: true,
 });
 
 const toggle = createResource({
-  url: "helpdesk.ai.settings.set_feature_enabled",
+  url: "helpdesk.ai.features.set_feature_enabled",
   onSuccess: () => features.reload(),
   onError: (error) => toast.error(error.messages?.[0] || error.message),
 });

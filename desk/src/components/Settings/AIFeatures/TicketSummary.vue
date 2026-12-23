@@ -291,14 +291,14 @@ function load(data) {
 }
 
 const settings = createResource({
-  url: "helpdesk.ai.settings.get_summary_settings",
+  url: "helpdesk.ai.summary.api.get_summary_settings",
   method: "GET",
   auto: true,
   onSuccess: load,
 });
 
 const save = createResource({
-  url: "helpdesk.ai.settings.save_summary_settings",
+  url: "helpdesk.ai.summary.api.save_summary_settings",
   onSuccess(data) {
     load(data);
     toast.success(__("Ticket summary settings saved"));

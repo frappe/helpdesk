@@ -275,7 +275,7 @@ const getTicketSubject = createListResource({
 
 // get_summary returns no summary while the feature is off
 const targetSummary = createResource({
-  url: "helpdesk.ai.summary.get_summary",
+  url: "helpdesk.ai.summary.api.get_summary",
   onError() {},
 });
 

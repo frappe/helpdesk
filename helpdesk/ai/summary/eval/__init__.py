@@ -1,11 +1,11 @@
-"""The Summarizer's prompt eval: made-up tickets through ticket_text and the real
+"""The Summarizer's prompt eval: made-up tickets through ticket_input and the real
 model, scored by code checks and a judge model. Run it before any prompt change ships.
 
-	bench --site hd-flow.localhost execute helpdesk.ai.eval.run \\
+	bench --site hd-flow.localhost execute helpdesk.ai.summary.eval.run \\
 		--kwargs "{'model': 'GPT-5.6 terra', 'judge': 'GPT-6 luna'}"
-	git show develop:helpdesk/ai/eval/result.json > /tmp/develop.json
-	bench --site hd-flow.localhost execute helpdesk.ai.eval.compare \\
-		--kwargs "{'a': '/tmp/develop.json', 'b': 'apps/helpdesk/helpdesk/ai/eval/result.json'}"
+	git show develop:helpdesk/ai/summary/eval/result.json > /tmp/develop.json
+	bench --site hd-flow.localhost execute helpdesk.ai.summary.eval.compare \\
+		--kwargs "{'a': '/tmp/develop.json', 'b': 'apps/helpdesk/helpdesk/ai/summary/eval/result.json'}"
 
 A full run (every case, 3 repeats) rewrites result.json, which the pre-commit hook
 checks against the prompt. Each attempt's summary and the judge's quotes go to
@@ -20,8 +20,8 @@ import time
 
 import frappe
 
-from helpdesk.ai.agents import SUMMARIZER_PROMPT
-from helpdesk.ai.ticket_text import build_ticket_text, restore
+from helpdesk.ai.summary.prompt import SUMMARIZER_PROMPT
+from helpdesk.ai.ticket_input import build_ticket_text, restore
 
 from .cases import CASES
 from .check_result import REPEAT, fingerprint

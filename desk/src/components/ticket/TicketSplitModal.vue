@@ -94,7 +94,7 @@ const splitTicket = createResource({
 
 // get_summary returns no summary while the feature is off
 const ticketSummary = createResource({
-  url: "helpdesk.ai.summary.get_summary",
+  url: "helpdesk.ai.summary.api.get_summary",
   onError() {},
 });
 

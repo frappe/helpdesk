@@ -314,10 +314,10 @@ def merge_ticket(source: str, target: str):
         "HD Ticket", filters={"name": ("in", (source, target))}, pluck="source"
     ):
         frappe.throw(_("WhatsApp tickets cannot be merged"))
-    # ticket_text imports this module
-    from helpdesk.ai import summary
+    # ticket_input imports this module
+    from helpdesk.ai.summary import triggers
 
-    with summary.triggers_paused():
+    with triggers.triggers_paused():
         controller = get_controller("HD Ticket")
 
         source_comments = frappe.get_all(
@@ -372,7 +372,7 @@ def merge_ticket(source: str, target: str):
             f"Ticket <a href={source_link}> #{source}</a>  has been merged with ticket #{target}."
         )
         c.save()
-    summary.after_move(target)
+    triggers.after_move(target)
 
 
 def duplicate_list_retain_timestamp(doctype, activities: list, target: str, controller):
@@ -455,9 +455,9 @@ def split_ticket(subject: str, communication_id: str):
 
     if frappe.db.get_value("HD Ticket", ticket_id, "source") == WHATSAPP_SOURCE:
         frappe.throw(_("WhatsApp tickets cannot be split"))
-    from helpdesk.ai import summary
+    from helpdesk.ai.summary import triggers
 
-    with summary.triggers_paused():
+    with triggers.triggers_paused():
         ticket_doc = frappe.get_doc("HD Ticket", ticket_id)
         new_ticket = duplicate_ticket(ticket_doc, subject)
 
@@ -509,7 +509,7 @@ def split_ticket(subject: str, communication_id: str):
                 "This ticket has been split to a new ticket. Please follow up on ticket <a href={0}>#{1}</a>."
             ).format(new_ticket_link, new_ticket),
         )
-    summary.after_split(ticket_id, new_ticket)
+    triggers.after_split(ticket_id, new_ticket)
 
     # Email on the old ticket that it has been split to new_ticket
     return new_ticket

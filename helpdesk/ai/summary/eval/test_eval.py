@@ -5,19 +5,19 @@ from unittest.mock import patch
 
 from frappe.tests import IntegrationTestCase
 
-from helpdesk.ai import eval as harness
-from helpdesk.ai.agents import SUMMARIZER_PROMPT
-from helpdesk.ai.eval import check_result
-from helpdesk.ai.eval.cases import CASES
-from helpdesk.ai.eval.check_result import fingerprint, problems, prompt_in
-from helpdesk.ai.eval.checks import (
+from helpdesk.ai.summary import eval as harness
+from helpdesk.ai.summary.eval import check_result
+from helpdesk.ai.summary.eval.cases import CASES
+from helpdesk.ai.summary.eval.check_result import fingerprint, problems, prompt_in
+from helpdesk.ai.summary.eval.checks import (
     JUDGE_PROMPT,
     code_checks,
     format_followed,
     parse_verdict,
 )
-from helpdesk.ai.eval.fixtures import TICKETS
-from helpdesk.ai.ticket_text import build_ticket_text
+from helpdesk.ai.summary.eval.fixtures import TICKETS
+from helpdesk.ai.summary.prompt import SUMMARIZER_PROMPT
+from helpdesk.ai.ticket_input import build_ticket_text
 
 ANSWER = {
     "must_mention": ["a", "b"],
@@ -52,7 +52,7 @@ class TestEvalCases(IntegrationTestCase):
             self.assertTrue(ticket["answer"]["expected_state"])
             self.assertTrue(ticket["answer"]["must_mention"])
 
-    def test_fixtures_go_through_ticket_text(self):
+    def test_fixtures_go_through_ticket_input(self):
         for name, ticket in TICKETS.items():
             text, _ = build_ticket_text(ticket["header"], ticket["entries"])
             for secret in ticket["answer"].get("secrets", ()):
@@ -207,7 +207,7 @@ class TestPreCommitCheck(IntegrationTestCase):
 
     def test_reads_the_prompt_without_frappe(self):
         with open(
-            os.path.join(os.path.dirname(harness.__file__), "..", "agents.py")
+            os.path.join(os.path.dirname(harness.__file__), "..", "prompt.py")
         ) as f:
             self.assertEqual(prompt_in(f.read()), SUMMARIZER_PROMPT)
         self.assertEqual(check_result.case_names(), self.names)

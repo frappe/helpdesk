@@ -91,7 +91,7 @@ type Stats = {
 
 const emit = defineEmits<{ "edit-instructions": [] }>();
 
-// keys match REASONS in helpdesk/ai/feedback.py
+// keys match REASONS in helpdesk/ai/summary/api.py
 const REASONS = [
   { key: "Wrong facts", label: __("Wrong facts") },
   { key: "Missed something", label: __("Missed something") },
@@ -99,9 +99,9 @@ const REASONS = [
   { key: "Unclear", label: __("Unclear") },
 ];
 
-// the Summarizer keeps its runs 7 days (RETENTION_DAYS in helpdesk/ai/agents.py)
+// the Summarizer keeps its runs 7 days (RETENTION_DAYS in helpdesk/ai/summary/prompt.py)
 const stats = createResource<Stats>({
-  url: "helpdesk.ai.feedback.get_stats",
+  url: "helpdesk.ai.summary.api.get_stats",
   method: "GET",
   auto: true,
 });
