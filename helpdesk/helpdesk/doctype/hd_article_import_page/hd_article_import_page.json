@@ -1,182 +1,182 @@
 {
- "actions": [],
- "creation": "2026-12-03 15:00:00.000000",
- "doctype": "DocType",
- "engine": "InnoDB",
- "field_order": [
-  "source",
-  "url",
-  "title",
-  "column_break_status",
-  "status",
-  "error",
-  "last_crawled_on",
-  "article_section",
-  "article",
-  "imported_on",
-  "column_break_hash",
-  "content_hash",
-  "imported_hash",
-  "content_section",
-  "html",
-  "links"
- ],
- "fields": [
-  {
-   "fieldname": "source",
-   "fieldtype": "Link",
-   "in_standard_filter": 1,
-   "label": "Source",
-   "options": "HD Article Import",
-   "read_only": 1,
-   "reqd": 1,
-   "search_index": 1
-  },
-  {
-   "fieldname": "url",
-   "fieldtype": "Data",
-   "in_list_view": 1,
-   "label": "Page address",
-   "length": 500,
-   "options": "URL",
-   "read_only": 1,
-   "reqd": 1
-  },
-  {
-   "fieldname": "title",
-   "fieldtype": "Data",
-   "in_list_view": 1,
-   "label": "Title",
-   "read_only": 1
-  },
-  {
-   "fieldname": "column_break_status",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "status",
-   "fieldtype": "Select",
-   "in_list_view": 1,
-   "in_standard_filter": 1,
-   "label": "Status",
-   "options": "Synced\nFailed\nRemoved",
-   "read_only": 1
-  },
-  {
-   "description": "Why the page could not be read.",
-   "fieldname": "error",
-   "fieldtype": "Data",
-   "label": "Reason",
-   "read_only": 1
-  },
-  {
-   "fieldname": "last_crawled_on",
-   "fieldtype": "Datetime",
-   "label": "Last read on",
-   "read_only": 1
-  },
-  {
-   "fieldname": "article_section",
-   "fieldtype": "Section Break",
-   "label": "Article"
-  },
-  {
-   "fieldname": "article",
-   "fieldtype": "Link",
-   "label": "Article",
-   "options": "HD Article",
-   "read_only": 1,
-   "search_index": 1
-  },
-  {
-   "fieldname": "imported_on",
-   "fieldtype": "Datetime",
-   "label": "Imported on",
-   "read_only": 1
-  },
-  {
-   "fieldname": "column_break_hash",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "content_hash",
-   "fieldtype": "Data",
-   "hidden": 1,
-   "label": "Content hash",
-   "read_only": 1
-  },
-  {
-   "fieldname": "imported_hash",
-   "fieldtype": "Data",
-   "hidden": 1,
-   "label": "Imported hash",
-   "read_only": 1
-  },
-  {
-   "fieldname": "content_section",
-   "fieldtype": "Section Break",
-   "label": "Content"
-  },
-  {
-   "fieldname": "html",
-   "fieldtype": "Long Text",
-   "label": "Content",
-   "read_only": 1
-  },
-  {
-   "description": "One per line. A sync that continues follows these without reading the page again.",
-   "fieldname": "links",
-   "fieldtype": "Long Text",
-   "hidden": 1,
-   "label": "Links on the page",
-   "read_only": 1
-  }
- ],
- "links": [],
- "modified": "2026-12-23 21:00:00.000000",
- "modified_by": "Administrator",
- "module": "Helpdesk",
- "name": "HD Article Import Page",
- "owner": "Administrator",
- "permissions": [
-  {
-   "create": 1,
-   "delete": 1,
-   "email": 1,
-   "export": 1,
-   "print": 1,
-   "read": 1,
-   "report": 1,
-   "role": "System Manager",
-   "share": 1,
-   "write": 1
-  },
-  {
-   "create": 1,
-   "delete": 1,
-   "email": 1,
-   "export": 1,
-   "print": 1,
-   "read": 1,
-   "report": 1,
-   "role": "Agent Manager",
-   "share": 1,
-   "write": 1
-  },
-  {
-   "email": 1,
-   "export": 1,
-   "print": 1,
-   "read": 1,
-   "report": 1,
-   "role": "Agent",
-   "share": 1
-  }
- ],
- "row_format": "Dynamic",
- "search_fields": "title,url",
- "sort_field": "creation",
- "sort_order": "DESC",
- "states": [],
- "title_field": "title"
+  "actions": [],
+  "creation": "2026-12-03 15:00:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "article_import",
+    "url",
+    "title",
+    "column_break_status",
+    "status",
+    "error",
+    "last_crawled_on",
+    "article_section",
+    "article",
+    "imported_on",
+    "column_break_hash",
+    "content_hash",
+    "imported_hash",
+    "content_section",
+    "html",
+    "links"
+  ],
+  "fields": [
+    {
+      "fieldname": "article_import",
+      "fieldtype": "Link",
+      "in_standard_filter": 1,
+      "label": "Source",
+      "options": "HD Article Import",
+      "read_only": 1,
+      "reqd": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "url",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Page address",
+      "length": 500,
+      "options": "URL",
+      "read_only": 1,
+      "reqd": 1
+    },
+    {
+      "fieldname": "title",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Title",
+      "read_only": 1
+    },
+    {
+      "fieldname": "column_break_status",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "status",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "in_standard_filter": 1,
+      "label": "Status",
+      "options": "Synced\nFailed\nRemoved",
+      "read_only": 1
+    },
+    {
+      "description": "Why the page could not be read.",
+      "fieldname": "error",
+      "fieldtype": "Data",
+      "label": "Reason",
+      "read_only": 1
+    },
+    {
+      "fieldname": "last_crawled_on",
+      "fieldtype": "Datetime",
+      "label": "Last read on",
+      "read_only": 1
+    },
+    {
+      "fieldname": "article_section",
+      "fieldtype": "Section Break",
+      "label": "Article"
+    },
+    {
+      "fieldname": "article",
+      "fieldtype": "Link",
+      "label": "Article",
+      "options": "HD Article",
+      "read_only": 1,
+      "search_index": 1
+    },
+    {
+      "fieldname": "imported_on",
+      "fieldtype": "Datetime",
+      "label": "Imported on",
+      "read_only": 1
+    },
+    {
+      "fieldname": "column_break_hash",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "content_hash",
+      "fieldtype": "Data",
+      "hidden": 1,
+      "label": "Content hash",
+      "read_only": 1
+    },
+    {
+      "fieldname": "imported_hash",
+      "fieldtype": "Data",
+      "hidden": 1,
+      "label": "Imported hash",
+      "read_only": 1
+    },
+    {
+      "fieldname": "content_section",
+      "fieldtype": "Section Break",
+      "label": "Content"
+    },
+    {
+      "fieldname": "html",
+      "fieldtype": "Long Text",
+      "label": "Content",
+      "read_only": 1
+    },
+    {
+      "description": "One per line. A sync that continues follows these without reading the page again.",
+      "fieldname": "links",
+      "fieldtype": "Long Text",
+      "hidden": 1,
+      "label": "Links on the page",
+      "read_only": 1
+    }
+  ],
+  "links": [],
+  "modified": "2026-12-23 21:00:00.000000",
+  "modified_by": "Administrator",
+  "module": "Helpdesk",
+  "name": "HD Article Import Page",
+  "owner": "Administrator",
+  "permissions": [
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 1,
+      "export": 1,
+      "print": 1,
+      "read": 1,
+      "report": 1,
+      "role": "System Manager",
+      "share": 1,
+      "write": 1
+    },
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 1,
+      "export": 1,
+      "print": 1,
+      "read": 1,
+      "report": 1,
+      "role": "Agent Manager",
+      "share": 1,
+      "write": 1
+    },
+    {
+      "email": 1,
+      "export": 1,
+      "print": 1,
+      "read": 1,
+      "report": 1,
+      "role": "Agent",
+      "share": 1
+    }
+  ],
+  "row_format": "Dynamic",
+  "search_fields": "title,url",
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "states": [],
+  "title_field": "title"
 }

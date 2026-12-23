@@ -367,7 +367,7 @@ def make_article_category(label: str, **values):
     ).insert()
 
 
-def make_docs_import(category: str, url: str = "https://docs.example.com", **values):
+def make_article_import(category: str, url: str = "https://docs.example.com", **values):
     return frappe.get_doc(
         {
             "doctype": "HD Article Import",

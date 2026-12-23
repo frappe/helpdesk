@@ -11,8 +11,8 @@ from frappe.utils import get_datetime, now_datetime, strip_html
 from pypika.terms import Case, Criterion
 
 from helpdesk.api.knowledge_base import _delete_article
-from helpdesk.docs_import.page import CrawledPage
-from helpdesk.docs_import.scope import PAGE_END, normalize_url, page_address
+from helpdesk.article_import.page import CrawledPage
+from helpdesk.article_import.scope import PAGE_END, normalize_url, page_address
 
 PAGE = "HD Article Import Page"
 IMPORT_FIELDS = ("article", "imported_on", "imported_hash", "content_hash")
@@ -20,24 +20,26 @@ IMPORT_FIELDS = ("article", "imported_on", "imported_hash", "content_hash")
 
 class HDArticleImportPage(Document):
     @classmethod
-    def for_crawled(cls, source: str, crawled: CrawledPage) -> "HDArticleImportPage":
-        """The source's one page at the address that answered, new when no crawl has seen it before.
+    def for_crawled(
+        cls, article_import: str, crawled: CrawledPage
+    ) -> "HDArticleImportPage":
+        """The import's one page at the address that answered, new when no crawl has seen it before.
         A page that moved there hands over its article, unless the address had one already, even if deleted since.
         """
         page = (
-            cls.at(source, crawled.address)
+            cls.at(article_import, crawled.address)
             # a failed read behind a redirect is the failure of the page it leads to
-            or cls.at(source, crawled.final_url)
-            or frappe.new_doc(PAGE, source=source, url=crawled.address)
+            or cls.at(article_import, crawled.final_url)
+            or frappe.new_doc(PAGE, article_import=article_import, url=crawled.address)
         )
-        earlier = cls.at(source, crawled.url)
+        earlier = cls.at(article_import, crawled.url)
         if earlier and earlier.name != page.name:
             page.take_over(earlier)
         return page
 
     @classmethod
-    def at(cls, source: str, url: str) -> "HDArticleImportPage | None":
-        name = page_name(source, url)
+    def at(cls, article_import: str, url: str) -> "HDArticleImportPage | None":
+        name = page_name(article_import, url)
         return frappe.get_doc(PAGE, name) if frappe.db.exists(PAGE, name) else None
 
     def take_over(self, earlier: "HDArticleImportPage"):
@@ -51,17 +53,17 @@ class HDArticleImportPage(Document):
     def on_trash(self):
         """A page deleted by hand takes its untouched draft along; an article someone edited or published stays.
         A later sync drafts the page again."""
-        if self.docs_import.is_running:
+        if self.import_doc.is_running:
             frappe.throw(_("Pause the sync before deleting this page."))
         if self.article and self.is_article_untouched():
             _delete_article(self.article)
 
     def after_delete(self):
-        self.docs_import.recount_pages()
+        self.import_doc.recount_pages()
 
     def skip(self):
         """Leaves the page out of later syncs: its address joins the import's skip paths and the page goes."""
-        self.docs_import.add_skip_path(self.skip_path)
+        self.import_doc.add_skip_path(self.skip_path)
         self.delete()
 
     @property
@@ -69,11 +71,11 @@ class HDArticleImportPage(Document):
         return f"{page_address(self.url)}{PAGE_END}"
 
     @property
-    def docs_import(self) -> Document:
-        return frappe.get_doc("HD Article Import", self.source)
+    def import_doc(self) -> Document:
+        return frappe.get_doc("HD Article Import", self.article_import)
 
     def autoname(self):
-        self.name = page_name(self.source, self.url)
+        self.name = page_name(self.article_import, self.url)
 
     def record(self, crawled: CrawledPage):
         self.last_crawled_on = now_datetime()
@@ -158,7 +160,7 @@ class HDArticleImportPage(Document):
 
 
 def get_shown_pages(
-    source: str, shown_status: str | None, search: str | None, page_length: int
+    article_import: str, shown_status: str | None, search: str | None, page_length: int
 ) -> list[dict]:
     """A part of an import's pages as its list shows them: the unread first, then by address."""
     page = frappe.qb.DocType(PAGE)
@@ -167,7 +169,7 @@ def get_shown_pages(
         frappe.qb.from_(page)
         .select(page.name, page.url, page.title, page.status, page.error, page.article)
         .select(needs_review.as_("needs_review"))
-        .where(page.source == source)
+        .where(page.article_import == article_import)
         .where(has_shown_status(page, shown_status))
         .orderby(page.status, page.url)
         .limit(page_length)
@@ -200,6 +202,6 @@ def forget_deleted_article(doc, method=None):
     frappe.db.set_value(PAGE, {"article": doc.name}, "article", None)
 
 
-def page_name(source: str, url: str) -> str:
-    key = f"{source}\n{normalize_url(url)}"
+def page_name(article_import: str, url: str) -> str:
+    key = f"{article_import}\n{normalize_url(url)}"
     return hashlib.sha256(key.encode()).hexdigest()[:20]

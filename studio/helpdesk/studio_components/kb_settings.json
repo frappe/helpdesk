@@ -197,7 +197,7 @@
          {
           "children": [
            {
-            "componentId": "kb_settings-nav-website-import-label",
+            "componentId": "kb_settings-nav-article-import-label",
             "componentName": "TextBlock",
             "componentProps": {
              "tag": "span",
@@ -206,10 +206,10 @@
             "componentSlots": {}
            }
           ],
-          "componentId": "kb_settings-nav-website-import",
+          "componentId": "kb_settings-nav-article-import",
           "componentName": "SettingsNavItem",
           "componentProps": {
-           "value": "website-import"
+           "value": "article-import"
           },
           "componentSlots": {
            "prefix": {
@@ -219,7 +219,7 @@
                "h-4",
                "w-4"
               ],
-              "componentId": "kb_settings-nav-website-import-icon",
+              "componentId": "kb_settings-nav-article-import-icon",
               "componentName": "Icon",
               "componentProps": {
                "icon": "lucide-globe"
@@ -227,7 +227,7 @@
               "componentSlots": {}
              }
             ],
-            "slotId": "kb_settings-slot-website-import-prefix",
+            "slotId": "kb_settings-slot-article-import-prefix",
             "slotName": "prefix"
            }
           }
@@ -1685,8 +1685,8 @@
            "flex-1",
            "min-h-0"
           ],
-          "componentId": "kb_settings-website-import",
-          "componentName": "WebsiteImportPanel",
+          "componentId": "kb_settings-article-import",
+          "componentName": "ArticleImportPanel",
           "componentProps": {},
           "componentSlots": {},
           "isCustomVueComponent": true
@@ -1695,10 +1695,10 @@
         "classes": [
          "min-w-0"
         ],
-        "componentId": "kb_settings-website-import-panel",
+        "componentId": "kb_settings-article-import-panel",
         "componentName": "SettingsPanel",
         "componentProps": {
-         "value": "website-import"
+         "value": "article-import"
         },
         "componentSlots": {},
         "visibilityCondition": "{{ canEditSettings }}"

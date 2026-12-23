@@ -1,10 +1,13 @@
 import frappe
 
-from helpdesk.api import docs_import as api
-from helpdesk.docs_import.tests.source_test_case import HOME, DocsImportTestCase
+from helpdesk.api import article_import as api
+from helpdesk.article_import.tests.article_import_test_case import (
+    HOME,
+    ArticleImportTestCase,
+)
 
 
-class TestBadInput(DocsImportTestCase):
+class TestBadInput(ArticleImportTestCase):
     """What a careless form, script or API call sends."""
 
     def test_a_crawl_limit_cannot_exceed_its_ceiling(self):
@@ -24,13 +27,13 @@ class TestBadInput(DocsImportTestCase):
             with self.subTest(category_name=blank):
                 self.assertRaises(
                     frappe.ValidationError,
-                    api.create_source,
+                    api.create_import,
                     "https://new.example.com",
                     blank,
                 )
 
     def test_a_category_name_is_trimmed(self):
-        api.create_source("https://new.example.com", " Imported ")
+        api.create_import("https://new.example.com", " Imported ")
         self.assertEqual(
             frappe.db.count("HD Article Category", {"category_name": "Imported"}), 1
         )
@@ -38,7 +41,7 @@ class TestBadInput(DocsImportTestCase):
     def test_an_address_with_a_password_is_refused(self):
         self.assertRaises(
             frappe.ValidationError,
-            api.create_source,
+            api.create_import,
             "https://admin:secret@new.example.com",
             "New",
         )
@@ -47,10 +50,12 @@ class TestBadInput(DocsImportTestCase):
         self.import_guide()
         for same in (f"{HOME}?utm=1#top", "https://docs.example.com:443/"):
             with self.subTest(url=same):
-                self.assertEqual(api.find_source(same)["name"], self.source.name)
+                self.assertEqual(
+                    api.find_import(same)["name"], self.article_import.name
+                )
 
     def test_only_the_failed_pages_can_be_asked_for(self):
         self.site.add(f"{HOME}/guide", "", status=500)
         self.crawl()
-        failed = api.get_pages(self.source.name, status="Failed")
+        failed = api.get_pages(self.article_import.name, status="Failed")
         self.assertEqual([page.url for page in failed], [f"{HOME}/guide"])

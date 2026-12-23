@@ -13,7 +13,7 @@ from frappe.utils import cint
 from frappe.utils.jinja import validate_template
 
 from helpdesk.api.auth import validate_uploaded_image
-from helpdesk.docs_import.limits import SETTINGS_CEILINGS as CRAWL_LIMIT_CEILINGS
+from helpdesk.article_import.limits import SETTINGS_CEILINGS as CRAWL_LIMIT_CEILINGS
 from helpdesk.helpdesk.doctype.hd_settings.helpers import (
     sync_brand_to_website_settings,
     sync_home_page_to_website_settings,

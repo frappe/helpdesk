@@ -21,14 +21,14 @@
       </template>
     </LayoutHeader>
     <Transition v-bind="FOLD">
-      <WebsiteImportCard
-        v-if="websiteImport?.current.value"
-        :key="websiteImport.current.value.name"
-        :current="websiteImport.current.value"
-        :phase="websiteImport.phase.value"
-        :on-stop="websiteImport.stop"
-        :on-sync="websiteImport.sync"
-        @dismiss="websiteImport.dismiss"
+      <ArticleImportCard
+        v-if="articleImport?.current.value"
+        :key="articleImport.current.value.name"
+        :current="articleImport.current.value"
+        :phase="articleImport.phase.value"
+        :on-stop="articleImport.stop"
+        :on-sync="articleImport.sync"
+        @dismiss="articleImport.dismiss"
         @retried="listViewRef?.reload()"
       />
     </Transition>
@@ -37,11 +37,11 @@
       :options="options"
       @row-click="(row) => $router.push(`kb/articles/${row}`)"
     />
-    <WebsiteImportDialog
-      v-if="websiteImport"
-      v-model="showWebsiteImport"
-      :on-start="websiteImport.start"
-      :on-sync="websiteImport.sync"
+    <ArticleImportDialog
+      v-if="articleImport"
+      v-model="showArticleImport"
+      :on-start="articleImport.start"
+      :on-sync="articleImport.sync"
     />
     <CategoryModal
       :edit="editTitle"
@@ -116,9 +116,9 @@ import CategoryModal from "@/components/knowledge-base/CategoryModal.vue";
 import DeleteCategoryModal from "@/components/knowledge-base/DeleteCategoryModal.vue";
 import MergeCategoryModal from "@/components/knowledge-base/MergeCategoryModal.vue";
 import MoveToCategoryModal from "@/components/knowledge-base/MoveToCategoryModal.vue";
-import WebsiteImportCard from "@/components/knowledge-base/website-import/WebsiteImportCard.vue";
-import WebsiteImportDialog from "@/components/knowledge-base/website-import/WebsiteImportDialog.vue";
-import { useWebsiteImport } from "@/components/knowledge-base/website-import/websiteImportState";
+import ArticleImportCard from "@/components/knowledge-base/article-import/ArticleImportCard.vue";
+import ArticleImportDialog from "@/components/knowledge-base/article-import/ArticleImportDialog.vue";
+import { useArticleImport } from "@/components/knowledge-base/article-import/articleImportState";
 import { useAuthStore } from "@/stores/auth";
 import { globalStore } from "@/stores/globalStore";
 import {
@@ -133,7 +133,7 @@ import { Error } from "@/types";
 import { citedMessage, CUSTOMER_PORTAL_ROOT, getErrorMessage } from "@/utils";
 import { copyToClipboard, countLabel } from "@helpdesk/shared/utils";
 import { ROUTES } from "@helpdesk/shared/portalRoutes";
-import { FOLD } from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
+import { FOLD } from "@helpdesk/shared/settings/ArticleImport/articleImport";
 import { categoryAccess } from "@helpdesk/shared/settings/categoryAccess.ts";
 import {
   Badge,
@@ -192,20 +192,20 @@ const generalCategory = createResource({
 });
 
 // only managers may import, stop or sync a website
-const websiteImport = useAuthStore().isManager
-  ? useWebsiteImport(() => listViewRef.value?.reload())
+const articleImport = useAuthStore().isManager
+  ? useArticleImport(() => listViewRef.value?.reload())
   : null;
-const showWebsiteImport = ref(false);
+const showArticleImport = ref(false);
 
 const importOption = {
   label: __("From a website"),
   icon: "lucide-globe",
   onClick: () => {
-    if (websiteImport.isRunning.value)
+    if (articleImport.isRunning.value)
       toast.warning(
         __("An import is running. Pause it or let it finish first.")
       );
-    else showWebsiteImport.value = true;
+    else showArticleImport.value = true;
   },
 };
 const headerOptions = computed(() => [
@@ -223,7 +223,7 @@ const headerOptions = computed(() => [
     icon: markRaw(ArticleIcon),
     onClick: createArticle,
   },
-  ...(websiteImport ? [importOption] : []),
+  ...(articleImport ? [importOption] : []),
 ]);
 
 function createArticle() {

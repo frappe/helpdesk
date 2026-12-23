@@ -1,4 +1,4 @@
-const API = "helpdesk.api.docs_import";
+const API = "helpdesk.api.article_import";
 
 frappe.ui.form.on("HD Article Import", {
   refresh(frm) {
@@ -12,7 +12,7 @@ frappe.ui.form.on("HD Article Import", {
 function add_button(frm, label, method) {
   frm.add_custom_button(label, () =>
     frappe
-      .xcall(`${API}.${method}`, { source: frm.doc.name })
+      .xcall(`${API}.${method}`, { article_import: frm.doc.name })
       .then(() => frm.reload_doc())
   );
 }

@@ -1,6 +1,6 @@
 import frappe
 
-from helpdesk.docs_import.limits import SETTINGS_CEILINGS
+from helpdesk.article_import.limits import SETTINGS_CEILINGS
 
 
 def execute():

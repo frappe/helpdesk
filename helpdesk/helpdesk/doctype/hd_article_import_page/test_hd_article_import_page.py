@@ -1,12 +1,16 @@
 import frappe
 
-from helpdesk.api import docs_import as api
-from helpdesk.docs_import.tests.source_test_case import GUIDE, HOME, DocsImportTestCase
+from helpdesk.api import article_import as api
+from helpdesk.article_import.tests.article_import_test_case import (
+    GUIDE,
+    HOME,
+    ArticleImportTestCase,
+)
 
 GONE = f"{HOME}/gone"
 
 
-class TestPageList(DocsImportTestCase):
+class TestPageList(ArticleImportTestCase):
     """The part of an import's pages that its list asks for."""
 
     def setUp(self):
@@ -16,7 +20,7 @@ class TestPageList(DocsImportTestCase):
         self.crawl()
 
     def listed(self, **asked) -> list[str]:
-        pages = api.get_pages(self.source.name, **asked)
+        pages = api.get_pages(self.article_import.name, **asked)
         return [page.url.rstrip("/") for page in pages]
 
     def test_unread_pages_come_first(self):
@@ -40,13 +44,13 @@ class TestPageList(DocsImportTestCase):
         self.assertEqual(self.listed(status="Failed"), [GONE])
 
 
-class TestDeletingAPage(DocsImportTestCase):
+class TestDeletingAPage(ArticleImportTestCase):
     def test_deleting_a_page_deletes_its_untouched_draft(self):
         article = self.import_guide()
         self.page(GUIDE).delete()
-        self.source.reload()
+        self.article_import.reload()
         self.assertFalse(frappe.db.exists("HD Article", article))
-        self.assertEqual(self.source.pages_crawled, 1)
+        self.assertEqual(self.article_import.pages_crawled, 1)
 
     def test_deleting_a_page_keeps_an_article_someone_published(self):
         article = self.import_guide()
@@ -64,5 +68,5 @@ class TestDeletingAPage(DocsImportTestCase):
 
     def test_a_page_is_not_deleted_during_a_sync(self):
         self.import_guide()
-        self.source.start_crawl()
+        self.article_import.start_crawl()
         self.assertRaises(frappe.ValidationError, self.page(GUIDE).delete)

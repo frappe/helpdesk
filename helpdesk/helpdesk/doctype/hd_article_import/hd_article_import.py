@@ -10,16 +10,16 @@ from frappe.utils import add_to_date, get_datetime, now_datetime
 from frappe.utils.background_jobs import get_job, is_job_enqueued
 from pypika.terms import Criterion
 
-from helpdesk.docs_import.crawler import validate_url
-from helpdesk.docs_import.limits import CrawlLimits
-from helpdesk.docs_import.scope import website_key
-from helpdesk.docs_import.source_crawl import PAUSED_BY, SourceCrawl
+from helpdesk.article_import.crawler import validate_url
+from helpdesk.article_import.import_crawl import PAUSED_BY, ImportCrawl
+from helpdesk.article_import.limits import CrawlLimits
+from helpdesk.article_import.scope import website_key
 
-SOURCE = "HD Article Import"
+ARTICLE_IMPORT = "HD Article Import"
 RUNNING = ("Queued", "Syncing")
 RESUMABLE = ("page_limit", *PAUSED_BY)
 SYNC_EVERY_DAYS = {"Daily": 1, "Weekly": 7}
-PROGRESS_EVENT = "helpdesk:docs-import"
+PROGRESS_EVENT = "helpdesk:article-import"
 PROGRESS_FIELDS = (
     "status",
     "stopped_reason",
@@ -46,20 +46,20 @@ class HDArticleImport(Document):
 
     @staticmethod
     def names_for_url(url: str) -> list[str]:
-        sources = frappe.get_all(
-            SOURCE, fields=["name", "url"], order_by="creation desc"
+        article_imports = frappe.get_all(
+            ARTICLE_IMPORT, fields=["name", "url"], order_by="creation desc"
         )
         return [
-            source.name
-            for source in sources
-            if website_key(source.url) == website_key(url)
+            article_import.name
+            for article_import in article_imports
+            if website_key(article_import.url) == website_key(url)
         ]
 
     def on_trash(self):
         self.reset_if_stuck()
         if self.is_running:
             frappe.throw(_("Pause the sync before deleting this source."))
-        frappe.db.delete("HD Article Import Page", {"source": self.name})
+        frappe.db.delete("HD Article Import Page", {"article_import": self.name})
         frappe.cache.delete_value(self.cancel_key)
 
     @property
@@ -71,7 +71,7 @@ class HDArticleImport(Document):
         return self.is_running or bool(
             frappe.db.exists(
                 "HD Article Import Page",
-                {"source": self.name, "article": ("is", "set")},
+                {"article_import": self.name, "article": ("is", "set")},
             )
         )
 
@@ -112,11 +112,11 @@ class HDArticleImport(Document):
         self.lock_row()
         self.validate_can_start(resume)
         frappe.cache.delete_value(self.cancel_key)
-        counts = SourceCrawl(self, resume).starting_counts
+        counts = ImportCrawl(self, resume).starting_counts
         self.update_status("Queued", stopped_reason=None, error=None, **counts)
         frappe.enqueue(
             "helpdesk.helpdesk.doctype.hd_article_import.hd_article_import.run_crawl",
-            source=self.name,
+            article_import=self.name,
             resume=resume,
             queue="long",
             timeout=self.job_timeout,
@@ -126,7 +126,7 @@ class HDArticleImport(Document):
         )
 
     def lock_row(self):
-        """Holds the source until the commit, so a second start waits and then finds it queued."""
+        """Holds the import until the commit, so a second start waits and then finds it queued."""
         self.flags.for_update = True
         self.reload()
 
@@ -161,7 +161,7 @@ class HDArticleImport(Document):
             frappe.throw(_("Only a paused import can be cancelled."))
         frappe.db.delete(
             "HD Article Import Page",
-            {"source": self.name, "imported_on": ("is", "not set")},
+            {"article_import": self.name, "imported_on": ("is", "not set")},
         )
         if not self.is_in_use:
             return self.delete()
@@ -210,13 +210,14 @@ class HDArticleImport(Document):
     @property
     def kept_pages(self) -> int:
         return frappe.db.count(
-            "HD Article Import Page", {"source": self.name, "status": ("!=", "Removed")}
+            "HD Article Import Page",
+            {"article_import": self.name, "status": ("!=", "Removed")},
         )
 
     @property
     def failed_pages(self) -> int:
         return frappe.db.count(
-            "HD Article Import Page", {"source": self.name, "status": "Failed"}
+            "HD Article Import Page", {"article_import": self.name, "status": "Failed"}
         )
 
     def recount_pages(self):
@@ -247,46 +248,50 @@ class HDArticleImport(Document):
         )
 
 
-def run_crawl(source: str, resume: bool = False):
+def run_crawl(article_import: str, resume: bool = False):
     # an import cancelled while its job waited in the queue is gone
-    if frappe.db.exists(SOURCE, source):
-        SourceCrawl(frappe.get_doc(SOURCE, source), resume).run()
+    if frappe.db.exists(ARTICLE_IMPORT, article_import):
+        ImportCrawl(frappe.get_doc(ARTICLE_IMPORT, article_import), resume).run()
 
 
-def sync_due_source():
+def sync_due_import():
     """Hourly job. One website at a time, as a crawl can hold a long worker for its whole time limit."""
-    reset_stuck_sources()
-    if frappe.db.exists(SOURCE, {"status": ("in", RUNNING)}):
+    reset_stuck_imports()
+    if frappe.db.exists(ARTICLE_IMPORT, {"status": ("in", RUNNING)}):
         return
-    name = longest_due_source()
+    name = longest_due_import()
     if name:
-        source = frappe.get_doc(SOURCE, name)
+        article_import = frappe.get_doc(ARTICLE_IMPORT, name)
         # one a limit stopped reads on, or its later pages would never be read
-        is_stopped_by_hand = source.stopped_reason == "cancelled"
-        source.start_crawl(resume=source.can_resume and not is_stopped_by_hand)
+        is_stopped_by_hand = article_import.stopped_reason == "cancelled"
+        article_import.start_crawl(
+            resume=article_import.can_resume and not is_stopped_by_hand
+        )
 
 
-def reset_stuck_sources():
-    running = frappe.get_all(SOURCE, filters={"status": ("in", RUNNING)}, pluck="name")
+def reset_stuck_imports():
+    running = frappe.get_all(
+        ARTICLE_IMPORT, filters={"status": ("in", RUNNING)}, pluck="name"
+    )
     for name in running:
-        frappe.get_doc(SOURCE, name).reset_if_stuck()
+        frappe.get_doc(ARTICLE_IMPORT, name).reset_if_stuck()
 
 
-def longest_due_source() -> str | None:
-    source = frappe.qb.DocType(SOURCE)
-    # a source that never synced counts from when it was added
-    last_synced = IfNull(source.last_synced_on, source.creation)
+def longest_due_import() -> str | None:
+    article_import = frappe.qb.DocType(ARTICLE_IMPORT)
+    # an import that never synced counts from when it was added
+    last_synced = IfNull(article_import.last_synced_on, article_import.creation)
     names = (
-        frappe.qb.from_(source)
-        .select(source.name)
+        frappe.qb.from_(article_import)
+        .select(article_import.name)
         .where(
             Criterion.any(
-                (source.auto_sync == every) & (last_synced <= days_ago(days))
+                (article_import.auto_sync == every) & (last_synced <= days_ago(days))
                 for every, days in SYNC_EVERY_DAYS.items()
             )
         )
-        # a crawl touches its source, so one that failed waits a day and lets the others go first
-        .where(source.modified <= days_ago(1))
+        # a crawl touches its import, so one that failed waits a day and lets the others go first
+        .where(article_import.modified <= days_ago(1))
         .orderby(last_synced)
         .limit(1)
         .run(pluck=True)

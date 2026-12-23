@@ -13,7 +13,7 @@ import { settingsPath } from '@app/router'
 
 export function createSettingsCore() {
   const isSettingsOpen = ref(false)
-  const settingsTab = ref<'profile' | 'members' | 'knowledge-base' | 'portal-settings' | 'website-import'>('profile')
+  const settingsTab = ref<'profile' | 'members' | 'knowledge-base' | 'portal-settings' | 'article-import'>('profile')
   const knowledgeBaseTab = ref('home')
   const account = ref(null)
   const isSettingsBusy = ref(false)
@@ -81,7 +81,7 @@ export function createSettingsCore() {
 }
 
 // Only settings editors get these.
-const EDITOR_TABS = ['knowledge-base', 'portal-settings', 'website-import']
+const EDITOR_TABS = ['knowledge-base', 'portal-settings', 'article-import']
 const TABS = ['profile', 'members', ...EDITOR_TABS]
 
 export function createSettingsDialog(core, organization, session) {

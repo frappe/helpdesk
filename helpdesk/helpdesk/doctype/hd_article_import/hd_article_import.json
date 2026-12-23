@@ -1,228 +1,228 @@
 {
- "actions": [],
- "autoname": "hash",
- "creation": "2026-12-03 15:00:00.000000",
- "doctype": "DocType",
- "engine": "InnoDB",
- "field_order": [
-  "url",
-  "category",
-  "group_by_section",
-  "column_break_crawl",
-  "status",
-  "favicon",
-  "stopped_reason",
-  "error",
-  "scope_section",
-  "auto_sync",
-  "include_paths",
-  "column_break_scope",
-  "exclude_paths",
-  "progress_section",
-  "pages_crawled",
-  "pages_failed",
-  "drafts_created",
-  "column_break_progress",
-  "last_synced_on",
-  "started_on",
-  "listed_pages"
- ],
- "fields": [
-  {
-   "description": "Link of content source which you want to import.",
-   "fieldname": "url",
-   "fieldtype": "Data",
-   "in_list_view": 1,
-   "label": "Website",
-   "length": 500,
-   "options": "URL",
-   "reqd": 1,
-   "set_only_once": 1
-  },
-  {
-   "description": "Destination for the draft articles created after import.",
-   "fieldname": "category",
-   "fieldtype": "Link",
-   "in_list_view": 1,
-   "label": "Category",
-   "options": "HD Article Category",
-   "reqd": 1,
-   "set_only_once": 1
-  },
-  {
-   "default": "1",
-   "fieldname": "group_by_section",
-   "fieldtype": "Check",
-   "label": "Sort into subcategories",
-   "set_only_once": 1,
-   "hidden": 1
-  },
-  {
-   "fieldname": "column_break_crawl",
-   "fieldtype": "Column Break"
-  },
-  {
-   "default": "Idle",
-   "fieldname": "status",
-   "fieldtype": "Select",
-   "in_list_view": 1,
-   "in_standard_filter": 1,
-   "label": "Status",
-   "options": "Idle\nQueued\nSyncing\nCompleted\nStopped\nFailed",
-   "read_only": 1
-  },
-  {
-   "fieldname": "favicon",
-   "fieldtype": "Data",
-   "label": "Site icon",
-   "length": 500,
-   "options": "URL",
-   "read_only": 1
-  },
-  {
-   "depends_on": "eval:doc.status=='Stopped'",
-   "fieldname": "stopped_reason",
-   "fieldtype": "Select",
-   "label": "Stopped reason",
-   "options": "\npage_limit\ntime_limit\ncancelled\nrate_limited\nrobots_blocked\nrobots_too_large",
-   "read_only": 1
-  },
-  {
-   "depends_on": "eval:doc.error",
-   "fieldname": "error",
-   "fieldtype": "Small Text",
-   "label": "Error",
-   "read_only": 1
-  },
-  {
-   "fieldname": "scope_section",
-   "fieldtype": "Section Break",
-   "label": "Import settings"
-  },
-  {
-   "default": "Weekly",
-   "description": "Automatically sync your articles on a weekly or daily basis.",
-   "fieldname": "auto_sync",
-   "fieldtype": "Select",
-   "label": "Sync automatically",
-   "options": "Off\nDaily\nWeekly"
-  },
-  {
-   "description": "To import only part of the site, type what those page links have in common, like /guide/. One per line. Leave empty to import everything.",
-   "fieldname": "include_paths",
-   "fieldtype": "Small Text",
-   "label": "Include paths"
-  },
-  {
-   "fieldname": "column_break_scope",
-   "fieldtype": "Column Break"
-  },
-  {
-   "description": "To leave pages out, type what their links have in common, like /blog/. One per line.",
-   "fieldname": "exclude_paths",
-   "fieldtype": "Small Text",
-   "label": "Skip paths"
-  },
-  {
-   "fieldname": "progress_section",
-   "fieldtype": "Section Break",
-   "label": "Import results"
-  },
-  {
-   "fieldname": "pages_crawled",
-   "fieldtype": "Int",
-   "label": "Pages read",
-   "read_only": 1
-  },
-  {
-   "fieldname": "pages_failed",
-   "fieldtype": "Int",
-   "label": "Pages not read",
-   "read_only": 1
-  },
-  {
-   "fieldname": "drafts_created",
-   "fieldtype": "Int",
-   "label": "Drafts created",
-   "read_only": 1
-  },
-  {
-   "fieldname": "column_break_progress",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "last_synced_on",
-   "fieldtype": "Datetime",
-   "label": "Last synced on",
-   "read_only": 1
-  },
-  {
-   "fieldname": "started_on",
-   "fieldtype": "Datetime",
-   "hidden": 1,
-   "label": "Sync started on",
-   "read_only": 1
-  },
-  {
-   "fieldname": "listed_pages",
-   "fieldtype": "Long Text",
-   "hidden": 1,
-   "label": "Pages listed by the site",
-   "read_only": 1
-  }
- ],
- "links": [
-  {
-   "group": "Pages",
-   "link_doctype": "HD Article Import Page",
-   "link_fieldname": "source"
-  }
- ],
- "modified": "2026-12-23 20:00:00.000000",
- "modified_by": "Administrator",
- "module": "Helpdesk",
- "name": "HD Article Import",
- "owner": "Administrator",
- "permissions": [
-  {
-   "create": 1,
-   "delete": 1,
-   "email": 1,
-   "export": 1,
-   "print": 1,
-   "read": 1,
-   "report": 1,
-   "role": "System Manager",
-   "share": 1,
-   "write": 1
-  },
-  {
-   "create": 1,
-   "delete": 1,
-   "email": 1,
-   "export": 1,
-   "print": 1,
-   "read": 1,
-   "report": 1,
-   "role": "Agent Manager",
-   "share": 1,
-   "write": 1
-  },
-  {
-   "email": 1,
-   "export": 1,
-   "print": 1,
-   "read": 1,
-   "report": 1,
-   "role": "Agent",
-   "share": 1
-  }
- ],
- "row_format": "Dynamic",
- "search_fields": "url",
- "show_title_field_in_link": 1,
- "sort_field": "creation",
- "sort_order": "DESC",
- "states": [],
- "title_field": "url"
+  "actions": [],
+  "autoname": "hash",
+  "creation": "2026-12-03 15:00:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "url",
+    "category",
+    "group_by_section",
+    "column_break_crawl",
+    "status",
+    "favicon",
+    "stopped_reason",
+    "error",
+    "scope_section",
+    "auto_sync",
+    "include_paths",
+    "column_break_scope",
+    "exclude_paths",
+    "progress_section",
+    "pages_crawled",
+    "pages_failed",
+    "drafts_created",
+    "column_break_progress",
+    "last_synced_on",
+    "started_on",
+    "listed_pages"
+  ],
+  "fields": [
+    {
+      "description": "Link of content source which you want to import.",
+      "fieldname": "url",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Website",
+      "length": 500,
+      "options": "URL",
+      "reqd": 1,
+      "set_only_once": 1
+    },
+    {
+      "description": "Destination for the draft articles created after import.",
+      "fieldname": "category",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "label": "Category",
+      "options": "HD Article Category",
+      "reqd": 1,
+      "set_only_once": 1
+    },
+    {
+      "default": "1",
+      "fieldname": "group_by_section",
+      "fieldtype": "Check",
+      "label": "Sort into subcategories",
+      "set_only_once": 1,
+      "hidden": 1
+    },
+    {
+      "fieldname": "column_break_crawl",
+      "fieldtype": "Column Break"
+    },
+    {
+      "default": "Idle",
+      "fieldname": "status",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "in_standard_filter": 1,
+      "label": "Status",
+      "options": "Idle\nQueued\nSyncing\nCompleted\nStopped\nFailed",
+      "read_only": 1
+    },
+    {
+      "fieldname": "favicon",
+      "fieldtype": "Data",
+      "label": "Site icon",
+      "length": 500,
+      "options": "URL",
+      "read_only": 1
+    },
+    {
+      "depends_on": "eval:doc.status=='Stopped'",
+      "fieldname": "stopped_reason",
+      "fieldtype": "Select",
+      "label": "Stopped reason",
+      "options": "\npage_limit\ntime_limit\ncancelled\nrate_limited\nrobots_blocked\nrobots_too_large",
+      "read_only": 1
+    },
+    {
+      "depends_on": "eval:doc.error",
+      "fieldname": "error",
+      "fieldtype": "Small Text",
+      "label": "Error",
+      "read_only": 1
+    },
+    {
+      "fieldname": "scope_section",
+      "fieldtype": "Section Break",
+      "label": "Import settings"
+    },
+    {
+      "default": "Weekly",
+      "description": "Automatically sync your articles on a weekly or daily basis.",
+      "fieldname": "auto_sync",
+      "fieldtype": "Select",
+      "label": "Sync automatically",
+      "options": "Off\nDaily\nWeekly"
+    },
+    {
+      "description": "To import only part of the site, type what those page links have in common, like /guide/. One per line. Leave empty to import everything.",
+      "fieldname": "include_paths",
+      "fieldtype": "Small Text",
+      "label": "Include paths"
+    },
+    {
+      "fieldname": "column_break_scope",
+      "fieldtype": "Column Break"
+    },
+    {
+      "description": "To leave pages out, type what their links have in common, like /blog/. One per line.",
+      "fieldname": "exclude_paths",
+      "fieldtype": "Small Text",
+      "label": "Skip paths"
+    },
+    {
+      "fieldname": "progress_section",
+      "fieldtype": "Section Break",
+      "label": "Import results"
+    },
+    {
+      "fieldname": "pages_crawled",
+      "fieldtype": "Int",
+      "label": "Pages read",
+      "read_only": 1
+    },
+    {
+      "fieldname": "pages_failed",
+      "fieldtype": "Int",
+      "label": "Pages not read",
+      "read_only": 1
+    },
+    {
+      "fieldname": "drafts_created",
+      "fieldtype": "Int",
+      "label": "Drafts created",
+      "read_only": 1
+    },
+    {
+      "fieldname": "column_break_progress",
+      "fieldtype": "Column Break"
+    },
+    {
+      "fieldname": "last_synced_on",
+      "fieldtype": "Datetime",
+      "label": "Last synced on",
+      "read_only": 1
+    },
+    {
+      "fieldname": "started_on",
+      "fieldtype": "Datetime",
+      "hidden": 1,
+      "label": "Sync started on",
+      "read_only": 1
+    },
+    {
+      "fieldname": "listed_pages",
+      "fieldtype": "Long Text",
+      "hidden": 1,
+      "label": "Pages listed by the site",
+      "read_only": 1
+    }
+  ],
+  "links": [
+    {
+      "group": "Pages",
+      "link_doctype": "HD Article Import Page",
+      "link_fieldname": "article_import"
+    }
+  ],
+  "modified": "2026-12-23 20:00:00.000000",
+  "modified_by": "Administrator",
+  "module": "Helpdesk",
+  "name": "HD Article Import",
+  "owner": "Administrator",
+  "permissions": [
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 1,
+      "export": 1,
+      "print": 1,
+      "read": 1,
+      "report": 1,
+      "role": "System Manager",
+      "share": 1,
+      "write": 1
+    },
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 1,
+      "export": 1,
+      "print": 1,
+      "read": 1,
+      "report": 1,
+      "role": "Agent Manager",
+      "share": 1,
+      "write": 1
+    },
+    {
+      "email": 1,
+      "export": 1,
+      "print": 1,
+      "read": 1,
+      "report": 1,
+      "role": "Agent",
+      "share": 1
+    }
+  ],
+  "row_format": "Dynamic",
+  "search_fields": "url",
+  "show_title_field_in_link": 1,
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "states": [],
+  "title_field": "url"
 }
