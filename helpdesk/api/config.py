@@ -30,6 +30,8 @@ AGENT_FIELDS = [
     "enable_comment_reactions",
     "enable_agent_shifts",
 ]
+# The desk shows its actions on these doctypes by the user's permissions
+PERMISSION_DOCTYPES = ["HD Customer", "Contact"]
 FOOTER_ROW_FIELDS = ["label", "url", "parent_label", "open_in_new_tab"]
 
 
@@ -42,6 +44,7 @@ def get_config():
         is_agent=is_agent(),
         # shows the settings editors; saving still checks HD Settings' permissions
         can_edit_settings=frappe.has_permission("HD Settings", "write"),  # nosemgrep
+        permissions=get_permissions(),
     )
     fields = GUEST_FIELDS
     if res.session_user != "Guest":
@@ -65,6 +68,17 @@ def get_config():
 
     res.favicon = get_favicon()
     return res
+
+
+def get_permissions() -> dict[str, dict[str, bool]]:
+    """What the desk may offer; the endpoints and documents still check for themselves"""
+    return {
+        doctype: {
+            ptype: bool(frappe.has_permission(doctype, ptype))  # nosemgrep
+            for ptype in ("create", "write", "delete")
+        }
+        for doctype in PERMISSION_DOCTYPES
+    }
 
 
 def get_footer(settings, is_shown: bool) -> dict:

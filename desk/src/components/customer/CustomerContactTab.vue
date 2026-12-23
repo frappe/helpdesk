@@ -3,7 +3,7 @@
     <div class="flex items-center justify-between pb-4">
       <p class="text-md-semibold">{{ __("Contacts") }}</p>
       <Button
-        v-if="hasPermission()"
+        v-if="canWrite && hasPermission()"
         :label="__('Invite')"
         variant="subtle"
         @click="showInviteContact = true"
@@ -47,6 +47,7 @@
 </template>
 
 <script setup lang="ts">
+import { usePermission } from "@/composables/permissions";
 import { __ } from "@/translation";
 import { CustomerResourceSymbol } from "@/types";
 import { hasPermission } from "@/utils";
@@ -59,6 +60,7 @@ import ContactCard from "./ContactCard.vue";
 import InviteContactDialog from "./InviteContactDialog.vue";
 
 const customer = inject(CustomerResourceSymbol)!;
+const canWrite = usePermission("HD Customer", "write");
 
 const showInviteContact = ref(false);
 

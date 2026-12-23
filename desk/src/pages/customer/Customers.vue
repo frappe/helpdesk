@@ -8,6 +8,7 @@
       </template>
       <template #right-header>
         <Button
+          v-if="canCreate"
           :label="__('Create')"
           theme="gray"
           variant="solid"
@@ -30,11 +31,14 @@ import LayoutHeader from "@/components/LayoutHeader.vue";
 import ListViewBuilder from "@/components/ListViewBuilder.vue";
 import NewCustomerDialog from "@/components/customer/NewCustomerDialog.vue";
 import { OrganizationsIcon, PhoneIcon } from "@/components/icons";
+import { usePermission } from "@/composables/permissions";
 import { __ } from "@/translation";
 import { Avatar, usePageMeta } from "frappe-ui";
 import { computed, h, ref } from "vue";
 
 const isDialogVisible = ref(false);
+
+const canCreate = usePermission("HD Customer", "create");
 
 // const emptyMessage = "No Customers Found";
 
@@ -61,7 +65,9 @@ const options = computed(() => {
     emptyState: {
       title: __("No customers found"),
       icon: OrganizationsIcon,
-      onCreate: () => (isDialogVisible.value = true),
+      onCreate: canCreate.value
+        ? () => (isDialogVisible.value = true)
+        : undefined,
       documentationLink: "https://docs.frappe.io/helpdesk/customer",
     },
     rowRoute: {

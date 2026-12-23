@@ -34,7 +34,7 @@
             <LucideStar class="size-4 fill-ink-amber-5" />
           </span>
         </Tooltip>
-        <Dropdown v-if="hasPermission()" align="end" :options="dropdownOptions">
+        <Dropdown v-if="canWrite" align="end" :options="dropdownOptions">
           <Button
             class="h-6 w-6 p-0 min-w-fit shrink-0"
             variant="ghost"
@@ -70,11 +70,12 @@
 </template>
 
 <script setup lang="ts">
+import { usePermission } from "@/composables/permissions";
 import { globalStore } from "@/stores/globalStore";
 import { __ } from "@/translation";
 import { CustomerContact, CustomerResourceSymbol } from "@/types";
 import { HDCustomerMember } from "@/types/doctypes";
-import { getErrorMessage, hasPermission } from "@/utils";
+import { getErrorMessage } from "@/utils";
 import {
   Avatar,
   Badge,
@@ -101,6 +102,7 @@ const router = useRouter();
 
 const { $dialog } = globalStore();
 const customer = inject(CustomerResourceSymbol)!;
+const canWrite = usePermission("HD Customer", "write");
 
 const ticketCountLabel = computed(() => {
   const count = props.contact.ticket_count;
