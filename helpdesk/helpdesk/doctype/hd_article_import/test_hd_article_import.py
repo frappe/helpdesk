@@ -17,6 +17,7 @@ from helpdesk.docs_import.tests.source_test_case import GUIDE, HOME, DocsImportT
 from helpdesk.helpdesk.doctype.hd_article.hd_article import HDArticle
 from helpdesk.helpdesk.doctype.hd_article_import.hd_article_import import (
     HDArticleImport,
+    reset_stuck_sources,
     run_crawl,
 )
 from helpdesk.patches import set_default_crawl_limits
@@ -481,7 +482,7 @@ class TestDocsImportSync(DocsImportTestCase):
             self.assertRaises(frappe.ValidationError, second.start_crawl)
         self.enqueue.assert_called_once()
 
-    def test_a_crawl_whose_job_is_gone_is_marked_failed(self):
+    def test_a_crawl_whose_job_is_gone_is_marked_failed_by_the_scheduler(self):
         self.source.start_crawl()
         frappe.db.set_value(
             "HD Article Import",
@@ -494,7 +495,10 @@ class TestDocsImportSync(DocsImportTestCase):
             "helpdesk.helpdesk.doctype.hd_article_import.hd_article_import.is_job_enqueued",
             return_value=False,
         ):
-            self.assertEqual(api.get_source(self.source.name)["status"], "Failed")
+            # looking at it changes nothing
+            self.assertEqual(api.get_source(self.source.name)["status"], "Queued")
+            reset_stuck_sources()
+        self.assertEqual(api.get_source(self.source.name)["status"], "Failed")
 
     def test_a_sync_that_reads_no_page_fails_and_keeps_the_last_one(self):
         article = self.import_guide()

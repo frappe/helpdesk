@@ -20,7 +20,7 @@
         :title="data.error"
       />
 
-      <div v-if="pages.data?.length" class="mt-6 flex items-center gap-2">
+      <div v-if="hasPages" class="mt-6 flex items-center gap-2">
         <TextInput
           v-model="search"
           class="grow"
@@ -61,11 +61,11 @@
       <LoadingIndicator class="size-5 text-ink-gray-5" />
     </div>
 
-    <div v-else-if="!pages.data.length" class="relative flex-1">
+    <div v-else-if="!hasPages" class="relative flex-1">
       <EmptyState variant="badge" :icon="LucideFileSearch" v-bind="noPages" />
     </div>
 
-    <div v-else-if="!matchingPages.length" class="relative flex-1">
+    <div v-else-if="!pages.data.length" class="relative flex-1">
       <EmptyState
         variant="badge"
         :icon="LucideFileSearch"
@@ -77,7 +77,10 @@
     <PageList
       v-else
       :source="data"
-      :pages="matchingPages"
+      :pages="pages.data"
+      :has-more="pages.data.length >= pageLength"
+      :is-loading-more="pages.loading"
+      @more="pageLength += PAGE_LENGTH"
       @changed="pages.reload()"
     />
   </div>
@@ -86,7 +89,7 @@
 <script setup lang="ts">
 import { __ } from "../../translation";
 import { runAction } from "../../utils";
-import { useDebounceFn, useIntervalFn } from "@vueuse/core";
+import { useDebounceFn, useIntervalFn, watchDebounced } from "@vueuse/core";
 import {
   Alert,
   Button,
@@ -103,12 +106,8 @@ import EmptyState from "../../EmptyState.vue";
 import PageList from "./PageList.vue";
 import SourceHeader from "./SourceHeader.vue";
 import {
-  errorText,
-  type Page,
   RUNNING,
-  shownStatus,
   type Source,
-  urlPath,
   useSourceProgress,
   useWebsiteImportHost,
 } from "./websiteImport";
@@ -125,15 +124,31 @@ const source = createResource({
   params: { source: props.name },
   auto: true,
 });
+const PAGE_LENGTH = 50;
+const pageLength = ref(PAGE_LENGTH);
+const search = ref("");
+const shownStatusFilter = ref("All");
 const pages = createResource({
   url: "helpdesk.api.docs_import.get_pages",
-  params: { source: props.name },
+  makeParams: () => ({
+    source: props.name,
+    status: shownStatusFilter.value === "All" ? null : shownStatusFilter.value,
+    search: search.value.trim(),
+    page_length: pageLength.value,
+  }),
   auto: true,
+});
+watchDebounced([search, shownStatusFilter, pageLength], () => pages.reload(), {
+  debounce: 300,
 });
 const data = computed<Source | undefined>(() => source.data);
 const isRunning = computed(() => RUNNING.includes(data.value?.status ?? ""));
-const search = ref("");
-const shownStatusFilter = ref("All");
+const isFiltered = computed(
+  () => Boolean(search.value.trim()) || shownStatusFilter.value !== "All"
+);
+const hasPages = computed(
+  () => Boolean(pages.data?.length) || isFiltered.value
+);
 const statusOptions = [
   { label: __("All"), value: "All" },
   { label: __("Synced"), value: "Synced" },
@@ -141,22 +156,6 @@ const statusOptions = [
   { label: __("Failed"), value: "Failed" },
   { label: __("Removed"), value: "Removed" },
 ];
-const matchingPages = computed(() => pages.data.filter(isMatch));
-
-function isMatch(page: Page) {
-  const hasStatus = ["All", shownStatus(page)].includes(
-    shownStatusFilter.value
-  );
-  return (
-    hasStatus && shownText(page).includes(search.value.trim().toLowerCase())
-  );
-}
-
-/** What a row shows: its title, its address and, when it failed, why. */
-function shownText(page: Page) {
-  const reason = page.error ? errorText(page.error) : "";
-  return `${page.title ?? ""} ${urlPath(page.url)} ${reason}`.toLowerCase();
-}
 const isStarting = ref(false);
 const isCancelling = ref(false);
 const noPages = computed(() =>
@@ -171,7 +170,7 @@ const noPages = computed(() =>
       }
 );
 
-// Pages stream in while a sync runs; a long list is too heavy to reload more often.
+// Pages stream in while a sync runs; only the part shown is asked for again.
 const reloadPages = useDebounceFn(() => pages.reload(), 3000, {
   maxWait: 3000,
 });

@@ -3,26 +3,32 @@ from frappe import _
 from frappe.utils import strip_html
 
 from helpdesk.docs_import.crawler import WebCrawler
+from helpdesk.docs_import.limits import CrawlLimits
 from helpdesk.docs_import.sections import list_sections, new_category
 from helpdesk.docs_import.source_crawl import SourceCrawl
 from helpdesk.helpdesk.doctype.hd_article_import.hd_article_import import (
+    PROGRESS_FIELDS,
     HDArticleImport,
+)
+from helpdesk.helpdesk.doctype.hd_article_import_page.hd_article_import_page import (
+    get_shown_pages,
 )
 from helpdesk.utils import agent_manager_only
 
 SOURCE = "HD Article Import"
 PAGE = "HD Article Import Page"
 CATEGORY = "HD Article Category"
-PAGE_FIELDS = [
+# without the pages the site listed: only the crawler needs them, and there can be thousands
+SOURCE_FIELDS = (
     "name",
     "url",
-    "title",
-    "status",
-    "error",
-    "article",
-    "content_hash",
-    "imported_hash",
-]
+    "category",
+    "group_by_section",
+    "auto_sync",
+    "include_paths",
+    "exclude_paths",
+    *PROGRESS_FIELDS,
+)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -124,29 +130,27 @@ def update_article(page: str):
 
 @frappe.whitelist()
 def get_source(source: str) -> dict:
-    doc = get_source_doc(source, "read")
-    doc.reset_if_stuck()
+    frappe.has_permission(SOURCE, "read", source, throw=True)
+    values = frappe.db.get_value(SOURCE, source, SOURCE_FIELDS, as_dict=True)
     return {
-        **doc.as_dict(no_default_fields=True),
-        "name": doc.name,
-        "page_limit": doc.allowed_pages,
-        # only the crawler needs it, and it can hold thousands of addresses
-        "listed_pages": None,
-        "category_name": frappe.db.get_value(CATEGORY, doc.category, "category_name"),
+        **values,
+        "page_limit": CrawlLimits.from_settings().max_pages,
+        "category_name": frappe.db.get_value(
+            CATEGORY, values.category, "category_name"
+        ),
     }
 
 
 @frappe.whitelist()
-def get_pages(source: str, status: str | None = None) -> list[dict]:
-    get_source_doc(source, "read")
-    filters = {"source": source, **({"status": status} if status else {})}
-    pages = frappe.get_all(
-        PAGE, filters=filters, fields=PAGE_FIELDS, order_by="url asc"
-    )
-    for page in pages:
-        imported, current = page.pop("imported_hash"), page.pop("content_hash")
-        page.needs_review = bool(page.article) and imported != current
-    return pages
+def get_pages(
+    source: str,
+    status: str | None = None,
+    search: str | None = None,
+    page_length: int = 50,
+) -> list[dict]:
+    """The first `page_length` pages, the unread ones first. `status` is the one the list shows."""
+    frappe.has_permission(SOURCE, "read", source, throw=True)
+    return get_shown_pages(source, status, search, page_length)
 
 
 def category_named(category_name: str) -> str:

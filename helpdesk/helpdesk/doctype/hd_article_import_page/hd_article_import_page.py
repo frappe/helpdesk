@@ -6,7 +6,9 @@ import hashlib
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.query_builder.functions import IfNull
 from frappe.utils import get_datetime, now_datetime, strip_html
+from pypika.terms import Case, Criterion
 
 from helpdesk.api.knowledge_base import _delete_article
 from helpdesk.docs_import.page import CrawledPage
@@ -153,6 +155,44 @@ class HDArticleImportPage(Document):
         self.imported_hash = self.content_hash
         self.imported_on = now_datetime()
         self.save()
+
+
+def get_shown_pages(
+    source: str, shown_status: str | None, search: str | None, page_length: int
+) -> list[dict]:
+    """A part of an import's pages as its list shows them: the unread first, then by address."""
+    page = frappe.qb.DocType(PAGE)
+    needs_review = Case().when(is_behind_the_website(page), 1).else_(0)
+    query = (
+        frappe.qb.from_(page)
+        .select(page.name, page.url, page.title, page.status, page.error, page.article)
+        .select(needs_review.as_("needs_review"))
+        .where(page.source == source)
+        .where(has_shown_status(page, shown_status))
+        .orderby(page.status, page.url)
+        .limit(page_length)
+    )
+    if search:
+        query = query.where(
+            page.title.like(f"%{search}%") | page.url.like(f"%{search}%")
+        )
+    return query.run(as_dict=True)
+
+
+def is_behind_the_website(page) -> Criterion:
+    """The page changed on the website after its article was last written."""
+    return (IfNull(page.article, "") != "") & (page.imported_hash != page.content_hash)
+
+
+def has_shown_status(page, shown_status: str | None) -> Criterion:
+    """A synced page whose article is behind the website shows as "Out of sync"."""
+    if shown_status == "Out of sync":
+        return (page.status == "Synced") & is_behind_the_website(page)
+    if shown_status == "Synced":
+        return (page.status == "Synced") & is_behind_the_website(page).negate()
+    if shown_status:
+        return page.status == shown_status
+    return Criterion.all()
 
 
 def forget_deleted_article(doc, method=None):

@@ -2,7 +2,7 @@
   <SettingsBody>
     <RecordList
       :columns="columns"
-      :items="failedFirst"
+      :items="pages"
       :options="options"
       :openable="false"
       @menu-open="isConfirmingDelete = false"
@@ -22,14 +22,21 @@
         <Badge variant="subtle" v-bind="pageBadge(item)" />
       </template>
     </RecordList>
+    <div v-if="hasMore" class="pt-3">
+      <Button
+        :label="__('Load more')"
+        :loading="isLoadingMore"
+        @click="emit('more')"
+      />
+    </div>
   </SettingsBody>
 </template>
 
 <script setup lang="ts">
 import { __ } from "../../translation";
 import { askConfirm, ConfirmDelete, runAction } from "../../utils";
-import { Badge, call, SettingsBody, toast } from "frappe-ui";
-import { computed, ref } from "vue";
+import { Badge, Button, call, SettingsBody, toast } from "frappe-ui";
+import { ref } from "vue";
 import RecordList from "./RecordList.vue";
 import RecordTitle from "./RecordTitle.vue";
 import {
@@ -44,8 +51,13 @@ import {
   useWebsiteImportHost,
 } from "./websiteImport";
 
-const props = defineProps<{ source: Source; pages: Page[] }>();
-const emit = defineEmits<{ changed: [] }>();
+const props = defineProps<{
+  source: Source;
+  pages: Page[];
+  hasMore: boolean;
+  isLoadingMore: boolean;
+}>();
+const emit = defineEmits<{ changed: []; more: [] }>();
 const importHost = useWebsiteImportHost();
 const retryingPage = ref("");
 const isConfirmingDelete = ref(false);
@@ -61,11 +73,6 @@ const THEMES = {
   Failed: "red",
   Removed: "gray",
 };
-const isRead = (page: Page) => !["Failed", "Removed"].includes(page.status);
-const failedFirst = computed(() => [
-  ...props.pages.filter((page) => !isRead(page)),
-  ...props.pages.filter(isRead),
-]);
 
 function pageBadge(page: Page) {
   if (page.name === retryingPage.value)

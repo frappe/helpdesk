@@ -1,6 +1,43 @@
 import frappe
 
-from helpdesk.docs_import.tests.source_test_case import GUIDE, DocsImportTestCase
+from helpdesk.api import docs_import as api
+from helpdesk.docs_import.tests.source_test_case import GUIDE, HOME, DocsImportTestCase
+
+GONE = f"{HOME}/gone"
+
+
+class TestPageList(DocsImportTestCase):
+    """The part of an import's pages that its list asks for."""
+
+    def setUp(self):
+        super().setUp()
+        links = '<a href="/guide">Guide</a><a href="/gone">Gone</a>'
+        self.site.page(f"{HOME}/", links, "Home")
+        self.crawl()
+
+    def listed(self, **asked) -> list[str]:
+        pages = api.get_pages(self.source.name, **asked)
+        return [page.url.rstrip("/") for page in pages]
+
+    def test_unread_pages_come_first(self):
+        self.assertEqual(self.listed(), [GONE, HOME, GUIDE])
+
+    def test_the_list_comes_a_part_at_a_time(self):
+        self.assertEqual(self.listed(page_length=2), [GONE, HOME])
+
+    def test_a_search_finds_pages_by_title_or_address(self):
+        self.assertEqual(self.listed(search="Guide"), [GUIDE])
+        self.assertEqual(self.listed(search="gone"), [GONE])
+
+    def test_a_page_is_listed_under_the_status_it_shows(self):
+        article = frappe.get_doc("HD Article", self.page(GUIDE).article)
+        article.content = "<p>Our own words.</p>"
+        article.save()
+        self.site.page(GUIDE, "<p>Install it with one command.</p>", "Guide")
+        self.crawl()
+        self.assertEqual(self.listed(status="Out of sync"), [GUIDE])
+        self.assertEqual(self.listed(status="Synced"), [HOME])
+        self.assertEqual(self.listed(status="Failed"), [GONE])
 
 
 class TestDeletingAPage(DocsImportTestCase):
