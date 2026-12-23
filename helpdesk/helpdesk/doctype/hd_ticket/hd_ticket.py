@@ -6,13 +6,12 @@ from urllib.parse import unquote, urlparse
 import frappe
 from bs4 import BeautifulSoup, Comment
 from frappe import _
-from frappe.core.page.permission_manager.permission_manager import remove
 from frappe.desk.form.assign_to import add as assign
 from frappe.desk.form.assign_to import clear as clear_all_assignments
 from frappe.desk.form.assign_to import get as get_assignees
 from frappe.email.email_body import get_message_id
 from frappe.model.document import Document
-from frappe.permissions import add_permission, update_permission_property
+from frappe.permissions import setup_custom_perms
 from frappe.utils import (
     add_to_date,
     cint,
@@ -40,7 +39,10 @@ from helpdesk.helpdesk.utils.email import (
     default_outgoing_email_account,
     default_ticket_outgoing_email_account,
 )
-from helpdesk.integrations.whatsapp.outgoing import get_first_agent_reply_on
+from helpdesk.integrations.whatsapp.outgoing import (
+    as_administrator,
+    get_first_agent_reply_on,
+)
 from helpdesk.integrations.whatsapp.setup import WHATSAPP_SOURCE
 from helpdesk.notifications import clear as clear_notifications
 from helpdesk.notifications import notify_ticket_reopened
@@ -274,7 +276,12 @@ class HDTicket(Document, CustomerEditController):
         if earlier_ticket:
             return
 
-        self.add_tag(FIRST_TICKET_TAG, FIRST_TICKET_TAG_COLOR)
+        if frappe.session.user == "Guest":
+            # a Guest creates tickets but cannot write to them, and tagging is a write
+            with as_administrator():
+                self.add_tag(FIRST_TICKET_TAG, FIRST_TICKET_TAG_COLOR)
+        else:
+            self.add_tag(FIRST_TICKET_TAG, FIRST_TICKET_TAG_COLOR)
         # The system adds this tag, but its Tag comment took the session user (often the customer).
         frappe.db.set_value(
             "Comment",
@@ -937,6 +944,7 @@ class HDTicket(Document, CustomerEditController):
         c.reference_name = self.name
         c.ignore_permissions = True
         c.ignore_mandatory = True
+        c.flags.first_message = new_ticket
         c.save(ignore_permissions=True)
         if not new_ticket:
             capture_customer_event("customer_replied")
@@ -1248,8 +1256,10 @@ class HDTicket(Document, CustomerEditController):
         self.flags.ignore_permlevel_for_fields = list(SERVER_COMPUTED_FIELDS)
         self.flags.ignore_customer_edit_guard = True
         self.flags.new_communication = True
-        # Save the ticket, allowing for hooks to run.
-        self.save()
+        # Save the ticket, allowing for hooks to run. A Guest may create a ticket but
+        # not write to it, and this save of its first message is part of creating it.
+        by_guest = bool(c.flags.first_message) and frappe.session.user == "Guest"
+        self.save(ignore_permissions=by_guest)
 
     def attach_file_with_doc(self, doctype, docname, file_url):
         if frappe.db.exists(
@@ -1551,10 +1561,14 @@ def publish_assignment_update(todo, method=None):
 # Check if `user` has access to this specific ticket (`doc`). This implements extra
 # permission checks which is not possible with standard permission system. This function
 # is being called from hooks. `doc` is the ticket to check against
-def has_permission(doc, user=None):
+def has_permission(doc, user=None, ptype=None):
     user = user or frappe.session.user
     if is_admin(user):
         return True
+    # Every ticket raised without login is owned by Guest, so the owner check
+    # below would open all of them to any visitor. Guests only create.
+    if user == "Guest":
+        return ptype == "create"
     if user == doc.owner:
         return True
     # a user from before Frappe 17 has the address they raised it from as their ID
@@ -1602,6 +1616,8 @@ def permission_query(user: str | None = None):
     user = user or frappe.session.user
     if is_admin(user):
         return
+    if user == "Guest":
+        return "1=0"
     if not is_agent(user):
         return _customer_query(user)
     return _agent_query(user)
@@ -1674,23 +1690,31 @@ def _build_in_clause(field: str, values: list[str]) -> str:
 
 
 def set_guest_ticket_creation_permission():
-    doctype = "HD Ticket"
-    add_permission(doctype, "Guest", 0)
-
-    role = "Guest"
-    permlevel = 0
-    ptype = ["read", "write", "create", "if_owner"]
-
-    for p in ptype:
-        # update permissions
-        update_permission_property(doctype, role, permlevel, p, 1)
+    """Guest holds one create-only row: enough to raise a ticket, nothing to read
+    or edit one. Written directly, as whoever may save HD Settings may toggle this."""
+    # without the copy, the Guest row would be the doctype's only permission
+    setup_custom_perms("HD Ticket")
+    remove_guest_ticket_creation_permission()
+    frappe.get_doc(
+        {
+            "doctype": "Custom DocPerm",
+            "parent": "HD Ticket",
+            "parenttype": "DocType",
+            "parentfield": "permissions",
+            "role": "Guest",
+            "permlevel": 0,
+            "create": 1,
+            # both default to on
+            "read": 0,
+            "export": 0,
+        }
+    ).insert(ignore_permissions=True)
 
 
 def remove_guest_ticket_creation_permission():
-    doctype = "HD Ticket"
-    role = "Guest"
-    permlevel = 0
-    remove(doctype, role, permlevel, 1)
+    filters = {"parent": "HD Ticket", "role": "Guest"}
+    for name in frappe.get_all("Custom DocPerm", filters=filters, pluck="name"):
+        frappe.delete_doc("Custom DocPerm", name, ignore_permissions=True, force=True)
 
 
 def close_tickets_after_n_days():

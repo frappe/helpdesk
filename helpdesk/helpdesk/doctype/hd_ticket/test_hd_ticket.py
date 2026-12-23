@@ -3742,3 +3742,85 @@ class TestTicketSource(IntegrationTestCase):
     @staticmethod
     def source_of(*tickets) -> list[str]:
         return [frappe.db.get_value("HD Ticket", t.name, "source") for t in tickets]
+
+
+class TestTicketAccess(IntegrationTestCase):
+    def tearDown(self) -> None:
+        frappe.set_user("Administrator")
+
+    def allow_anyone_to_create_tickets(self, value: int) -> None:
+        settings = frappe.get_doc("HD Settings")
+        settings.allow_anyone_to_create_tickets = value
+        settings.save()
+
+    def guest_permission_rows(self) -> list[dict]:
+        return frappe.get_all(
+            "Custom DocPerm",
+            filters={"parent": "HD Ticket", "role": "Guest"},
+            fields=["read", "write", "create", "if_owner"],
+        )
+
+    def test_guests_create_tickets_and_open_none(self):
+        self.allow_anyone_to_create_tickets(1)
+        self.assertEqual(
+            self.guest_permission_rows(),
+            [{"read": 0, "write": 0, "create": 1, "if_owner": 0}],
+        )
+
+        frappe.set_user("Guest")
+        # every ticket raised without login is owned by Guest
+        ticket = frappe.get_doc(
+            doctype="HD Ticket",
+            subject="Raised without login",
+            description="Please help",
+            raised_by="visitor@example.com",
+        ).insert()
+        self.assertEqual(ticket.owner, "Guest")
+        self.assertEqual(frappe.session.user, "Guest")
+        # what the create call answers with
+        self.assertEqual(
+            ticket.copy_with_fieldlevel_read_permissions().subject,
+            "Raised without login",
+        )
+        for ptype in ("read", "write", "delete"):
+            self.assertFalse(frappe.has_permission("HD Ticket", ptype, doc=ticket.name))
+        with self.assertRaises(frappe.PermissionError):
+            client_get("HD Ticket", ticket.name)
+        with self.assertRaises(frappe.PermissionError):
+            frappe.get_list("HD Ticket")
+        self.assertEqual(permission_query("Guest"), "1=0")
+
+    def test_an_agent_manager_toggles_guest_ticket_creation(self):
+        manager = create_agent(unique_email("guest-toggle-manager")).name
+        frappe.get_doc("User", manager).add_roles("Agent Manager")
+        self.assertNotIn("System Manager", frappe.get_roles(manager))
+
+        frappe.set_user(manager)
+        for value in (1, 0, 1):
+            self.allow_anyone_to_create_tickets(value)
+        self.assertEqual(len(self.guest_permission_rows()), 1)
+        self.allow_anyone_to_create_tickets(0)
+        self.assertFalse(self.guest_permission_rows())
+
+    def test_guest_permission_patch_leaves_one_create_only_row(self):
+        from helpdesk.patches.restrict_guest_ticket_permission import execute
+
+        self.allow_anyone_to_create_tickets(1)
+        # as older versions left it: read and write if owner, one row per save
+        row = frappe.get_all(
+            "Custom DocPerm", {"parent": "HD Ticket", "role": "Guest"}, pluck="name"
+        )[0]
+        frappe.db.set_value(
+            "Custom DocPerm", row, {"read": 1, "write": 1, "if_owner": 1}
+        )
+        frappe.copy_doc(frappe.get_doc("Custom DocPerm", row)).db_insert()
+
+        execute()
+        self.assertEqual(
+            self.guest_permission_rows(),
+            [{"read": 0, "write": 0, "create": 1, "if_owner": 0}],
+        )
+
+        frappe.db.set_single_value("HD Settings", "allow_anyone_to_create_tickets", 0)
+        execute()
+        self.assertFalse(self.guest_permission_rows())
