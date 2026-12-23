@@ -249,6 +249,10 @@ watch(
         ...(props.dialog && { $dialog: props.dialog }),
       }
     );
+    // Change handlers otherwise run on user edits only. Run them for the
+    // values the defaults filled, so a dependent field starts out filtered.
+    for (const row of data.fields || [])
+      if (model[row.fieldname]) runChangeHandlers(row, model[row.fieldname]);
     emit("actions", actions);
   }
 );
