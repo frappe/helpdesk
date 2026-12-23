@@ -305,10 +305,17 @@ class TestTicketTextSteps(UnitTestCase):
         text, mapping = build_ticket_text(
             HEADER | {"region": "IN"}, [ticket_text_entry(html=body)]
         )
-        self.assertIn("Call ⟦PHONE_1⟧ or ⟦PHONE_2⟧", text)
+        self.assertIn("Call ⟦PHONE_1⟧ or ⟦PHONE_1⟧", text)
         self.assertEqual(mapping["⟦PHONE_1⟧"], "98765 43210")
         text, _ = build_ticket_text(HEADER, [ticket_text_entry(html=body)])
         self.assertIn("Call 98765 43210 or ⟦PHONE_1⟧", text)
+
+    def test_one_phone_number_keeps_one_label_in_every_format(self):
+        header = HEADER | {"region": "IN", "phones": ["+91 98765 43210"]}
+        body = "Call +91 98765 43210 or 098765 43210 or 98765-43210"
+        text, mapping = build_ticket_text(header, [ticket_text_entry(html=body)])
+        self.assertIn("Call ⟦PHONE_1⟧ or ⟦PHONE_1⟧ or ⟦PHONE_1⟧", text)
+        self.assertNotIn("⟦PHONE_2⟧", mapping)
 
     def test_order_number_like_a_phone_is_kept(self):
         body = "Order 1234567890, ORD4155550100 and 2024-0012-3456 are late"

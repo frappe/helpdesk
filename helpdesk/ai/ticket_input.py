@@ -9,6 +9,7 @@ import phonenumbers
 from email_reply_parser import EmailReplyParser
 from frappe.utils import get_datetime, getdate
 from markdownify import markdownify
+from phonenumbers import PhoneNumberFormat
 
 from helpdesk.helpdesk.doctype.hd_ticket.api import get_attachments_by_name
 from helpdesk.utils import is_agent
@@ -72,6 +73,7 @@ URL_USERINFO = re.compile(r"(?<=://)[^\s/@]++@")
 
 # the lookbehind starts a match only at a word edge; without it long words are quadratic
 EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+E164 = PhoneNumberFormat.E164
 PLACEHOLDER = re.compile(r"⟦\s*([^⟧]*?)\s*⟧")
 
 
@@ -397,6 +399,15 @@ class Swapper:
             seen[first] = None if seen.get(first, label) != label else label
         return [(first, label) for first, label in seen.items() if label]
 
+    def phone_key(self, phone: str) -> str:
+        """E.164, so one number written two ways keeps one label."""
+        try:
+            return phonenumbers.format_number(
+                phonenumbers.parse(phone, self.region), E164
+            )
+        except phonenumbers.NumberParseException:
+            return digits_of(phone)
+
     def label_for_value(self, kind: str, key: str, value: str) -> str:
         if (kind, key) not in self.values:
             label = f"⟦{kind}_{self.count(kind) + 1}⟧"
@@ -411,7 +422,7 @@ class Swapper:
         )
         for phone in self.phones:
             if phone in text:
-                label = self.label_for_value("PHONE", digits_of(phone), phone)
+                label = self.label_for_value("PHONE", self.phone_key(phone), phone)
                 text = text.replace(phone, label)
         # VALID, so order numbers and other IDs that only look like phones stay.
         # Limit: after 1000 invalid candidates in one block, later phones stay as is.
@@ -422,7 +433,11 @@ class Swapper:
             number = match.raw_string
             parts += [
                 text[end : match.start],
-                self.label_for_value("PHONE", digits_of(number), number),
+                self.label_for_value(
+                    "PHONE",
+                    phonenumbers.format_number(match.number, E164),
+                    number,
+                ),
             ]
             end = match.end
         text = "".join(parts) + text[end:]
