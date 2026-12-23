@@ -157,6 +157,7 @@ def contact_from_email(email: str | None) -> dict:
     return {
         "email_id": email,
         "name": (email or "").split("@")[0],
+        "full_name": "",
         "phone": "",
         "mobile_no": "",
         "image": "",
@@ -640,7 +641,7 @@ def get_navigation_order_by(view):
 
 @frappe.whitelist()
 def get_ticket_contact(ticket: str):
-    """A ticket's contact: name, email, phone, mobile and image.
+    """A ticket's contact: name, full name, email, phone, mobile and image.
     A stand-in built from `raised_by` when it has none. Needs read on the ticket."""
     frappe.has_permission("HD Ticket", "read", ticket, throw=True)
     if not frappe.db.exists("HD Ticket", ticket):
@@ -652,7 +653,7 @@ def get_ticket_contact(ticket: str):
         data = frappe.db.get_value(
             "Contact",
             contact,
-            ["name", "email_id", "phone", "mobile_no", "image"],
+            ["name", "full_name", "email_id", "phone", "mobile_no", "image"],
             as_dict=1,
         )
     else:

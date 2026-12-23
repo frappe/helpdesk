@@ -24,6 +24,7 @@ from helpdesk.consts import DEFAULT_SLA, DEFAULT_TICKET_TEMPLATE
 from helpdesk.helpdesk.doctype.hd_ticket.api import (
     get_communications,
     get_one,
+    get_ticket_contact,
     get_timeline_changes,
     merge_ticket,
     new,
@@ -2325,6 +2326,18 @@ class TestHDTicket(IntegrationTestCase):
             pluck="attached_to_name",
         )
         self.assertEqual(attached_to, [fine.name])
+
+    def test_ticket_contact_carries_the_full_name(self):
+        contact = make_contact()
+        ticket = make_ticket(raised_by=contact["user"])
+        doc = frappe.get_doc("Contact", ticket.contact)
+        doc.first_name, doc.last_name = "Mario", "Bianchi"
+        doc.save(ignore_permissions=True)
+
+        data = get_ticket_contact(ticket.name)
+
+        self.assertEqual(data.full_name, "Mario Bianchi")
+        self.assertEqual(data.name, ticket.contact)
 
     def test_auto_close_respects_inactivity_cutoff_boundary(self):
         """`close_tickets_after_n_days` closes a ticket whose last communication is
