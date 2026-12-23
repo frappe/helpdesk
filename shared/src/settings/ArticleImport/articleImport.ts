@@ -1,11 +1,20 @@
+import { getSocketInstance } from "@framework/ui/socket";
 import { call } from "frappe-ui";
-import { inject, type InjectionKey, onBeforeUnmount, provide } from "vue";
-import { dayjsLocal } from "../../timezone";
+import {
+  inject,
+  type InjectionKey,
+  onBeforeUnmount,
+  provide,
+  type Ref,
+} from "vue";
 import { __ } from "../../translation";
-import { countLabel } from "../../utils";
+import { countLabel, runAction } from "../../utils";
 
 export const ARTICLE_IMPORT = "HD Article Import";
-export const RUNNING = ["Queued", "Syncing"];
+export const API = "helpdesk.api.article_import";
+export const RUNNING_STATUSES = ["Queued", "Syncing"];
+export const PAUSE_REASONS = ["cancelled", "time_limit", "rate_limited"];
+export const POLL_INTERVAL_MS = 3000;
 
 export type ArticleImport = {
   name: string;
@@ -15,7 +24,7 @@ export type ArticleImport = {
   favicon?: string;
   status: string;
   stopped_reason?: string;
-  /** Why the last crawl failed, or the site turned it away. */
+  /** Why the last sync failed, or the site turned it away. */
   error?: string;
   /** The Page limit of the settings. Only in progress updates and from `get_import`. */
   page_limit?: number;
@@ -28,7 +37,7 @@ export type ArticleImport = {
   /** Only in progress updates. */
   pages_found?: number;
   pages_failed: number;
-  /** By the last import, with the parts it read on from, once it ended. */
+  /** Made by the last sync, the parts it resumed included. Set once it ends. */
   drafts_created: number;
   last_synced_on?: string;
 };
@@ -38,7 +47,7 @@ export type ImportSettings = Pick<
   "auto_sync" | "include_paths" | "exclude_paths" | "group_by_section"
 >;
 
-export type Page = {
+export type ImportPage = {
   name: string;
   url: string;
   title: string;
@@ -49,14 +58,51 @@ export type Page = {
 };
 
 /** The status the list shows: a synced page whose article is behind the website is "Out of sync". */
-export function shownStatus(page: Page) {
+export function shownStatus(page: ImportPage) {
   if (["Failed", "Removed"].includes(page.status)) return page.status;
   return page.needs_review ? "Out of sync" : "Synced";
 }
 
+export function isRunning(articleImport?: Partial<ArticleImport> | null) {
+  return RUNNING_STATUSES.includes(articleImport?.status ?? "");
+}
+
+/** Stopped with pages left to read. Its drafts are made once the rest is read. */
+export function isPaused(articleImport: Partial<ArticleImport>): boolean {
+  return (
+    articleImport.status === "Stopped" &&
+    PAUSE_REASONS.includes(articleImport.stopped_reason ?? "")
+  );
+}
+
+export function getImport(name: string): Promise<ArticleImport> {
+  return call(`${API}.get_import`, { article_import: name });
+}
+
+export function startSync(name: string, resume = false) {
+  return call(`${API}.start_sync`, { article_import: name, resume });
+}
+
+export function pauseSync(name: string) {
+  return call(`${API}.pause_sync`, { article_import: name });
+}
+
+/** Starts a sync and says how it went. Stays busy until `reload` shows the new status. */
+export function startSyncThenReload(
+  name: string,
+  busy: Ref<boolean>,
+  reload: () => Promise<unknown>
+) {
+  return runAction(() => startSync(name).finally(reload), {
+    busy,
+    success: __("Sync started"),
+    fallback: __("Couldn't sync this source"),
+  });
+}
+
 /** Reads a failed page again. Resolves to the reason code if it still can't be read. */
-export function retryPage(page: Page): Promise<string | null> {
-  return call("helpdesk.api.article_import.retry_page", { page: page.name });
+export function retryPage(page: ImportPage): Promise<string | null> {
+  return call(`${API}.retry_page`, { page: page.name });
 }
 
 export function progressText(articleImport: ArticleImport): string {
@@ -68,7 +114,7 @@ export function progressText(articleImport: ArticleImport): string {
     : __("Reading pages");
 }
 
-export function pagesToRead(articleImport: ArticleImport): number {
+export function pagesToRead(articleImport: Partial<ArticleImport>): number {
   return Math.min(
     articleImport.pages_found ?? Infinity,
     articleImport.page_limit ?? Infinity
@@ -82,26 +128,6 @@ export function newDraftsText(articleImport: Partial<ArticleImport>): string {
   if (!drafts) return __("No new drafts");
   return countLabel(drafts, __("1 new draft"), __("{0} new drafts"));
 }
-
-export const PAUSED_BY = ["cancelled", "time_limit", "rate_limited"];
-
-/** Stopped with pages left to read. Its drafts are made once the rest is read. */
-export function isPaused(articleImport: Partial<ArticleImport>): boolean {
-  return (
-    articleImport.status === "Stopped" &&
-    PAUSED_BY.includes(articleImport.stopped_reason ?? "")
-  );
-}
-
-/** Eases a grid's height open and shut, from grid rows 0fr to 1fr. */
-export const FOLD = {
-  enterActiveClass:
-    "transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none",
-  leaveActiveClass:
-    "transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none",
-  enterFromClass: "!grid-rows-[0fr] opacity-0",
-  leaveToClass: "!grid-rows-[0fr] opacity-0",
-};
 
 export function displayUrl(url: string): string {
   return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
@@ -135,7 +161,7 @@ export function urlPath(url: string): string {
   }
 }
 
-export function errorText(code?: string): string {
+export function pageErrorText(code?: string): string {
   const errors: Record<string, string> = {
     not_found: __("Not found (404)"),
     blocked: __("The site refused the request"),
@@ -166,22 +192,22 @@ export function noRetryReason(code?: string): string | undefined {
   return reasons[code || ""];
 }
 
-/** What the app showing Website import supplies: the desk and the portal differ here. */
+export function canRetry(page: ImportPage): boolean {
+  return !noRetryReason(page.error);
+}
+
+export type StartImport = (
+  url: string,
+  categoryName: string,
+  settings?: Partial<ImportSettings>
+) => Promise<void>;
+
+/** What the app showing Article import supplies: the desk and the portal differ here. */
 export type ArticleImportHost = {
-  socket: {
-    connected: boolean;
-    emit: (event: string, ...args: unknown[]) => void;
-    on: (event: string, handler: (data: any) => void) => void;
-    off: (event: string, handler: (data: any) => void) => void;
-  };
   openArticle: (name: string) => void;
   onDirty?: (isDirty: boolean) => void;
   /** Only an app that can start an import offers New. */
-  startImport?: (
-    url: string,
-    categoryName: string,
-    settings: ImportSettings
-  ) => Promise<void>;
+  startImport?: StartImport;
 };
 
 const HOST: InjectionKey<ArticleImportHost> = Symbol("articleImportHost");
@@ -192,26 +218,25 @@ export function provideArticleImportHost(host: ArticleImportHost) {
 
 export function useArticleImportHost(): ArticleImportHost {
   const host = inject(HOST);
-  if (!host) throw new Error("Website import needs provideArticleImportHost()");
+  if (!host) throw new Error("Article import needs provideArticleImportHost()");
   return host;
 }
 
+/** Runs `onProgress` for each progress update the server sends while the component is shown. */
 export function useImportProgress(
-  socket: ArticleImportHost["socket"],
   onProgress: (update: Partial<ArticleImport>) => void
 ) {
+  const socket = getSocketInstance();
+  if (!socket) return;
   const subscribe = () => socket.emit("doctype_subscribe", ARTICLE_IMPORT);
+  const report = (update: unknown) =>
+    onProgress(update as Partial<ArticleImport>);
   subscribe();
   // the server forgets the subscription when the connection drops
   socket.on("connect", subscribe);
-  socket.on("helpdesk:article-import", onProgress);
+  socket.on("helpdesk:article-import", report);
   onBeforeUnmount(() => {
     socket.off("connect", subscribe);
-    socket.off("helpdesk:article-import", onProgress);
+    socket.off("helpdesk:article-import", report);
   });
-}
-
-/** For a `beforeinput` listener on a field that takes a whole number. */
-export function keepDigitsOnly(event: InputEvent) {
-  if (/\D/.test(event.data ?? "")) event.preventDefault();
 }

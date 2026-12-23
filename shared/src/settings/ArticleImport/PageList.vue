@@ -1,32 +1,32 @@
 <template>
   <SettingsBody>
-    <RecordList
+    <ListWithRowMenu
       :columns="columns"
-      :items="pages"
+      :rows="pages"
       :options="options"
-      :openable="false"
+      :is-openable="false"
       @menu-open="isConfirmingDelete = false"
     >
-      <template #page="{ item }">
-        <RecordTitle
+      <template #page="{ row }">
+        <TitleWithSubtitle
           class="py-2.5"
-          :title="item.title || pagePath(item.url)"
+          :title="row.title || pathWithinSite(row.url)"
           :subtitle="
-            item.status === 'Failed'
-              ? errorText(item.error)
-              : pagePath(item.url)
+            row.status === 'Failed'
+              ? pageErrorText(row.error)
+              : pathWithinSite(row.url)
           "
         />
       </template>
-      <template #status="{ item }">
-        <Badge variant="subtle" v-bind="pageBadge(item)" />
+      <template #status="{ row }">
+        <Badge variant="subtle" v-bind="pageBadge(row)" />
       </template>
-    </RecordList>
+    </ListWithRowMenu>
     <div v-if="hasMore" class="pt-3">
       <Button
         :label="__('Load more')"
         :loading="isLoadingMore"
-        @click="emit('more')"
+        @click="emit('loadMore')"
       />
     </div>
   </SettingsBody>
@@ -37,29 +37,30 @@ import { __ } from "../../translation";
 import { askConfirm, ConfirmDelete, runAction } from "../../utils";
 import { Badge, Button, call, SettingsBody, toast } from "frappe-ui";
 import { ref } from "vue";
-import RecordList from "./RecordList.vue";
-import RecordTitle from "./RecordTitle.vue";
+import ListWithRowMenu from "./ListWithRowMenu.vue";
+import TitleWithSubtitle from "./TitleWithSubtitle.vue";
 import {
-  errorText,
-  noRetryReason,
-  type Page,
+  API,
+  type ArticleImport,
+  canRetry,
+  type ImportPage,
+  isRunning,
+  pageErrorText,
   retryPage,
   shownStatus,
   urlPath,
-  RUNNING,
-  type ArticleImport,
   useArticleImportHost,
 } from "./articleImport";
 
 const props = defineProps<{
   articleImport: ArticleImport;
-  pages: Page[];
+  pages: ImportPage[];
   hasMore: boolean;
   isLoadingMore: boolean;
 }>();
-const emit = defineEmits<{ changed: []; more: [] }>();
+const emit = defineEmits<{ changed: []; loadMore: [] }>();
 const importHost = useArticleImportHost();
-const retryingPage = ref("");
+const retryingPageName = ref("");
 const isConfirmingDelete = ref(false);
 
 const columns = [
@@ -67,28 +68,26 @@ const columns = [
   { key: "status", label: __("Status"), width: "7rem" },
 ];
 
-const THEMES = {
+const STATUS_THEMES = {
   Synced: "green",
   "Out of sync": "amber",
   Failed: "red",
   Removed: "gray",
 };
 
-function pageBadge(page: Page) {
-  if (page.name === retryingPage.value)
+function pageBadge(page: ImportPage) {
+  if (page.name === retryingPageName.value)
     return { label: __("Retrying"), theme: "gray" };
   const status = shownStatus(page);
-  return { label: __(status), theme: THEMES[status] };
+  return { label: __(status), theme: STATUS_THEMES[status] };
 }
 
-const options = (page: Page) => [
+const options = (page: ImportPage) => [
   {
     label: __("Retry"),
     icon: "lucide-refresh-cw",
-    condition: () => page.status === "Failed" && !noRetryReason(page.error),
-    disabled:
-      Boolean(retryingPage.value) ||
-      RUNNING.includes(props.articleImport.status),
+    condition: () => page.status === "Failed" && canRetry(page),
+    disabled: Boolean(retryingPageName.value) || isRunning(props.articleImport),
     onClick: () => retry(page),
   },
   {
@@ -106,7 +105,7 @@ const options = (page: Page) => [
   {
     label: __("Open original"),
     icon: "lucide-external-link",
-    onClick: () => openOriginal(page),
+    onClick: () => window.open(page.url, "_blank", "noopener"),
   },
   ...ConfirmDelete({
     isConfirmingDelete,
@@ -114,22 +113,22 @@ const options = (page: Page) => [
   }),
 ];
 
-async function retry(page: Page) {
-  retryingPage.value = page.name;
-  await runAction(() => readAgain(page), {
+async function retry(page: ImportPage) {
+  retryingPageName.value = page.name;
+  await runAction(() => retryThenReport(page), {
     fallback: __("Couldn't sync the page"),
   });
-  retryingPage.value = "";
+  retryingPageName.value = "";
 }
 
-async function readAgain(page: Page) {
-  const error = await retryPage(page);
-  if (error) toast.error(errorText(error));
+async function retryThenReport(page: ImportPage) {
+  const errorCode = await retryPage(page);
+  if (errorCode) toast.error(pageErrorText(errorCode));
   else toast.success(__("Page synced"));
   emit("changed");
 }
 
-function confirmUpdate(page: Page) {
+function confirmUpdate(page: ImportPage) {
   askConfirm({
     title: __("Update this article"),
     message: __(
@@ -140,19 +139,15 @@ function confirmUpdate(page: Page) {
   });
 }
 
-async function updateArticle(page: Page) {
-  await runAction(
-    () =>
-      call("helpdesk.api.article_import.update_article", { page: page.name }),
-    {
-      success: __("Article updated"),
-      fallback: __("Couldn't update the article"),
-    }
-  );
+async function updateArticle(page: ImportPage) {
+  await runAction(() => call(`${API}.update_article`, { page: page.name }), {
+    success: __("Article updated"),
+    fallback: __("Couldn't update the article"),
+  });
   emit("changed");
 }
 
-async function remove(page: Page) {
+async function remove(page: ImportPage) {
   await runAction(
     () =>
       call("frappe.client.delete", {
@@ -167,14 +162,10 @@ async function remove(page: Page) {
   emit("changed");
 }
 
-function openOriginal(page: Page) {
-  window.open(page.url, "_blank", "noopener");
-}
-
-// Paths below the website's own path, e.g. /helpdesk/sla shows as /sla.
-function pagePath(url: string) {
-  const page = urlPath(url);
-  const base = urlPath(props.articleImport.url).replace(/\/$/, "");
-  return base && page.startsWith(`${base}/`) ? page.slice(base.length) : page;
+function pathWithinSite(url: string) {
+  const path = urlPath(url);
+  const sitePath = urlPath(props.articleImport.url).replace(/\/$/, "");
+  const isBelowSite = sitePath && path.startsWith(`${sitePath}/`);
+  return isBelowSite ? path.slice(sitePath.length) : path;
 }
 </script>

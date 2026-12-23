@@ -3,26 +3,26 @@
     <span class="size-4 shrink-0" :class="icon" aria-hidden="true" />
     <div class="flex min-w-0 flex-1 flex-wrap gap-x-2 gap-y-1 leading-5">
       <span class="text-ink-gray-8">{{ title }}</span>
-      <template v-for="detail in details" :key="detail">
+      <template v-for="warning in warnings" :key="warning">
         <span class="text-ink-gray-5" aria-hidden="true">·</span>
-        <span class="text-ink-amber-6">{{ detail }}</span>
+        <span class="text-ink-amber-6">{{ warning }}</span>
       </template>
     </div>
     <div class="flex shrink-0 items-center gap-1">
       <Button
-        v-if="action"
-        :icon-left="action.icon"
-        :label="action.label"
+        v-if="nextAction"
+        :icon-left="nextAction.icon"
+        :label="nextAction.label"
         :loading="isSyncing"
-        @click="action.onClick"
+        @click="nextAction.onClick"
       />
       <Button
         v-if="hasDetails"
         variant="ghost"
-        :icon="isOpen ? 'lucide-chevron-up' : 'lucide-chevron-down'"
-        :aria-label="isOpen ? __('Hide details') : __('Show details')"
-        :aria-expanded="isOpen"
-        @click="isOpen = !isOpen"
+        :icon="isExpanded ? 'lucide-chevron-up' : 'lucide-chevron-down'"
+        :aria-label="isExpanded ? __('Hide details') : __('Show details')"
+        :aria-expanded="isExpanded"
+        @click="isExpanded = !isExpanded"
       />
       <Button
         variant="ghost"
@@ -32,28 +32,29 @@
       />
     </div>
     <RaiseLimitDialog
-      v-model="isRaisingLimit"
+      v-model="isRaiseLimitDialogOpen"
+      :page-limit="current.page_limit ?? 0"
       :pages-read="current.pages_crawled ?? 0"
       :pages-found="current.pages_found"
-      :on-raise="() => onSync(true)"
+      :on-raise="onResume"
     />
   </div>
-  <template v-if="isOpen && hasDetails">
-    <ImportFailedPages
+  <template v-if="isExpanded && hasDetails">
+    <FailedPageList
       v-if="hasFailedPages"
-      :article-import="current.name"
-      @retried="emit('retried')"
+      :article-import-name="current.name"
+      @changed="emit('changed')"
     />
     <div
       class="flex h-11 items-center justify-between gap-3 border-t border-outline-gray-1 pe-2 ps-3"
     >
-      <span class="tabular-nums text-ink-gray-6">{{ readText }}</span>
+      <span class="tabular-nums text-ink-gray-6">{{ pagesReadText }}</span>
       <Button
         v-if="isPaused(current)"
         theme="red"
         icon-left="lucide-trash-2"
         :label="__('Cancel import')"
-        @click="confirmCancel"
+        @click="confirmDiscard"
       />
     </div>
   </template>
@@ -61,29 +62,28 @@
 
 <script setup lang="ts">
 import { __ } from "@/translation";
-import { getErrorMessage } from "@/utils";
-import { countLabel } from "@helpdesk/shared/utils";
-import { Button, call, dialog, toast } from "frappe-ui";
-import { computed, ref } from "vue";
 import {
+  API,
   isPaused,
   newDraftsText,
 } from "@helpdesk/shared/settings/ArticleImport/articleImport";
-import ImportFailedPages from "./ImportFailedPages.vue";
+import { countLabel, runAction } from "@helpdesk/shared/utils";
+import { Button, call, dialog } from "frappe-ui";
+import { computed, ref } from "vue";
+import FailedPageList from "./FailedPageList.vue";
 import RaiseLimitDialog from "./RaiseLimitDialog.vue";
 import type { CurrentImport } from "./articleImportState";
 
 const props = defineProps<{
   current: CurrentImport;
-  onSync: (resume: boolean) => Promise<void>;
+  onSync: () => Promise<void>;
+  onResume: () => Promise<void>;
 }>();
-const emit = defineEmits<{ dismiss: []; retried: [] }>();
+const emit = defineEmits<{ dismiss: []; changed: [] }>();
 
-const CONTINUES = ["time_limit", "cancelled", "rate_limited"];
-
-const isRaisingLimit = ref(false);
+const isRaiseLimitDialogOpen = ref(false);
 const isSyncing = ref(false);
-const isOpen = ref(false);
+const isExpanded = ref(false);
 const isFailed = computed(() => props.current.status === "Failed");
 const hasFailedPages = computed(
   () => !isFailed.value && Boolean(props.current.pages_failed)
@@ -107,7 +107,7 @@ const title = computed(
   () => props.current.error || newDraftsText(props.current)
 );
 
-const details = computed(() => {
+const warnings = computed(() => {
   const { error, pages_failed: failed } = props.current;
   if (error) return [];
   const unread = failed
@@ -120,47 +120,43 @@ const details = computed(() => {
   return [unread, stoppedText.value].filter(Boolean);
 });
 
-// as the server's `can_resume`: stopped early, with pages left to read
-const canContinue = computed(() => {
-  const { stopped_reason, pages_crawled = 0, page_limit = 0 } = props.current;
-  return CONTINUES.includes(stopped_reason ?? "") && pages_crawled < page_limit;
+// as the server's `is_resumable`: paused, with pages left to read
+const canResume = computed(() => {
+  const { pages_crawled = 0, page_limit = 0 } = props.current;
+  return isPaused(props.current) && pages_crawled < page_limit;
 });
 
 /** Only what an import that did not finish needs. One that finished was just synced. */
-const action = computed(() => {
+const nextAction = computed(() => {
   if (props.current.stopped_reason === "page_limit")
     return {
       icon: "lucide-file-plus",
       label: __("Read more pages"),
-      onClick: () => (isRaisingLimit.value = true),
+      onClick: () => (isRaiseLimitDialogOpen.value = true),
     };
-  if (canContinue.value)
+  if (canResume.value)
     return {
       icon: "lucide-play",
       label: __("Resume"),
-      onClick: () => sync(true),
+      onClick: () => startRun(props.onResume),
     };
   if (isFailed.value || props.current.error)
     return {
       icon: "lucide-refresh-cw",
       label: __("Retry"),
-      onClick: () => sync(false),
+      onClick: () => startRun(props.onSync),
     };
   return null;
 });
 
-async function sync(resume: boolean) {
-  isSyncing.value = true;
-  try {
-    await props.onSync(resume);
-  } catch (error) {
-    toast.error(getErrorMessage(error));
-  } finally {
-    isSyncing.value = false;
-  }
+function startRun(syncOrResume: () => Promise<void>) {
+  return runAction(syncOrResume, {
+    busy: isSyncing,
+    fallback: __("Couldn't sync this source"),
+  });
 }
 
-function confirmCancel() {
+function confirmDiscard() {
   dialog.danger({
     title: __("Cancel this import"),
     message: __(
@@ -168,18 +164,18 @@ function confirmCancel() {
     ),
     confirmLabel: __("Cancel"),
     cancelLabel: __("Keep it"),
-    onConfirm: cancelImport,
+    onConfirm: discardImport,
   });
 }
 
-async function cancelImport() {
-  await call("helpdesk.api.article_import.discard_sync", {
+async function discardImport() {
+  await call(`${API}.discard_unfinished_sync`, {
     article_import: props.current.name,
   });
   emit("dismiss");
 }
 
-const readText = computed(() => {
+const pagesReadText = computed(() => {
   const { pages_crawled: read = 0, pages_found: found = 0 } = props.current;
   return found > read
     ? __("{0} of {1} pages read", [read, found])

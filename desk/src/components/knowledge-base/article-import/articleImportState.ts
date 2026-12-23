@@ -1,146 +1,109 @@
-import { globalStore } from "@/stores/globalStore";
 import {
-  type ImportSettings,
-  PAUSED_BY,
-  RUNNING,
+  API,
   ARTICLE_IMPORT,
   type ArticleImport,
+  getImport,
+  type ImportSettings,
+  isRunning,
+  PAUSE_REASONS,
+  pauseSync,
+  POLL_INTERVAL_MS,
+  RUNNING_STATUSES,
+  startSync,
   useImportProgress,
 } from "@helpdesk/shared/settings/ArticleImport/articleImport";
-import { useIntervalFn } from "@vueuse/core";
-import { setValues } from "@helpdesk/shared/utils";
+import { useIntervalFn, whenever } from "@vueuse/core";
 import { call } from "frappe-ui";
-import { computed, onMounted, ref, watch } from "vue";
-import { PHASE, useShownPhase } from "./importDisplay";
+import { computed, onMounted, reactive, ref } from "vue";
+import { PHASE, useShownPhase } from "./importCardProgress";
 
 export type CurrentImport = Partial<ArticleImport> & {
   name: string;
   phase?: "drafting";
 };
 
-/** A part of a website by the first folder of its pages' address. */
-export type Section = {
-  name: string;
-  /** The first folder of its pages' address. */
-  folder: string;
-  pages: number;
-  /** The skip path that leaves the section out. */
-  skip_path: string;
-  picked: boolean;
-};
-
-/** What a website's index files name, before it is imported. */
-export type SiteIndex = {
-  sections: Omit<Section, "picked">[];
-  /** Pages outside every section. */
-  other_pages: number;
-  /** The most pages one sync may read, from the settings. */
-  max_pages: number;
-  /** A site without Markdown is read from its HTML. */
-  has_markdown: boolean;
-};
-
-/** The pages an import of the picked sections reads: theirs and those outside every section. */
-export function pagesToRead(sections: Section[], index: SiteIndex): number {
-  const picked = sections.filter((each) => each.picked);
-  return picked.reduce((sum, each) => sum + each.pages, index.other_pages);
-}
-
-/** The Page limit that fits the picked sections. Nothing when they fit already. */
-export function limitNeeded(
-  sections: Section[],
-  index: SiteIndex
-): number | undefined {
-  const pages = pagesToRead(sections, index);
-  return pages > index.max_pages ? Math.ceil(pages / 10) * 10 : undefined;
-}
-
-/** Raises the Page limit of the Article import settings, which every import shares. */
-export function raisePageLimit(pages: number) {
-  const SETTINGS = "HD Settings";
-  return setValues(SETTINGS, SETTINGS, { crawl_max_pages: pages });
-}
-
-export type ImportedSite = Pick<
+/** What a new run of an import keeps of it. */
+export type ImportReference = Pick<
   CurrentImport,
   "name" | "url" | "category_name"
 >;
 
-// the server also names the page it just read, which this page does not show
-type Update = Partial<CurrentImport> & { page?: unknown };
-
-const API = "helpdesk.api.article_import";
+type ProgressUpdate = Partial<CurrentImport>;
 
 // kept outside the page, so a look at a draft does not lose the result
 const current = ref<CurrentImport | null>(null);
 
 /** The import running on this site, the one paused last, or the one this page started and that just ended. `onEnd` runs as its end is shown, and when the settings change the articles of an import not shown here. */
-export function useArticleImport(onEnd: () => void) {
-  const phase = useShownPhase(current);
-  const isRunning = computed(() =>
-    RUNNING.includes(current.value?.status ?? "")
-  );
+export function useCurrentImport(onEnd: () => void) {
+  const shownPhase = useShownPhase(current);
+  const isCurrentRunning = computed(() => isRunning(current.value));
 
-  watch(phase, (now, before) => {
-    if (before < PHASE.closed && now >= PHASE.closed) onEnd();
-  });
-  useImportProgress(globalStore().$socket, applyProgress);
+  whenever(() => shownPhase.value === PHASE.ended, onEnd);
+  useImportProgress(applyProgress);
   // progress sent while the connection was down, or another page was open, is lost
-  useIntervalFn(pollProgress, 3000);
+  useIntervalFn(pollProgress, POLL_INTERVAL_MS);
   onMounted(async () => {
     if (current.value) await pollProgress();
-    else current.value = (await runningImport()) ?? (await pausedImport());
+    else current.value = await fetchImportToShow();
   });
 
-  async function applyProgress({ page, ...values }: Update) {
-    const isRunningNow = RUNNING.includes(values.status ?? "");
-    // started from the settings, or by someone else
-    if (!current.value && isRunningNow) {
-      const running = await runningImport();
-      current.value ??= running;
-    }
-    if (values.name !== current.value?.name) {
-      if (!isRunningNow) onEnd();
-      return;
-    }
-    // it may run again, started from the settings
-    if (!isRunning.value) {
-      if (!isRunningNow) {
-        // a page retried or skipped after the end changes the counts
-        Object.assign(current.value, values);
-        return onEnd();
-      }
-      current.value = nextRun(current.value, Boolean(values.pages_crawled));
-    }
-    Object.assign(current.value, values, { phase: values.phase });
+  async function applyProgress(update: ProgressUpdate) {
+    if (!current.value && isRunning(update))
+      await adoptImportStartedElsewhere();
+    if (update.name !== current.value?.name) reportEndOfOtherImport(update);
+    else if (isCurrentRunning.value || isRunning(update)) applyToRun(update);
+    else applyAfterEnd(update);
+  }
+
+  /** Started from the settings, or by someone else. */
+  async function adoptImportStartedElsewhere() {
+    const running = await fetchRunningImport();
+    current.value ??= running;
+  }
+
+  function reportEndOfOtherImport(update: ProgressUpdate) {
+    if (!isRunning(update)) onEnd();
+  }
+
+  function applyToRun(update: ProgressUpdate) {
+    // run again, started from the settings
+    if (!isCurrentRunning.value)
+      current.value = queuedRun(current.value!, Boolean(update.pages_crawled));
+    Object.assign(current.value!, update);
+    current.value!.phase = update.phase;
+  }
+
+  /** A page retried or skipped after the end changes the counts. */
+  function applyAfterEnd(update: ProgressUpdate) {
+    Object.assign(current.value!, update);
+    onEnd();
   }
 
   async function pollProgress() {
     const polled = current.value;
-    if (!polled || !isRunning.value) return;
-    const articleImport = await call(`${API}.get_import`, {
-      article_import: polled.name,
-    });
+    if (!polled || !isCurrentRunning.value) return;
+    const articleImport = await getImport(polled.name);
     const isOutdated =
       articleImport.pages_crawled < (polled.pages_crawled ?? 0);
-    if (current.value !== polled || !isRunning.value || isOutdated) return;
+    if (current.value !== polled || !isCurrentRunning.value || isOutdated)
+      return;
     applyProgress({
       name: polled.name,
       phase: polled.phase,
-      ...importProgress(articleImport),
+      ...progressFields(articleImport),
     });
   }
 
-  return {
+  return reactive({
     current,
-    phase,
-    isRunning,
+    shownPhase,
+    isRunning: isCurrentRunning,
     start: startImport,
     sync: syncImport,
-    stop: () =>
-      call(`${API}.cancel_crawl`, { article_import: current.value?.name }),
+    resume: resumeImport,
+    pause: () => pauseSync(current.value!.name),
     dismiss: () => (current.value = null),
-  };
+  });
 }
 
 export async function startImport(
@@ -161,32 +124,39 @@ export async function startImport(
   };
 }
 
-export async function syncImport(
-  resume: boolean,
-  last: ImportedSite = current.value!
-) {
-  await call(`${API}.start_crawl`, { article_import: last.name, resume });
-  current.value = nextRun(last, resume);
+function syncImport(articleImport: ImportReference = current.value!) {
+  return startRun(articleImport, false);
 }
 
-function nextRun(last: ImportedSite, resume: boolean): CurrentImport {
-  return {
-    name: last.name,
-    url: last.url,
-    category_name: last.category_name,
-    status: "Queued",
-    ...(resume ? countsSoFar(last) : {}),
-  };
+function resumeImport() {
+  return startRun(current.value!, true);
+}
+
+async function startRun(previous: ImportReference, isResuming: boolean) {
+  await startSync(previous.name, isResuming);
+  current.value = queuedRun(previous, isResuming);
+}
+
+function queuedRun(
+  previous: ImportReference,
+  isResuming: boolean
+): CurrentImport {
+  const { name, url, category_name } = previous;
+  const run: CurrentImport = { name, url, category_name, status: "Queued" };
+  return isResuming ? { ...run, ...countsBeforeResume(previous) } : run;
 }
 
 /** The server counts on from the pages already read and found. */
-function countsSoFar(last: Partial<CurrentImport>): Partial<CurrentImport> {
-  const { pages_crawled = 0, pages_failed = 0, pages_found, page_limit } = last;
+function countsBeforeResume(
+  previous: Partial<CurrentImport>
+): Partial<CurrentImport> {
+  const { pages_crawled = 0, pages_failed = 0 } = previous;
+  const { pages_found, page_limit } = previous;
   return { pages_crawled, pages_failed, pages_found, page_limit };
 }
 
-/** What an import's own row tells of it. It stores its drafts only once the crawl ended. */
-function importProgress(articleImport: ArticleImport): Partial<CurrentImport> {
+/** What an import's own row says of its progress. While it runs the row has no drafts yet, so the count a drafting update brought is kept. */
+function progressFields(articleImport: ArticleImport): Partial<CurrentImport> {
   const { status, stopped_reason, error, page_limit } = articleImport;
   const { pages_crawled, pages_failed, drafts_created } = articleImport;
   const progress = {
@@ -197,24 +167,31 @@ function importProgress(articleImport: ArticleImport): Partial<CurrentImport> {
     pages_crawled,
     pages_failed,
   };
-  return RUNNING.includes(status) ? progress : { ...progress, drafts_created };
+  return isRunning(articleImport) ? progress : { ...progress, drafts_created };
 }
 
-function runningImport() {
-  return latestImport({ status: ["in", RUNNING] });
+async function fetchImportToShow(): Promise<CurrentImport | null> {
+  return (await fetchRunningImport()) ?? (await fetchPausedImport());
+}
+
+function fetchRunningImport() {
+  return fetchLatestImport({ status: ["in", RUNNING_STATUSES] });
 }
 
 /** It stays on the page across visits, until it is resumed or cancelled. */
-async function pausedImport(): Promise<CurrentImport | null> {
-  const paused = await latestImport({
+async function fetchPausedImport(): Promise<CurrentImport | null> {
+  const paused = await fetchLatestImport({
     status: "Stopped",
-    stopped_reason: ["in", PAUSED_BY],
+    stopped_reason: ["in", PAUSE_REASONS],
   });
+  if (!paused) return null;
   // the list lacks what the paused card shows, such as the Page limit
-  return paused && call(`${API}.get_import`, { article_import: paused.name });
+  return getImport(paused.name);
 }
 
-async function latestImport(filters: object): Promise<CurrentImport | null> {
+async function fetchLatestImport(
+  filters: object
+): Promise<CurrentImport | null> {
   const [row] = await call("frappe.client.get_list", {
     doctype: ARTICLE_IMPORT,
     filters,

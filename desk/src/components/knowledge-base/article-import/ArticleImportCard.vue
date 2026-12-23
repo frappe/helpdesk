@@ -1,19 +1,23 @@
 <template>
-  <div :class="BELOW_FILTERS" class="grid grid-rows-[1fr]">
+  <div class="grid grid-rows-[1fr]">
     <div class="min-h-0 overflow-hidden">
       <section
         :aria-label="__('Article import')"
         class="mx-3 mb-4 rounded-5 border border-outline-gray-2 text-base sm:mx-5"
       >
         <ImportResult
-          v-if="isClosed"
+          v-if="hasEnded"
           :current="current"
           :on-sync="onSync"
+          :on-resume="onResume"
           @dismiss="emit('dismiss')"
-          @retried="emit('retried')"
+          @changed="emit('changed')"
         />
         <div v-else class="flex h-11 items-center gap-2.5 pe-2 ps-3">
-          <ImportRing :share="share" :is-finding="phase === PHASE.find" />
+          <ImportRing
+            :fraction-read="fractionRead"
+            :is-finding="shownPhase === PHASE.find"
+          />
           <span class="max-w-[40%] truncate text-ink-gray-8 max-sm:hidden">
             {{ displayUrl(current.url ?? "") }}
           </span>
@@ -25,20 +29,20 @@
               enter-from-class="translate-y-1 opacity-0"
               leave-to-class="-translate-y-1 opacity-0"
             >
-              <span :key="nowText" class="block truncate text-ink-gray-5">
-                {{ nowText }}
+              <span :key="phaseText" class="block truncate text-ink-gray-5">
+                {{ phaseText }}
               </span>
             </Transition>
           </span>
           <span class="shrink-0 tabular-nums text-ink-gray-6">
-            {{ isOpen ? "" : timeLeftText || countText }}
+            {{ summaryText }}
           </span>
           <Button
             variant="ghost"
-            :icon="isOpen ? 'lucide-chevron-up' : 'lucide-chevron-down'"
-            :aria-label="isOpen ? __('Hide steps') : __('Show steps')"
-            :aria-expanded="isOpen"
-            @click="isOpen = !isOpen"
+            :icon="isExpanded ? 'lucide-chevron-up' : 'lucide-chevron-down'"
+            :aria-label="isExpanded ? __('Hide steps') : __('Show steps')"
+            :aria-expanded="isExpanded"
+            @click="isExpanded = !isExpanded"
           />
         </div>
         <div
@@ -48,18 +52,20 @@
         >
           <div class="min-h-0 overflow-hidden">
             <div class="pe-4 ps-3">
-              <ImportPhases :phase="phase" />
+              <ImportPhases :shown-phase="shownPhase" />
             </div>
             <div
               class="mt-2 flex h-11 items-center justify-between gap-3 border-t border-outline-gray-1 pe-2 ps-3"
             >
-              <span class="tabular-nums text-ink-gray-6">{{ countText }}</span>
+              <span class="tabular-nums text-ink-gray-6">
+                {{ pageCountText }}
+              </span>
               <Button
-                v-if="phase < PHASE.draft"
+                v-if="shownPhase < PHASE.draft"
                 icon-left="lucide-pause"
                 :label="__('Pause')"
-                :loading="isStopping"
-                @click="stop"
+                :loading="isPausing"
+                @click="pause"
               />
             </div>
           </div>
@@ -71,73 +77,75 @@
 
 <script setup lang="ts">
 import { __ } from "@/translation";
-import { getErrorMessage } from "@/utils";
 import { displayUrl } from "@helpdesk/shared/settings/ArticleImport/articleImport";
-import { countLabel } from "@helpdesk/shared/utils";
-import { Button, toast } from "frappe-ui";
+import { countLabel, runAction } from "@helpdesk/shared/utils";
+import { Button } from "frappe-ui";
 import { computed, ref, watch } from "vue";
-import { pagesSoFar, PHASE, useMinutesLeft } from "./importDisplay";
+import { pagesSoFar, PHASE, useMinutesLeft } from "./importCardProgress";
 import ImportPhases from "./ImportPhases.vue";
 import ImportResult from "./ImportResult.vue";
 import ImportRing from "./ImportRing.vue";
 import type { CurrentImport } from "./articleImportState";
 
-// The list's filters come next in the page. They show above the card, also when the list is empty.
-const BELOW_FILTERS = "[&+*]:!relative [&+*]:order-first";
-
 const props = defineProps<{
   current: CurrentImport;
-  phase: number;
-  onStop: () => Promise<unknown>;
-  onSync: (resume: boolean) => Promise<void>;
+  shownPhase: number;
+  onPause: () => Promise<unknown>;
+  onSync: () => Promise<void>;
+  onResume: () => Promise<void>;
 }>();
-const emit = defineEmits<{ dismiss: []; retried: [] }>();
+const emit = defineEmits<{ dismiss: []; changed: [] }>();
 
-const isOpen = ref(false);
-const isClosed = computed(() => props.phase === PHASE.closed);
-const isShowingSteps = computed(() => isOpen.value && !isClosed.value);
-const pages = computed(() => pagesSoFar(props.current));
+const isExpanded = ref(false);
+const hasEnded = computed(() => props.shownPhase === PHASE.ended);
+const isShowingSteps = computed(() => isExpanded.value && !hasEnded.value);
+const pageCounts = computed(() => pagesSoFar(props.current));
 
-const share = computed(() => {
-  if (props.phase === PHASE.draft) return 1;
-  const { read, toRead } = pages.value;
+const fractionRead = computed(() => {
+  if (props.shownPhase === PHASE.draft) return 1;
+  const { read, toRead } = pageCounts.value;
   return toRead ? Math.min(read / toRead, 1) : 0;
 });
 
-const nowText = computed(() => {
-  // open, the steps below say it
-  if (isOpen.value) return "";
-  if (props.phase === PHASE.find) return __("Finding pages");
-  return props.phase === PHASE.draft
+const phaseText = computed(() => {
+  // expanded, the steps below say it
+  if (isExpanded.value) return "";
+  if (props.shownPhase === PHASE.find) return __("Finding pages");
+  return props.shownPhase === PHASE.draft
     ? __("Creating drafts")
     : __("Reading pages");
 });
 
-const countText = computed(() => {
-  const { read, toRead } = pages.value;
-  if (props.phase === PHASE.find) return "";
+const pageCountText = computed(() => {
+  const { read, toRead } = pageCounts.value;
+  if (props.shownPhase === PHASE.find) return "";
   return toRead
     ? __("{0} of {1} pages", [read, toRead])
     : countLabel(read, __("1 page"), __("{0} pages"));
 });
 
-const minutesLeft = useMinutesLeft(pages);
+const minutesLeft = useMinutesLeft(pageCounts);
 const timeLeftText = computed(() =>
-  props.phase === PHASE.read && minutesLeft.value
+  props.shownPhase === PHASE.read && minutesLeft.value
     ? __("{0} min left", [minutesLeft.value])
     : ""
 );
 
-const isStopping = ref(false);
-watch(isClosed, () => (isStopping.value = false));
+const summaryText = computed(() => {
+  // expanded, the steps below show the count
+  if (isExpanded.value) return "";
+  return timeLeftText.value || pageCountText.value;
+});
 
-async function stop() {
-  isStopping.value = true;
-  try {
-    await props.onStop();
-  } catch (error) {
-    isStopping.value = false;
-    toast.error(getErrorMessage(error));
-  }
+// asked for, and pending until the import ends
+const isPausing = ref(false);
+watch(hasEnded, () => (isPausing.value = false));
+
+async function pause() {
+  isPausing.value = true;
+  const wasPauseRequested = await runAction(props.onPause, {
+    fallback: __("Couldn't pause the sync"),
+  });
+  if (!wasPauseRequested) isPausing.value = false;
 }
 </script>

@@ -1,7 +1,5 @@
 <template>
-  <ArticleImports
-    v-bind="$attrs"
-    :socket="$socket"
+  <ArticleImportScreens
     :open-article="openArticle"
     :on-dirty="(isDirty) => (disableSettingModalOutsideClick = isDirty)"
     :start-import="startImport"
@@ -10,15 +8,13 @@
 
 <script setup lang="ts">
 import { startImport } from "@/components/knowledge-base/article-import/articleImportState";
-import { globalStore } from "@/stores/globalStore";
-import ArticleImports from "@helpdesk/shared/settings/ArticleImport/ArticleImports.vue";
+import ArticleImportScreens from "@helpdesk/shared/settings/ArticleImport/ArticleImportScreens.vue";
 import { useRouter } from "vue-router";
 import {
   disableSettingModalOutsideClick,
   showSettingsModal,
 } from "../settingsModal";
 
-const { $socket } = globalStore();
 const router = useRouter();
 
 function openArticle(articleId: string) {

@@ -1,16 +1,13 @@
 <template>
   <div class="flex items-start justify-between gap-4">
-    <SettingsBackButton
-      :label="articleImport?.category_name || title"
-      @click="emit('back')"
-    />
-    <div v-if="articleImport" class="flex shrink-0 items-center gap-2">
+    <SettingsBackButton :label="title" @click="emit('back')" />
+    <div v-if="isLoaded" class="flex shrink-0 items-center gap-2">
       <Button
         v-if="isRunning"
         icon-left="lucide-pause"
         :label="__('Pause')"
-        :loading="isCancelling"
-        @click="emit('stop')"
+        :loading="isPausing"
+        @click="emit('pause')"
       />
       <template v-else>
         <Button
@@ -34,18 +31,17 @@
 import SettingsBackButton from "../SettingsBackButton.vue";
 import { __ } from "../../translation";
 import { Button } from "frappe-ui";
-import type { ArticleImport } from "./articleImport";
 
 defineProps<{
-  articleImport?: ArticleImport;
   title: string;
+  isLoaded: boolean;
   isRunning: boolean;
   isStarting: boolean;
-  isCancelling: boolean;
+  isPausing: boolean;
 }>();
 const emit = defineEmits<{
   back: [];
-  stop: [];
+  pause: [];
   edit: [];
   sync: [];
 }>();

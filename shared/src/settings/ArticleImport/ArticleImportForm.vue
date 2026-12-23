@@ -7,7 +7,7 @@
           class="shrink-0"
           variant="solid"
           :label="articleImport ? __('Save') : __('Import')"
-          :loading="saving"
+          :loading="isSaving"
           :disabled="!canSave"
           @click="save"
         />
@@ -15,7 +15,7 @@
     </SettingsHeader>
     <SettingsBody>
       <div class="space-y-8">
-        <div class="divide-y divide-outline-gray-1 [&>*]:py-3.5">
+        <div class="divide-y divide-outline-gray-1">
           <SettingsRow
             :title="__('Website')"
             :description="
@@ -28,9 +28,12 @@
                 type="url"
                 placeholder="https://docs.example.com"
                 :disabled="Boolean(articleImport)"
-                :aria-invalid="Boolean(form.url && urlError) || undefined"
+                :aria-invalid="Boolean(form.url && urlProblem) || undefined"
               />
-              <FieldError :message="form.url ? urlError : undefined" />
+              <ErrorMessage
+                class="mt-1.5"
+                :message="form.url ? urlProblem : undefined"
+              />
             </div>
           </SettingsRow>
           <SettingsRow
@@ -112,15 +115,7 @@
       </div>
     </SettingsBody>
     <Dialog
-      v-model:open="isLeaving"
-      :title="__('Unsaved changes')"
-      :message="__('Leave without saving? Your changes will be lost.')"
-      :actions="[
-        { label: __('Leave'), variant: 'solid', onClick: () => emit('back') },
-      ]"
-    />
-    <Dialog
-      v-model:open="isRough"
+      v-model:open="isConfirmingHtmlImport"
       :title="__('Here\'s what to expect')"
       :actions="[
         {
@@ -130,16 +125,15 @@
         },
       ]"
     >
-      <RoughImportNotice :url="address" />
+      <HtmlImportNotice :url="address" />
     </Dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import FieldError from "./FieldError.vue";
 import SettingsBackButton from "../SettingsBackButton.vue";
 import { __ } from "../../translation";
-import { getErrorMessage, setValues } from "../../utils";
+import { askConfirm, runAction, setValues } from "../../utils";
 import {
   Button,
   call,
@@ -154,14 +148,15 @@ import {
   toast,
 } from "frappe-ui";
 import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
-import RoughImportNotice from "./RoughImportNotice.vue";
+import HtmlImportNotice from "./HtmlImportNotice.vue";
 import {
-  fullUrl,
-  displayUrl,
-  siteName,
+  API,
   ARTICLE_IMPORT,
   type ArticleImport,
-  urlError as urlErrorOf,
+  displayUrl,
+  fullUrl,
+  siteName,
+  urlError,
   useArticleImportHost,
 } from "./articleImport";
 
@@ -172,12 +167,12 @@ const props = defineProps<{
 
 const emit = defineEmits<{ back: []; saved: [] }>();
 
-const form = reactive(savedValues());
+const form = reactive(savedForm());
 const isDirty = computed(
-  () => JSON.stringify(form) !== JSON.stringify(savedValues())
+  () => JSON.stringify(form) !== JSON.stringify(savedForm())
 );
 
-function savedValues() {
+function savedForm() {
   const { articleImport } = props;
   return {
     url: articleImport?.url ?? "",
@@ -188,18 +183,18 @@ function savedValues() {
     auto_sync: articleImport?.auto_sync ?? "Weekly",
   };
 }
-const isLeaving = ref(false);
 const importHost = useArticleImportHost();
 watch(isDirty, (now) => importHost.onDirty?.(now));
 onBeforeUnmount(() => importHost.onDirty?.(false));
 
-const saving = ref(false);
+const isSaving = ref(false);
 const serverError = ref("");
 // a site without Markdown is read from its HTML, which people agree to first
-const isRough = ref(false);
+const isConfirmingHtmlImport = ref(false);
 const address = computed(() => fullUrl(form.url));
+const urlProblem = computed(() => urlError(form.url));
 const defaultCategory = computed(() =>
-  urlError.value ? "" : siteName(address.value)
+  urlProblem.value ? "" : siteName(address.value)
 );
 const title = computed(() => {
   if (!props.articleImport) return __("New import");
@@ -207,30 +202,32 @@ const title = computed(() => {
     props.articleImport.category_name || displayUrl(props.articleImport.url)
   );
 });
-
-const urlError = computed(() => urlErrorOf(form.url));
-const canSave = computed(() => isDirty.value && !urlError.value);
+const canSave = computed(() => isDirty.value && !urlProblem.value);
 
 function leave() {
-  if (isDirty.value) isLeaving.value = true;
+  if (isDirty.value) confirmLeave();
   else emit("back");
 }
 
-function save() {
-  return submit(props.articleImport ? update : startIfClean);
+function confirmLeave() {
+  askConfirm({
+    title: __("Unsaved changes"),
+    message: __("Leave without saving? Your changes will be lost."),
+    label: __("Leave"),
+    action: () => emit("back"),
+  });
 }
 
-async function submit(action: () => Promise<void>) {
-  if (!canSave.value || saving.value) return;
-  saving.value = true;
-  serverError.value = "";
-  try {
-    await action();
-  } catch (error) {
-    serverError.value = getErrorMessage(error);
-  } finally {
-    saving.value = false;
-  }
+function save() {
+  return submit(props.articleImport ? update : startOrConfirmHtmlImport);
+}
+
+function submit(action: () => Promise<void>) {
+  if (!canSave.value) return;
+  const fallback = props.articleImport
+    ? __("Couldn't save the setting")
+    : __("Couldn't sync this source");
+  return runAction(action, { busy: isSaving, error: serverError, fallback });
 }
 
 async function update() {
@@ -241,15 +238,14 @@ async function update() {
   emit("saved");
 }
 
-async function startIfClean() {
-  isRough.value = !(await call("helpdesk.api.article_import.has_markdown", {
-    url: address.value,
-  }));
-  if (!isRough.value) await startImport();
+async function startOrConfirmHtmlImport() {
+  const hasMarkdown = await call(`${API}.has_markdown`, { url: address.value });
+  isConfirmingHtmlImport.value = !hasMarkdown;
+  if (hasMarkdown) await startImport();
 }
 
 async function startImport() {
-  isRough.value = false;
+  isConfirmingHtmlImport.value = false;
   const { url, category, ...settings } = form;
   await importHost.startImport!(
     address.value,

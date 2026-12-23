@@ -20,28 +20,32 @@
         </Dropdown>
       </template>
     </LayoutHeader>
-    <Transition v-bind="FOLD">
-      <ArticleImportCard
-        v-if="articleImport?.current.value"
-        :key="articleImport.current.value.name"
-        :current="articleImport.current.value"
-        :phase="articleImport.phase.value"
-        :on-stop="articleImport.stop"
-        :on-sync="articleImport.sync"
-        @dismiss="articleImport.dismiss"
-        @retried="listViewRef?.reload()"
-      />
-    </Transition>
     <ListViewBuilder
       ref="listViewRef"
       :options="options"
       @row-click="(row) => $router.push(`kb/articles/${row}`)"
-    />
+    >
+      <template #below-view-controls>
+        <Transition v-bind="FOLD_TRANSITION">
+          <ArticleImportCard
+            v-if="currentImport?.current"
+            :key="currentImport.current.name"
+            :current="currentImport.current"
+            :shown-phase="currentImport.shownPhase"
+            :on-pause="currentImport.pause"
+            :on-sync="currentImport.sync"
+            :on-resume="currentImport.resume"
+            @dismiss="currentImport.dismiss"
+            @changed="listViewRef?.reload()"
+          />
+        </Transition>
+      </template>
+    </ListViewBuilder>
     <ArticleImportDialog
-      v-if="articleImport"
+      v-if="currentImport"
       v-model="showArticleImport"
-      :on-start="articleImport.start"
-      :on-sync="articleImport.sync"
+      :on-start="currentImport.start"
+      :on-sync="currentImport.sync"
     />
     <CategoryModal
       :edit="editTitle"
@@ -118,7 +122,7 @@ import MergeCategoryModal from "@/components/knowledge-base/MergeCategoryModal.v
 import MoveToCategoryModal from "@/components/knowledge-base/MoveToCategoryModal.vue";
 import ArticleImportCard from "@/components/knowledge-base/article-import/ArticleImportCard.vue";
 import ArticleImportDialog from "@/components/knowledge-base/article-import/ArticleImportDialog.vue";
-import { useArticleImport } from "@/components/knowledge-base/article-import/articleImportState";
+import { useCurrentImport } from "@/components/knowledge-base/article-import/articleImportState";
 import { useAuthStore } from "@/stores/auth";
 import { globalStore } from "@/stores/globalStore";
 import {
@@ -133,7 +137,7 @@ import { Error } from "@/types";
 import { citedMessage, CUSTOMER_PORTAL_ROOT, getErrorMessage } from "@/utils";
 import { copyToClipboard, countLabel } from "@helpdesk/shared/utils";
 import { ROUTES } from "@helpdesk/shared/portalRoutes";
-import { FOLD } from "@helpdesk/shared/settings/ArticleImport/articleImport";
+import { FOLD_TRANSITION } from "@helpdesk/shared/utils";
 import { categoryAccess } from "@helpdesk/shared/settings/categoryAccess.ts";
 import {
   Badge,
@@ -191,24 +195,13 @@ const generalCategory = createResource({
   cache: ["GeneralCategory"],
 });
 
-// only managers may import, stop or sync a website
-const articleImport = useAuthStore().isManager
-  ? useArticleImport(() => listViewRef.value?.reload())
+// only managers may import, pause or sync a website
+const currentImport = useAuthStore().isManager
+  ? useCurrentImport(() => listViewRef.value?.reload())
   : null;
 const showArticleImport = ref(false);
 
-const importOption = {
-  label: __("From a website"),
-  icon: "lucide-globe",
-  onClick: () => {
-    if (articleImport.isRunning.value)
-      toast.warning(
-        __("An import is running. Pause it or let it finish first.")
-      );
-    else showArticleImport.value = true;
-  },
-};
-const headerOptions = computed(() => [
+const headerOptions = [
   {
     label: __("Category"),
     icon: "lucide-folder",
@@ -223,8 +216,19 @@ const headerOptions = computed(() => [
     icon: markRaw(ArticleIcon),
     onClick: createArticle,
   },
-  ...(articleImport ? [importOption] : []),
-]);
+  {
+    label: __("From a website"),
+    icon: "lucide-globe",
+    condition: () => Boolean(currentImport),
+    onClick: openImportDialog,
+  },
+];
+
+function openImportDialog() {
+  if (currentImport.isRunning)
+    toast.warning(__("An import is running. Pause it or let it finish first."));
+  else showArticleImport.value = true;
+}
 
 function createArticle() {
   router.push({

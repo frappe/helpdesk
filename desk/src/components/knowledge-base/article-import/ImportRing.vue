@@ -24,7 +24,9 @@
       cy="8"
       r="2"
       stroke-width="4"
-      :stroke-dasharray="`${share * PIE} ${PIE}`"
+      :stroke-dasharray="`${
+        fractionRead * PIE_CIRCUMFERENCE
+      } ${PIE_CIRCUMFERENCE}`"
       transform="rotate(-90 8 8)"
       class="transition-[stroke-dasharray] duration-500 ease-out motion-reduce:transition-none"
     />
@@ -33,7 +35,7 @@
 
 <script setup lang="ts">
 // frappe-ui has no circular progress, so this small mark fills like a pie
-defineProps<{ share: number; isFinding: boolean }>();
+defineProps<{ fractionRead: number; isFinding: boolean }>();
 
-const PIE = 2 * Math.PI * 2;
+const PIE_CIRCUMFERENCE = 2 * Math.PI * 2;
 </script>

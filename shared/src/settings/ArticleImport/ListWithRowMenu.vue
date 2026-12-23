@@ -1,6 +1,6 @@
 <template>
   <List
-    :columns="tracks"
+    :columns="columnWidths"
     class="-mx-2 [--list-gap:1rem] [--list-row-padding-x:0.5rem]"
   >
     <ListHeader>
@@ -9,26 +9,26 @@
       </ListHeaderCell>
     </ListHeader>
     <ListRow
-      v-for="item in items"
-      :key="item.name"
+      v-for="row in rows"
+      :key="row.name"
       class="min-h-12.5 rounded-4"
-      :class="{ 'cursor-pointer hover:bg-surface-sidebar': openable }"
+      :class="{ 'cursor-pointer hover:bg-surface-sidebar': isOpenable }"
     >
       <ListCell
         v-for="(column, index) in columns"
         :key="column.key"
         class="self-stretch"
-        :tabindex="index || !openable ? undefined : 0"
-        @click="open(item)"
-        @keydown.enter="open(item)"
+        :tabindex="isRowFocusTarget(index) ? 0 : undefined"
+        @click="open(row)"
+        @keydown.enter="open(row)"
       >
-        <slot :name="column.key" :item="item" />
+        <slot :name="column.key" :row="row" />
       </ListCell>
       <ListCell>
         <Dropdown
           align="end"
-          :options="options(item)"
-          @update:open="(open) => open && emit('menuOpen')"
+          :options="options(row)"
+          @update:open="onMenuToggle"
         >
           <Button
             variant="ghost"
@@ -56,20 +56,28 @@ import { computed } from "vue";
 const props = withDefaults(
   defineProps<{
     columns: { key: string; label: string; width: string }[];
-    items: T[];
-    options: (item: T) => object[];
-    openable?: boolean;
+    rows: T[];
+    options: (row: T) => object[];
+    isOpenable?: boolean;
   }>(),
-  { openable: true }
+  { isOpenable: true }
 );
-const emit = defineEmits<{ open: [item: T]; menuOpen: [] }>();
+const emit = defineEmits<{ open: [row: T]; menuOpen: [] }>();
 
-function open(item: T) {
-  if (props.openable) emit("open", item);
-}
-
-const tracks = computed(() => [
+const columnWidths = computed(() => [
   ...props.columns.map((column) => column.width),
   "1.75rem",
 ]);
+
+function isRowFocusTarget(columnIndex: number) {
+  return props.isOpenable && columnIndex === 0;
+}
+
+function open(row: T) {
+  if (props.isOpenable) emit("open", row);
+}
+
+function onMenuToggle(isMenuOpen: boolean) {
+  if (isMenuOpen) emit("menuOpen");
+}
 </script>

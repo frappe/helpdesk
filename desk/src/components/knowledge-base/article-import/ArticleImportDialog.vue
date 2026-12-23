@@ -4,25 +4,25 @@
     :title="title"
     :size="step === 'sections' ? 'xl' : 'lg'"
   >
-    <p v-if="existing" class="text-p-base text-ink-gray-7">
+    <p v-if="existingImport" class="text-p-base text-ink-gray-7">
       {{
         __(
           "{0} is in {1}. Sync it to get its new and changed pages, without a second copy.",
-          [displayUrl(existing.url), existing.category_name]
+          [displayUrl(existingImport.url), existingImport.category_name]
         )
       }}
     </p>
     <ImportSections
       v-else-if="step === 'sections'"
       v-model="sections"
-      v-model:raises-limit="raisesLimit"
-      :website="displayUrl(address)"
+      v-model:is-raising-page-limit="isRaisingPageLimit"
+      :site-address="displayUrl(address)"
       :site-index="siteIndex!"
       :category-name="chosenCategory"
-      :is-sorted="isSorted"
+      :is-grouped-by-section="isGroupedBySection"
     />
-    <RoughImportNotice v-else-if="step === 'rough'" :url="address" />
-    <div v-else class="space-y-4" @keydown.enter="start">
+    <HtmlImportNotice v-else-if="step === 'htmlNotice'" :url="address" />
+    <div v-else class="space-y-4" @keydown.enter="confirm">
       <FormControl
         v-model="url"
         autofocus
@@ -34,12 +34,12 @@
       <FormControl
         v-model="categoryName"
         :label="__('Category')"
-        :placeholder="defaultName"
+        :placeholder="defaultCategory"
         :description="
           __('Content will be imported in the selected category above.')
         "
       />
-      <Switch v-model="isSorted">
+      <Switch v-model="isGroupedBySection">
         <template #label>
           <span class="flex items-center gap-1.5">
             {{ __("Smart import") }}
@@ -67,10 +67,10 @@
       <div class="flex justify-end">
         <Button
           variant="solid"
-          :label="existing ? __('Sync now') : __('Import')"
+          :label="existingImport ? __('Sync now') : __('Import')"
           :loading="isStarting"
           :disabled="Boolean(urlError(url)) || hasNoSectionPicked"
-          @click="start"
+          @click="confirm"
         />
       </div>
     </template>
@@ -79,15 +79,16 @@
 
 <script setup lang="ts">
 import { __ } from "@/translation";
-import { getErrorMessage } from "@/utils";
 import {
-  fullUrl,
+  API,
   displayUrl,
+  fullUrl,
   siteName,
+  type StartImport,
   urlError,
 } from "@helpdesk/shared/settings/ArticleImport/articleImport";
-import RoughImportNotice from "@helpdesk/shared/settings/ArticleImport/RoughImportNotice.vue";
-import type { ImportSettings } from "@helpdesk/shared/settings/ArticleImport/articleImport";
+import HtmlImportNotice from "@helpdesk/shared/settings/ArticleImport/HtmlImportNotice.vue";
+import { runAction } from "@helpdesk/shared/utils";
 import {
   Button,
   call,
@@ -99,30 +100,26 @@ import {
 } from "frappe-ui";
 import { computed, ref, watch } from "vue";
 import ImportSections from "./ImportSections.vue";
+import type { ImportReference } from "./articleImportState";
 import {
   limitNeeded,
   raisePageLimit,
-  type ImportedSite,
   type Section,
   type SiteIndex,
-} from "./articleImportState";
+} from "./siteSections";
 
-const API = "helpdesk.api.article_import";
 const SMART_IMPORT_HELP = __(
   "Sorts pages by section. For example, docs.site.com/guide/install goes under the Guide category."
 );
 const TITLES = {
   sections: __("Choose sections to import"),
-  rough: __("Here's what to expect"),
+  htmlNotice: __("Here's what to expect"),
 };
+type Step = keyof typeof TITLES;
 
 const props = defineProps<{
-  onStart: (
-    url: string,
-    categoryName: string,
-    settings?: Partial<ImportSettings>
-  ) => Promise<void>;
-  onSync: (resume: boolean, site: ImportedSite) => Promise<void>;
+  onStart: StartImport;
+  onSync: (articleImport: ImportReference) => Promise<void>;
 }>();
 const open = defineModel<boolean>({ required: true });
 
@@ -131,89 +128,103 @@ const categoryName = ref("");
 const serverError = ref("");
 const isStarting = ref(false);
 // What people agree to before the import starts: the sections to read, and that
-// a site without Markdown is read from its HTML. Empty until the site is checked.
-const steps = ref<(keyof typeof TITLES)[] | null>(null);
+// a site without Markdown is read from its HTML. Unknown until the site is checked.
+const steps = ref<Step[] | null>(null);
 const step = computed(() => steps.value?.[0]);
 const sections = ref<Section[]>([]);
 const siteIndex = ref<SiteIndex | null>(null);
-const isSorted = ref(true);
-const raisesLimit = ref(false);
+const isGroupedBySection = ref(true);
+const isRaisingPageLimit = ref(false);
 // the site's earlier import, which is synced instead of copied
-const existing = ref<ImportedSite | null>(null);
+const existingImport = ref<ImportReference | null>(null);
 watch(open, (isOpen) => {
   if (!isOpen) return;
   steps.value = null;
   sections.value = [];
-  isSorted.value = true;
-  raisesLimit.value = false;
-  existing.value = null;
+  isGroupedBySection.value = true;
+  isRaisingPageLimit.value = false;
+  existingImport.value = null;
   serverError.value = "";
 });
 watch(url, () => (serverError.value = ""));
 const address = computed(() => fullUrl(url.value));
-const defaultName = computed(() =>
+const defaultCategory = computed(() =>
   urlError(url.value) ? "" : siteName(address.value)
 );
 
 const chosenCategory = computed(
-  () => categoryName.value.trim() || defaultName.value
+  () => categoryName.value.trim() || defaultCategory.value
 );
 
 const title = computed(() => {
-  if (existing.value) return __("Already imported");
+  if (existingImport.value) return __("Already imported");
   return step.value ? TITLES[step.value] : __("Import from a website");
 });
 
-async function start() {
-  if (urlError(url.value) || isStarting.value) return;
-  isStarting.value = true;
-  serverError.value = "";
-  try {
-    if (existing.value) await props.onSync(false, existing.value);
-    else if (await isReady()) await importSite();
-    // closed meanwhile, or asking first
-    else return;
-    open.value = false;
-    url.value = "";
-    categoryName.value = "";
-  } catch (error) {
-    serverError.value = getErrorMessage(error);
-  } finally {
-    isStarting.value = false;
-  }
-}
-
 const hasNoSectionPicked = computed(
-  () => step.value === "sections" && !sections.value.some((each) => each.picked)
+  () =>
+    step.value === "sections" &&
+    !sections.value.some((section) => section.isPicked)
+);
+const hasAgreedToEveryStep = computed(
+  () => open.value && !existingImport.value && steps.value?.length === 0
 );
 
-async function isReady(): Promise<boolean> {
+function confirm() {
+  if (urlError(url.value)) return;
+  return runAction(confirmStep, {
+    busy: isStarting,
+    error: serverError,
+    fallback: __("Couldn't sync this source"),
+  });
+}
+
+async function confirmStep() {
+  if (!existingImport.value) {
+    await showNextStep();
+    // closed meanwhile, or the next step asks first
+    if (!hasAgreedToEveryStep.value) return;
+  }
+  await startOrSync();
+  open.value = false;
+  url.value = "";
+  categoryName.value = "";
+}
+
+async function showNextStep() {
   if (steps.value) steps.value.shift();
   else await checkSite();
-  return open.value && !existing.value && !steps.value?.length;
+}
+
+function startOrSync() {
+  return existingImport.value
+    ? props.onSync(existingImport.value)
+    : importSite();
 }
 
 async function checkSite() {
   const site = { url: address.value };
-  existing.value = await call(`${API}.find_import`, site);
-  if (existing.value) return;
+  existingImport.value = await call(`${API}.find_import`, site);
+  if (existingImport.value) return;
   const found: SiteIndex = await call(`${API}.check_site`, site);
   siteIndex.value = found;
   // one section is the whole website
   sections.value =
-    found.sections.length > 1 ? found.sections.map(asPicked) : [];
-  steps.value = [
-    ...(sections.value.length ? (["sections"] as const) : []),
-    ...(found.has_markdown ? [] : (["rough"] as const)),
-  ];
+    found.sections.length > 1
+      ? found.sections.map((section) => ({ ...section, isPicked: true }))
+      : [];
+  steps.value = stepsToConfirm(found);
 }
 
-function asPicked(section: Omit<Section, "picked">): Section {
-  return { ...section, picked: true };
+function stepsToConfirm(found: SiteIndex): Step[] {
+  const pending: Step[] = [];
+  if (sections.value.length) pending.push("sections");
+  if (!found.has_markdown) pending.push("htmlNotice");
+  return pending;
 }
 
 async function importSite() {
-  if (raisesLimit.value) await raiseLimitToFit();
+  if (isRaisingPageLimit.value) await raiseLimitToFit();
   return props.onStart(address.value, chosenCategory.value, sectionSettings());
 }
 
@@ -223,10 +234,10 @@ async function raiseLimitToFit() {
 }
 
 function sectionSettings() {
-  const skipped = sections.value.filter((each) => !each.picked);
+  const skipped = sections.value.filter((section) => !section.isPicked);
   return {
-    group_by_section: isSorted.value,
-    exclude_paths: skipped.map((each) => each.skip_path).join("\n"),
+    group_by_section: isGroupedBySection.value,
+    exclude_paths: skipped.map((section) => section.skip_path).join("\n"),
   };
 }
 </script>

@@ -2,28 +2,29 @@
   <div class="flex h-full w-full flex-col">
     <SettingsHeader class="pb-6">
       <ArticleImportHeader
-        :article-import="data"
-        :title="title"
-        :is-running="isRunning"
+        :title="articleImport?.category_name || title"
+        :is-loaded="Boolean(articleImport)"
+        :is-running="isImportRunning"
         :is-starting="isStarting"
-        :is-cancelling="isCancelling"
+        :is-pausing="isPausing"
         @back="emit('back')"
-        @stop="stop"
-        @edit="data && emit('edit', data)"
+        @pause="pause"
+        @edit="emit('edit', name)"
         @sync="sync"
       />
 
       <Alert
-        v-if="data?.error && !isRunning"
+        v-if="articleImport?.error && !isImportRunning"
         class="mt-6"
         theme="red"
-        :title="data.error"
+        :title="articleImport.error"
       />
 
-      <div v-if="hasPages" class="mt-6 flex items-center gap-2">
+      <div v-if="!isImportEmpty" class="mt-6 flex items-center gap-2">
         <TextInput
           v-model="search"
           class="grow"
+          :debounce="SEARCH_DEBOUNCE_MS"
           :placeholder="__('Search')"
           :aria-label="__('Search pages')"
         >
@@ -55,32 +56,29 @@
     </SettingsHeader>
 
     <div
-      v-if="!data || !pages.data"
+      v-if="!articleImport || !pages.data"
       class="flex flex-1 items-center justify-center pb-16"
     >
       <LoadingIndicator class="size-5 text-ink-gray-5" />
-    </div>
-
-    <div v-else-if="!hasPages" class="relative flex-1">
-      <EmptyState variant="badge" :icon="LucideFileSearch" v-bind="noPages" />
     </div>
 
     <div v-else-if="!pages.data.length" class="relative flex-1">
       <EmptyState
         variant="badge"
         :icon="LucideFileSearch"
-        :title="__('No pages found')"
-        :description="__('Try another search or status.')"
+        v-bind="emptyStateText"
+        :filtered-description="__('Try another search or status.')"
+        :on-clear-filters="isFiltered ? clearFilters : undefined"
       />
     </div>
 
     <PageList
       v-else
-      :article-import="data"
+      :article-import="articleImport"
       :pages="pages.data"
-      :has-more="pages.data.length >= pageLength"
+      :has-more="pages.data.length >= pagesShown"
       :is-loading-more="pages.loading"
-      @more="pageLength += PAGE_LENGTH"
+      @load-more="pagesShown += PAGES_PER_LOAD"
       @changed="pages.reload()"
     />
   </div>
@@ -88,67 +86,66 @@
 
 <script setup lang="ts">
 import { __ } from "../../translation";
-import { runAction } from "../../utils";
-import { useDebounceFn, useIntervalFn, watchDebounced } from "@vueuse/core";
+import { runAction, SEARCH_DEBOUNCE_MS } from "../../utils";
+import { useIntervalFn, whenever } from "@vueuse/core";
 import {
   Alert,
   Button,
-  call,
   createResource,
   LoadingIndicator,
   Select,
   SettingsHeader,
   TextInput,
 } from "frappe-ui";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import LucideFileSearch from "~icons/lucide/file-search";
 import EmptyState from "../../EmptyState.vue";
 import PageList from "./PageList.vue";
 import ArticleImportHeader from "./ArticleImportHeader.vue";
 import {
-  RUNNING,
+  API,
   type ArticleImport,
+  isRunning,
+  pauseSync,
+  POLL_INTERVAL_MS,
+  startSyncThenReload,
   useImportProgress,
-  useArticleImportHost,
 } from "./articleImport";
 
-const props = defineProps<{ name: string; title: string }>();
-const emit = defineEmits<{
-  back: [];
-  edit: [articleImport: ArticleImport];
-}>();
-const importHost = useArticleImportHost();
+const PAGES_PER_LOAD = 50;
 
-const articleImport = createResource({
-  url: "helpdesk.api.article_import.get_import",
+const props = defineProps<{ name: string; title: string }>();
+const emit = defineEmits<{ back: []; edit: [name: string] }>();
+
+const articleImportResource = createResource({
+  url: `${API}.get_import`,
   params: { article_import: props.name },
   auto: true,
 });
-const PAGE_LENGTH = 50;
-const pageLength = ref(PAGE_LENGTH);
+const articleImport = computed<ArticleImport | undefined>(
+  () => articleImportResource.data
+);
+const isImportRunning = computed(() => isRunning(articleImport.value));
+
+const pagesShown = ref(PAGES_PER_LOAD);
 const search = ref("");
 const shownStatusFilter = ref("All");
 const pages = createResource({
-  url: "helpdesk.api.article_import.get_pages",
+  url: `${API}.get_pages`,
   makeParams: () => ({
     article_import: props.name,
     status: shownStatusFilter.value === "All" ? null : shownStatusFilter.value,
     search: search.value.trim(),
-    page_length: pageLength.value,
+    page_length: pagesShown.value,
   }),
   auto: true,
 });
-watchDebounced([search, shownStatusFilter, pageLength], () => pages.reload(), {
-  debounce: 300,
-});
-const data = computed<ArticleImport | undefined>(() => articleImport.data);
-const isRunning = computed(() => RUNNING.includes(data.value?.status ?? ""));
+watch([search, shownStatusFilter, pagesShown], () => pages.reload());
+
 const isFiltered = computed(
   () => Boolean(search.value.trim()) || shownStatusFilter.value !== "All"
 );
-const hasPages = computed(
-  () => Boolean(pages.data?.length) || isFiltered.value
-);
+const isImportEmpty = computed(() => !pages.data?.length && !isFiltered.value);
 const statusOptions = [
   { label: __("All"), value: "All" },
   { label: __("Synced"), value: "Synced" },
@@ -156,10 +153,8 @@ const statusOptions = [
   { label: __("Failed"), value: "Failed" },
   { label: __("Removed"), value: "Removed" },
 ];
-const isStarting = ref(false);
-const isCancelling = ref(false);
-const noPages = computed(() =>
-  isRunning.value
+const emptyStateText = computed(() =>
+  isImportRunning.value
     ? {
         title: __("No pages yet"),
         description: __("Pages appear here as they're read."),
@@ -170,56 +165,48 @@ const noPages = computed(() =>
       }
 );
 
-// Pages stream in while a sync runs; only the part shown is asked for again.
-const reloadPages = useDebounceFn(() => pages.reload(), 3000, {
-  maxWait: 3000,
-});
-useImportProgress(importHost.socket, (update) => {
-  if (update.name !== props.name || !articleImport.data) return;
-  const wasRunning = isRunning.value;
-  Object.assign(articleImport.data, update);
-  reloadPages();
-  if (wasRunning && !isRunning.value) afterCrawl();
-});
+function clearFilters() {
+  search.value = "";
+  shownStatusFilter.value = "All";
+}
 
-// Without a realtime connection no progress arrives, so ask for it instead.
-useIntervalFn(async () => {
-  if (!isRunning.value || importHost.socket.connected) return;
-  await articleImport.reload();
+const isStarting = ref(false);
+// asked for, and pending until the sync stops
+const isPausing = ref(false);
+
+useImportProgress((update) => {
+  if (update.name !== props.name || !articleImport.value) return;
+  Object.assign(articleImport.value, update);
+});
+// Pages stream in while a sync runs, and progress sent while the connection was down is lost.
+useIntervalFn(() => {
+  if (isImportRunning.value) reloadImportAndPages();
+}, POLL_INTERVAL_MS);
+whenever(() => !isImportRunning.value, onSyncEnded);
+
+function onSyncEnded() {
+  isPausing.value = false;
+  reloadImportAndPages();
+}
+
+function reloadImportAndPages() {
+  articleImportResource.reload();
   pages.reload();
-  if (!isRunning.value) isCancelling.value = false;
-}, 3000);
-
-function afterCrawl() {
-  isCancelling.value = false;
-  articleImport.reload();
 }
 
-async function sync() {
-  await runAction(
-    () =>
-      call("helpdesk.api.article_import.start_crawl", {
-        article_import: props.name,
-      }).finally(() => articleImport.reload()),
-    {
-      busy: isStarting,
-      success: __("Sync started"),
-      fallback: __("Couldn't sync this source"),
-    }
+function sync() {
+  return startSyncThenReload(props.name, isStarting, () =>
+    articleImportResource.reload()
   );
 }
 
-async function stop() {
-  isCancelling.value = true;
-  const isAsked = await runAction(
-    () =>
-      call("helpdesk.api.article_import.cancel_crawl", {
-        article_import: props.name,
-      }),
-    { fallback: __("Couldn't pause the sync") }
-  );
-  // the crawl may have ended already
-  await articleImport.reload();
-  if (!isAsked || !isRunning.value) isCancelling.value = false;
+async function pause() {
+  isPausing.value = true;
+  const wasPauseRequested = await runAction(() => pauseSync(props.name), {
+    fallback: __("Couldn't pause the sync"),
+  });
+  // the sync may have ended already
+  await articleImportResource.reload();
+  if (!wasPauseRequested || !isImportRunning.value) isPausing.value = false;
 }
 </script>

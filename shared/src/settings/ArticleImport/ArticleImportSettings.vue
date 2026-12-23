@@ -7,9 +7,9 @@
       />
     </SettingsHeader>
     <SettingsBody>
-      <div class="divide-y divide-outline-gray-1 [&>*]:py-3.5">
+      <div class="divide-y divide-outline-gray-1">
         <SettingsRow
-          v-for="limit in limits"
+          v-for="limit in LIMITS"
           :key="limit.fieldname"
           :title="limit.label"
           :description="limit.description"
@@ -30,36 +30,30 @@
 
 <script setup lang="ts">
 import { __ } from "../../translation";
-import { saveSetting } from "../../utils";
-import { useKnowledgeBaseDraft } from "../knowledgeBaseDraft";
+import { keepDigitsOnly, saveSetting } from "../../utils";
+import { getHdSettings } from "../hdSettings";
 import SettingsBackButton from "../SettingsBackButton.vue";
 import {
   SettingsBody,
   SettingsHeader,
   SettingsRow,
   TextInput,
-  toast,
 } from "frappe-ui";
-import { keepDigitsOnly } from "./articleImport";
 import { until } from "@vueuse/core";
-import { computed } from "vue";
 
 const emit = defineEmits<{ back: [] }>();
-// Each limit saves when it changes.
-const { settings } = useKnowledgeBaseDraft();
+const settings = getHdSettings();
 
-const limits = computed(() => [
+const LIMITS = [
   {
     fieldname: "crawl_max_pages",
     label: __("Page limit"),
-    description: __(
-      "Maximum number of pages a single crawl can read while an import."
-    ),
+    description: __("The most pages one import or sync can read."),
   },
   {
     fieldname: "crawl_max_minutes",
-    label: __("Max crawl time"),
-    description: __("Time limit upto which a crawl can run."),
+    label: __("Time limit (minutes)"),
+    description: __("The longest one import or sync can run."),
   },
   {
     fieldname: "crawl_max_depth",
@@ -72,7 +66,7 @@ const limits = computed(() => [
     fieldname: "crawl_concurrency",
     label: __("Pages read at once"),
     description: __(
-      "Number of web pages a crawl reads at one time. Setting more than 5 can trip a site's bot protection."
+      "Number of web pages read at the same time. Setting more than 5 can trip a site's bot protection."
     ),
   },
   {
@@ -80,15 +74,12 @@ const limits = computed(() => [
     label: __("Max page size (MB)"),
     description: __("Pages beyond this size are not imported."),
   },
-]);
+];
 
+/** Each limit saves when it changes. The server checks it, and a refused value snaps back. */
 async function save(fieldname: string, input: HTMLInputElement) {
   // a quick second edit waits for the first, as one save runs at a time
   await until(() => settings.setValue.loading).toBe(false);
-  const number = Number(input.value);
-  const isValid = Number.isInteger(number) && number >= 1;
-  if (!isValid) toast.error(__("Enter a whole number of at least 1"));
-  if (!isValid || !saveSetting(settings, fieldname, number))
-    input.value = settings.doc[fieldname];
+  saveSetting(settings, fieldname, Number(input.value));
 }
 </script>

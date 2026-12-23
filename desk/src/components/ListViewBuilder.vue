@@ -62,6 +62,8 @@
     </template>
   </div>
 
+  <slot name="below-view-controls" />
+
   <!-- Group By summary: one row per group instead of the records -->
   <template v-if="groupBy">
     <div class="flex min-h-0 flex-1 flex-col px-3 sm:px-5">

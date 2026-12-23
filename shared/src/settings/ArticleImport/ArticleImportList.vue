@@ -37,84 +37,84 @@
     </div>
 
     <SettingsBody v-else>
-      <RecordList
+      <ListWithRowMenu
         :columns="columns"
-        :items="articleImports.data"
+        :rows="articleImports.data"
         :options="options"
         @open="(articleImport) => emit('open', articleImport.name)"
         @menu-open="isConfirmingDelete = false"
       >
-        <template #website="{ item }">
+        <template #source="{ row }">
           <div class="flex min-w-0 items-center gap-x-2.5 py-2.5">
             <Avatar
               shape="square"
               size="xl"
-              :image="item.favicon"
-              :label="avatarLabel(item.url)"
+              :image="row.favicon"
+              :label="avatarLabel(row.url)"
               aria-hidden="true"
             />
-            <RecordTitle
-              :title="item.category_name"
-              :subtitle="displayUrl(item.url)"
+            <TitleWithSubtitle
+              :title="row.category_name"
+              :subtitle="displayUrl(row.url)"
             />
           </div>
         </template>
-        <template #pages="{ item }">
+        <template #pages="{ row }">
           <span class="text-sm tabular-nums text-ink-gray-6">
-            {{ item.pages_crawled }}
+            {{ row.pages_crawled }}
           </span>
         </template>
-        <template #synced="{ item }">
+        <template #lastSynced="{ row }">
           <span
-            v-if="RUNNING.includes(item.status)"
+            v-if="isRunning(row)"
             class="flex min-w-0 items-center gap-1.5 text-sm text-ink-gray-6"
           >
             <LoadingIndicator class="size-3.5 shrink-0" />
-            <span class="truncate">{{ progressText(item) }}</span>
+            <span class="truncate">{{ progressText(row) }}</span>
           </span>
-          <Tooltip v-else-if="item.error" :text="item.error">
+          <Tooltip v-else-if="row.error" :text="row.error">
             <span class="truncate text-sm text-ink-red-5">
               {{ __("Couldn't sync") }}
             </span>
           </Tooltip>
           <Tooltip
-            v-else-if="item.last_synced_on"
-            :text="dateFormat(item.last_synced_on, 'MMM D, YYYY, h:mm A')"
+            v-else-if="row.last_synced_on"
+            :text="dateFormat(row.last_synced_on, 'MMM D, YYYY, h:mm A')"
           >
             <span class="text-sm tabular-nums text-ink-gray-6">
-              {{ timeAgo(item.last_synced_on) }}
+              {{ timeAgo(row.last_synced_on) }}
             </span>
           </Tooltip>
           <span v-else class="text-sm text-ink-gray-5">{{ __("Never") }}</span>
         </template>
-      </RecordList>
+      </ListWithRowMenu>
     </SettingsBody>
   </div>
 </template>
 
 <script setup lang="ts">
 import { __ } from "../../translation";
-import { ConfirmDelete, runAction, timeAgo } from "../../utils";
+import { ConfirmDelete, getErrorMessage, timeAgo } from "../../utils";
 import {
   Avatar,
   Button,
-  call,
   LoadingIndicator,
   SettingsBody,
   SettingsHeader,
+  toast,
   Tooltip,
 } from "frappe-ui";
 import { ref } from "vue";
 import LucideGlobe from "~icons/lucide/globe";
 import EmptyState from "../../EmptyState.vue";
 import { dateFormat } from "../../timezone";
-import RecordList from "./RecordList.vue";
-import RecordTitle from "./RecordTitle.vue";
+import ListWithRowMenu from "./ListWithRowMenu.vue";
+import TitleWithSubtitle from "./TitleWithSubtitle.vue";
 import {
   displayUrl,
+  isRunning,
   progressText,
-  RUNNING,
-  ARTICLE_IMPORT,
+  startSyncThenReload,
   type ArticleImport,
   useArticleImportHost,
 } from "./articleImport";
@@ -124,7 +124,7 @@ const emit = defineEmits<{
   new: [];
   settings: [];
   open: [name: string];
-  edit: [articleImport: ArticleImport];
+  edit: [name: string];
 }>();
 
 const importHost = useArticleImportHost();
@@ -137,19 +137,23 @@ const emptyDescription = importHost.startImport
     );
 
 const columns = [
-  { key: "website", label: __("Source"), width: "minmax(0,1fr)" },
+  { key: "source", label: __("Source"), width: "minmax(0,1fr)" },
   { key: "pages", label: __("Pages"), width: "4rem" },
-  { key: "synced", label: __("Last synced"), width: "9rem" },
+  { key: "lastSynced", label: __("Last synced"), width: "9rem" },
 ];
 
 const options = (articleImport: ArticleImport) => [
-  ...(RUNNING.includes(articleImport.status)
-    ? []
-    : [syncOption(articleImport)]),
+  {
+    label: __("Sync"),
+    icon: "lucide-refresh-cw",
+    condition: () => !isRunning(articleImport),
+    disabled: isStarting.value,
+    onClick: () => sync(articleImport),
+  },
   {
     label: __("Edit"),
     icon: "lucide-edit",
-    onClick: () => emit("edit", articleImport),
+    onClick: () => emit("edit", articleImport.name),
   },
   {
     label: __("Open website"),
@@ -162,24 +166,9 @@ const options = (articleImport: ArticleImport) => [
   }),
 ];
 
-const syncOption = (articleImport: ArticleImport) => ({
-  label: __("Sync"),
-  icon: "lucide-refresh-cw",
-  disabled: isStarting.value,
-  onClick: () => sync(articleImport),
-});
-
-async function sync(articleImport: ArticleImport) {
-  await runAction(
-    () =>
-      call("helpdesk.api.article_import.start_crawl", {
-        article_import: articleImport.name,
-      }).finally(() => props.articleImports.reload()),
-    {
-      busy: isStarting,
-      success: __("Sync started"),
-      fallback: __("Couldn't sync this source"),
-    }
+function sync(articleImport: ArticleImport) {
+  return startSyncThenReload(articleImport.name, isStarting, () =>
+    props.articleImports.reload()
   );
 }
 
@@ -188,18 +177,11 @@ function avatarLabel(url: string) {
   return displayUrl(url).replace(/^(www|docs|help|support|kb|api)\./, "");
 }
 
-async function remove(articleImport: ArticleImport) {
-  await runAction(
-    () =>
-      call("frappe.client.delete", {
-        doctype: ARTICLE_IMPORT,
-        name: articleImport.name,
-      }),
-    {
-      success: __("Source deleted"),
-      fallback: __("Couldn't delete this source"),
-    }
-  );
-  props.articleImports.reload();
+function remove(articleImport: ArticleImport) {
+  props.articleImports.delete.submit(articleImport.name, {
+    onSuccess: () => toast.success(__("Source deleted")),
+    onError: (error) =>
+      getErrorMessage(error, true, __("Couldn't delete this source")),
+  });
 }
 </script>

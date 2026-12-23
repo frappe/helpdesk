@@ -1,21 +1,21 @@
 <template>
   <ol class="text-base">
     <li
-      v-for="row in rows"
-      :key="row.label"
+      v-for="phase in phases"
+      :key="phase.label"
       class="flex h-8 items-center gap-2.5"
-      :aria-current="row.isActive ? 'step' : undefined"
+      :aria-current="phase.isActive ? 'step' : undefined"
     >
       <span class="grid size-4 shrink-0 place-items-center">
         <LoadingIndicator
-          v-if="row.isActive"
+          v-if="phase.isActive"
           class="size-3.5 text-ink-gray-7"
         />
         <span
           v-else
           class="size-3.5"
           :class="
-            row.isDone
+            phase.isDone
               ? 'lucide-check text-ink-gray-6'
               : 'lucide-circle text-ink-gray-4'
           "
@@ -25,10 +25,10 @@
       <span
         class="shrink-0"
         :class="
-          row.isDone || row.isActive ? 'text-ink-gray-8' : 'text-ink-gray-5'
+          phase.isDone || phase.isActive ? 'text-ink-gray-8' : 'text-ink-gray-5'
         "
       >
-        {{ row.label }}
+        {{ phase.label }}
       </span>
     </li>
   </ol>
@@ -39,14 +39,15 @@ import { __ } from "@/translation";
 import { LoadingIndicator } from "frappe-ui";
 import { computed } from "vue";
 
-const props = defineProps<{ phase: number }>();
+const props = defineProps<{ shownPhase: number }>();
 
-const rows = computed(() =>
+// in the order of `PHASE`
+const phases = computed(() =>
   [__("Find pages"), __("Read pages"), __("Create drafts")].map(
     (label, index) => ({
       label,
-      isDone: index < props.phase,
-      isActive: index === props.phase,
+      isDone: index < props.shownPhase,
+      isActive: index === props.shownPhase,
     })
   )
 );

@@ -74,13 +74,13 @@ export function linkError(url?: string) {
     : "";
 }
 
-/** Saves one setting. False when dropped: a second save while one is running would fail on the stale timestamp. */
+/** Saves one setting; a save while one is running is dropped, as a second save would fail on the stale timestamp. */
 export function saveSetting(
   settings,
   fieldname: string,
   value: boolean | number
-): boolean {
-  if (settings.setValue.loading) return false;
+) {
+  if (settings.setValue.loading) return;
   settings.setValue.submit(
     { [fieldname]: value },
     {
@@ -89,7 +89,6 @@ export function saveSetting(
         getErrorMessage(error, true, __("Couldn't save the setting")),
     }
   );
-  return true;
 }
 
 export function linkTarget(openInNewTab?: boolean | number) {
@@ -429,25 +428,44 @@ export type ActionOptions = {
   busy?: Ref<boolean>;
   success?: string;
   fallback: string;
+  /** Shows a failure here, in place of the toast. */
+  error?: Ref<string>;
 };
 
 export async function runAction(
   action: () => Promise<unknown>,
   options: ActionOptions
 ) {
-  const { busy, success, fallback } = options;
+  const { busy, success, fallback, error } = options;
   if (busy?.value) return;
   if (busy) busy.value = true;
+  if (error) error.value = "";
   try {
     await action();
     if (success) toast.success(success);
     return true;
-  } catch (error) {
-    console.error(error);
-    getErrorMessage(error, true, fallback);
+  } catch (caught) {
+    console.error(caught);
+    const message = getErrorMessage(caught, !error, fallback);
+    if (error) error.value = message;
   } finally {
     if (busy) busy.value = false;
   }
+}
+
+/** Eases a grid's height open and shut, from grid rows 0fr to 1fr. */
+export const FOLD_TRANSITION = {
+  enterActiveClass:
+    "transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none",
+  leaveActiveClass:
+    "transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none",
+  enterFromClass: "!grid-rows-[0fr] opacity-0",
+  leaveToClass: "!grid-rows-[0fr] opacity-0",
+};
+
+/** For a `beforeinput` listener on a field that takes a whole number. */
+export function keepDigitsOnly(event: InputEvent) {
+  if (/\D/.test(event.data ?? "")) event.preventDefault();
 }
 
 export function setValues(
