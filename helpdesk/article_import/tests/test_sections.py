@@ -1,16 +1,14 @@
 import frappe
 
 from helpdesk.api import article_import as api
-from helpdesk.article_import.scope import Scope, SkipRules
-from helpdesk.article_import.sections import section_choice
 from helpdesk.article_import.tests.article_import_test_case import (
     HOME,
     ArticleImportTestCase,
 )
+from helpdesk.article_import.tests.fake_site import XML, urlset
 from helpdesk.test_utils import make_article_category
 
 RAVEN = f"{HOME}/raven"
-SITEMAP = """<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{0}</urlset>"""
 
 
 class TestSections(ArticleImportTestCase):
@@ -79,13 +77,7 @@ class TestSections(ArticleImportTestCase):
         self.assertEqual(self.category_of(f"{RAVEN}/threads").name, moved_to)
 
     def test_a_subcategory_of_the_same_name_is_used(self):
-        existing = frappe.get_doc(
-            {
-                "doctype": "HD Article Category",
-                "category_name": "Raven",
-                "parent_article_category": self.category,
-            }
-        ).insert()
+        existing = make_article_category("Raven", parent_article_category=self.category)
         self.crawl()
         self.assertEqual(self.category_of(f"{RAVEN}/install").name, existing.name)
 
@@ -107,7 +99,7 @@ class TestSections(ArticleImportTestCase):
             },
         )
         self.assertEqual((drive["name"], drive["pages"]), ("Drive", 1))
-        self.assertEqual((found["other_pages"], found["max_pages"]), (1, 200))
+        self.assertEqual((found["other_pages"], found["page_limit"]), (1, 200))
         self.assertFalse(found["has_markdown"])
 
     def test_the_site_is_asked_once_before_the_import(self):
@@ -131,22 +123,11 @@ class TestSections(ArticleImportTestCase):
         self.assertFalse([url for url in pages if url.endswith("/setup")])
         self.assertIn(f"{HOME}/getting-help/faq", pages)
 
-    def test_a_section_of_a_site_on_its_own_port_is_left_out(self):
-        scope = Scope("https://docs.example.com:8443/docs")
-        rules = SkipRules((section_choice(scope, "api", 1)["skip_path"],))
-        self.assertTrue(rules.skips("https://docs.example.com:8443/docs/api/users"))
-
     def test_a_skipped_section_is_left_out_with_its_first_page(self):
         self.article_import.db_set("exclude_paths", "docs.example.com/raven/")
         pages = self.crawl()
         self.assertFalse([url for url in pages if "/raven" in url])
         self.assertIn(f"{HOME}/drive/upload", pages)
-
-    def test_a_skip_path_does_not_match_a_longer_folder_name(self):
-        rules = SkipRules(("docs.example.com/hr/",))
-        self.assertTrue(rules.skips(f"{HOME}/hr"))
-        self.assertTrue(rules.skips(f"{HOME}/hr?page=2"))
-        self.assertFalse(rules.skips(f"{HOME}/hrms/setup"))
 
     def add_page(self, url: str):
         self.site.page(url, "<p>Words.</p>", url.rsplit("/", 1)[-1].title())
@@ -154,7 +135,4 @@ class TestSections(ArticleImportTestCase):
         self.list_pages()
 
     def list_pages(self):
-        locations = "".join(f"<url><loc>{url}</loc></url>" for url in self.pages)
-        self.site.add(
-            f"{HOME}/sitemap.xml", SITEMAP.format(locations), "application/xml"
-        )
+        self.site.add(f"{HOME}/sitemap.xml", urlset(*self.pages), XML)

@@ -1,43 +1,27 @@
-import re
 from dataclasses import dataclass
 
 import nh3
-from bs4 import BeautifulSoup, CData, NavigableString, Tag
+from bs4 import BeautifulSoup, Tag
+from bs4.builder import HTMLTreeBuilder
 from frappe.utils.html_utils import (
     acceptable_attributes,
     acceptable_elements,
     mathml_elements,
 )
 
-NOISE = "nav, footer, aside, script, style, noscript, template, svg"
+NOISE_SELECTOR = "nav, footer, aside, script, style, noscript, template, svg"
 # Inside the main content: the title, which the article already has, and page widgets.
-PAGE_TOOLS = "header, h1, button, [role=tablist], [hidden], [aria-hidden=true]"
-ICON_SIZE = 32
+PAGE_TOOLS_SELECTOR = "header, h1, button, [role=tablist], [hidden], [aria-hidden=true]"
+MAX_ICON_SIZE = 32
 # A site menu built without <nav>: this many links or more, with no text longer than a short label.
-MENU_MIN_LINKS = 6
-LABEL_WORDS = 3
+MIN_MENU_LINKS = 6
+MAX_LABEL_WORDS = 3
 CARD_BLOCKS = ("div", "p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "figure")
 KEPT_WHEN_EMPTY = ("img", "video", "audio", "iframe", "hr", "br", "td", "th")
-DISALLOWED_TAGS = (
-    "form",
-    "input",
-    "button",
-    "select",
-    "textarea",
-    "meta",
-    "link",
-    "html",
-    "head",
-    "body",
-)
-NEW_LINE_TAGS = (
-	"address", "article", "aside", "blockquote", "br", "dd", "div", "dl", "dt", "figcaption", "figure",
-	"footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "nav", "ol", "p", "pre",
-	"section", "table", "td", "th", "tr", "ul",
-)  # fmt: skip
+DISALLOWED_TAGS = ("form", "input", "button", "select", "textarea")
+BLOCK_TAGS = HTMLTreeBuilder.DEFAULT_BLOCK_ELEMENTS | {"br", "tr", "td", "th"}
+# Placeholder characters that outlive the collapsing of whitespace: a line break, and a space inside <pre>.
 LINE_BREAK, KEPT_SPACE = "\x00", "\x01"
-WHITESPACE = re.compile(r"\s+")
-TEXT_NODES = (NavigableString, CData)
 # nh3 slows down quadratically with nesting depth; real pages stay far below this.
 MAX_NESTING = 100
 # Another site's markup: no styles, classes or ids that could restyle or clobber the page it is shown in.
@@ -51,9 +35,12 @@ PAGE_CLEANER = nh3.Cleaner(
 )
 
 
-def main_content(soup: BeautifulSoup) -> Tag:
-    for tag in soup.select(NOISE):
+def remove_noise(soup: BeautifulSoup):
+    for tag in soup.select(NOISE_SELECTOR):
         tag.decompose()
+
+
+def main_content(soup: BeautifulSoup) -> Tag:
     articles = soup.select("article")
     if len(articles) == 1:
         return articles[0]
@@ -67,44 +54,39 @@ def page_title(soup: BeautifulSoup) -> str:
     return ""
 
 
-def without_page_tools(main: Tag) -> Tag:
-    for tag in main.select(PAGE_TOOLS):
+def remove_page_tools(main: Tag):
+    for tag in main.select(PAGE_TOOLS_SELECTOR):
         tag.decompose()
     for image in main.select("img[width][height]"):
         if is_icon(image):
             image.decompose()
-    without_link_menus(main)
-    return main
+    remove_link_menus(main)
 
 
 def is_icon(image: Tag) -> bool:
     try:
-        return max(int(image["width"]), int(image["height"])) <= ICON_SIZE
+        return max(int(image["width"]), int(image["height"])) <= MAX_ICON_SIZE
     except ValueError:
         return False
 
 
-def without_link_menus(main: Tag):
+def remove_link_menus(main: Tag):
     counts = text_counts(main)
-    stack = child_tags(main)
+    stack = main.find_all(True, recursive=False)
     while stack:
         tag = stack.pop()
         if counts[id(tag)].is_link_menu:
             tag.decompose()
         else:
-            stack += child_tags(tag)
+            stack += tag.find_all(True, recursive=False)
 
 
 def text_counts(main: Tag) -> dict[int, "TextCounts"]:
     counts = {}
-    tags = [tag for tag in main.descendants if isinstance(tag, Tag)]
-    for tag in reversed(tags):
+    # children before parents, so each tag is counted once
+    for tag in reversed(main.find_all(True)):
         counts[id(tag)] = TextCounts.of_tag(tag, counts)
     return counts
-
-
-def child_tags(tag: Tag) -> list[Tag]:
-    return [child for child in tag.contents if isinstance(child, Tag)]
 
 
 @dataclass(frozen=True)
@@ -118,15 +100,15 @@ class TextCounts:
         total = cls(links=int(tag.name == "a"))
         for child in tag.contents:
             total += counts[id(child)] if isinstance(child, Tag) else cls.of_text(child)
-        is_long_link = tag.name == "a" and total.words > LABEL_WORDS
+        is_long_link = tag.name == "a" and total.words > MAX_LABEL_WORDS
         return cls(total.words, total.links, total.has_long_text or is_long_link)
 
     @classmethod
     def of_text(cls, node) -> "TextCounts":
-        if type(node) not in TEXT_NODES:
+        if type(node) not in Tag.MAIN_CONTENT_STRING_TYPES:
             return cls()
         words = len(node.split())
-        return cls(words=words, has_long_text=words > LABEL_WORDS)
+        return cls(words=words, has_long_text=words > MAX_LABEL_WORDS)
 
     def __add__(self, other: "TextCounts") -> "TextCounts":
         return TextCounts(
@@ -137,11 +119,11 @@ class TextCounts:
 
     @property
     def is_link_menu(self) -> bool:
-        return self.links >= MENU_MIN_LINKS and not self.has_long_text
+        return self.links >= MIN_MENU_LINKS and not self.has_long_text
 
 
 def plain_text(element: Tag) -> str:
-    text = WHITESPACE.sub(" ", "".join(text_parts(element)))
+    text = " ".join("".join(text_parts(element)).split())
     lines = (line.strip().replace(KEPT_SPACE, " ") for line in text.split(LINE_BREAK))
     return "\n".join(line for line in lines if line)
 
@@ -155,12 +137,12 @@ def text_parts(element: Tag):
             stack += child_nodes(node, in_pre or node.name == "pre")
         elif node is LINE_BREAK:
             yield LINE_BREAK
-        elif type(node) in TEXT_NODES:
+        elif type(node) in Tag.MAIN_CONTENT_STRING_TYPES:
             yield preformatted(node) if in_pre else node
 
 
 def child_nodes(tag: Tag, in_pre: bool) -> list:
-    edge = [(LINE_BREAK, in_pre)] if tag.name in NEW_LINE_TAGS else []
+    edge = [(LINE_BREAK, in_pre)] if tag.name in BLOCK_TAGS else []
     return edge + [(child, in_pre) for child in reversed(tag.contents)] + edge
 
 
@@ -168,32 +150,27 @@ def preformatted(text: str) -> str:
     return text.replace("\n", LINE_BREAK).replace(" ", KEPT_SPACE)
 
 
-def prune_deep(element: Tag) -> Tag:
-    """`element` without the tags nested deeper than MAX_NESTING. Call it after reading the text."""
+def remove_deep_tags(element: Tag):
+    """Removes the tags nested deeper than MAX_NESTING. Call it after reading the text."""
     deep, stack = [], [(element, 0)]
     while stack:
         node, depth = stack.pop()
+        children = node.find_all(True, recursive=False)
         if depth == MAX_NESTING:
-            deep += child_tags(node)
+            deep += children
         else:
-            stack += [(child, depth + 1) for child in child_tags(node)]
+            stack += [(child, depth + 1) for child in children]
     for tag in deep:
         tag.decompose()
-    return element
 
 
-def tidy(element: Tag) -> Tag:
-    return without_empty_tags(with_flat_card_links(element))
-
-
-def with_flat_card_links(element: Tag) -> Tag:
-    """Links that wrap a card's blocks, as a paragraph: the card's first line linked, the rest as text."""
+def flatten_card_links(element: Tag):
+    """A link that wraps a card's blocks becomes a paragraph: the card's first line linked, the rest as text."""
     builder = BeautifulSoup("", "html.parser")
     for link in element.select("a[href]"):
         lines = plain_text(link).splitlines()
         if lines and link.find(CARD_BLOCKS):
             link.replace_with(card_paragraph(builder, link["href"], lines))
-    return element
 
 
 def card_paragraph(builder: BeautifulSoup, href: str, lines: list[str]) -> Tag:
@@ -205,11 +182,10 @@ def card_paragraph(builder: BeautifulSoup, href: str, lines: list[str]) -> Tag:
     return paragraph
 
 
-def without_empty_tags(element: Tag) -> Tag:
+def remove_empty_tags(element: Tag):
     for tag in reversed(element.find_all(True)):
         if is_empty(tag):
             tag.decompose()
-    return element
 
 
 def is_empty(tag: Tag) -> bool:

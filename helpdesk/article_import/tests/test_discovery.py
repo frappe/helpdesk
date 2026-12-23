@@ -5,21 +5,12 @@ from frappe.tests import IntegrationTestCase, UnitTestCase
 
 from helpdesk.article_import.crawler import WebCrawler
 from helpdesk.article_import.index_files import LLMS_LINK
-from helpdesk.article_import.scope import Scope, SkipRules, normalize_url
-from helpdesk.article_import.tests.fake_site import FakeSite
-from helpdesk.article_import.urls import canonical_host
+from helpdesk.article_import.scope import Scope, SkipRules
+from helpdesk.article_import.sections import section_choice
+from helpdesk.article_import.tests.fake_site import XML, FakeSite, sitemap_index, urlset
+from helpdesk.article_import.urls import canonical_host, normalize_url
 
-XML = "application/xml"
-
-
-def urlset(*urls: str) -> str:
-    locs = "".join(f"<url><loc>{url}</loc></url>" for url in urls)
-    return f'<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{locs}</urlset>'
-
-
-def sitemap_index(*urls: str) -> str:
-    locs = "".join(f"<sitemap><loc>{url}</loc></sitemap>" for url in urls)
-    return f"<sitemapindex>{locs}</sitemapindex>"
+DOCS = "https://docs.example.com"
 
 
 class TestScope(UnitTestCase):
@@ -32,6 +23,15 @@ class TestScope(UnitTestCase):
         self.assertFalse(scope.contains("https://other.com/docs/install"))
         self.assertFalse(scope.contains("https://example.com/docs/../admin"))
         self.assertFalse(scope.contains("mailto:docs@example.com"))
+        self.assertFalse(scope.contains("javascript:void(0)"))
+
+    def test_a_host_is_spelled_the_way_requests_sends_it(self):
+        scope = Scope("https://straße.de/docs")
+        self.assertTrue(scope.contains("https://xn--strae-oqa.de/docs"))
+        self.assertFalse(scope.contains("https://strasse.de/docs"))
+        self.assertEqual(
+            normalize_url("https://Straße.de:8443/a"), "https://xn--strae-oqa.de:8443/a"
+        )
 
     def test_unicode_and_punycode_hosts_are_one_site(self):
         scope = Scope("https://bücher.de/docs")
@@ -46,7 +46,7 @@ class TestScope(UnitTestCase):
             normalize_url("https://xn--bcher-kva.de/a"),
         )
 
-    def test_normalize_url(self):
+    def test_normalizing_lowers_the_host_and_drops_fragment_and_closing_slash(self):
         self.assertEqual(
             normalize_url("HTTPS://Example.com/a/?b=1#c"), "https://example.com/a?b=1"
         )
@@ -71,12 +71,11 @@ class TestScope(UnitTestCase):
             normalize_url("https://example.com/a?id=2"),
         )
 
-    def test_skip_rules(self):
+    def test_files_and_pages_under_a_skip_path_are_skipped(self):
         rules = SkipRules(("/private/", "[unclosed", "/blog/*/draft"))
         for url in (
             "https://example.com/logo.PNG",
             "https://example.com/guide.pdf",
-            "javascript:void(0)",
             "https://example.com/private/page",
             "https://example.com/[unclosed",
             "https://example.com/blog/2026/draft-1",
@@ -90,6 +89,25 @@ class TestScope(UnitTestCase):
         rules = SkipRules(("(a+)+$",))
         self.assertFalse(rules.skips("https://example.com/" + "a" * 40 + "!"))
         self.assertTrue(rules.skips("https://example.com/(a+)+$"))
+
+    def test_a_section_of_a_site_on_its_own_port_is_left_out(self):
+        scope = Scope("https://docs.example.com:8443/docs")
+        rules = SkipRules((section_choice(scope, "api", 1)["skip_path"],))
+        self.assertTrue(rules.skips("https://docs.example.com:8443/docs/api/users"))
+
+    def test_a_skip_path_does_not_match_a_longer_folder_name(self):
+        rules = SkipRules(("docs.example.com/hr/",))
+        self.assertTrue(rules.skips(f"{DOCS}/hr"))
+        self.assertTrue(rules.skips(f"{DOCS}/hr?page=2"))
+        self.assertFalse(rules.skips(f"{DOCS}/hrms/setup"))
+
+    def test_a_skipped_page_takes_no_other_page_along(self):
+        rules = SkipRules(("docs.example.com/$", "docs.example.com/guide$"))
+        guide = f"{DOCS}/guide"
+        same_pages = (f"{DOCS}/", guide, f"{guide}/", f"{guide}.html")
+        other_pages = (f"{guide}book", f"{guide}/setup", f"{DOCS}/about")
+        self.assertTrue(all(rules.skips(url) for url in same_pages))
+        self.assertFalse(any(rules.skips(url) for url in other_pages))
 
     def test_hostile_input_is_read_in_linear_time(self):
         started = time.monotonic()
@@ -114,7 +132,7 @@ class TestDiscovery(IntegrationTestCase):
         self.site = FakeSite(self)
 
     def find(self, url: str, **options) -> list[str]:
-        return WebCrawler(url, **options).index_urls()
+        return WebCrawler(url, **options).find_listed_pages()
 
     def test_sitemap_under_the_path_wins_over_the_root(self):
         self.site.add(
@@ -215,7 +233,7 @@ class TestDiscovery(IntegrationTestCase):
     def test_the_markdown_check_does_not_keep_a_web_request_waiting(self):
         self.site.add("https://example.com/llms.txt", status=503)
         self.site.page("https://example.com/", "<p>Home</p>")
-        crawler = WebCrawler("https://example.com")
+        crawler = WebCrawler.for_web_request("https://example.com")
         self.assertFalse(crawler.has_markdown())
         self.assertEqual(self.site.requested.count("https://example.com/llms.txt"), 1)
         self.assertLessEqual(crawler.fetcher.deadline - time.monotonic(), 30)
@@ -225,8 +243,8 @@ class TestDiscovery(IntegrationTestCase):
             "https://example.com/robots.txt", "User-agent: *\nDisallow: /", "text/plain"
         )
         self.site.page("https://example.com/", "<p>Home</p>")
-        crawler = WebCrawler("https://example.com")
-        self.assertRaises(frappe.ValidationError, crawler.has_markdown)
+        crawler = WebCrawler.for_web_request("https://example.com")
+        self.assertRaises(frappe.ValidationError, crawler.validate_is_readable)
         self.assertNotIn("https://example.com/", self.site.requested)
 
     def test_llms_txt_lists_pages_in_order_and_follows_child_indexes(self):

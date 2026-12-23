@@ -4,21 +4,31 @@ from unittest.mock import patch
 from frappe.tests import IntegrationTestCase
 
 from helpdesk.article_import.crawler import WebCrawler
-from helpdesk.article_import.scope import normalize_url
-from helpdesk.article_import.tests.fake_site import FakeSite
-from helpdesk.article_import.tests.test_discovery import XML, urlset
+from helpdesk.article_import.limits import MEGABYTE, CrawlLimits
+from helpdesk.article_import.tests.fake_site import XML, FakeSite, crawl, links, urlset
+from helpdesk.article_import.urls import normalize_url
 
 
-def links(*paths: str) -> str:
-    return "".join(f'<a href="{path}">{path}</a>' for path in paths)
+class TestCrawlLimits(IntegrationTestCase):
+    def test_limits_come_from_hd_settings_in_seconds_and_bytes(self):
+        settings = {
+            "crawl_max_pages": 40,
+            "crawl_max_depth": 2,
+            "crawl_max_minutes": 3,
+            "crawl_concurrency": 4,
+            "crawl_max_page_size": 2,
+        }
+        with self.change_settings("HD Settings", settings):
+            self.assertEqual(
+                CrawlLimits.from_settings(),
+                CrawlLimits(40, 2, 3 * 60, 4, 2 * MEGABYTE),
+            )
+            self.assertEqual(CrawlLimits.from_settings(max_pages=5).max_pages, 5)
 
 
 class TestCrawl(IntegrationTestCase):
     def setUp(self):
         self.site = FakeSite(self)
-
-    def crawl(self, url="https://example.com", **options) -> list:
-        return list(WebCrawler(url, **options).crawl())
 
     def test_follows_links_breadth_first_within_depth_and_page_limits(self):
         self.site.page(
@@ -29,13 +39,12 @@ class TestCrawl(IntegrationTestCase):
         self.site.page("https://example.com/b", "<p>B</p>")
         self.site.page("https://example.com/a/deep", "<p>Deep</p>")
 
-        with self.site.settings(max_depth=1):
-            urls = [page.url for page in self.crawl()]
+        self.site.set_limits(max_depth=1)
         self.assertEqual(
-            urls,
+            [page.url for page in crawl()],
             ["https://example.com", "https://example.com/a", "https://example.com/b"],
         )
-        self.assertEqual(len(self.crawl(limit=2)), 2)
+        self.assertEqual(len(crawl(max_pages=2)), 2)
 
     def test_start_page_comes_before_sitemap_seeds(self):
         self.site.page("https://example.com/", "<p>Home</p>")
@@ -44,9 +53,8 @@ class TestCrawl(IntegrationTestCase):
             "https://example.com/sitemap.xml", urlset("https://example.com/listed"), XML
         )
 
-        pages = list(WebCrawler("https://example.com").crawl())
         self.assertEqual(
-            [page.url for page in pages],
+            [page.url for page in crawl()],
             ["https://example.com", "https://example.com/listed"],
         )
 
@@ -56,27 +64,21 @@ class TestCrawl(IntegrationTestCase):
             "https://example.com/sitemap.xml", urlset("https://example.com/listed"), XML
         )
 
-        with self.site.settings(max_depth=0):
-            pages = list(WebCrawler("https://example.com").crawl())
-        self.assertEqual([page.url for page in pages], ["https://example.com"])
+        self.site.set_limits(max_depth=0)
+        self.assertEqual([page.url for page in crawl()], ["https://example.com"])
 
     def test_without_sitemap_at_depth_zero_only_the_start_page_is_read(self):
         self.site.page("https://example.com/", links("/a"))
-        self.site.add(
-            "https://example.com/sitemap.xml", urlset("https://example.com/listed"), XML
-        )
-
-        with self.site.settings(max_depth=0):
-            pages = self.crawl()
-        self.assertEqual([page.url for page in pages], ["https://example.com"])
+        self.site.set_limits(max_depth=0)
+        self.assertEqual([page.url for page in crawl()], ["https://example.com"])
 
     def test_robots_txt_over_the_size_limit_stops_the_crawl(self):
         self.site.page("https://example.com/", links("/a"))
         self.site.add("https://example.com/robots.txt", "#" * 2048, "text/plain")
-        with self.site.settings(**{"max_robots_size": 1}):
-            crawler = WebCrawler("https://example.com")
-            self.assertEqual(list(crawler.crawl()), [])
-            self.assertEqual(crawler.stopped_reason, "robots_too_large")
+        self.site.set_limits(max_robots_size=1024)
+        crawler = WebCrawler("https://example.com")
+        self.assertEqual(list(crawler.crawl()), [])
+        self.assertEqual(crawler.stopped_reason, "robots_too_large")
 
     def test_redirect_to_a_page_already_read_costs_no_budget(self):
         self.site.page("https://example.com/", links("/old", "/new", "/other"))
@@ -84,7 +86,7 @@ class TestCrawl(IntegrationTestCase):
         self.site.page("https://example.com/new", "<p>New</p>")
         self.site.page("https://example.com/other", "<p>Other</p>")
 
-        urls = [page.url for page in self.crawl(limit=3)]
+        urls = [page.url for page in crawl(max_pages=3)]
         self.assertEqual(
             urls,
             [
@@ -98,10 +100,9 @@ class TestCrawl(IntegrationTestCase):
         self.site.page("https://example.com/", links("/old"))
         self.site.redirect("https://example.com/old", "https://example.com/new")
         self.site.page("https://example.com/new", "<p>New</p>")
-        with self.site.settings():
-            crawler = WebCrawler("https://example.com/")
-            pages = list(crawler.crawl())
-        self.assertEqual((crawler.pages_found, len(pages)), (2, 2))
+        crawler = WebCrawler("https://example.com/")
+        pages = list(crawler.crawl())
+        self.assertEqual((crawler.frontier.pages_found, len(pages)), (2, 2))
 
     def test_redirects_to_a_page_already_read_have_a_request_budget(self):
         self.site.page(
@@ -111,7 +112,7 @@ class TestCrawl(IntegrationTestCase):
             self.site.redirect(
                 f"https://example.com/old-{number}", "https://example.com/"
             )
-        self.assertEqual(len(self.crawl(limit=3)), 1)
+        self.assertEqual(len(crawl(max_pages=3)), 1)
         redirects_read = [url for url in self.site.requested if "/old-" in url]
         self.assertEqual(len(redirects_read), 2 * 3 - 1)
 
@@ -127,7 +128,7 @@ class TestCrawl(IntegrationTestCase):
         ):
             self.site.page(url, f"<p>{url}</p>")
 
-        urls = [page.url for page in self.crawl()]
+        urls = [page.url for page in crawl()]
         self.assertEqual(
             urls[1:],
             [
@@ -154,7 +155,7 @@ class TestCrawl(IntegrationTestCase):
         for path in ("/a", "/b?id=1", "/b?id=2"):
             self.site.page(f"https://example.com{path}", f"<p>{path}</p>")
 
-        urls = [page.url for page in self.crawl()]
+        urls = [page.url for page in crawl()]
         self.assertEqual(
             urls[1:],
             [
@@ -169,7 +170,7 @@ class TestCrawl(IntegrationTestCase):
         self.site.redirect("https://example.com/away", "https://other.com/landing")
         self.site.page("https://other.com/landing", "<p>Elsewhere</p>")
 
-        away = self.crawl()[1]
+        away = crawl()[1]
         self.assertEqual((away.error, away.text), ("off_scope", ""))
 
     def test_rate_limit_stops_the_crawl(self):
@@ -178,12 +179,12 @@ class TestCrawl(IntegrationTestCase):
         crawler = WebCrawler("https://example.com")
 
         pages = list(crawler.crawl())
-        self.assertEqual([page.status for page in pages], [200, 429])
+        self.assertEqual([page.http_status for page in pages], [200, 429])
         self.assertEqual(crawler.stopped_reason, "rate_limited")
         self.assertEqual(self.site.requested.count("https://example.com/a"), 3)
 
     def test_a_rate_limit_keeps_the_rest_of_its_batch(self):
-        self.enterContext(self.site.settings(**{"concurrent_requests": 3}))
+        self.site.set_limits(concurrent_requests=3)
         self.site.page("https://example.com/", links("/a", "/b", "/c"))
         self.site.add("https://example.com/a", status=429)
         self.site.page("https://example.com/b", links("/d"))
@@ -199,7 +200,7 @@ class TestCrawl(IntegrationTestCase):
         self.assertNotIn("https://example.com/d", self.site.requested)
 
     def test_reads_a_batch_of_pages_at_the_same_time(self):
-        self.enterContext(self.site.settings(**{"concurrent_requests": 3}))
+        self.site.set_limits(concurrent_requests=3)
         self.site.page("https://example.com/", links("/a", "/b", "/c"))
         together = threading.Barrier(3, timeout=5)
         respond = self.site.respond
@@ -210,10 +211,10 @@ class TestCrawl(IntegrationTestCase):
             return respond(pool, connection, method, path, *args, **kwargs)
 
         self.site.respond = respond_together
-        self.assertEqual(len(self.crawl()), 4)
+        self.assertEqual(len(crawl()), 4)
 
     def test_site_with_a_crawl_delay_is_read_one_page_at_a_time(self):
-        self.enterContext(self.site.settings(**{"concurrent_requests": 3}))
+        self.site.set_limits(concurrent_requests=3)
         self.site.add(
             "https://example.com/robots.txt",
             "User-agent: *\nCrawl-delay: 1",
@@ -221,7 +222,7 @@ class TestCrawl(IntegrationTestCase):
         )
         self.site.page("https://example.com/", links("/a", "/b", "/c"))
         with patch("helpdesk.article_import.crawler.time.sleep") as sleep:
-            self.assertEqual(len(self.crawl()), 4)
+            self.assertEqual(len(crawl()), 4)
         self.assertEqual(sleep.call_count, 3)
 
     def test_crawl_stops_at_the_time_limit(self):
@@ -243,13 +244,15 @@ class TestCrawl(IntegrationTestCase):
         )
         self.site.page("https://example.com/", links("/a"))
         with patch("helpdesk.article_import.crawler.time.sleep") as sleep:
-            self.crawl()
+            crawl()
         self.assertAlmostEqual(sleep.call_args.args[0], 2, delta=0.1)
 
-    def test_robots_txt_that_forbids_the_start_page_stops_the_crawl(self):
+    def test_forbidding_or_unreadable_robots_txt_stops_the_crawl(self):
         self.site.page("https://example.com/", links("/a"))
+        unreadable = f"User-agent: *\nCrawl-delay: {'9' * 5000}"
         for robots in (
             {"body": "User-agent: *\nDisallow: /", "content_type": "text/plain"},
+            {"body": unreadable, "content_type": "text/plain"},
             {"status": 503},
         ):
             with self.subTest(robots=robots):
@@ -262,18 +265,20 @@ class TestCrawl(IntegrationTestCase):
 
     def test_more_pages_than_the_limit_stops_at_the_page_limit(self):
         self.site.page("https://example.com/", links("/a", "/b"))
-        crawler = WebCrawler("https://example.com", limit=2)
+        crawler = WebCrawler("https://example.com", max_pages=2)
         self.assertEqual(len(list(crawler.crawl())), 2)
         self.assertEqual(crawler.stopped_reason, "page_limit")
 
-        crawler = WebCrawler("https://example.com", limit=3)
+        crawler = WebCrawler("https://example.com", max_pages=3)
         self.assertEqual(len(list(crawler.crawl())), 3)
         self.assertIsNone(crawler.stopped_reason)
 
     def test_cancel_stops_before_the_next_batch(self):
         self.site.page("https://example.com/", links("/a", "/b"))
         stop = []
-        crawler = WebCrawler("https://example.com", should_stop=lambda: bool(stop))
+        crawler = WebCrawler(
+            "https://example.com", is_stop_requested=lambda: bool(stop)
+        )
         pages = crawler.crawl()
         self.assertEqual(next(pages).url, "https://example.com")
         stop.append(True)
@@ -288,7 +293,7 @@ class TestCrawl(IntegrationTestCase):
             normalize_url("https://example.com"): ["https://example.com/b"],
             normalize_url("https://example.com/a"): [],
         }
-        crawler = WebCrawler("https://example.com", limit=1, known=known)
+        crawler = WebCrawler("https://example.com", max_pages=1, known_pages=known)
         self.assertEqual(
             [page.url for page in crawler.crawl()], ["https://example.com/b"]
         )
@@ -304,16 +309,16 @@ class TestCrawl(IntegrationTestCase):
         self.site.page("https://example.com/b", "<p>B</p>")
         known = {normalize_url(url.replace("old", "new")): [] for url in old}
         known[normalize_url("https://example.com")] = [*old, "https://example.com/b"]
-        crawler = WebCrawler("https://example.com", limit=1, known=known)
+        crawler = WebCrawler("https://example.com", max_pages=1, known_pages=known)
         self.assertEqual(
             [page.url for page in crawler.crawl()], ["https://example.com/b"]
         )
-        self.assertEqual(crawler.pages_found, 5)
+        self.assertEqual(crawler.frontier.pages_found, 5)
         self.assertIsNone(crawler.stopped_reason)
 
     def test_include_paths_limit_the_links_followed(self):
         self.site.page("https://example.com/", links("/guide/a", "/blog/b", "/guide/c"))
-        pages = self.crawl(include_paths=("/guide/",), exclude_paths=("/guide/c",))
+        pages = crawl(include_paths=("/guide/",), exclude_paths=("/guide/c",))
         self.assertEqual(
             [page.url for page in pages],
             ["https://example.com", "https://example.com/guide/a"],

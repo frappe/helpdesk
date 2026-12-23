@@ -10,18 +10,6 @@ from helpdesk.article_import.tests.article_import_test_case import (
 class TestBadInput(ArticleImportTestCase):
     """What a careless form, script or API call sends."""
 
-    def test_a_crawl_limit_cannot_exceed_its_ceiling(self):
-        settings = frappe.get_doc("HD Settings")
-        settings.crawl_concurrency = 500
-        self.assertRaises(frappe.ValidationError, settings.save)
-
-    def test_the_largest_page_has_no_ceiling(self):
-        settings = frappe.get_doc("HD Settings")
-        settings.crawl_max_page_size = 500
-        settings.save()
-        settings.crawl_max_page_size = 0
-        self.assertRaises(frappe.ValidationError, settings.save)
-
     def test_an_import_needs_a_category_name(self):
         for blank in ("", "   ", "<script></script>"):
             with self.subTest(category_name=blank):

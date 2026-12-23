@@ -297,3 +297,27 @@ class TestKnowledgeBaseFooter(IntegrationTestCase):
                 self.assertEqual(config.footer_tagline, tagline)
             finally:
                 frappe.set_user("Administrator")
+
+
+class TestCrawlLimits(IntegrationTestCase):
+    def test_a_crawl_limit_stays_between_one_and_its_ceiling(self) -> None:
+        for fieldname, accepted, refused in (
+            ("crawl_max_minutes", 240, 0),
+            ("crawl_concurrency", 10, 500),
+            ("crawl_max_page_size", 500, 0),
+        ):
+            with self.subTest(fieldname=fieldname):
+                settings = frappe.get_doc("HD Settings")
+                settings.set(fieldname, accepted)
+                settings.save()
+                settings.set(fieldname, refused)
+                self.assertRaisesRegex(
+                    frappe.ValidationError,
+                    "Value cannot be (less|more) than",
+                    settings.save,
+                )
+
+    def test_a_crawl_limit_cannot_be_emptied(self) -> None:
+        settings = frappe.get_doc("HD Settings")
+        settings.crawl_max_depth = None
+        self.assertRaises(frappe.MandatoryError, settings.save)

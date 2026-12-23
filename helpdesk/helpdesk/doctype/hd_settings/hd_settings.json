@@ -733,16 +733,20 @@
    "fieldtype": "Int",
    "label": "Page limit",
    "default": "1000",
-   "description": "Maximum number of pages a single crawl can read while an import.",
-   "non_negative": 1
+   "description": "The most pages one import or sync can read.",
+   "min_value": 1,
+   "max_value": 10000,
+   "reqd": 1
   },
   {
    "fieldname": "crawl_max_minutes",
    "fieldtype": "Int",
-   "label": "Max crawl time",
+   "label": "Time limit (minutes)",
    "default": "30",
-   "description": "Time limit upto which a crawl can run.",
-   "non_negative": 1
+   "description": "The longest one import or sync can run.",
+   "min_value": 1,
+   "max_value": 240,
+   "reqd": 1
   },
   {
    "fieldname": "crawl_max_depth",
@@ -750,7 +754,9 @@
    "label": "Link depth",
    "default": "3",
    "description": "How many clicks away from the start page to follow, on a website with no sitemap or llms.txt.",
-   "non_negative": 1
+   "min_value": 1,
+   "max_value": 10,
+   "reqd": 1
   },
   {
    "fieldname": "column_break_crawl",
@@ -761,8 +767,10 @@
    "fieldtype": "Int",
    "label": "Pages read at once",
    "default": "4",
-   "description": "Number of web pages a crawl reads at one time. Setting more than 5 can trip a site's bot protection.",
-   "non_negative": 1
+   "description": "Number of web pages read at the same time. Setting more than 5 can trip a site's bot protection.",
+   "min_value": 1,
+   "max_value": 10,
+   "reqd": 1
   },
   {
    "fieldname": "crawl_max_page_size",
@@ -770,13 +778,14 @@
    "label": "Max page size (MB)",
    "default": "5",
    "description": "Pages beyond this size are not imported.",
-   "non_negative": 1
+   "min_value": 1,
+   "reqd": 1
   }
  ],
  "grid_page_length": 50,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-23 20:30:00.000000",
+ "modified": "2026-12-23 23:00:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
  "name": "HD Settings",

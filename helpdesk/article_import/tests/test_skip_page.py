@@ -1,8 +1,6 @@
 from helpdesk.api.article_import import skip_page
-from helpdesk.article_import.scope import SkipRules
 from helpdesk.article_import.tests.article_import_test_case import (
     GUIDE,
-    HOME,
     ArticleImportTestCase,
 )
 
@@ -27,10 +25,3 @@ class TestSkipPage(ArticleImportTestCase):
         pages = self.crawl()
         self.assertNotIn(GUIDE, self.site.requested)
         self.assertNotIn(GUIDE, pages)
-
-    def test_a_skipped_page_takes_no_other_page_along(self):
-        rules = SkipRules(("docs.example.com/$", "docs.example.com/guide$"))
-        same_pages = (f"{HOME}/", GUIDE, f"{GUIDE}/", f"{GUIDE}.html")
-        other_pages = (f"{GUIDE}book", f"{GUIDE}/setup", f"{HOME}/about")
-        self.assertTrue(all(rules.skips(url) for url in same_pages))
-        self.assertFalse(any(rules.skips(url) for url in other_pages))

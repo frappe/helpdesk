@@ -50,14 +50,12 @@ scheduler_events = {
     "all": [
         "helpdesk.search.build_index_if_not_exists",
         "helpdesk.search.download_corpus",
-        "helpdesk.helpdesk.doctype.hd_article_import.hd_article_import.reset_stuck_imports",
+        "helpdesk.article_import.scheduled_sync.fail_stuck_imports",
     ],
     "daily": [
         "helpdesk.helpdesk.doctype.hd_ticket.hd_ticket.close_tickets_after_n_days"
     ],
-    "hourly": [
-        "helpdesk.helpdesk.doctype.hd_article_import.hd_article_import.sync_due_import"
-    ],
+    "hourly": ["helpdesk.article_import.scheduled_sync.sync_due_import"],
     "hourly_long": [
         "helpdesk.helpdesk.doctype.hd_ticket.hd_ticket.update_sla_status_in_ticket"
     ],

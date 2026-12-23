@@ -51,8 +51,8 @@ class TestRetryPage(ArticleImportTestCase):
         page = self.page(GUIDE)
         self.assertEqual((page.status, page.article), ("Synced", article))
 
-    def test_no_page_is_retried_during_a_crawl(self):
-        self.article_import.start_crawl()
+    def test_no_page_is_retried_during_a_sync(self):
+        self.article_import.start_sync()
         with self.assertRaises(frappe.ValidationError):
             self.retry()
 

@@ -5,12 +5,10 @@ import frappe
 from frappe.model.document import Document
 from requests.utils import requote_uri
 
-from helpdesk.article_import.crawler import WebCrawler, crawl_scope
+from helpdesk.article_import.crawler import WebCrawler
 from helpdesk.article_import.scope import Scope
+from helpdesk.consts import DEFAULT_ARTICLE_CATEGORY
 from helpdesk.helpdesk.doctype.hd_article_category.hd_article_category import get_parent
-
-CATEGORY = "HD Article Category"
-RESERVED_NAME = "General"
 
 
 class Sections:
@@ -18,22 +16,22 @@ class Sections:
 
     def __init__(self, article_import: Document):
         self.article_import = article_import
-        self.scope = crawl_scope(article_import.url)
+        self.scope = Scope(article_import.url)
 
-    def category_for(self, url: str) -> str:
+    def get_or_create_category_for(self, url: str) -> str:
         folder = self.scope.folders(url)[0]
-        if folder not in self.folders:
+        if folder not in self.section_folders:
             return self.article_import.category
-        return self.categories.get(folder) or self.subcategory_named(
-            section_name(folder)
-        )
+        if folder in self.category_by_section_folder:
+            return self.category_by_section_folder[folder]
+        return get_or_create_category(section_name(folder), self.parent_category)
 
     @cached_property
-    def folders(self) -> set[str]:
-        return set(count_sections(self.scope, [page.url for page in self.pages]))
+    def section_folders(self) -> set[str]:
+        return set(pages_per_section(self.scope, [page.url for page in self.pages]))
 
     @cached_property
-    def categories(self) -> dict[str, str]:
+    def category_by_section_folder(self) -> dict[str, str]:
         """Where most articles of each section are now, so a renamed, moved or merged subcategory is followed."""
         categories = self.article_categories
         counts = defaultdict(Counter)
@@ -65,26 +63,26 @@ class Sections:
             fields=["url", "article"],
         )
 
-    def subcategory_named(self, name: str) -> str:
-        # one level only: beside the import's category when that is a subcategory itself
-        parent = (
-            get_parent(self.article_import.category) or self.article_import.category
-        )
-        filters = {"category_name": name, "parent_article_category": parent}
-        return frappe.db.get_value(CATEGORY, filters) or new_category(name, parent)
+    @property
+    def parent_category(self) -> str:
+        """One level only: beside the import's category when that is a subcategory itself."""
+        parent = get_parent(self.article_import.category)
+        if parent:
+            return parent
+        return self.article_import.category
 
 
 def list_sections(crawler: WebCrawler) -> dict:
     """What the site's index files name: its sections, largest first, and the pages outside them."""
-    urls = crawler.list_pages_now()
-    counts = count_sections(crawler.scope, urls)
+    urls = crawler.find_listed_pages()
+    counts = pages_per_section(crawler.scope, urls)
     return {
         "sections": [
             section_choice(crawler.scope, folder, pages)
             for folder, pages in counts.most_common()
         ],
         "other_pages": len(urls) - counts.total(),
-        "max_pages": crawler.limits.max_pages,
+        "page_limit": crawler.limits.max_pages,
     }
 
 
@@ -98,28 +96,34 @@ def section_choice(scope: Scope, folder: str, pages: int) -> dict:
     }
 
 
-def count_sections(scope: Scope, urls: list[str]) -> Counter:
-    """Pages per section: a first folder with a page inside it. A lone /about is no section."""
-    folders = [scope.folders(url) for url in urls]
+def pages_per_section(scope: Scope, urls: list[str]) -> Counter:
+    """A section is a first folder with a page inside it. A lone /about is no section."""
+    segment_lists = [scope.folders(url) for url in urls]
     sections = {
-        path[0]
-        for path in folders
-        if len(path) > 1 and section_name(path[0]) != RESERVED_NAME
+        segments[0]
+        for segments in segment_lists
+        if len(segments) > 1 and section_name(segments[0]) != DEFAULT_ARTICLE_CATEGORY
     }
-    return Counter(path[0] for path in folders if path[0] in sections)
+    return Counter(segments[0] for segments in segment_lists if segments[0] in sections)
 
 
 def section_name(folder: str) -> str:
     return frappe.unscrub(folder)[: frappe.db.VARCHAR_LEN]
 
 
-def new_category(category_name: str, parent: str | None = None) -> str:
-    category = frappe.get_doc(
-        {
-            "doctype": CATEGORY,
-            "category_name": category_name,
-            "parent_article_category": parent,
-            "icon": "lucide-globe",
-        }
+def get_or_create_category(category_name: str, parent: str | None = None) -> str:
+    """The category of that name under `parent`, or at the top level without one."""
+    filters = {
+        "category_name": category_name,
+        "parent_article_category": parent or ("is", "not set"),
+    }
+    existing = frappe.db.get_value("HD Article Category", filters)
+    if existing:
+        return existing
+    category = frappe.new_doc(
+        "HD Article Category",
+        category_name=category_name,
+        parent_article_category=parent,
+        icon="lucide-globe",
     )
     return category.insert().name

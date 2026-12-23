@@ -1,6 +1,6 @@
 import heapq
 
-from helpdesk.article_import.scope import normalize_url
+from helpdesk.article_import.urls import normalize_url
 
 
 class CrawlFrontier:
@@ -8,7 +8,7 @@ class CrawlFrontier:
         self.queue: list[tuple[int, int, str]] = []
         self.queued: set[str] = set()
         self.visited: set[str] = set()
-        self.pages_read = 0
+        self.pages_visited = 0
 
     def add(self, urls: list[str], depth: int):
         for url in urls:
@@ -20,7 +20,7 @@ class CrawlFrontier:
 
     @property
     def pages_found(self) -> int:
-        return self.pages_read + len(self.queued - self.visited)
+        return self.pages_visited + len(self.queued - self.visited)
 
     def pop(self) -> tuple[str, int] | None:
         while self.queue:
@@ -29,11 +29,11 @@ class CrawlFrontier:
                 return url, depth
         return None
 
-    def visit(self, url: str, final_url: str) -> bool:
-        """Marks a page read; False when a redirect led to a page already read."""
+    def mark_visited(self, url: str, final_url: str) -> bool:
+        """False when a redirect led to a page already visited."""
         final_url = normalize_url(final_url)
         is_new = final_url not in self.visited
         self.visited.update((normalize_url(url), final_url))
         if is_new:
-            self.pages_read += 1
+            self.pages_visited += 1
         return is_new

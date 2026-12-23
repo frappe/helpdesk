@@ -19,7 +19,6 @@ STATUS_ERRORS = {
     410: "not_found",
     429: "blocked",
 }
-TIME_LIMIT = "time_limit"
 
 
 class FetchError(Exception):
@@ -49,7 +48,7 @@ class Download:
 class Fetcher:
     """GETs URLs through frappe's SSRF-guarded session, which checks every redirect, within the crawl's size and time limits."""
 
-    def __init__(self, limits: CrawlLimits, deadline: float | None = None):
+    def __init__(self, limits: CrawlLimits, deadline: float):
         self.limits = limits
         self.deadline = deadline
         self.session = self.build_session()
@@ -65,41 +64,36 @@ class Fetcher:
             adapter.max_retries = retry
         return session
 
-    def retry_policy(self) -> "CappedRetry":
-        return CappedRetry(
+    def retry_policy(self) -> Retry:
+        return Retry(
             total=self.limits.max_retries,
             backoff_factor=0.5,
             status_forcelist=RETRY_STATUSES,
             raise_on_status=False,
-            max_wait=self.limits.max_wait,
+            retry_after_max=self.limits.max_wait,
         )
 
     def get(self, url: str, max_bytes: int, timeout: float) -> Download:
-        """No request outlasts the crawl's own time: one it cuts short is a `TIME_LIMIT`, not a slow page."""
+        """No request outlasts the crawl's own time: one it cuts short is a `time_limit`, not a slow page."""
         if self.time_left <= 0:
-            raise FetchError(TIME_LIMIT)
+            raise FetchError("time_limit")
         try:
             return self.download(url, max_bytes, min(timeout, self.time_left))
         except FetchError as e:
             if e.code == "timed_out" and self.time_left <= 0:
-                raise FetchError(TIME_LIMIT) from e
+                raise FetchError("time_limit") from e
             raise
 
     @property
     def time_left(self) -> float:
-        if self.deadline is None:
-            return float("inf")
         return self.deadline - time.monotonic()
 
     def download(self, url: str, max_bytes: int, timeout: float) -> Download:
         deadline = time.monotonic() + timeout
-        response = self.send(url, timeout)
-        try:
-            return self.read(url, response, deadline, max_bytes)
-        finally:
-            response.close()
+        with self.open_response(url, timeout) as response:
+            return self.read_response(url, response, deadline, max_bytes)
 
-    def send(self, url: str, timeout: float) -> requests.Response:
+    def open_response(self, url: str, timeout: float) -> requests.Response:
         from frappe.utils.safe_exec import BlockedRequest
 
         try:
@@ -113,7 +107,7 @@ class Fetcher:
         except (requests.RequestException, HTTPError, ValueError) as e:
             raise FetchError("failed") from e
 
-    def read(
+    def read_response(
         self, url: str, response: requests.Response, deadline: float, max_bytes: int
     ) -> Download:
         status = response.status_code
@@ -131,19 +125,6 @@ class Fetcher:
             charset,
             content,
         )
-
-
-class CappedRetry(Retry):
-    def __init__(self, *args, max_wait: float = 0, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.max_wait = max_wait
-
-    def new(self, **kwargs) -> "CappedRetry":
-        return super().new(max_wait=self.max_wait, **kwargs)
-
-    def get_retry_after(self, response):
-        retry_after = super().get_retry_after(response)
-        return None if retry_after is None else min(retry_after, self.max_wait)
 
 
 def status_error(status: int) -> str:
@@ -173,7 +154,7 @@ def known_charset(charset: str | None) -> str | None:
     if not charset:
         return None
     try:
-        # some codecs are not text, or decode to what cannot be stored
+        # a codec that is not text fails; unicode_escape reads this as half an emoji, which can't be saved
         b"\\ud83d".decode(charset, errors="replace").encode()
     except LookupError, ValueError:
         return None

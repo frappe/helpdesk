@@ -1,14 +1,14 @@
 import http.server
 import threading
 import time
+from dataclasses import replace
 from unittest.mock import patch
 
 from frappe.tests import IntegrationTestCase
 
 from helpdesk.article_import.crawler import WebCrawler
 from helpdesk.article_import.limits import CrawlLimits
-from helpdesk.article_import.tests.fake_site import limits
-from helpdesk.article_import.tests.test_fetch import scrape
+from helpdesk.article_import.tests.fake_site import NEUTRAL_LIMITS, read_url
 
 
 class TestSlowServer(IntegrationTestCase):
@@ -21,23 +21,22 @@ class TestSlowServer(IntegrationTestCase):
         self.url = f"http://127.0.0.1:{server.server_address[1]}/drip"
         self.enterContext(patch("frappe.utils.safe_exec.validate_request_url"))
         self.enterContext(patch("frappe.utils.safe_exec.validate_request_address"))
-        self.limits = limits(page_timeout=1)
+        limits = replace(NEUTRAL_LIMITS, page_timeout=1)
         self.enterContext(
-            patch.object(
-                CrawlLimits, "from_settings", side_effect=lambda *args: self.limits
-            )
+            patch.object(CrawlLimits, "from_settings", return_value=limits)
         )
 
     def test_slow_body_stops_at_the_deadline(self):
         started = time.monotonic()
-        self.assertEqual(scrape(self.url).error, "timed_out")
+        self.assertEqual(read_url(self.url).error, "timed_out")
         self.assertLess(time.monotonic() - started, 3)
 
     def test_a_page_the_crawl_has_no_time_left_for_stops_at_its_time_limit(self):
         crawler = WebCrawler(self.url)
         started = time.monotonic()
         crawler.fetcher.deadline = started + 0.3
-        self.assertEqual(crawler.fetch(self.url).error, "time_limit")
+        page = crawler.read_preferring_markdown(self.url)
+        self.assertEqual(page.error, "time_limit")
         self.assertLess(time.monotonic() - started, 1)
 
 

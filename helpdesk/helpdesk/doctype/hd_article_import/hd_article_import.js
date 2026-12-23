@@ -4,8 +4,8 @@ frappe.ui.form.on("HD Article Import", {
   refresh(frm) {
     if (frm.is_new() || !frm.perm[0].write) return;
     if (["Queued", "Syncing"].includes(frm.doc.status))
-      add_button(frm, __("Stop sync"), "cancel_crawl");
-    else add_button(frm, __("Sync"), "start_crawl");
+      add_button(frm, __("Stop sync"), "pause_sync");
+    else add_button(frm, __("Sync"), "start_sync");
   },
 });
 

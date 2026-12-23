@@ -1,6 +1,7 @@
 import frappe
 
-from helpdesk.article_import.import_crawl import ImportCrawl
+from helpdesk.article_import.sync import ArticleImportSync
+from helpdesk.article_import.tests import fake_site
 from helpdesk.article_import.tests.article_import_test_case import (
     GUIDE,
     HOME,
@@ -12,9 +13,8 @@ OTHER = f"{HOME}/other"
 
 
 class TestMovedPages(ArticleImportTestCase):
-    def link(self, *urls: str):
-        links = "".join(f'<a href="{url}">Read</a>' for url in urls)
-        self.site.page(f"{HOME}/", links, "Home")
+    def link_from_home(self, *urls: str):
+        self.site.page(f"{HOME}/", fake_site.links(*urls), "Home")
 
     def move_guide(self, body: str = "<p>Install it.</p>"):
         self.site.redirect(GUIDE, NEW)
@@ -39,7 +39,7 @@ class TestMovedPages(ArticleImportTestCase):
     def test_a_page_read_at_its_new_address_first_keeps_its_article(self):
         article = self.import_guide()
         self.move_guide()
-        self.link(NEW)
+        self.link_from_home(NEW)
         self.assert_moved(article)
 
     def test_a_page_read_at_its_old_address_first_keeps_its_article(self):
@@ -51,7 +51,7 @@ class TestMovedPages(ArticleImportTestCase):
         self.move_guide()
         article = self.crawl()[NEW].article
         self.assert_moved(article)
-        self.link(NEW)
+        self.link_from_home(NEW)
         self.assert_moved(article)
 
     def test_a_page_stays_at_its_address_when_a_redirect_to_it_leads_elsewhere(self):
@@ -61,7 +61,7 @@ class TestMovedPages(ArticleImportTestCase):
         self.site.page(OTHER, "<p>Welcome.</p>", "Welcome")
         for links in ((GUIDE,), (GUIDE, NEW)):
             with self.subTest(links=links):
-                self.link(*links)
+                self.link_from_home(*links)
                 pages = self.crawl()
                 self.assertEqual(set(pages), {HOME, NEW, OTHER})
                 self.assertEqual(
@@ -73,7 +73,7 @@ class TestMovedPages(ArticleImportTestCase):
     def test_a_page_keeps_its_address_when_an_older_one_moves_there(self):
         self.site.page(OTHER, "<p>Set it up.</p>", "Setup")
         self.move_guide()
-        self.link(OTHER, GUIDE)
+        self.link_from_home(OTHER, GUIDE)
         before = self.crawl()
         self.site.redirect(OTHER, NEW)
         pages = self.crawl()
@@ -98,18 +98,17 @@ class TestMovedPages(ArticleImportTestCase):
                     (page_status, article),
                 )
 
-    def test_a_resumed_crawl_does_not_count_a_redirect_to_a_page_it_read(self):
+    def test_a_resumed_sync_does_not_count_a_redirect_to_a_page_it_read(self):
         self.move_guide()
         self.site.page(OTHER, "<p>Other</p>", "Other")
         for links in ((GUIDE, OTHER), (GUIDE, NEW, OTHER)):
             with self.subTest(links=links):
-                self.link(*links)
-                self.site.set_max_pages(2)
+                self.link_from_home(*links)
+                self.site.set_limits(max_pages=2)
                 self.crawl()
                 self.assertEqual(self.article_import.stopped_reason, "page_limit")
-                self.site.set_max_pages(3)
-                self.article_import.start_crawl(resume=True)
-                pages = self.crawl(resume=True)
+                self.site.set_limits(max_pages=3)
+                pages = self.read_on()
                 self.assertEqual(set(pages), {HOME, NEW, OTHER})
                 self.assertEqual(
                     (self.article_import.status, self.article_import.pages_crawled),
@@ -121,7 +120,7 @@ class TestMovedPages(ArticleImportTestCase):
         self.move_guide()
         for links in ((GUIDE,), (NEW,)):
             with self.subTest(links=links):
-                self.link(*links)
+                self.link_from_home(*links)
                 pages = self.crawl()
                 self.assertEqual(set(pages), {HOME, NEW})
                 self.assertIsNone(pages[NEW].article)
@@ -151,25 +150,25 @@ class TestMovedPages(ArticleImportTestCase):
     def test_a_page_never_read_does_not_bring_back_a_deleted_article(self):
         self.site.add(GUIDE, status=503)
         self.site.page(NEW, "<p>Install it.</p>", "Guide")
-        self.link(GUIDE, NEW)
+        self.link_from_home(GUIDE, NEW)
         frappe.delete_doc("HD Article", self.crawl()[NEW].article)
         self.move_guide()
         self.assertIsNone(self.crawl()[NEW].article)
 
-    def test_a_move_keeps_a_stop_that_was_asked_for(self):
+    def test_a_move_keeps_a_pause_that_was_asked_for(self):
         self.import_guide()
         self.move_guide()
-        self.article_import.start_crawl()
-        crawl = ImportCrawl(self.article_import)
-        page = crawl.make_crawler().read_page(GUIDE)
-        self.article_import.cancel_crawl()
-        crawl.save_page(page, pages_found=1)
-        self.assertTrue(self.article_import.is_cancel_requested)
+        self.article_import.start_sync()
+        sync = ArticleImportSync(self.article_import)
+        page = sync.make_crawler().read_page(GUIDE)
+        self.article_import.pause_sync()
+        sync.save_page(page, pages_found=1)
+        self.assertTrue(self.article_import.is_pause_requested)
 
     def test_a_moved_page_with_new_text_is_flagged_and_its_article_kept(self):
         article = self.import_guide()
         self.move_guide("<p>Install it with one command.</p>")
-        self.link(NEW)
+        self.link_from_home(NEW)
         self.crawl()
         self.assertTrue(self.needs_review(NEW))
         self.assertNotIn(
@@ -181,10 +180,10 @@ class TestMovedPages(ArticleImportTestCase):
             with self.subTest(links=links):
                 self.site.page(GUIDE, "<p>Install it.</p>", "Guide")
                 self.site.page(NEW, "<p>Start here.</p>", "Start")
-                self.link(GUIDE, NEW)
+                self.link_from_home(GUIDE, NEW)
                 before = self.crawl()
                 self.move_guide("<p>Start here.</p>")
-                self.link(*links)
+                self.link_from_home(*links)
                 pages = self.crawl()
                 self.assertEqual(set(pages), {HOME, GUIDE, NEW})
                 self.assertEqual(pages[GUIDE].status, "Removed")
@@ -200,12 +199,12 @@ class TestMovedPages(ArticleImportTestCase):
                 new = f"{HOME}/new-{index}"
                 for url in old:
                     self.site.page(url, "<p>Install it.</p>", "Guide")
-                self.link(*old)
+                self.link_from_home(*old)
                 before = self.crawl()
                 for url in old:
                     self.site.redirect(url, new)
                 self.site.page(new, "<p>Install it.</p>", "Guide")
-                self.link(*([new] if is_new_linked else old))
+                self.link_from_home(*([new] if is_new_linked else old))
                 drafts = self.articles()
                 pages = self.crawl()
                 removed = [url for url in old if url in pages]
@@ -217,7 +216,7 @@ class TestMovedPages(ArticleImportTestCase):
 
     def test_pages_that_all_lead_to_the_home_page_are_marked_removed(self):
         self.site.page(OTHER, "<p>Other</p>", "Other")
-        self.link(GUIDE, OTHER)
+        self.link_from_home(GUIDE, OTHER)
         home = self.crawl()[HOME].article
         for url in (GUIDE, OTHER):
             self.site.redirect(url, f"{HOME}/")
@@ -233,7 +232,7 @@ class TestMovedPages(ArticleImportTestCase):
         article = self.import_guide()
         self.site.redirect(GUIDE, NEW)
         self.site.add(NEW, status=503)
-        self.link(NEW)
+        self.link_from_home(NEW)
         pages = self.crawl()
         self.assertEqual(
             (pages[GUIDE].status, pages[GUIDE].article), ("Failed", article)

@@ -9,11 +9,9 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.model.naming import append_number_if_name_exists
 from frappe.realtime import get_website_room
-from frappe.utils import cint
 from frappe.utils.jinja import validate_template
 
 from helpdesk.api.auth import validate_uploaded_image
-from helpdesk.article_import.limits import SETTINGS_CEILINGS as CRAWL_LIMIT_CEILINGS
 from helpdesk.helpdesk.doctype.hd_settings.helpers import (
     sync_brand_to_website_settings,
     sync_home_page_to_website_settings,
@@ -35,7 +33,6 @@ class HDSettings(Document):
         self.validate_default_agent_status()
         self.turn_off_guest_home_when_private()
         self.validate_guest_only_settings()
-        self.validate_crawl_limits()
         # every visitor loads it, so a linked image could track them
         validate_uploaded_image(self.banner_image)
         self.validate_footer()
@@ -99,20 +96,6 @@ class HDSettings(Document):
                         frappe.bold(_(self.meta.get_label(fieldname)))
                     )
                 )
-
-    def validate_crawl_limits(self):
-        """Checked only when changed, so a site with an unset limit still saves its other settings."""
-        for fieldname, ceiling in CRAWL_LIMIT_CEILINGS.items():
-            if self.has_value_changed(fieldname):
-                self.validate_crawl_limit(fieldname, ceiling)
-
-    def validate_crawl_limit(self, fieldname: str, ceiling: int | None):
-        value = cint(self.get(fieldname))
-        label = frappe.bold(_(self.meta.get_label(fieldname)))
-        if value < 1:
-            frappe.throw(_("{0} must be at least 1").format(label))
-        if ceiling and value > ceiling:
-            frappe.throw(_("{0} can be at most {1}").format(label, ceiling))
 
     def validate_default_agent_status(self):
         """The default status should be enabled, else agent creation breaks.

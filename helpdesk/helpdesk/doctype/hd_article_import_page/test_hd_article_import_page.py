@@ -6,6 +6,7 @@ from helpdesk.article_import.tests.article_import_test_case import (
     HOME,
     ArticleImportTestCase,
 )
+from helpdesk.test_utils import make_article_feedback
 
 GONE = f"{HOME}/gone"
 
@@ -34,9 +35,7 @@ class TestPageList(ArticleImportTestCase):
         self.assertEqual(self.listed(search="gone"), [GONE])
 
     def test_a_page_is_listed_under_the_status_it_shows(self):
-        article = frappe.get_doc("HD Article", self.page(GUIDE).article)
-        article.content = "<p>Our own words.</p>"
-        article.save()
+        self.edit_guide_article()
         self.site.page(GUIDE, "<p>Install it with one command.</p>", "Guide")
         self.crawl()
         self.assertEqual(self.listed(status="Out of sync"), [GUIDE])
@@ -60,13 +59,11 @@ class TestDeletingAPage(ArticleImportTestCase):
 
     def test_deleting_a_page_deletes_a_draft_that_has_feedback(self):
         article = self.import_guide()
-        frappe.get_doc(
-            {"doctype": "HD Article Feedback", "article": article, "feedback": 1}
-        ).insert(ignore_permissions=True)
+        make_article_feedback(article, 1)
         self.page(GUIDE).delete()
         self.assertFalse(frappe.db.exists("HD Article", article))
 
     def test_a_page_is_not_deleted_during_a_sync(self):
         self.import_guide()
-        self.article_import.start_crawl()
+        self.article_import.start_sync()
         self.assertRaises(frappe.ValidationError, self.page(GUIDE).delete)

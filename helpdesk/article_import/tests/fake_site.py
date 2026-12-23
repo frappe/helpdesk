@@ -1,49 +1,57 @@
 import socket
-from contextlib import contextmanager
 from dataclasses import replace
 from io import BytesIO
 from unittest.mock import patch
 
 from urllib3.response import HTTPResponse
 
-from helpdesk.article_import.limits import KILOBYTE, MEGABYTE, CrawlLimits, at_most
+from helpdesk.article_import.crawler import WebCrawler
+from helpdesk.article_import.limits import MEGABYTE, CrawlLimits
+from helpdesk.article_import.page import CrawledPage
 
 PUBLIC_ADDRESS = "93.184.216.34"
 HTML = "text/html; charset=utf-8"
-# Settings units, as HD Settings stores them, to CrawlLimits units.
-UNITS = {
-    "max_page_size": MEGABYTE,
-    "max_sitemap_size": MEGABYTE,
-    "max_markdown_size": KILOBYTE,
-    "max_robots_size": KILOBYTE,
-    "max_crawl_time": 60,
-}
+XML = "application/xml"
 NEUTRAL_LIMITS = CrawlLimits(
     max_pages=200,
     max_depth=3,
-    max_crawl_time=30 * 60,
+    max_crawl_seconds=30 * 60,
     concurrent_requests=1,
     max_page_size=5 * MEGABYTE,
     request_delay=0,
 )
 
 
-def limits(**settings) -> CrawlLimits:
-    """Test limits, with `settings` in the units HD Settings uses."""
-    return replace(
-        NEUTRAL_LIMITS,
-        **{key: value * UNITS.get(key, 1) for key, value in settings.items()},
-    )
+def crawl(url: str = "https://example.com", **options) -> list[CrawledPage]:
+    return list(WebCrawler(url, **options).crawl())
+
+
+def read_url(url: str) -> CrawledPage:
+    return WebCrawler(url).read_preferring_markdown(url)
+
+
+def links(*paths: str) -> str:
+    return "".join(f'<a href="{path}">{path}</a>' for path in paths)
+
+
+def urlset(*urls: str) -> str:
+    locs = "".join(f"<url><loc>{url}</loc></url>" for url in urls)
+    return f'<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{locs}</urlset>'
+
+
+def sitemap_index(*urls: str) -> str:
+    locs = "".join(f"<sitemap><loc>{url}</loc></sitemap>" for url in urls)
+    return f"<sitemapindex>{locs}</sitemapindex>"
 
 
 class FakeSite:
     """Canned responses for example.com URLs. The real SSRF guard, redirects and retries still run,
     but no request leaves the machine. Unknown URLs answer 404."""
 
-    def __init__(self, test_case, **settings):
+    def __init__(self, test_case):
         self.responses: dict[str, tuple[int, dict, bytes]] = {}
         self.requested: list[str] = []
-        self.limits = limits(**settings)
+        self.limits = NEUTRAL_LIMITS
         test_case.enterContext(patch("socket.getaddrinfo", side_effect=resolve))
         test_case.enterContext(
             patch(
@@ -58,24 +66,13 @@ class FakeSite:
         )
 
     def from_settings(self, max_pages=None) -> CrawlLimits:
-        limit = at_most(self.limits.max_pages, max_pages, "Page limit")
-        return replace(self.limits, max_pages=limit)
+        if max_pages is None:
+            return self.limits
+        return replace(self.limits, max_pages=max_pages)
 
-    def set_max_pages(self, pages: int):
-        self.limits = replace(self.limits, max_pages=pages)
-
-    @contextmanager
-    def settings(self, **settings):
-        """Changes the limits until the block ends."""
-        before = self.limits
-        self.limits = replace(
-            before,
-            **{key: value * UNITS.get(key, 1) for key, value in settings.items()},
-        )
-        try:
-            yield
-        finally:
-            self.limits = before
+    def set_limits(self, **limits):
+        """`limits` are fields of CrawlLimits, in its units."""
+        self.limits = replace(self.limits, **limits)
 
     def add(
         self,

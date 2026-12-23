@@ -2,13 +2,13 @@ from unittest.mock import PropertyMock, patch
 
 import frappe
 
-from helpdesk.article_import.import_crawl import ImportCrawl
+from helpdesk.article_import.sync import ArticleImportSync
 from helpdesk.article_import.tests.article_import_test_case import (
     GUIDE,
     HOME,
     ArticleImportTestCase,
 )
-from helpdesk.article_import.tests.test_discovery import XML, urlset
+from helpdesk.article_import.tests.fake_site import XML, urlset
 from helpdesk.helpdesk.doctype.hd_article_import.hd_article_import import (
     HDArticleImport,
 )
@@ -19,15 +19,15 @@ NEW = f"{HOME}/new"
 
 
 class TestPausedSync(ArticleImportTestCase):
-    """A sync stopped by hand after its first page, on a site whose sitemap lists one more."""
+    """A sync paused by hand after its first page, on a site whose sitemap lists one more."""
 
     def setUp(self):
         super().setUp()
         self.site.add(SITEMAP, urlset(LISTED), XML)
         self.site.page(LISTED, "<p>Listed.</p>", "Listed")
-        self.stop_after(pages=1)
+        self.pause_after(pages=1)
 
-    def test_a_stopped_sync_makes_no_drafts(self):
+    def test_a_paused_sync_makes_no_drafts(self):
         self.assertEqual(
             (
                 self.article_import.status,
@@ -55,10 +55,10 @@ class TestPausedSync(ArticleImportTestCase):
         self.assertEqual(self.article_import.pages_crawled, 2)
 
     def test_a_page_read_by_hand_waits_for_its_draft(self):
-        ImportCrawl(self.article_import).retry_page(GUIDE)
+        ArticleImportSync(self.article_import).retry_page(GUIDE)
         self.assertIsNone(self.page(GUIDE).article)
 
-    def test_cancelling_a_first_import_removes_it(self):
+    def test_discarding_a_first_import_removes_it(self):
         self.article_import.discard_unfinished_sync()
         self.assertFalse(
             frappe.db.exists("HD Article Import", self.article_import.name)
@@ -69,35 +69,28 @@ class TestPausedSync(ArticleImportTestCase):
             )
         )
 
-    def test_cancelling_a_later_sync_keeps_the_drafts_made_before(self):
+    def test_discarding_a_later_sync_keeps_the_drafts_made_before(self):
         self.read_on()
         self.site.add(SITEMAP, urlset(NEW, LISTED), XML)
         self.site.page(NEW, "<p>New.</p>", "New")
-        self.article_import.start_crawl()
-        self.stop_after(pages=2)
+        self.article_import.start_sync()
+        self.pause_after(pages=2)
         self.assertIsNotNone(self.page(NEW))
         self.article_import.discard_unfinished_sync()
         self.article_import.reload()
         self.assertEqual((self.article_import.status, self.drafts()), ("Completed", 2))
         self.assertIsNone(self.page(NEW))
 
-    def test_an_import_that_is_not_stopped_cannot_be_cancelled(self):
+    def test_a_sync_that_is_not_paused_cannot_be_discarded(self):
         self.read_on()
         self.assertRaises(
             frappe.ValidationError, self.article_import.discard_unfinished_sync
         )
 
-    def stop_after(self, pages: int):
-        is_cancelled = PropertyMock(side_effect=[False] * (pages + 1) + [True])
-        with (
-            self.site.settings(concurrent_requests=1),
-            patch.object(HDArticleImport, "is_cancel_requested", is_cancelled),
-        ):
+    def pause_after(self, pages: int):
+        is_pause_requested = PropertyMock(side_effect=[False] * (pages + 1) + [True])
+        with patch.object(HDArticleImport, "is_pause_requested", is_pause_requested):
             self.crawl()
-
-    def read_on(self) -> dict:
-        self.article_import.start_crawl(resume=True)
-        return self.crawl(resume=True)
 
     def drafts(self) -> int:
         return frappe.db.count(

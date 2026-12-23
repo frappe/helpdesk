@@ -3,9 +3,9 @@ from frappe import _
 from frappe.utils import strip_html
 
 from helpdesk.article_import.crawler import WebCrawler
-from helpdesk.article_import.import_crawl import ImportCrawl
 from helpdesk.article_import.limits import CrawlLimits
-from helpdesk.article_import.sections import list_sections, new_category
+from helpdesk.article_import.sections import get_or_create_category, list_sections
+from helpdesk.article_import.sync import ArticleImportSync
 from helpdesk.helpdesk.doctype.hd_article_import.hd_article_import import (
     PROGRESS_FIELDS,
     HDArticleImport,
@@ -15,10 +15,7 @@ from helpdesk.helpdesk.doctype.hd_article_import_page.hd_article_import_page imp
 )
 from helpdesk.utils import agent_manager_only
 
-ARTICLE_IMPORT = "HD Article Import"
-PAGE = "HD Article Import Page"
-CATEGORY = "HD Article Category"
-# without the pages the site listed: only the crawler needs them, and there can be thousands
+# without the pages the site listed: only the sync needs them, and there can be thousands
 ARTICLE_IMPORT_FIELDS = (
     "name",
     "url",
@@ -41,18 +38,19 @@ def create_import(
     exclude_paths: str | None = None,
     group_by_section: bool = True,
 ) -> str:
-    for earlier in imports_for_url(url):
-        if not earlier.is_in_use:
-            earlier.delete()
+    delete_unused_imports_for(url)
     article_import = frappe.new_doc(
-        ARTICLE_IMPORT, url=url, category=category_named(category_name)
+        "HD Article Import",
+        url=url,
+        category=get_or_create_category(validate_category_name(category_name)),
+        include_paths=include_paths,
+        exclude_paths=exclude_paths,
+        group_by_section=group_by_section,
     )
-    article_import.auto_sync = auto_sync or article_import.auto_sync
-    article_import.include_paths = include_paths
-    article_import.exclude_paths = exclude_paths
-    article_import.group_by_section = group_by_section
+    if auto_sync:
+        article_import.auto_sync = auto_sync
     article_import.insert()
-    article_import.start_crawl()
+    article_import.start_sync()
     return article_import.name
 
 
@@ -62,7 +60,7 @@ def find_import(url: str) -> dict | None:
     for article_import in imports_for_url(url):
         if article_import.is_in_use:
             category_name = frappe.db.get_value(
-                CATEGORY, article_import.category, "category_name"
+                "HD Article Category", article_import.category, "category_name"
             )
             return {
                 "name": article_import.name,
@@ -75,74 +73,75 @@ def find_import(url: str) -> dict | None:
 @frappe.whitelist(methods=["POST"])
 @agent_manager_only
 def has_markdown(url: str) -> bool:
-    return WebCrawler(url).has_markdown()
+    return get_readable_crawler(url).has_markdown()
 
 
 @frappe.whitelist(methods=["POST"])
 @agent_manager_only
 def check_site(url: str) -> dict:
     """What the import dialog asks of a site before it starts, in one visit."""
-    crawler = WebCrawler(url)
+    crawler = get_readable_crawler(url)
     return {"has_markdown": crawler.has_markdown(), **list_sections(crawler)}
 
 
 @frappe.whitelist(methods=["POST"])
 @agent_manager_only
-def start_crawl(article_import: str, resume: bool = False):
-    get_import_doc(article_import, "write").start_crawl(resume=resume)
+def start_sync(article_import: str, resume: bool = False):
+    frappe.get_doc(
+        "HD Article Import", article_import, check_permission="write"
+    ).start_sync(resume=resume)
 
 
 @frappe.whitelist(methods=["POST"])
 @agent_manager_only
-def cancel_crawl(article_import: str):
-    get_import_doc(article_import, "write").cancel_crawl()
+def pause_sync(article_import: str):
+    frappe.get_doc(
+        "HD Article Import", article_import, check_permission="write"
+    ).pause_sync()
 
 
 @frappe.whitelist(methods=["POST"])
 @agent_manager_only
-def discard_sync(article_import: str):
-    get_import_doc(article_import, "write").discard_unfinished_sync()
+def discard_unfinished_sync(article_import: str):
+    frappe.get_doc(
+        "HD Article Import", article_import, check_permission="write"
+    ).discard_unfinished_sync()
 
 
 @frappe.whitelist(methods=["POST"])
 @agent_manager_only
 def retry_page(page: str) -> str | None:
     """Reads a failed page again and drafts its article. Returns the reason code if it still can't be read."""
-    failed = frappe.get_doc(PAGE, page)
-    return ImportCrawl(get_import_doc(failed.article_import, "write")).retry_page(
-        failed.url
-    )
+    page_doc = frappe.get_doc("HD Article Import Page", page, check_permission="write")
+    return ArticleImportSync(page_doc.import_doc).retry_page(page_doc.url)
 
 
 @frappe.whitelist(methods=["POST"])
 @agent_manager_only
 def skip_page(page: str):
     """Leaves a page out of later syncs and takes it off the import's pages."""
-    skipped = frappe.get_doc(PAGE, page)
-    get_import_doc(skipped.article_import, "write")
-    skipped.skip()
+    frappe.get_doc("HD Article Import Page", page, check_permission="write").skip()
 
 
 @frappe.whitelist(methods=["POST"])
 @agent_manager_only
 def update_article(page: str):
     """Replaces a changed page's article with the text last read from the website."""
-    changed = frappe.get_doc(PAGE, page)
-    get_import_doc(changed.article_import, "write")
-    changed.update_article()
+    page_doc = frappe.get_doc("HD Article Import Page", page, check_permission="write")
+    page_doc.update_article()
 
 
 @frappe.whitelist()
 def get_import(article_import: str) -> dict:
-    frappe.has_permission(ARTICLE_IMPORT, "read", article_import, throw=True)
-    values = frappe.db.get_value(
-        ARTICLE_IMPORT, article_import, ARTICLE_IMPORT_FIELDS, as_dict=True
+    frappe.has_permission("HD Article Import", "read", article_import, throw=True)
+    import_values = frappe.db.get_value(
+        "HD Article Import", article_import, ARTICLE_IMPORT_FIELDS, as_dict=True
     )
     return {
-        **values,
+        **import_values,
         "page_limit": CrawlLimits.from_settings().max_pages,
         "category_name": frappe.db.get_value(
-            CATEGORY, values.category, "category_name"
+            "HD Article Category", import_values.category, "category_name"
         ),
     }
 
@@ -155,29 +154,31 @@ def get_pages(
     page_length: int = 50,
 ) -> list[dict]:
     """The first `page_length` pages, the unread ones first. `status` is the one the list shows."""
-    frappe.has_permission(ARTICLE_IMPORT, "read", article_import, throw=True)
+    frappe.has_permission("HD Article Import", "read", article_import, throw=True)
     return get_shown_pages(article_import, status, search, page_length)
 
 
-def category_named(category_name: str) -> str:
-    category_name = strip_html(category_name or "").strip()
-    if not category_name:
-        frappe.throw(_("Enter a category for the drafts."))
-    existing = frappe.db.get_value(
-        CATEGORY,
-        {"category_name": category_name, "parent_article_category": ("is", "not set")},
-    )
-    return existing or new_category(category_name)
+def delete_unused_imports_for(url: str):
+    for earlier in imports_for_url(url):
+        if not earlier.is_in_use:
+            earlier.delete()
 
 
 def imports_for_url(url: str) -> list[HDArticleImport]:
     return [
-        frappe.get_doc(ARTICLE_IMPORT, name)
+        frappe.get_doc("HD Article Import", name)
         for name in HDArticleImport.names_for_url(url)
     ]
 
 
-def get_import_doc(article_import: str, permission: str):
-    doc = frappe.get_doc(ARTICLE_IMPORT, article_import)
-    doc.check_permission(permission)
-    return doc
+def validate_category_name(category_name: str) -> str:
+    category_name = strip_html(category_name or "").strip()
+    if not category_name:
+        frappe.throw(_("Enter a category for the drafts."))
+    return category_name
+
+
+def get_readable_crawler(url: str) -> WebCrawler:
+    crawler = WebCrawler.for_web_request(url)
+    crawler.validate_is_readable()
+    return crawler
