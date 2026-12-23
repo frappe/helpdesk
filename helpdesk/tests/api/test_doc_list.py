@@ -76,6 +76,22 @@ class TestGetListData(IntegrationTestCase):
 
         self.assertEqual(result["total_count"], 5)
 
+    def test_fields_the_doctype_no_longer_has_are_ignored(self) -> None:
+        names = list(self.tickets.values())
+        stale_filters = (
+            [["field_since_deleted", "=", "x"], ["name", "in", names]],
+            {"field_since_deleted": "x", "name": ["in", names]},
+        )
+        for filters in stale_filters:
+            with self.subTest(filters=filters), self.set_user(self.agent):
+                result = get_list_data(
+                    "HD Ticket",
+                    filters=filters,
+                    order_by="field_since_deleted desc, subject asc",
+                )
+            self.assertEqual([row.name for row in result["data"]], names)
+            self.assertEqual(result["total_count"], 3)
+
     def test_custom_columns_are_fetched_as_rows(self) -> None:
         columns = [{"label": "Priority", "type": "Link", "key": "priority"}]
         view = {"view_type": "list", "group_by_field": "agent_group"}

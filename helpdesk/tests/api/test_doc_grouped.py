@@ -55,6 +55,18 @@ class TestGroupedList(IntegrationTestCase):
         subjects = [row.subject for row in first + second]
         self.assertEqual(subjects, sorted([self.subject_a, self.subject_b]))
 
+    def test_a_filter_on_a_field_since_deleted_is_ignored(self) -> None:
+        with self.set_user(self.agent):
+            rows = get_grouped_list(
+                "HD Ticket",
+                fields=["subject", {"COUNT": "name", "as": "count"}],
+                filters=[*self.filters, ["field_since_deleted", "=", "x"]],
+                group_by="subject",
+                order_by="count desc, field_since_deleted asc",
+            )
+
+        self.assertEqual([row.count for row in rows], [2, 1])
+
     def test_export_has_the_same_groups(self) -> None:
         with self.set_user(self.agent):
             frappe.local.form_dict = frappe._dict(
