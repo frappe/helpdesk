@@ -34,13 +34,7 @@
           __('Where the drafts go. A new name makes a new category.')
         "
       />
-      <Switch
-        v-model="isSorted"
-        :label="__('Create subcategories')"
-        :description="
-          __('One for each section of the site, like Guide or API.')
-        "
-      />
+      <SortChoice v-model="isSorted" :category-name="chosenCategory" />
     </div>
     <ErrorMessage
       class="mt-4"
@@ -60,9 +54,10 @@ import {
 } from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
 import RoughImportNotice from "@helpdesk/shared/settings/WebsiteImport/RoughImportNotice.vue";
 import type { ImportSettings } from "@helpdesk/shared/settings/WebsiteImport/websiteImport";
-import { call, Dialog, ErrorMessage, FormControl, Switch } from "frappe-ui";
+import { call, Dialog, ErrorMessage, FormControl } from "frappe-ui";
 import { computed, ref, watch } from "vue";
 import ImportSections from "./ImportSections.vue";
+import SortChoice from "./SortChoice.vue";
 import {
   type ImportedSite,
   type Section,

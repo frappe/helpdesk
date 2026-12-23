@@ -56,7 +56,7 @@ const limits = computed(() => [
   {
     fieldname: "crawl_max_minutes",
     label: __("Minutes per sync"),
-    description: __("A sync stops after this long."),
+    description: __("The longest a sync can run."),
   },
   {
     fieldname: "crawl_max_depth",
@@ -73,7 +73,9 @@ const limits = computed(() => [
   {
     fieldname: "crawl_max_page_size",
     label: __("Largest page (MB)"),
-    description: __("Bigger pages are skipped."),
+    description: __(
+      "The largest a page can be. Bigger pages are not imported."
+    ),
   },
 ]);
 

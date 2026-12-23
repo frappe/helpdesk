@@ -741,7 +741,7 @@
    "fieldtype": "Int",
    "label": "Minutes per sync",
    "default": "30",
-   "description": "A sync stops after this long.",
+   "description": "The longest a sync can run.",
    "non_negative": 1
   },
   {
@@ -769,14 +769,14 @@
    "fieldtype": "Int",
    "label": "Largest page (MB)",
    "default": "5",
-   "description": "Bigger pages are skipped.",
+   "description": "The largest a page can be. Bigger pages are not imported.",
    "non_negative": 1
   }
  ],
  "grid_page_length": 50,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-23 15:00:00.000000",
+ "modified": "2026-12-23 17:30:00.000000",
  "modified_by": "Administrator",
  "module": "Helpdesk",
  "name": "HD Settings",
