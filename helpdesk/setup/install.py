@@ -25,6 +25,7 @@ from .welcome_ticket import create_welcome_ticket
 def before_uninstall():
     # The portal's route goes with the app
     clear_website_home_page()
+    clear_customer_role_home_page()
 
 
 def after_install():
@@ -260,13 +261,15 @@ def grant_own_telephony_agent_access():
 
 
 def setup_customer_role(fresh_install=True):
+    """The roles carry no home page: Frappe puts a role's home page above the
+    Default App, and Administrator holds every role. `get_user_home_page` sends
+    customers to the portal instead."""
     for role_name in CUSTOMER_ROLES:
         if frappe.db.exists("Role", role_name):
             role_doc = frappe.get_doc("Role", role_name)
         else:
             role_doc = frappe.new_doc("Role")
             role_doc.role_name = role_name
-        role_doc.home_page = "/helpdesk"
         role_doc.desk_access = 0
         role_doc.save()
 
@@ -292,6 +295,19 @@ def set_portal_defaults(overwrite=False):
         }
     if to_set:
         frappe.db.set_single_value("Portal Settings", to_set)
+
+
+def clear_customer_role_home_page():
+    """Only where it is still the one Helpdesk used to set."""
+    Role = frappe.qb.DocType("Role")
+    (
+        frappe.qb.update(Role)
+        .set(Role.home_page, None)
+        .where(Role.name.isin(CUSTOMER_ROLES))
+        .where(Role.home_page.isin(["/helpdesk", "helpdesk"]))
+    ).run()
+    # home pages are cached per user
+    frappe.clear_cache()
 
 
 def add_website_settings_permission():

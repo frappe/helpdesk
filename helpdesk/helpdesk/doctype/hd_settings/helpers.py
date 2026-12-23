@@ -1,6 +1,7 @@
 import frappe
 from frappe.utils import get_datetime
 
+from helpdesk.helpdesk.doctype.hd_customer.hd_customer import CUSTOMER_ROLES
 from helpdesk.utils import CUSTOMER_PORTAL_ROOT, is_agent
 
 
@@ -171,9 +172,14 @@ def clear_website_home_page() -> None:
         set_website_home_page("")
 
 
-def get_agent_home_page(user: str) -> str | None:
-    """Agents have no role home page; Frappe 17 dropped the portal default they fell back to."""
-    return "/helpdesk" if user != "Guest" and is_agent(user) else None
+def get_user_home_page(user: str) -> str | None:
+    """Agents and customers have no role home page: that would outrank the Default
+    App of everyone holding the role. `/helpdesk` sends customers on to the portal."""
+    if user == "Guest":
+        return None
+    if is_agent(user) or set(CUSTOMER_ROLES) & set(frappe.get_roles(user)):
+        return "/helpdesk"
+    return None
 
 
 def get_customer_home_page() -> str:

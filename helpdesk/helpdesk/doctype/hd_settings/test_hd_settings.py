@@ -7,12 +7,15 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import set_request
 from frappe.website.serve import get_response
-from frappe.website.utils import get_home_page
+from frappe.website.utils import get_home_page, get_role_home_page
 
 from helpdesk.api.config import get_config
 from helpdesk.helpdesk.doctype.hd_settings.helpers import (
     KNOWLEDGE_BASE_HOME,
     TICKETS_HOME,
+)
+from helpdesk.patches.clear_customer_role_home_page import (
+    execute as clear_role_home_page,
 )
 from helpdesk.test_utils import create_agent, get_or_make_user
 
@@ -314,3 +317,43 @@ class TestKnowledgeBaseFooter(IntegrationTestCase):
                 self.assertEqual(config.footer_tagline, tagline)
             finally:
                 frappe.set_user("Administrator")
+
+
+class TestLoginHomePage(IntegrationTestCase):
+    """Where login sends a user. A role's home page outranks the Default App, so
+    Helpdesk's roles carry none and a hook names the home page instead."""
+
+    def home_page(self, user: str) -> str:
+        frappe.set_user(user)
+        try:
+            return get_home_page()
+        finally:
+            frappe.set_user("Administrator")
+
+    def setUp(self) -> None:
+        # as Helpdesk left the roles before
+        for role in ("HD Customer", "HD Customer Manager"):
+            frappe.db.set_value("Role", role, "home_page", "/helpdesk")
+        frappe.db.set_single_value("Website Settings", "home_page", "")
+        clear_role_home_page()
+
+    def test_no_role_home_page_stands_above_the_default_app(self) -> None:
+        # Administrator holds every role, the customer roles included
+        self.assertIsNone(get_role_home_page())
+
+    def test_agents_and_customers_still_land_on_helpdesk(self) -> None:
+        agent = create_agent("login-home-agent@example.com").name
+        customer = make_customer("login-home-customer@example.com")
+        other = get_or_make_user("login-home-other@example.com").name
+
+        self.assertEqual(self.home_page(agent), "helpdesk")
+        # /helpdesk sends a customer on to the portal
+        self.assertEqual(self.home_page(customer), "helpdesk")
+        self.assertNotEqual(self.home_page(other), "helpdesk")
+
+    def test_a_role_home_page_set_by_the_site_is_kept(self) -> None:
+        frappe.db.set_value("Role", "HD Customer", "home_page", "/my-portal")
+        clear_role_home_page()
+        self.assertEqual(
+            frappe.db.get_value("Role", "HD Customer", "home_page"), "/my-portal"
+        )

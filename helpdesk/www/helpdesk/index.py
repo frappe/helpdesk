@@ -43,8 +43,8 @@ def redirect_to_site_setup():
 
 
 def redirect_customer_home():
-    """Customer roles keep `/helpdesk` as their home, so a user who is also an
-    agent lands on the desk. Everyone else goes on to the portal from here."""
+    """`/helpdesk` is the home of agents and customers alike (`get_user_home_page`),
+    so a user who is both lands on the desk. Customers go on to the portal from here."""
     # as `has_desk_access` in api/auth.py
     if (
         frappe.session.user == "Guest"
