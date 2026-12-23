@@ -300,6 +300,7 @@ function memberOptions(member: Member) {
     {
       label: __("Remove from organization"),
       icon: "lucide-user-minus",
+      theme: "red",
       onClick: () => emit("remove", member),
     },
   ];

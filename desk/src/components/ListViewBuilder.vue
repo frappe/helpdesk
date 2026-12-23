@@ -412,6 +412,7 @@ const defaultOptions = reactive({
     {
       label: __("Delete"),
       icon: "lucide-trash-2",
+      theme: "red",
       onClick: (selections: Set<string>) => {
         $dialog({
           title: __("Delete"),
