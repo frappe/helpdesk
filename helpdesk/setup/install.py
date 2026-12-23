@@ -2,7 +2,11 @@ from datetime import datetime
 
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
-from frappe.permissions import add_permission, update_permission_property
+from frappe.permissions import (
+    add_permission,
+    setup_custom_perms,
+    update_permission_property,
+)
 
 from helpdesk.consts import DEFAULT_ARTICLE_CATEGORY, DEFAULT_SLA
 from helpdesk.helpdesk.doctype.hd_customer.hd_customer import CUSTOMER_ROLES
@@ -33,6 +37,7 @@ def after_install():
     add_default_agent_groups()
     update_agent_role_permissions()
     add_agent_manager_permissions()
+    grant_own_telephony_agent_access()
     setup_comments_and_notifications()
     setup_customer_role()
     add_default_assignment_rule()
@@ -214,6 +219,44 @@ def add_agent_manager_permissions():
         add_permission(dt, "Agent Manager")
         for p in doc_to_permissions[dt]:
             update_permission_property(dt, "Agent Manager", 0, p, 1)
+    grant_email_domain_read()
+
+
+def grant_email_domain_read():
+    """The email account form looks up the account's Email Domain. Read only:
+    domains are still created and edited by a System Manager."""
+    add_permission("Email Domain", "Agent Manager")
+    # a new permission row exports by default
+    update_permission_property("Email Domain", "Agent Manager", 0, "export", 0)
+
+
+def grant_own_telephony_agent_access():
+    """Settings → Telephony loads and saves the user's own TP Telephony Agent, which
+    only telephony's roles may open. Agents get the record they created (the page
+    creates it for them) and no one else's."""
+    doctype = "TP Telephony Agent"
+    if not frappe.db.exists("DocType", doctype):
+        return
+    setup_custom_perms(doctype)
+    for role in ("Agent", "Agent Manager"):
+        if not frappe.db.exists("Role", role) or frappe.db.exists(
+            "Custom DocPerm", {"parent": doctype, "role": role}
+        ):
+            continue
+        frappe.get_doc(
+            {
+                "doctype": "Custom DocPerm",
+                "parent": doctype,
+                "parenttype": "DocType",
+                "parentfield": "permissions",
+                "role": role,
+                "permlevel": 0,
+                "if_owner": 1,
+                "read": 1,
+                "write": 1,
+                "export": 0,
+            }
+        ).insert(ignore_permissions=True)
 
 
 def setup_customer_role(fresh_install=True):

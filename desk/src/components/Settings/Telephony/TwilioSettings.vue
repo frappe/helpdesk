@@ -23,11 +23,13 @@
             <Checkbox
               :label="__('Enabled')"
               v-model="twilio.doc.enabled"
+              :disabled="!canSave"
               @update:modelValue="twilio.doc.enabled = $event ? 1 : 0"
             />
             <Checkbox
               :label="__('Record Calls')"
               v-model="twilio.doc.record_calls"
+              :disabled="!canSave"
               v-if="twilio.doc.enabled"
               @update:modelValue="twilio.doc.record_calls = $event ? 1 : 0"
             />
@@ -38,6 +40,7 @@
                 label="Account SID"
                 required
                 v-model="twilio.doc.account_sid"
+                :disabled="!canSave"
                 placeholder="Account SID"
               />
               <ErrorMessage :message="twilioErrors.accountSid" />
@@ -47,6 +50,7 @@
                 label="Auth Token"
                 required
                 v-model="twilio.doc.auth_token"
+                :disabled="!canSave"
                 placeholder="Auth Token"
               />
               <ErrorMessage :message="twilioErrors.authToken" />
@@ -68,6 +72,7 @@
               trigger="button"
               label="TwiML App Name"
               :model-value="twilio.doc.app_name"
+              :disabled="!canSave"
               :options="twilioApps"
               @update:model-value="twilio.doc.app_name = $event"
             >
@@ -130,12 +135,18 @@ import {
   Badge,
 } from "frappe-ui";
 import { nextTick, ref, watch } from "vue";
-import { isDocDirty, validateExotel, validateTwilio } from "./utils";
+import {
+  isDocDirty,
+  useCanSave,
+  validateExotel,
+  validateTwilio,
+} from "./utils";
 import { useAuthStore } from "@/stores/auth";
 
 import { disableSettingModalOutsideClick } from "../settingsModal";
 const twilioApps = ref([]);
 const auth = useAuthStore();
+const canSave = useCanSave("TP Twilio Settings");
 
 const twilioErrors = ref({
   accountSid: "",
