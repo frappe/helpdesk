@@ -142,6 +142,21 @@ class TestHDSavedReplyActions(IntegrationTestCase):
             ],
         )
 
+    def test_rendered_saved_reply_can_show_the_ticket_id(self):
+        reply = make_saved_reply_with_actions("Ticket Id Reply", [])
+        reply.db_set("message", "Ticket #{{ ticket_id }} for {{ name }}")
+        ticket = make_ticket()
+
+        frappe.set_user(get_user_by_email(AGENT))
+        rendered = get_rendered_saved_reply(
+            ticket_id=ticket.name, saved_reply_id=reply.name
+        )
+        # `name` stays the agent, as existing templates expect
+        self.assertEqual(
+            rendered["message"],
+            f"Ticket #{ticket.name} for {get_user_by_email(AGENT)}",
+        )
+
     def test_rendered_saved_reply_respects_permissions(self):
         reply = make_saved_reply_with_actions("Private Reply", [], scope="Personal")
         ticket = make_ticket()
