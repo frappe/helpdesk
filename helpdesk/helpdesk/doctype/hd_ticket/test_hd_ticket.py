@@ -631,6 +631,31 @@ class TestHDTicket(IntegrationTestCase):
             # 2h30m elapsed, 2h of it on hold, leaving the 30m before the pause
             self.assertEqual(ticket.resolution_time, 30 * 60)
 
+    def test_resolved_time_is_held_when_reopened_straight_into_a_pause(self):
+        date = get_current_week_monday(hours=12)
+        with self.freeze_time(date):
+            ticket = make_ticket(priority="High")
+
+        ticket.reload()
+        resolved_at = add_to_date(date, minutes=30)
+        with self.freeze_time(resolved_at):
+            ticket.status = "Resolved"
+            ticket.save()
+
+        # an agent's follow-up reply: Resolved straight to a paused status
+        ticket.reload()
+        with self.freeze_time(add_to_date(date, hours=2, minutes=30)):
+            ticket.status = "Replied"
+            ticket.save()
+            self.assertEqual(get_datetime(ticket.on_hold_since), resolved_at)
+
+        ticket.reload()
+        with self.freeze_time(add_to_date(date, hours=3, minutes=30)):
+            ticket.status = "Open"
+            ticket.save()
+            # 2h resolved and 1h waiting on the customer
+            self.assertEqual(ticket.total_hold_time, 3 * 60 * 60)
+
     def test_agreement_status_stays_paused_past_the_deadlines(self):
         date = get_current_week_monday(hours=12)
         with self.freeze_time(date):
