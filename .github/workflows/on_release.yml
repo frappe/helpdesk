@@ -3,7 +3,8 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - main
+      - version-15
+      - version-16
 permissions:
   contents: read
 
