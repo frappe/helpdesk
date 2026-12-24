@@ -184,6 +184,11 @@ const options = computed(() => ({
   groupBy: true,
   // two fields Helpdesk never fills in, and the per-ticket feedback-link token
   groupByExclude: ["avg_response_time", "user_resolution_time", "key"],
+  quickFilterTitles: {
+    customer: (value: string) =>
+      listViewRef.value?.list?.data?.data?.find((row) => row.customer === value)
+        ?.customer_name,
+  },
   columnConfig: {
     subject: {
       custom: ({ row, item }) => {
@@ -211,6 +216,14 @@ const options = computed(() => ({
           ]
         );
       },
+    },
+    customer: {
+      custom: ({ row, item }) =>
+        h(
+          "span",
+          { class: "truncate flex-1", title: row.customer_name },
+          row.customer_name || item
+        ),
     },
     priority: {
       custom: ({ item }) => h(TicketPriority, { priority: item }),

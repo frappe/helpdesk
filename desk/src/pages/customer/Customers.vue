@@ -49,10 +49,19 @@ const options = computed(() => {
           return h(Avatar, {
             shape: "circle",
             image: row.image,
-            label: row.name,
+            label: row.customer_name,
             size: "sm",
           });
         },
+        custom: ({ row }) =>
+          h(
+            "span",
+            {
+              class: "truncate text-base text-ink-gray-6",
+              title: row.customer_name,
+            },
+            row.customer_name
+          ),
       },
       mobile_no: {
         prefix: ({ row }) => (row.mobile_no ? h(PhoneIcon) : null),

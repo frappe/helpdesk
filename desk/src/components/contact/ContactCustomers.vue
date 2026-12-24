@@ -4,14 +4,14 @@
       <Tooltip
         v-for="customer in visibleCustomers"
         :key="customer.name"
-        :text="customer.name"
+        :text="customer.customer_name"
       >
         <Avatar
           class="-mr-1.5 cursor-pointer ring-2 ring-[var(--surface-base)] transition hover:z-10 hover:scale-110"
           shape="circle"
           size="sm"
           :image="customer.image"
-          :label="customer.name"
+          :label="customer.customer_name"
           @click="goToCustomer(customer.name)"
         />
       </Tooltip>
@@ -44,6 +44,7 @@ import { useRouter } from "vue-router";
 
 interface Customer {
   name: string;
+  customer_name: string;
   image?: string | null;
 }
 
@@ -65,7 +66,7 @@ const remainingCustomers = computed(() =>
 
 const label = computed(() =>
   props.customers.length === 1
-    ? props.customers[0].name
+    ? props.customers[0].customer_name
     : __("{0} Customers", [props.customers.length])
 );
 
