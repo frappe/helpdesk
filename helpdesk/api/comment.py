@@ -73,6 +73,7 @@ def toggle_reaction(comment: str, emoji: str) -> dict | None:
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def get_reactions(comment: str) -> list[dict]:
     """Reactions on a comment grouped by emoji, with who reacted and counts.
     Rows: {emoji, users [{user, full_name}], count, current_user_reacted}. Empty when
@@ -108,6 +109,7 @@ def get_reactions(comment: str) -> list[dict]:
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def get_preset_emojis() -> list[str]:
     """The emojis allowed as comment reactions."""
     return PRESET_EMOJIS

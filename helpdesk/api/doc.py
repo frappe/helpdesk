@@ -19,6 +19,7 @@ SLA_ROW_FIELDS = ["sla", "status", "first_responded_on", "resolution_date"]
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def get_list_data(
     doctype: str,
     # flake8: noqa
@@ -284,6 +285,7 @@ def _is_plain_field(meta, fieldname: str) -> bool:
 
 
 @frappe.whitelist(allow_website_user=True)
+@frappe.read_only()
 def get_filterable_fields(
     doctype: str,
     show_customer_portal_fields: bool = False,
@@ -412,6 +414,7 @@ def get_filterable_fields(
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def sort_options(doctype: str, show_customer_portal_fields: bool = False):
     """Fields a list of `doctype` can be sorted by, as {label, value}.
     Includes standard fields; only customer-visible ones with
@@ -444,6 +447,7 @@ def sort_options(doctype: str, show_customer_portal_fields: bool = False):
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def get_quick_filters(doctype: str, show_customer_portal_fields: bool = False):
     """The quick filters above a list of `doctype`, as {label, name, type, options}.
     ID and fields marked as standard filters; options are Select choices or a Link's

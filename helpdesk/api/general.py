@@ -3,6 +3,7 @@ from frappe.translate import get_all_translations
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep
+@frappe.read_only()
 def get_translations():
     """All translations for the current user's language, as a dict.
     Uses the system language for guests and users without one. Open to guests."""

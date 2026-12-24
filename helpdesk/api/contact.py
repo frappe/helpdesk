@@ -14,6 +14,7 @@ from helpdesk.utils import (
 
 
 @frappe.whitelist(methods=["GET"])
+@frappe.read_only()
 def search_contacts(
     txt: str, additional_filters: str | list | None = None
 ) -> list[dict[Literal["full_name", "name", "email_id"], str]]:
@@ -182,6 +183,7 @@ def edit_contact(name: str, doc: dict):
 
 
 @frappe.whitelist(methods=["GET"])
+@frappe.read_only()
 def get_contact_info(name: str) -> dict:
     """A contact's organizations, last active time, time zone, country and whether it is blocked.
     Organizations come with images. Last active, time zone and country come from its
