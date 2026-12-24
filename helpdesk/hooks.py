@@ -31,8 +31,14 @@ after_migrate = [
     "helpdesk.search.build_index_in_background",
     "helpdesk.search.download_corpus",
     "helpdesk.integrations.whatsapp.setup.setup_whatsapp",
+    # after Frappe's own after_migrate, which syncs flow_agents
+    "helpdesk.ai.agents.set_summarizer_roles",
 ]
-after_app_install = "helpdesk.integrations.whatsapp.setup.setup_whatsapp"
+after_app_install = [
+    "helpdesk.integrations.whatsapp.setup.setup_whatsapp",
+    "helpdesk.ai.agents.set_summarizer_roles",
+]
+flow_agents = ["helpdesk.ai.agents.get_agents"]
 # the whatsapp app has no role model; ticket conversations are gated here
 whatsapp_access_guard = ["helpdesk.integrations.whatsapp.permissions.validate_access"]
 # an account appending to HD Ticket only switches tickets on; Helpdesk files the messages itself
@@ -200,7 +206,11 @@ doc_events = {
         "after_insert": "helpdesk.integrations.whatsapp.incoming.after_status_log",
     },
     "HD Ticket": {
-        "on_trash": "helpdesk.integrations.whatsapp.incoming.delete_thread",
+        "on_trash": [
+            "helpdesk.integrations.whatsapp.incoming.delete_thread",
+            "helpdesk.helpdesk.doctype.hd_ticket_summary.hd_ticket_summary.delete_with_ticket",
+        ],
+        "on_update": "helpdesk.ai.summary.triggers.on_ticket_update",
     },
     "Communication": {
         "before_insert": "helpdesk.extends.communication.before_insert",
@@ -227,6 +237,7 @@ permission_query_conditions = {
     "HD Saved Reply": "helpdesk.helpdesk.doctype.hd_saved_reply.hd_saved_reply.permission_query",
     "HD Customer": "helpdesk.helpdesk.doctype.hd_customer.hd_customer.permission_query",
     "WA Message": "helpdesk.integrations.whatsapp.permissions.permission_query",
+    "HD Ticket Summary": "helpdesk.helpdesk.doctype.hd_ticket_summary.hd_ticket_summary.permission_query",
 }
 
 
@@ -239,6 +250,7 @@ has_permission = {
     "HD Customer": "helpdesk.helpdesk.doctype.hd_customer.hd_customer.has_permission",
     "Comment": "helpdesk.extends.comment.has_permission",
     "WA Message": "helpdesk.integrations.whatsapp.permissions.has_permission",
+    "HD Ticket Summary": "helpdesk.helpdesk.doctype.hd_ticket_summary.hd_ticket_summary.has_permission",
 }
 
 override_whitelisted_methods = {

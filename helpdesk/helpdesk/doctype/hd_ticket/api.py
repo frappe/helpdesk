@@ -314,61 +314,65 @@ def merge_ticket(source: str, target: str):
         "HD Ticket", filters={"name": ("in", (source, target))}, pluck="source"
     ):
         frappe.throw(_("WhatsApp tickets cannot be merged"))
+    # ticket_input imports this module
+    from helpdesk.ai.summary import triggers
 
-    controller = get_controller("HD Ticket")
+    with triggers.triggers_paused():
+        controller = get_controller("HD Ticket")
 
-    source_comments = frappe.get_all(
-        "Comment",
-        filters={"reference_doctype": "HD Ticket", "reference_name": source},
-        pluck="name",
-    )
-    duplicate_list_retain_timestamp("Comment", source_comments, target, controller)
+        source_comments = frappe.get_all(
+            "Comment",
+            filters={"reference_doctype": "HD Ticket", "reference_name": source},
+            pluck="name",
+        )
+        duplicate_list_retain_timestamp("Comment", source_comments, target, controller)
 
-    source_communications = frappe.get_all(
-        "Communication",
-        filters={"reference_doctype": "HD Ticket", "reference_name": source},
-        pluck="name",
-    )
-    duplicate_list_retain_timestamp(
-        "Communication", source_communications, target, controller
-    )
+        source_communications = frappe.get_all(
+            "Communication",
+            filters={"reference_doctype": "HD Ticket", "reference_name": source},
+            pluck="name",
+        )
+        duplicate_list_retain_timestamp(
+            "Communication", source_communications, target, controller
+        )
 
-    source_attachments = frappe.get_all(
-        "File",
-        filters={"attached_to_doctype": "HD Ticket", "attached_to_name": source},
-        pluck="name",
-    )
-    duplicate_list_retain_timestamp("File", source_attachments, target, controller)
+        source_attachments = frappe.get_all(
+            "File",
+            filters={"attached_to_doctype": "HD Ticket", "attached_to_name": source},
+            pluck="name",
+        )
+        duplicate_list_retain_timestamp("File", source_attachments, target, controller)
 
-    doc = frappe.get_doc("HD Ticket", source)
+        doc = frappe.get_doc("HD Ticket", source)
 
-    doc.status = "Closed"
-    doc.is_merged = 1
-    doc.merged_with = target
-    # the server owns the merge link; without this the permlevel reset drops it
-    # and closes the source anyway, leaving nothing to say where it went
-    doc.flags.ignore_permlevel_for_fields = ["is_merged", "merged_with"]
-    doc.save()
+        doc.status = "Closed"
+        doc.is_merged = 1
+        doc.merged_with = target
+        # the server owns the merge link; without this the permlevel reset drops it
+        # and closes the source anyway, leaving nothing to say where it went
+        doc.flags.ignore_permlevel_for_fields = ["is_merged", "merged_with"]
+        doc.save()
 
-    message = _(
-        "This ticket (#{0}) has been merged with ticket <a href = '/helpdesk/tickets/{1}'>#{1}</a>."
-    ).format(source, target)
-    controller.reply_via_agent(
-        doc,
-        message=message,
-    )
+        message = _(
+            "This ticket (#{0}) has been merged with ticket <a href = '/helpdesk/tickets/{1}'>#{1}</a>."
+        ).format(source, target)
+        controller.reply_via_agent(
+            doc,
+            message=message,
+        )
 
-    # comment in target ticket that
-    c = frappe.new_doc("Comment")
-    c.comment_type = "Comment"
-    c.reference_doctype = "HD Ticket"
-    c.reference_name = target
-    source_link = frappe.utils.get_url("/helpdesk/tickets/" + str(source))
-    target_link = frappe.utils.get_url("/helpdesk/tickets/" + str(target))
-    c.content = _(
-        f"Ticket <a href={source_link}> #{source}</a>  has been merged with ticket #{target}."
-    )
-    c.save()
+        # comment in target ticket that
+        c = frappe.new_doc("Comment")
+        c.comment_type = "Comment"
+        c.reference_doctype = "HD Ticket"
+        c.reference_name = target
+        source_link = frappe.utils.get_url("/helpdesk/tickets/" + str(source))
+        target_link = frappe.utils.get_url("/helpdesk/tickets/" + str(target))
+        c.content = _(
+            f"Ticket <a href={source_link}> #{source}</a>  has been merged with ticket #{target}."
+        )
+        c.save()
+    triggers.after_move(target)
 
 
 def duplicate_list_retain_timestamp(doctype, activities: list, target: str, controller):
@@ -451,57 +455,61 @@ def split_ticket(subject: str, communication_id: str):
 
     if frappe.db.get_value("HD Ticket", ticket_id, "source") == WHATSAPP_SOURCE:
         frappe.throw(_("WhatsApp tickets cannot be split"))
-    ticket_doc = frappe.get_doc("HD Ticket", ticket_id)
-    new_ticket = duplicate_ticket(ticket_doc, subject)
+    from helpdesk.ai.summary import triggers
 
-    # update emails
-    frappe.db.set_value(
-        "Communication",
-        {
-            "reference_doctype": "HD Ticket",
-            "reference_name": ticket_id,
-            "creation": [">=", communicaton_creation_time],
-        },
-        "reference_name",
-        new_ticket,
-        update_modified=False,
-    )
+    with triggers.triggers_paused():
+        ticket_doc = frappe.get_doc("HD Ticket", ticket_id)
+        new_ticket = duplicate_ticket(ticket_doc, subject)
 
-    # update comments
-    frappe.db.set_value(
-        "Comment",
-        {
-            "reference_doctype": "HD Ticket",
-            "reference_name": ticket_id,
-            "creation": [">=", communicaton_creation_time],
-        },
-        "reference_name",
-        new_ticket,
-        update_modified=False,
-    )
+        # update emails
+        frappe.db.set_value(
+            "Communication",
+            {
+                "reference_doctype": "HD Ticket",
+                "reference_name": ticket_id,
+                "creation": [">=", communicaton_creation_time],
+            },
+            "reference_name",
+            new_ticket,
+            update_modified=False,
+        )
 
-    # update attachments
-    frappe.db.set_value(
-        "File",
-        {
-            "attached_to_doctype": "HD Ticket",
-            "attached_to_name": ticket_id,
-            "creation": [">=", communicaton_creation_time],
-        },
-        "attached_to_name",
-        new_ticket,
-        update_modified=False,
-    )
+        # update comments
+        frappe.db.set_value(
+            "Comment",
+            {
+                "reference_doctype": "HD Ticket",
+                "reference_name": ticket_id,
+                "creation": [">=", communicaton_creation_time],
+            },
+            "reference_name",
+            new_ticket,
+            update_modified=False,
+        )
 
-    new_ticket_link = frappe.utils.get_url("/helpdesk/tickets/" + str(new_ticket))
+        # update attachments
+        frappe.db.set_value(
+            "File",
+            {
+                "attached_to_doctype": "HD Ticket",
+                "attached_to_name": ticket_id,
+                "creation": [">=", communicaton_creation_time],
+            },
+            "attached_to_name",
+            new_ticket,
+            update_modified=False,
+        )
 
-    controller = get_controller("HD Ticket")
-    controller.reply_via_agent(
-        ticket_doc,
-        message=_(
-            "This ticket has been split to a new ticket. Please follow up on ticket <a href={0}>#{1}</a>."
-        ).format(new_ticket_link, new_ticket),
-    )
+        new_ticket_link = frappe.utils.get_url("/helpdesk/tickets/" + str(new_ticket))
+
+        controller = get_controller("HD Ticket")
+        controller.reply_via_agent(
+            ticket_doc,
+            message=_(
+                "This ticket has been split to a new ticket. Please follow up on ticket <a href={0}>#{1}</a>."
+            ).format(new_ticket_link, new_ticket),
+        )
+    triggers.after_split(ticket_id, new_ticket)
 
     # Email on the old ticket that it has been split to new_ticket
     return new_ticket

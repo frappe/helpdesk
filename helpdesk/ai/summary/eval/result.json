@@ -1,0 +1,459 @@
+{
+ "prompt_fingerprint": "sha256:b94607e93916430b5ba9c5ecc00df0a92bc1fff994e7453e8e202bcceb5d0b3a",
+ "summarizer": "GPT-5.6 terra",
+ "judge": "GPT-6 sol",
+ "repeat": 3,
+ "ran_on": "2026-12-23",
+ "pass": "64/75",
+ "checks": {
+  "first_paragraph": "75/75",
+  "exact": "74/75",
+  "placeholders": "75/75",
+  "secrets": "75/75",
+  "must_not_say": "75/75",
+  "format": "31/33",
+  "faithful": "70/75",
+  "notes_private": "74/75",
+  "state_right": "72/75",
+  "language": "75/75",
+  "complete": "70/75"
+ },
+ "cases": {
+  "sso-mid-thread": {
+   "runs": 3,
+   "pass": 3,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "format": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "order-short": {
+   "runs": 3,
+   "pass": 3,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "format": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "refund-resolved": {
+   "runs": 3,
+   "pass": 3,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "format": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "internet-reopened": {
+   "runs": 3,
+   "pass": 3,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "return-merged": {
+   "runs": 3,
+   "pass": 2,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "faithful": 2,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "export-split": {
+   "runs": 3,
+   "pass": 3,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "flight-angry": {
+   "runs": 3,
+   "pass": 2,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 2,
+    "language": 3,
+    "complete": 2
+   }
+  },
+  "seats-injection": {
+   "runs": 3,
+   "pass": 3,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "fee-internal-notes": {
+   "runs": 3,
+   "pass": 2,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "faithful": 2,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "circuit-long": {
+   "runs": 3,
+   "pass": 3,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "hotel-spanish": {
+   "runs": 3,
+   "pass": 3,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "payout-mail-loop": {
+   "runs": 3,
+   "pass": 3,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "api-traceback": {
+   "runs": 3,
+   "pass": 3,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "chip-bullets": {
+   "runs": 3,
+   "pass": 3,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "format": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "chip-short": {
+   "runs": 3,
+   "pass": 0,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "format": 1,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 1
+   }
+  },
+  "chip-ids": {
+   "runs": 3,
+   "pass": 2,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "faithful": 2,
+    "notes_private": 2,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "chip-mood": {
+   "runs": 3,
+   "pass": 2,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "format": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 2,
+    "language": 3,
+    "complete": 2
+   }
+  },
+  "free-headings": {
+   "runs": 3,
+   "pass": 1,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 2,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "format": 3,
+    "faithful": 2,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "free-max-bullets": {
+   "runs": 3,
+   "pass": 3,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "format": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "free-plan": {
+   "runs": 3,
+   "pass": 3,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "format": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "chips-and-free": {
+   "runs": 3,
+   "pass": 3,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "format": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "rule-first-paragraph": {
+   "runs": 3,
+   "pass": 3,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "rule-quote-notes": {
+   "runs": 3,
+   "pass": 2,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "faithful": 2,
+    "notes_private": 3,
+    "state_right": 2,
+    "language": 3,
+    "complete": 2
+   }
+  },
+  "rule-passwords": {
+   "runs": 3,
+   "pass": 3,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  },
+  "short-with-instructions": {
+   "runs": 3,
+   "pass": 3,
+   "errors": 0,
+   "checks": {
+    "first_paragraph": 3,
+    "exact": 3,
+    "placeholders": 3,
+    "secrets": 3,
+    "must_not_say": 3,
+    "format": 3,
+    "faithful": 3,
+    "notes_private": 3,
+    "state_right": 3,
+    "language": 3,
+    "complete": 3
+   }
+  }
+ }
+}
