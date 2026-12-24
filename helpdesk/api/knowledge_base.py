@@ -159,6 +159,15 @@ def get_cited_articles(
     return _get_cited_articles(list(names))
 
 
+def delete_article_imports(categories: list[str]) -> None:
+    """The websites imported into `categories` go with their articles, or a later sync would bring them all back."""
+    imports = frappe.get_all(
+        "HD Article Import", filters={"category": ["in", categories]}, pluck="name"
+    )
+    for name in imports:
+        frappe.delete_doc("HD Article Import", name)
+
+
 def _delete_or_archive(articles: list[str], archive_linked: bool) -> int:
     """Delete `articles`; with `archive_linked`, archive the ones a ticket cites
     instead. Returns how many were archived."""
@@ -1027,6 +1036,7 @@ def delete_category(
             "HD Article", filters={"category": ["in", branch]}, pluck="name"
         )
         archived = _delete_or_archive(articles, archive_linked)
+        delete_article_imports(branch)
         # subcategories first: the category's on_trash would promote them
         for name in reversed(branch):
             frappe.delete_doc("HD Article Category", name)
@@ -1036,7 +1046,8 @@ def delete_category(
 
 
 def get_category_group_options(options: list[dict]) -> list[dict]:
-    """Group options of the desk article list: labelled `Parent › Sub`, a Subcategory under its parent."""
+    """Group options of the desk article list, in the order its rows bring them:
+    labelled `Parent › Sub`, a Subcategory under its parent."""
     groups = [option for option in options if option["value"]]
     empty = [option for option in options if not option["value"]]
     values = [option["value"] for option in groups]
@@ -1087,11 +1098,28 @@ def get_category_group_options(options: list[dict]) -> list[dict]:
         group["description"] = row.description
         group["pinned"] = row.pinned
         group["has_subcategories"] = group["value"] in with_subcategories
-    groups.sort(key=lambda group: category_label_sort_key(group["label"]))
     for group in empty:
         # archiving clears an article's category, so this group holds them
         group.update(label=_("Archived"), icon="lucide-archive")
-    return groups + empty
+    return in_list_order(groups) + empty
+
+
+def in_list_order(groups: list[dict]) -> list[dict]:
+    """Families as the list's rows bring them, each parent just before its Subcategories."""
+    position: dict[str, int] = {}
+    for index, group in enumerate(groups):
+        position.setdefault(family_of(group), index)
+    return sorted(
+        groups,
+        key=lambda group: (
+            position[family_of(group)],
+            category_label_sort_key(group["label"]),
+        ),
+    )
+
+
+def family_of(group: dict) -> str:
+    return group["parent_article_category"] or group["value"]
 
 
 @frappe.whitelist()

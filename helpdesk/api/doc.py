@@ -183,7 +183,8 @@ def get_list_data(
                 return [option for option in options.split("\n")]
             else:
                 has_empty_values = any([not d.get(group_by_field) for d in data])
-                options = list(set([d.get(group_by_field) for d in data]))
+                # in the order of the rows, for groups that follow the list's sort
+                options = list(dict.fromkeys(d.get(group_by_field) for d in data))
                 options = [u for u in options if u]
                 options = [category_name for category_name in options if category_name]
                 details = _get_group_by_option_details(

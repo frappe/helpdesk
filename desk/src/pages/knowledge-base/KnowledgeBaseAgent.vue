@@ -24,6 +24,28 @@
       ref="listViewRef"
       :options="options"
       @row-click="(row) => $router.push(`kb/articles/${row}`)"
+    >
+      <template #below-view-controls>
+        <Transition v-bind="FOLD_TRANSITION">
+          <ArticleImportCard
+            v-if="currentImport?.current"
+            :key="currentImport.current.name"
+            :current="currentImport.current"
+            :shown-phase="currentImport.shownPhase"
+            :on-pause="currentImport.pause"
+            :on-sync="currentImport.sync"
+            :on-resume="currentImport.resume"
+            @dismiss="currentImport.dismiss"
+            @changed="listViewRef?.reload()"
+          />
+        </Transition>
+      </template>
+    </ListViewBuilder>
+    <ArticleImportDialog
+      v-if="currentImport"
+      v-model="showArticleImport"
+      :on-start="currentImport.start"
+      :on-sync="currentImport.sync"
     />
     <CategoryModal
       :edit="editTitle"
@@ -98,6 +120,10 @@ import CategoryModal from "@/components/knowledge-base/CategoryModal.vue";
 import DeleteCategoryModal from "@/components/knowledge-base/DeleteCategoryModal.vue";
 import MergeCategoryModal from "@/components/knowledge-base/MergeCategoryModal.vue";
 import MoveToCategoryModal from "@/components/knowledge-base/MoveToCategoryModal.vue";
+import ArticleImportCard from "@/components/knowledge-base/article-import/ArticleImportCard.vue";
+import ArticleImportDialog from "@/components/knowledge-base/article-import/ArticleImportDialog.vue";
+import { useCurrentImport } from "@/components/knowledge-base/article-import/articleImportState";
+import { useAuthStore } from "@/stores/auth";
 import { globalStore } from "@/stores/globalStore";
 import {
   deleteCategory,
@@ -111,6 +137,7 @@ import { Error } from "@/types";
 import { citedMessage, CUSTOMER_PORTAL_ROOT, getErrorMessage } from "@/utils";
 import { copyToClipboard, countLabel } from "@helpdesk/shared/utils";
 import { ROUTES } from "@helpdesk/shared/portalRoutes";
+import { FOLD_TRANSITION } from "@helpdesk/shared/utils";
 import { categoryAccess } from "@helpdesk/shared/settings/categoryAccess.ts";
 import {
   Badge,
@@ -168,6 +195,12 @@ const generalCategory = createResource({
   cache: ["GeneralCategory"],
 });
 
+// only managers may import, pause or sync a website
+const currentImport = useAuthStore().isManager
+  ? useCurrentImport(() => listViewRef.value?.reload())
+  : null;
+const showArticleImport = ref(false);
+
 const headerOptions = [
   {
     label: __("Category"),
@@ -183,7 +216,19 @@ const headerOptions = [
     icon: markRaw(ArticleIcon),
     onClick: createArticle,
   },
+  {
+    label: __("From a website"),
+    icon: "lucide-globe",
+    condition: () => Boolean(currentImport),
+    onClick: openImportDialog,
+  },
 ];
+
+function openImportDialog() {
+  if (currentImport.isRunning)
+    toast.warning(__("An import is running. Pause it or let it finish first."));
+  else showArticleImport.value = true;
+}
 
 function createArticle() {
   router.push({

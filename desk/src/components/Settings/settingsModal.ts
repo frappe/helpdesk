@@ -37,6 +37,7 @@ import { Avatar } from "frappe-ui";
 import { useAuthStore } from "@/stores/auth";
 import General from "./General/General.vue";
 import KnowledgeBase from "./KnowledgeBase/KnowledgeBase.vue";
+import ArticleImports from "./ArticleImport/ArticleImports.vue";
 import PortalPermissions from "./Customers/PortalPermissions.vue";
 import LucideUserCog from "~icons/lucide/user-cog";
 import LucideBookOpen from "~icons/lucide/book-open";
@@ -240,6 +241,11 @@ export const tabs = computed(() => {
           label: __("Knowledge Base"),
           icon: markRaw(LucideBookOpen),
           component: markRaw(KnowledgeBase),
+        },
+        {
+          label: __("Article import"),
+          icon: markRaw(LucideGlobe),
+          component: markRaw(ArticleImports),
         },
       ],
     },

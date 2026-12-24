@@ -367,6 +367,12 @@ def make_article_category(label: str, **values):
     ).insert()
 
 
+def make_article_import(category: str, url: str = "https://docs.example.com", **values):
+    return frappe.new_doc(
+        "HD Article Import", url=url, category=category, **values
+    ).insert()
+
+
 def make_subcategory(parent: str, label: str = "Sub", **values):
     """A uniquely named Subcategory of `parent`."""
     return make_article_category(

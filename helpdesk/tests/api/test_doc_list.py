@@ -251,13 +251,17 @@ class TestGroupByView(IntegrationTestCase):
         for category in categories:
             make_article(f"{cls.token} {category}", "Draft", category)
 
-    def test_categories_sorted_by_label_with_general_first_and_archived_last(
-        self,
-    ) -> None:
-        options = self.group_options(order_by="modified desc")
+    def test_categories_follow_the_sort_with_archived_last(self) -> None:
+        newest_first = self.group_options(order_by="modified desc")
+        oldest_first = self.group_options(order_by="modified asc")
 
         self.assertEqual(
-            [o["label"] for o in options], ["General", "Alpha", "Zeta", "Archived"]
+            [o["label"] for o in newest_first],
+            ["General", "Alpha", "Zeta", "Archived"],
+        )
+        self.assertEqual(
+            [o["label"] for o in oldest_first],
+            ["Zeta", "Alpha", "General", "Archived"],
         )
 
     def test_select_field_groups_by_its_options(self) -> None:
@@ -372,7 +376,7 @@ class TestSubcategoryGroups(IntegrationTestCase):
 
         self.assertEqual(group["icon"], "🧾")
 
-    def test_category_group_order_is_fixed_whatever_the_sort(self) -> None:
+    def test_a_subcategory_follows_its_parent_whatever_the_sort(self) -> None:
         other = make_article_category(f"Zzz{self.token}b").name
         make_article(f"{self.token} a", "Draft", self.sub)
         make_article(f"{self.token} b", "Draft", other)
@@ -385,12 +389,12 @@ class TestSubcategoryGroups(IntegrationTestCase):
         result = get_list_data(
             "HD Article",
             filters=[["title", "like", f"{self.token}%"]],
-            order_by="category desc",
+            order_by="modified asc",
             view=self.VIEW,
         )
 
         values = [o["value"] for o in result["group_by_field"]["options"]]
-        self.assertEqual(values, [general, self.parent, self.sub, other, ""])
+        self.assertEqual(values, [self.parent, self.sub, other, general, ""])
 
     def test_archived_articles_group_as_archived(self) -> None:
         name = make_article(f"{self.token} a", "Draft", self.sub)
@@ -413,7 +417,8 @@ class TestSubcategoryGroups(IntegrationTestCase):
 
         values = [o["value"] for o in self.options()]
 
-        self.assertEqual(values, [self.parent, self.sub, other, ""])
+        # newest first: the other category, then the family of the first article
+        self.assertEqual(values, [other, self.parent, self.sub, ""])
 
     def test_a_general_subcategory_group_follows_general(self) -> None:
         general = frappe.db.get_value(
@@ -427,4 +432,4 @@ class TestSubcategoryGroups(IntegrationTestCase):
 
         values = [o["value"] for o in self.options()]
 
-        self.assertEqual(values, [general, general_sub, early])
+        self.assertEqual(values, [early, general, general_sub])
