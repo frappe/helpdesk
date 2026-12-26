@@ -81,7 +81,7 @@ def get_follow_up_ticket(ticket: str, profile: str | None) -> str | None:
     return latest if latest != ticket else None
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_messages(ticket: str) -> dict:
     """A ticket's WhatsApp thread for the read-only portal; empty when the whatsapp app is not installed."""
     frappe.has_permission("HD Ticket", "read", ticket, throw=True)

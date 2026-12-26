@@ -59,7 +59,8 @@ scheduler_events = {
     ],
     "cron": {
         "*/5 * * * *": [
-            "helpdesk.helpdesk.doctype.hd_agent.hd_agent.reset_expired_availability"
+            "helpdesk.helpdesk.doctype.hd_agent.hd_agent.reset_expired_availability",
+            "helpdesk.overrides.assignment_rule.assign_waiting_tickets",
         ]
     },
 }
@@ -76,7 +77,10 @@ website_route_rules = [
     },
 ]
 
-page_renderer = ["helpdesk.api.knowledge_base.ArticleMarkdownPage"]
+page_renderer = [
+    "helpdesk.api.knowledge_base.ArticleMarkdownPage",
+    "helpdesk.api.knowledge_base_sitemap.CrawlerPage",
+]
 
 # The old customer portal's URLs keep working through these.
 website_redirects = [
@@ -142,6 +146,13 @@ get_website_user_home_page = (
 )
 
 doc_events = {
+    "HD Article": {
+        "on_update": "helpdesk.api.knowledge_base_sitemap.clear_public_articles",
+        "on_trash": "helpdesk.api.knowledge_base_sitemap.clear_public_articles",
+    },
+    "HD Settings": {
+        "on_update": "helpdesk.api.knowledge_base_sitemap.clear_public_articles",
+    },
     "Assignment Rule": {
         "on_trash": "helpdesk.extends.assignment_rule.on_assignment_rule_trash",
         "validate": "helpdesk.extends.assignment_rule.on_assignment_rule_validate",
@@ -240,6 +251,9 @@ override_whitelisted_methods = {
     "frappe.desk.form.load.get_communications": "helpdesk.overrides.activity.get_communications",
     "frappe.core.doctype.communication.email.make": "helpdesk.extends.communication.make",
 }
+
+# Website Users reach only methods with allow_website_user=True or allow_guest=True
+enforce_website_user_check = True
 
 # The article search index; frappe.clear_cache() would otherwise empty it until the next rebuild
 persistent_cache_keys = ["search_doc:*", "search_doc_sections:*"]

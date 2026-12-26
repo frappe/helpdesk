@@ -56,9 +56,3 @@ export const test = base.extend<Fixtures>({
 
 export { expect };
 export { uid } from "./factories";
-
-/** Hide the getting started panel that covers the sidebar for admins and managers. */
-export function skipGettingStarted(page: Page, user: string) {
-  const key = `isOnboardingStepsCompletedhelpdesk${user}`;
-  return page.addInitScript((key) => localStorage.setItem(key, "true"), key);
-}

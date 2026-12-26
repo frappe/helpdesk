@@ -116,7 +116,7 @@ def delete_customer(name: str, delete_tickets: bool = False) -> None:
     frappe.delete_doc("HD Customer", name, flags={"delete_tickets": delete_tickets})
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_portal_account() -> dict:
     """The session user's portal account and the organizations they belong to.
     Account: name, email, image, language, time zone. Each organization has the user's
@@ -139,7 +139,7 @@ def get_portal_account() -> dict:
     return {"user": user, "organizations": _get_organizations()}
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_organization(customer: str) -> dict:
     """An organization's name, logo, domain, email, country and members, for anyone who
     may read it.
@@ -162,7 +162,7 @@ def get_organization(customer: str) -> dict:
     }
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 def get_invitable_contacts(customer: str, query: str = "") -> list[dict]:
     """Up to 50 portal users on the organization's email domain who can be invited.
     Matches `query` on name or email; skips agents, members and the already invited.
@@ -198,7 +198,7 @@ def get_invitable_contacts(customer: str, query: str = "") -> list[dict]:
     return q.run(as_dict=True)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @rate_limit(limit=10, seconds=60 * 60, ip_based=False, user_based=True)
 def invite_members(customer: str, emails: list[str], is_manager: bool) -> dict:
     """Skips silently: the checks span the whole site, not this organization.
@@ -293,7 +293,7 @@ def _get_invited_emails(emails: list[str], status: str) -> list[str]:
     ]
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def update_member_role(customer: str, contact: str, is_manager: bool) -> None:
     """Make an organization member a manager or a plain member.
     Not the primary contact or yourself. Needs
@@ -310,7 +310,7 @@ def update_member_role(customer: str, contact: str, is_manager: bool) -> None:
     customer_doc.save(ignore_permissions=True)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def remove_member(customer: str, contact: str) -> None:
     """Remove a member from an organization.
     Not the primary contact or yourself. Needs
@@ -327,7 +327,7 @@ def remove_member(customer: str, contact: str) -> None:
     customer_doc.save(ignore_permissions=True)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def cancel_invitation(customer: str, invitation: str) -> None:
     """Cancel an invitation to join an organization.
     Needs `allow_customer_managers_to_invite` and an organization manager or agent
@@ -348,7 +348,7 @@ def cancel_invitation(customer: str, invitation: str) -> None:
     user_invitation.cancel_invite()
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 def update_organization_image(customer: str, image: str) -> None:
     """Set or clear an organization's logo.
     `image` must be an uploaded /files/ path, or "" to clear. Needs

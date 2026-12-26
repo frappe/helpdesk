@@ -4,7 +4,7 @@ import frappe
 from frappe.desk.search import search_link, search_widget
 from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import change_settings
-from frappe.utils import set_request
+from frappe.utils import get_url, set_request
 from frappe.website.serve import get_response
 from redis.exceptions import ResponseError
 
@@ -456,6 +456,26 @@ class TestPublicReads(IntegrationTestCase):
     def get_markdown_page(self, name: str):
         set_request(method="GET", path=f"/help/articles/{name}.md")
         return get_response()
+
+    def test_the_md_heading_is_not_html_escaped(self) -> None:
+        name = self.make_article("Fixture this & that")
+        with self.set_user("Guest"):
+            response = self.get_markdown_page(name)
+
+        self.assertTrue(
+            response.get_data(as_text=True).startswith("# Fixture this & that\n")
+        )
+
+    def test_the_md_link_takes_the_title_slug(self) -> None:
+        with self.set_user("Guest"):
+            response = self.get_markdown_page(f"{self.published}-any-title")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.mimetype, "text/markdown")
+        self.assertEqual(
+            response.headers["Link"],
+            f'<{get_url()}/help/articles/{self.published}-fixture-published>; rel="canonical"',
+        )
 
     def test_the_md_link_serves_the_article_as_markdown(self) -> None:
         with self.set_user("Guest"):
@@ -1707,6 +1727,17 @@ class TestCategoryDelete(IntegrationTestCase):
             for row in search_link("HD Article Category", parent_name)
         }
         self.assertTrue(labels[self.sub].startswith(f"{parent_name} › "))
+
+    def test_a_customer_can_search_categories_in_a_link_field(self) -> None:
+        make_article(category=self.parent)
+        customer = make_contact("kb-link-search")["user"]
+        # System Users skip the check; the role's desk access varies by site
+        frappe.db.set_value("User", customer, "user_type", "Website User")
+
+        with self.set_user(customer):
+            rows = search_link("HD Article Category", self.parent)
+
+        self.assertEqual([row["value"] for row in rows], [self.parent])
 
     def test_bulk_delete_leaves_nothing_changed_when_an_archive_is_refused(
         self,

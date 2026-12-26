@@ -833,10 +833,12 @@ class HDTicket(Document, CustomerEditController):
         _attachments = []
 
         for attachment in attachments:
-            file_url = frappe.db.get_value("File", attachment, "file_url")
-            self.attach_file_with_doc("Communication", communication.name, file_url)
-            self.attach_file_with_doc("HD Ticket", self.name, file_url)
-            _attachments.append({"file_url": file_url})
+            file = frappe.db.get_value(
+                "File", attachment, ["file_url", "file_name"], as_dict=True
+            )
+            self.attach_file_with_doc("Communication", communication.name, **file)
+            self.attach_file_with_doc("HD Ticket", self.name, **file)
+            _attachments.append({"fid": attachment})
 
         if not should_send_email:
             return communication.name
@@ -897,7 +899,7 @@ class HDTicket(Document, CustomerEditController):
 
         return communication.name
 
-    @frappe.whitelist()
+    @frappe.whitelist(allow_website_user=True)
     # flake8: noqa
     def create_communication_via_contact(
         self,
@@ -1144,13 +1146,11 @@ class HDTicket(Document, CustomerEditController):
         }
 
     def is_currently_outside_working_hours(self):
-        """Return True if today is a holiday or now is outside this SLA's working hours."""
+        """Return True if now is outside this SLA's working hours, holidays included."""
         sla = self.get_sla()
         if not sla:
             return False
-        if getdate() in sla.get_holidays():
-            return True
-        return not sla.is_working_time(now_datetime(), sla.get_working_hours())
+        return not sla.is_working(now_datetime())
 
     def set_default_status(self):
         if self.is_new():
@@ -1253,21 +1253,18 @@ class HDTicket(Document, CustomerEditController):
         # Save the ticket, allowing for hooks to run.
         self.save()
 
-    def attach_file_with_doc(self, doctype, docname, file_url):
-        if frappe.db.exists(
-            "File",
-            {
-                "file_url": file_url,
-                "attached_to_doctype": doctype,
-                "attached_to_name": docname,
-            },
-        ):
+    def attach_file_with_doc(self, doctype, docname, file_url, file_name=None):
+        """Identical files share one URL, so pass `file_name` to keep the file's own name."""
+        values = {
+            "file_url": file_url,
+            "attached_to_doctype": doctype,
+            "attached_to_name": docname,
+        }
+        if file_name:
+            values["file_name"] = file_name
+        if frappe.db.exists("File", values):
             return
-        file_doc = frappe.new_doc("File")
-        file_doc.attached_to_doctype = doctype
-        file_doc.attached_to_name = docname
-        file_doc.file_url = file_url
-        file_doc.save(ignore_permissions=True)
+        frappe.get_doc({"doctype": "File", **values}).save(ignore_permissions=True)
 
     @staticmethod
     def default_list_data(show_customer_portal_fields=False):

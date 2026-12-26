@@ -1,4 +1,5 @@
 from contextlib import suppress
+from html import unescape
 from pathlib import Path
 
 import frappe
@@ -20,6 +21,7 @@ from frappe.website.utils import cleanup_page_name, find_first_image
 from werkzeug.wrappers import Response
 
 from helpdesk.api.article import search_accessible_articles
+from helpdesk.api.knowledge_base_sitemap import get_article_url
 from helpdesk.helpdesk.doctype.hd_article.hd_article import (
     MAX_PINNED_ARTICLES,
     PRIVATE,
@@ -412,7 +414,7 @@ def get_category_options() -> list[dict]:
     return sorted(options, key=lambda option: category_label_sort_key(option["label"]))
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_website_user=True)
 @frappe.validate_and_sanitize_search_inputs
 def search_categories(
     doctype: str,
@@ -716,7 +718,7 @@ def _get_article_markdown(name: str) -> str:
     """Title as the heading. Guests only when the knowledge base is public."""
     article = _get_viewable_article(name, ["title", "content"])
     body = html2text(expand_relative_urls(article.content or ""), wrap=False)
-    return f"# {article.title}\n\n{body.strip()}\n"
+    return f"# {unescape(article.title)}\n\n{body.strip()}\n"
 
 
 class ArticleMarkdownPage(BaseRenderer):
@@ -724,10 +726,18 @@ class ArticleMarkdownPage(BaseRenderer):
         return self.path == ARTICLE_MARKDOWN_ENDPOINT
 
     def render(self) -> Response:
-        return Response(
-            _get_article_markdown(frappe.form_dict.name),
-            content_type="text/markdown; charset=utf-8",
+        name = _get_article_name(frappe.form_dict.name)
+        response = Response(
+            _get_article_markdown(name), content_type="text/markdown; charset=utf-8"
         )
+        # search engines index the portal page, not this copy of it
+        response.headers["Link"] = f'<{_get_portal_url(name)}>; rel="canonical"'
+        return response
+
+
+def _get_portal_url(name: str) -> str:
+    title = frappe.db.get_value("HD Article", name, "title")
+    return get_article_url(frappe._dict(name=name, title=title))
 
 
 def _get_article_name(path_name: str) -> str:

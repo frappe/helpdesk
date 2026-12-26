@@ -44,8 +44,9 @@ export function useComposerWindow(options: {
   pill: Ref<HTMLElement | null>;
   root: Ref<HTMLElement | null>;
   column: Ref<HTMLElement | null>;
+  onReopen: () => void;
 }) {
-  const { ticketId, isMobileView, pill, root, column } = options;
+  const { ticketId, isMobileView, pill, root, column, onReopen } = options;
 
   const windowOpen = computed(() => showEmailBox.value || showCommentBox.value);
   const windowMode = ref<WindowMode>("docked");
@@ -66,6 +67,7 @@ export function useComposerWindow(options: {
     column,
     root,
     onCollapse: closeComposer,
+    onReopen,
   });
 
   useModeTransition(

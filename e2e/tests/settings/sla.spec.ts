@@ -5,6 +5,7 @@ import { openSettings } from "../../helpers/settings";
 
 const SLA = "HD Service Level Agreement";
 const HOLIDAYS = "HD Service Holiday List";
+const WORKING_HOURS = "HD Working Hours";
 const PRIORITIES = ["Low", "Medium", "High", "Urgent"];
 
 usePersona("admin");
@@ -12,7 +13,7 @@ usePersona("admin");
 const created: { doctype: string; name: string }[] = [];
 
 test.afterEach(async ({ api }) => {
-  // SLAs link to holiday lists, so they go first.
+  // SLAs link to working hours, so they go first.
   const records = created.splice(0);
   const ordered = [...records.filter((r) => r.doctype === SLA), ...records.filter((r) => r.doctype !== SLA)];
   for (const { doctype, name } of ordered) {
@@ -21,7 +22,8 @@ test.afterEach(async ({ api }) => {
 });
 
 test("an SLA is disabled, duplicated and deleted from the policy list", async ({ page, api }) => {
-  const sla = await createSla(api, await createHolidayList(api));
+  const hours = await createWorkingHours(api, "Blue", [["Monday", "09:00:00", "17:00:00"]]);
+  const sla = await createSla(api, [hours]);
   const copy = `${sla} (Copy)`;
   created.push({ doctype: SLA, name: copy });
   await page.goto("/helpdesk/tickets");
@@ -39,6 +41,7 @@ test("an SLA is disabled, duplicated and deleted from the policy list", async ({
   const duplicated = await api.get(SLA, copy);
   expect(duplicated.default_sla).toBe(0);
   expect(duplicated.priorities.map((row) => row.priority).sort()).toEqual([...PRIORITIES].sort());
+  expect(duplicated.working_hours.map((row) => row.working_hours)).toEqual([hours]);
 
   await dialog.getByRole("button", { name: copy, exact: true }).click();
   await deleteFromMenu(page, listRow(dialog, copy).getByRole("button"));
@@ -46,12 +49,12 @@ test("an SLA is disabled, duplicated and deleted from the policy list", async ({
   await expect(listRow(dialog, sla)).toBeVisible();
 });
 
-test("an SLA's targets, work days and holiday list are edited and saved", async ({ page, api }) => {
-  const firstList = await createHolidayList(api);
-  const secondList = await createHolidayList(api);
-  const sla = await createSla(api, firstList);
+test("an SLA's targets and working hours are edited and saved", async ({ page, api }) => {
+  const morning = await createWorkingHours(api, "Blue", [["Monday", "08:00:00", "17:00:00"]]);
+  const evening = await createWorkingHours(api, "Violet", [["Monday", "16:00:00", "00:00:00"]]);
+  const sla = await createSla(api, [morning]);
   await page.goto("/helpdesk/tickets");
-  const dialog = await openSettings(page, "SLA Policies");
+  let dialog = await openSettings(page, "SLA Policies");
   await listRow(dialog, sla).getByText(sla, { exact: true }).click();
 
   await rowMenu(page, tableRow(dialog, "High"), "Edit");
@@ -64,48 +67,33 @@ test("an SLA's targets, work days and holiday list are edited and saved", async 
   await targets.getByRole("button", { name: "Save" }).click();
   await deleteFromMenu(page, tableRow(dialog, "Urgent").getByRole("button"));
 
-  await rowMenu(page, tableRow(dialog, "Tuesday"), "Edit");
-  const workday = page.getByRole("dialog", { name: "Edit workday" });
-  await workday.getByLabel("End time").fill("08:00");
-  await workday.getByRole("button", { name: "Save" }).click();
-  await expect(workday.getByText("End time must be after start time")).toBeVisible();
-  await workday.getByLabel("End time").fill("18:30");
-  await workday.getByLabel("Break start").fill("17:30");
-  await workday.getByLabel("Break start").press("Tab");
-  await workday.getByLabel("Break end").fill("18:00");
-  await workday.getByLabel("Break end").press("Tab");
-  await workday.getByRole("checkbox", { name: "Apply break to all workdays" }).check();
-  await workday.getByRole("button", { name: "Save" }).click();
-  await expect(workday).toBeHidden();
-  await expect(page.getByText("Break applied to 1 workday. Skipped Monday: outside working hours.")).toBeVisible();
-  // Delete removes the row being edited, even after the Workday select names another day.
-  await rowMenu(page, tableRow(dialog, "Monday"), "Edit");
-  await workday.getByRole("combobox", { name: "Workday" }).click();
-  await page.getByRole("option", { name: "Tuesday" }).click();
-  await workday.getByRole("button", { name: "Delete" }).click();
-  await workday.getByRole("button", { name: "Confirm Delete" }).click();
-  await expect(workday).toBeHidden();
+  // The day table is no longer on the form: the linked working hours replace it.
   await expect(tableRow(dialog, "Monday")).toHaveCount(0);
-  await expect(tableRow(dialog, "Tuesday")).toHaveCount(1);
-  await dialog.getByRole("button", { name: "Add row" }).last().click();
+  const field = dialog.getByRole("group", { name: "Working hours" });
+  await expect(field).toContainText(morning);
+  await field.getByRole("button", { name: "+ Add" }).click();
+  await page.getByRole("menuitem", { name: evening }).click();
+  await expectBars(dialog, [`${morning} · 08:00–17:00`, `${evening} · 16:00–00:00`]);
 
-  await dialog.getByRole("button", { name: firstList, exact: true }).click();
-  await page.getByText(secondList, { exact: true }).click();
-  await page.keyboard.press("Escape");
+  // Holidays live on the working hours now, not on the policy.
+  await expect(dialog.getByText("Holiday list", { exact: true })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
 
-  await expect.poll(async () => (await api.get(SLA, sla)).holiday_list).toBe(secondList);
+  await expect
+    .poll(async () => (await api.get(SLA, sla)).working_hours.map((row) => row.working_hours))
+    .toEqual([morning, evening]);
   const saved = await api.get(SLA, sla);
+  expect(saved.working_hours.map((row) => row.working_hours)).toEqual([morning, evening]);
   const byPriority = Object.fromEntries(saved.priorities.map((row) => [row.priority, row]));
   expect(Object.keys(byPriority).sort()).toEqual(["High", "Low", "Medium"]);
   expect(byPriority.High).toMatchObject({ default_priority: 1, response_time: 7200 });
   expect(byPriority.Medium.default_priority).toBe(0);
-  expect(
-    saved.support_and_resolution.map((row) => [row.workday, row.start_time, row.end_time])
-  ).toEqual([
-    ["Tuesday", "9:00:00", "18:30:00"],
-    ["Monday", "9:00:00", "17:00:00"],
-  ]);
+
+  await page.reload();
+  dialog = await openSettings(page, "SLA Policies");
+  await listRow(dialog, sla).getByText(sla, { exact: true }).click();
+  await expect(dialog.getByRole("group", { name: "Working hours" })).toContainText(`${morning}${evening}`);
+  await expectBars(dialog, [`${morning} · 08:00–17:00`, `${evening} · 16:00–00:00`]);
 });
 
 // Settings has no entry point below 640px (MobileLayout mounts no SettingsModal), so "phone" is the narrowest width it opens at.
@@ -113,83 +101,52 @@ for (const [label, viewport] of [
   ["desktop", null],
   ["phone", { width: 640, height: 900 }],
 ] as const) {
-  test(`a workday's lunch break is validated, copied to the other workdays and cleared (${label})`, async ({ page, api }) => {
+  test(`the SLA list has no working hours column, and the form needs at least one (${label})`, async ({ page, api }) => {
     if (viewport) await page.setViewportSize(viewport);
-    const sla = await createSla(api, await createHolidayList(api), [
-      ["Monday", "17:00:00"],
-      ["Tuesday", "17:00:00"],
-      ["Wednesday", "12:00:00"],
-    ]);
+    const hours = await createWorkingHours(api, "Teal", [["Wednesday", "09:00:00", "13:00:00"]]);
+    const linked = await createSla(api, [hours]);
     await page.goto("/helpdesk/tickets");
     const dialog = await openSettings(page, "SLA Policies");
-    await listRow(dialog, sla).getByText(sla, { exact: true }).click();
-    const savePolicy = dialog.getByRole("button", { name: "Save", exact: true });
 
-    // Saving a workday without changes leaves the policy clean.
-    await expect(savePolicy).toBeDisabled();
-    await rowMenu(page, tableRow(dialog, "Wednesday"), "Edit");
-    const workday = page.getByRole("dialog", { name: "Edit workday" });
-    await workday.getByRole("button", { name: "Save" }).click();
-    await expect(workday).toBeHidden();
-    await expect(savePolicy).toBeDisabled();
+    await expect(listRow(dialog, linked)).toBeVisible();
+    await expect(dialog.getByText("Working hours", { exact: true })).toHaveCount(0);
+    await expect(listRow(dialog, linked)).not.toContainText(hours);
 
-    await rowMenu(page, tableRow(dialog, "Monday"), "Edit");
-    await expect(workday.getByLabel("Break end")).toBeDisabled();
-    await workday.getByLabel("Break start").fill("13:00");
-    await workday.getByLabel("Break start").press("Tab");
-    await expect(workday.getByLabel("Break end")).toHaveValue("14:00");
-    await workday.getByLabel("Break end").fill("12:30");
-    await workday.getByRole("button", { name: "Save" }).click();
-    await expect(workday.getByText("Break end must be after break start.")).toBeVisible();
-    await workday.getByLabel("Break end").fill("14:00");
-    await workday.getByLabel("Break end").press("Tab");
-    await expect(workday.getByText("Break end must be after break start.")).toBeHidden();
-    await workday.getByRole("checkbox", { name: "Apply break to all workdays" }).check();
-    await workday.getByRole("button", { name: "Save" }).click();
-    await expect(workday).toBeHidden();
-    await expect(page.getByText("Break applied to 2 workdays. Skipped Wednesday: outside working hours.")).toBeVisible();
-    await expect(tableRow(dialog, "Tuesday")).toContainText(/13:00(:00)?\s*–\s*14:00(:00)?/);
-    await expect(tableRow(dialog, "Wednesday")).not.toContainText(/\d\s*–\s*\d/);
-    // Once the policy is dirty its Save must sit inside the panel, not clipped past its edge.
-    const [saveBox, panelBox] = await Promise.all([savePolicy.boundingBox(), dialog.boundingBox()]);
-    expect(saveBox!.x + saveBox!.width).toBeLessThanOrEqual(panelBox!.x + panelBox!.width);
-    await savePolicy.click();
-
-    await expect.poll(async () => breaksOf(await api.get(SLA, sla))).toEqual([
-      ["Monday", "13:00:00", "14:00:00"],
-      ["Tuesday", "13:00:00", "14:00:00"],
-      ["Wednesday", null, null],
-    ]);
-
-    await rowMenu(page, tableRow(dialog, "Tuesday"), "Edit");
-    await expect(workday.getByLabel("Break start")).toHaveValue("13:00");
-    await workday.getByRole("button", { name: "Remove break" }).click();
-    await expect(workday.getByLabel("Break end")).toBeDisabled();
-    await workday.getByRole("button", { name: "Save" }).click();
-    await expect(workday).toBeHidden();
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
-
-    await expect.poll(async () => breaksOf(await api.get(SLA, sla))).toEqual([
-      ["Monday", "13:00:00", "14:00:00"],
-      ["Tuesday", null, null],
-      ["Wednesday", null, null],
-    ]);
-
-    // A break set on a discarded new policy must not leak into the next one.
-    await dialog.getByRole("button", { name: sla, exact: true }).click();
+    // A new policy starts with no working hours and no chart.
     await dialog.getByRole("button", { name: "New", exact: true }).click();
-    await rowMenu(page, tableRow(dialog, "Monday"), "Edit");
-    await workday.getByLabel("Break start").fill("13:00");
-    await workday.getByLabel("Break start").press("Tab");
-    await workday.getByLabel("Break end").fill("14:00");
-    await workday.getByLabel("Break end").press("Tab");
-    await workday.getByRole("checkbox", { name: "Apply break to all workdays" }).check();
-    await workday.getByRole("button", { name: "Save" }).click();
-    await expect(tableRow(dialog, "Tuesday")).toContainText(/13:00(:00)?\s*–\s*14:00(:00)?/);
+    const empty = dialog.getByText("Select working hours to see when the clock runs.");
+    await expect(empty).toBeVisible();
+    await expect(dialog.getByRole("group", { name: "Working hours" }).getByRole("button", { name: "Select working hours" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog.getByText("Select at least one working hours.")).toBeVisible();
     await dialog.getByRole("button", { name: "New SLA Policy" }).click();
     await page.getByRole("button", { name: "Confirm" }).click();
-    await dialog.getByRole("button", { name: "New", exact: true }).click();
-    await expect(tableRow(dialog, "Tuesday")).not.toContainText(/\d\s*–\s*\d/);
+
+    await listRow(dialog, linked).getByText(linked, { exact: true }).click();
+    const field = dialog.getByRole("group", { name: "Working hours" });
+    await expectBars(dialog, [`${hours} · 09:00–13:00`], "Wednesday");
+    await field.getByRole("button", { name: `Remove ${hours}` }).click();
+    await expect(empty).toBeVisible();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog.getByText("Select at least one working hours.")).toBeVisible();
+    expect((await api.get(SLA, linked)).working_hours.map((row) => row.working_hours)).toEqual([hours]);
+
+    // The empty field opens from any spot, not only from its placeholder text.
+    const box = (await field.boundingBox())!;
+    await field.click({ position: { x: box.width - 8, y: box.height / 2 } });
+    await page.getByRole("menuitem", { name: hours }).click();
+    await expect(dialog.getByText("Select at least one working hours.")).toBeHidden();
+    await expectBars(dialog, [`${hours} · 09:00–13:00`], "Wednesday");
+    const chart = dialog.getByRole("region", { name: "Shift timings" });
+    // On a phone the chart scrolls in its own card and opens at the first shift hour, so the bar is in view.
+    const bar = chart.locator('[data-day="Wednesday"]').getByRole("button").first();
+    // the day name, not the row: it stays at the left edge, so this scrolls the modal only
+    await bar.evaluate((element) => element.closest("[data-day]")!.firstElementChild!.scrollIntoView({ block: "center", inline: "nearest" }));
+    await expect(bar).toBeInViewport({ ratio: 0.9 });
+
+    // Nothing in the modal scrolls the page sideways; the chart scrolls in its own card.
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
   });
 }
 
@@ -311,12 +268,21 @@ async function createHolidayList(api: Api, overrides: Record<string, unknown> = 
   return name;
 }
 
-async function createSla(api: Api, holidayList: string, workdays: [string, string][] = [["Monday", "17:00:00"], ["Tuesday", "17:00:00"]]) {
+async function createWorkingHours(api: Api, color: string, days: [string, string, string][]) {
+  const saved = await api.insert(WORKING_HOURS, {
+    working_hours_name: `E2E Hours ${uid()}`,
+    color,
+    hours: days.map(([workday, start_time, end_time]) => ({ workday, start_time, end_time })),
+  });
+  created.push({ doctype: WORKING_HOURS, name: saved.name });
+  return saved.name as string;
+}
+
+async function createSla(api: Api, workingHours: string[]) {
   const name = `E2E SLA ${uid()}`;
   created.push({ doctype: SLA, name });
   await api.insert(SLA, {
     service_level: name,
-    holiday_list: holidayList,
     enabled: 1,
     default_sla: 0,
     apply_sla_for_resolution: 1,
@@ -326,18 +292,16 @@ async function createSla(api: Api, holidayList: string, workdays: [string, strin
       resolution_time: 86400,
       default_priority: priority === "Medium" ? 1 : 0,
     })),
-    support_and_resolution: workdays.map(([workday, end_time]) => ({
-      workday,
-      start_time: "09:00:00",
-      end_time,
-    })),
+    working_hours: workingHours.map((working_hours) => ({ working_hours })),
   });
   return name;
 }
 
-function breaksOf(sla: { support_and_resolution: Record<string, string | null>[] }) {
-  // REST leaves out empty fields, so a missing break reads as null.
-  return sla.support_and_resolution.map((row) => [row.workday, row.break_start ?? null, row.break_end ?? null]);
+/** The Shift timings chart shows exactly these bars on the day. */
+async function expectBars(dialog: Locator, bars: string[], day = "Monday") {
+  const row = dialog.locator(`[data-day="${day}"]`);
+  await expect(row.getByRole("button")).toHaveCount(bars.length);
+  for (const bar of bars) await expect(row.getByRole("button", { name: bar })).toBeVisible();
 }
 
 /** A row of the SLA or holiday list, found by its exact name. */

@@ -33,6 +33,8 @@
         <TicketSettings />
         <hr class="my-8" />
         <WorkflowSettings />
+        <hr class="my-8" />
+        <AgentShiftSettings v-model="agentShifts" />
       </div>
     </template>
   </SettingsLayoutBase>
@@ -47,6 +49,7 @@ import { HDSettings, HDSettingsSymbol } from "@/types";
 import { Button, createResource, LoadingIndicator, toast } from "frappe-ui";
 import { provide, ref, watch } from "vue";
 import { disableSettingModalOutsideClick } from "../settingsModal";
+import AgentShiftSettings from "./components/AgentShiftSettings.vue";
 import Branding from "./components/Branding.vue";
 import TicketSettings from "./components/TicketSettings.vue";
 import WorkflowSettings from "./components/WorkflowSettings.vue";
@@ -78,6 +81,8 @@ const settingsData = ref({
 });
 
 provide(HDSettingsSymbol, settingsData);
+// saved on its own, after a confirmation, so it stays out of settingsData
+const agentShifts = ref<number | null>(null);
 
 const settingsDataResource = createResource({
   url: "frappe.client.get",
@@ -86,8 +91,9 @@ const settingsDataResource = createResource({
     name: "HD Settings",
   },
   auto: true,
-  onSuccess(data: HDSettings) {
+  onSuccess(data: HDSettings & { enable_agent_shifts: number }) {
     settingsData.value = transformData(data);
+    agentShifts.value = data.enable_agent_shifts;
     initialData.value = JSON.stringify(settingsData.value);
   },
 });

@@ -62,6 +62,7 @@ import { ROUTES } from "@helpdesk/shared/portalRoutes";
 const props = withDefaults(
   defineProps<{
     name: string;
+    titleSlug?: string;
     isPublic?: boolean;
     compact?: boolean;
   }>(),
@@ -78,6 +79,7 @@ const markdownUrl = computed(
   () =>
     `${window.location.origin}${ROUTES.appRoot}${ROUTES.article({
       name: props.name,
+      title_slug: props.titleSlug,
     })}.md`
 );
 

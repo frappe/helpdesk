@@ -1,6 +1,7 @@
 # Copyright (c) 2022, Frappe Technologies and contributors
 # For license information, please see license.txt
 
+from collections import defaultdict
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -11,6 +12,10 @@ from frappe.utils import get_datetime, get_system_timezone, now_datetime
 
 from helpdesk.helpdesk.doctype.hd_agent_status.hd_agent_status import (
     get_default_agent_status,
+)
+from helpdesk.helpdesk.doctype.hd_working_hours.hd_working_hours import (
+    is_working,
+    without_breaks,
 )
 from helpdesk.utils import capture_event, is_agent_manager, publish_event
 
@@ -46,10 +51,11 @@ class HDAgent(Document):
         if old_doc and old_doc.user_image != self.user_image:
             frappe.set_value("User", self.user, "user_image", self.user_image)
 
-        if self.name == self.user:
-            return
-
+    def autoname(self):
+        # assignment and working hours look agents up by user
         self.name = self.user
+
+    def after_insert(self):
         self.set_user_roles()
 
     def on_update(self):
@@ -184,6 +190,32 @@ def has_permission(doc: Document, ptype: str, user: str) -> bool:
         return True
 
     return is_agent_manager(user) or doc.user == user
+
+
+def get_agent_working_hours(agents: list[str] | None = None) -> dict[str, list[str]]:
+    """Names of the Working Hours each agent links to; None reads every agent. Agents with none ("Any time") are left out."""
+    if agents == []:
+        return {}
+    filters = {"parenttype": "HD Agent"}
+    if agents is not None:
+        filters["parent"] = ["in", agents]
+    hours = defaultdict(list)
+    for row in frappe.get_all(
+        "HD Agent Working Hours", filters=filters, fields=["parent", "working_hours"]
+    ):
+        hours[row.parent].append(row.working_hours)
+    return dict(hours)
+
+
+def get_shift_states(hours: dict[str, list[str]], at: datetime) -> dict[str, bool]:
+    """
+    Whether each agent of `get_agent_working_hours` works at `at` (union of the agent's HD Working Hours).
+    A break counts as work: it stops only the SLA clock, not assignment.
+    """
+    return {
+        agent: is_working([without_breaks(name) for name in names], at)
+        for agent, names in hours.items()
+    }
 
 
 def reset_expired_availability():

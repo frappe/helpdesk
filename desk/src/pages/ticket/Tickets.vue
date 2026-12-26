@@ -77,6 +77,7 @@ import { globalStore } from "@/stores/globalStore";
 import { useTicketStatusStore } from "@/stores/ticketStatus";
 import { __ } from "@/translation";
 import { resolutionBadge, responseBadge } from "@helpdesk/shared/ticketCells";
+import { postDownload } from "@helpdesk/shared/utils";
 import WhatsAppIcon from "@/components/whatsapp/WhatsAppIcon.vue";
 import { Badge, Tooltip, usePageMeta } from "frappe-ui";
 import LucideGlobe from "~icons/lucide/globe";
@@ -298,24 +299,6 @@ async function exportRows(
   showExportModal.value = false;
 }
 
-/** `export_query` takes POST only, so submit a form and let the browser download. */
-function postDownload(url: string, params: Record<string, string>) {
-  const form = document.createElement("form");
-  form.method = "POST";
-  form.action = url;
-  const fields = { ...params, csrf_token: window.csrf_token ?? "" };
-  for (const [name, value] of Object.entries(fields)) {
-    const input = document.createElement("input");
-    input.type = "hidden";
-    input.name = name;
-    input.value = value;
-    form.append(input);
-  }
-  document.body.append(form);
-  form.submit();
-  form.remove();
-}
-
 function reset(reload = false) {
   listViewRef.value?.unselectAll();
   listSelections.value?.clear();
@@ -338,10 +321,12 @@ onMounted(() => {
     };
   }
   $socket.on("helpdesk:new-ticket", reloadList);
+  $socket.on("helpdesk:ticket-deleted", reloadList);
 });
 
 onUnmounted(() => {
   $socket.off("helpdesk:new-ticket", reloadList);
+  $socket.off("helpdesk:ticket-deleted", reloadList);
 });
 
 function reloadList() {
