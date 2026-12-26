@@ -1638,9 +1638,9 @@ def _agent_query(user: str) -> str | None:
             query += " OR (`tabHD Ticket`.agent_group is null)"
         return query
 
-    query += " OR (JSON_SEARCH(`tabHD Ticket`._assign, 'all', {u}) IS NOT NULL)".format(
-        u=frappe.db.escape(user)
-    )
+    from helpdesk.api.sql_compat import assigned_to_sql
+
+    query += " OR " + assigned_to_sql("`tabHD Ticket`._assign", user)
     team_names = [t.get("team_name") for t in teams]
     if team_names:
         query += " OR (" + _build_in_clause("agent_group", team_names) + ")"
