@@ -4,6 +4,12 @@
 from __future__ import unicode_literals
 
 import frappe
+from frappe.query_builder import DocType
+from frappe.query_builder.functions import Avg
+from frappe.utils import add_days
+from pypika import Order
+
+from helpdesk.api.sql_compat import sql_date
 
 
 def execute(filters=None):
@@ -22,19 +28,20 @@ def execute(filters=None):
         },
     ]
 
-    data = frappe.db.sql(
-        """
-		SELECT
-			date(creation) as creation_date,
-			avg(first_response_time) as avg_response_time
-		FROM `tabHD Ticket`
-		WHERE
-			date(creation) between %s and %s
-			and first_response_time > 0
-		GROUP BY creation_date
-		ORDER BY creation_date desc
-	""",
-        (filters.from_date, filters.to_date),
+    Ticket = DocType("HD Ticket")
+    creation_date = sql_date(Ticket.creation)
+    data = (
+        frappe.qb.from_(Ticket)
+        .select(
+            creation_date.as_("creation_date"),
+            Avg(Ticket.first_response_time).as_("avg_response_time"),
+        )
+        .where(Ticket.creation >= filters.from_date)
+        .where(Ticket.creation < add_days(filters.to_date, 1))
+        .where(Ticket.first_response_time > 0)
+        .groupby(creation_date)
+        .orderby(creation_date, order=Order.desc)
+        .run()
     )
 
     return columns, data

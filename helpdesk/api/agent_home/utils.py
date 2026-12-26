@@ -1,6 +1,4 @@
 import frappe
-from frappe.query_builder import DocType
-from pypika.functions import Count
 
 
 def get_default_agent_dashboard():
@@ -22,33 +20,4 @@ def calculate_percentage_change(
 
 
 def get_ticket_count(filters: list) -> int:
-    ticket = DocType("HD Ticket")
-    query = frappe.qb.from_(ticket).select(Count(ticket.name).as_("count"))
-
-    for f in filters:
-        if len(f) == 2:
-            field, value = f
-            operator = "="
-        else:
-            field, operator, value = f
-
-        if operator == "=":
-            query = query.where(ticket[field] == value)
-        elif operator == "!=":
-            query = query.where(ticket[field] != value)
-        elif operator.lower() == "in":
-            query = query.where(ticket[field].isin(value))
-        elif operator.lower() == "not in":
-            query = query.where(ticket[field].notin(value))
-        elif operator.lower() == "like":
-            query = query.where(ticket[field].like(value))
-        elif operator.lower() == "not like":
-            query = query.where(ticket[field].not_like(value))
-        elif operator.lower() == "is":
-            if value.lower() == "set":
-                query = query.where(ticket[field].isnotnull() & (ticket[field] != ""))
-            elif value.lower() == "not set":
-                query = query.where(ticket[field].isnull() | (ticket[field] == ""))
-
-    result = query.run(as_dict=True)
-    return result[0]["count"] if result else 0
+    return frappe.db.count("HD Ticket", filters=filters)

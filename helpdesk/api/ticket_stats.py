@@ -3,12 +3,13 @@ from datetime import date, timedelta
 import frappe
 from frappe import _
 from frappe.query_builder import DocType
-from frappe.query_builder.functions import Count, Function
+from frappe.query_builder.functions import Count
 from frappe.utils import add_days, nowdate
 
 from helpdesk.api.agent_home.utils import calculate_percentage_change
 from helpdesk.api.analytics_utils import _apply_scope, get_avg_time_metric
 from helpdesk.api.dashboard import HelpdeskDashboard
+from helpdesk.api.sql_compat import sql_date
 from helpdesk.utils import agent_only
 
 Scope = str  # Literal["agent", "customer", "contact"]
@@ -140,25 +141,14 @@ def _get_sla_violations(
 
     def _query(from_date, to_date, grouped=False):
         Ticket = DocType("HD Ticket")
-        to_date_plus_one = Function(
-            "DATE_ADD", to_date, frappe.qb.terms.PseudoColumn("INTERVAL 1 DAY")
-        )
+        to_date_plus_one = add_days(to_date, 1)
         if grouped:
-            if bucket == "daily":
-                key = Function("DATE", Ticket.creation)
-                sort = key
-            elif bucket == "weekly":
-                # ISO year-week e.g. "2026-12"
-                key = Function("DATE_FORMAT", Ticket.creation, "%x-%v")
-                sort = key
-            else:  # monthly
-                key = Function("DATE_FORMAT", Ticket.creation, "%b %Y")
-                sort = Function("DATE_FORMAT", Ticket.creation, "%Y%m")
+            day_expr = sql_date(Ticket.creation)
             q = (
                 frappe.qb.from_(Ticket)
-                .select(key.as_("date"), Count(Ticket.name).as_("count"))
-                .groupby(sort)
-                .orderby(sort)
+                .select(day_expr.as_("date"), Count(Ticket.name).as_("count"))
+                .groupby(day_expr)
+                .orderby(day_expr)
             )
         else:
             q = frappe.qb.from_(Ticket).select(Count(Ticket.name).as_("count"))
@@ -187,14 +177,14 @@ def _get_sla_violations(
         # Align to Monday of the first week
         cur -= timedelta(days=cur.weekday())
         while cur <= end:
-            iso = cur.strftime("%G-%V")  # matches %x-%v from MySQL
+            iso = cur.strftime("%G-%V")
             label = f"{cur.strftime('%b %-d')} – {(cur + timedelta(days=6)).strftime('%b %-d')}"
             week_dict[iso] = {"label": label, "count": 0}
             cur += timedelta(weeks=1)
         for row in current_rows:
-            key = str(row["date"])
-            if key in week_dict:
-                week_dict[key]["count"] = row["count"]
+            iso = date.fromisoformat(str(row["date"])).strftime("%G-%V")
+            if iso in week_dict:
+                week_dict[iso]["count"] += row["count"]
         data = [{"date": v["label"], "count": v["count"]} for v in week_dict.values()]
     else:  # monthly
         num_months = days // 30
@@ -203,9 +193,9 @@ def _get_sla_violations(
             m = now - relativedelta(months=i)
             month_dict[m.strftime("%b %Y")] = 0
         for row in current_rows:
-            key = str(row["date"])
-            if key in month_dict:
-                month_dict[key] = row["count"]
+            label = date.fromisoformat(str(row["date"])).strftime("%b %Y")
+            if label in month_dict:
+                month_dict[label] += row["count"]
         data = [{"date": label, "count": count} for label, count in month_dict.items()]
 
     return {
