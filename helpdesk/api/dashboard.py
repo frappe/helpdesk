@@ -8,6 +8,7 @@ from frappe.query_builder import DocType
 from frappe.query_builder.functions import Avg, Count, Function
 from pypika import Case
 
+from helpdesk.api.sql_compat import assigned_to_cond, sql_date
 from helpdesk.utils import agent_only, is_frappe_version
 
 HD_TICKET = "HD Ticket"
@@ -110,12 +111,7 @@ class HelpdeskDashboard:
         if self.team:
             conds.append(self.ticket.agent_group == self.team)
         if self.agent:
-            # Pass args to Function(...) directly. ParameterizedFunction is not callable.
-            conds.append(
-                Function(
-                    "JSON_SEARCH", self.ticket._assign, "one", self.agent
-                ).isnotnull()
-            )
+            conds.append(assigned_to_cond(self.ticket._assign, self.agent))
         return conds
 
     def _get_case(self, start, end, value, func, extra_cond=None, date_field=None):
@@ -294,10 +290,12 @@ class HelpdeskDashboard:
             self.resolved_statuses
         )
 
+        creation_date = sql_date(self.ticket.creation)
+        sla_total = Count(Case().when(sla_resolved_cond, self.ticket.name).else_(None))
         query = (
             frappe.qb.from_(self.ticket)
             .select(
-                Function("DATE", self.ticket.creation).as_("date"),
+                creation_date.as_("date"),
                 Count(
                     Case()
                     .when(self.ticket.status.isin(self.open_statuses), self.ticket.name)
@@ -322,14 +320,12 @@ class HelpdeskDashboard:
                         .else_(None)
                     )
                     * 100
-                    / Count(
-                        Case().when(sla_resolved_cond, self.ticket.name).else_(None)
-                    )
+                    / Function("NULLIF", sla_total, 0)
                 ).as_(sla_fulfilled_status),
             )
             .where(base_cond)
-            .groupby(Function("DATE", self.ticket.creation))
-            .orderby(Function("DATE", self.ticket.creation))
+            .groupby(creation_date)
+            .orderby(creation_date)
         )
 
         result = query.run(as_dict=True)
@@ -368,10 +364,11 @@ class HelpdeskDashboard:
         if self.combined_cond:
             base_cond = base_cond & self.combined_cond
 
+        resolution_day = sql_date(date_field)
         query = (
             frappe.qb.from_(self.ticket)
             .select(
-                Function("DATE", date_field).as_("date"),
+                resolution_day.as_("date"),
                 (
                     Avg(
                         Case()
@@ -389,8 +386,8 @@ class HelpdeskDashboard:
                 ).as_(rated_tickets),
             )
             .where(base_cond)
-            .groupby(Function("DATE", date_field))
-            .orderby(Function("DATE", date_field))
+            .groupby(resolution_day)
+            .orderby(resolution_day)
         )
 
         result = query.run(as_dict=True)
@@ -441,16 +438,13 @@ class HelpdeskDashboard:
 
         query = (
             frappe.qb.from_(self.ticket)
-            .select(
-                Count(self.ticket.name).as_("total_tickets"),
-                Function("DATEDIFF", self.to_date_next, self.from_date).as_("days"),
-            )
+            .select(Count(self.ticket.name).as_("total_tickets"))
             .where(base_cond)
         )
 
         result = query.run(as_dict=True)
         total_tickets = result[0].total_tickets or 0
-        days = result[0].days or 1
+        days = self.period_days or 1
         return total_tickets / days
 
 
