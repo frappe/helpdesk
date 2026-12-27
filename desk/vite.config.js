@@ -7,12 +7,17 @@ import { VitePWA } from "vite-plugin-pwa";
 import {
   getLocalFrappeUIDevConfig,
   importFrappeUIPlugin,
+<<<<<<< HEAD
 } from "./vite-helpers";
+=======
+} from "./vite-helpers.ts";
+import { whatsappUISource } from "./whatsapp-ui.js";
+>>>>>>> 3badd2d (fix: bulk fixes 2 (#4289))
 
 export default defineConfig(async ({ mode }) => {
   const { useLocalFrappeUI, localFrappeUIAliases } = getLocalFrappeUIDevConfig({
     mode,
-    rootDir: __dirname,
+    rootDir: import.meta.dirname,
   });
 
   const frappeui = await importFrappeUIPlugin({ useLocalFrappeUI });
@@ -101,13 +106,27 @@ export default defineConfig(async ({ mode }) => {
     },
     resolve: {
       alias: {
+<<<<<<< HEAD
         "@": path.resolve(__dirname, "src"),
         "tailwind.config.js": path.resolve(__dirname, "tailwind.config.js"),
+=======
+        "@": path.resolve(import.meta.dirname, "src"),
+        "tailwind.config.js": path.resolve(
+          import.meta.dirname,
+          "tailwind.config.js"
+        ),
+        "@whatsapp/ui": whatsappUISource(),
+        // @whatsapp/ui imports @framework/ui source paths its exports map leaves out
+        "@framework/ui/components": path.resolve(
+          import.meta.dirname,
+          "node_modules/@framework/ui/src/components"
+        ),
+>>>>>>> 3badd2d (fix: bulk fixes 2 (#4289))
         // @framework/ui still imports the `frappe-ui/editor-style.css` subpath,
         // dropped in frappe-ui 1.0.0-beta.63 (the editor entrypoint pulls its
         // own stylesheet now). Point it at the real file until frappe drops it.
         "frappe-ui/editor-style.css": path.resolve(
-          __dirname,
+          import.meta.dirname,
           "node_modules/frappe-ui/src/molecules/editor/style.css"
         ),
         // ...localFrappeUIAliases,
