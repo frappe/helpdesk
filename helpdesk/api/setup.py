@@ -1,5 +1,6 @@
 import frappe
 from frappe.integrations.frappe_providers.cloud_settings import is_v2_site
+from frappe.integrations.frappe_providers.frappecloud_billing import is_fc_site
 
 from helpdesk.setup.welcome_ticket import AUTHOR_EMAIl as WELCOME_TICKET_AUTHOR
 
@@ -7,10 +8,10 @@ SETUP_ROLE = "System Manager"
 
 
 def is_setup_pending() -> bool:
-    """The first-run setup is for a System Manager on a Frappe Cloud v2 site, until it ends."""
+    """The first-run setup is for a System Manager on a Frappe Cloud site, until it ends."""
     return (
         SETUP_ROLE in frappe.get_roles()
-        and is_v2_site()
+        and (is_v2_site() or is_fc_site())
         and not frappe.db.get_single_value("HD Settings", "setup_complete")
     )
 

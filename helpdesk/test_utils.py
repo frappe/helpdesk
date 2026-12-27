@@ -1242,10 +1242,28 @@ def as_v2_site():
     )
 
 
-def as_non_v2_site():
-    """Site config without pilot credentials, so `is_v2_site()` is false."""
+def as_v1_site():
+    """Site config that makes only `is_fc_site()` true, as Frappe Cloud v1 writes it."""
     return patch.dict(
-        frappe.local.conf, {"pilot_endpoint": None, "pilot_auth_token": None}
+        frappe.local.conf,
+        {
+            "pilot_endpoint": None,
+            "pilot_auth_token": None,
+            "fc_communication_secret": "test",
+        },
+    )
+
+
+def as_self_hosted_site():
+    """Site config without any Frappe Cloud credentials."""
+    return patch.dict(
+        frappe.local.conf,
+        {
+            "pilot_endpoint": None,
+            "pilot_auth_token": None,
+            "fc_communication_secret": None,
+            "mock_fc_billing": None,
+        },
     )
 
 
