@@ -171,6 +171,8 @@ test("a holiday list gets a recurring weekend and its holidays are edited", asyn
   await editRecurring.getByRole("checkbox", { name: "Every week", exact: true }).uncheck();
   await editRecurring.getByRole("checkbox", { name: "Every first week" }).check();
   await editRecurring.getByRole("button", { name: "Update Holiday" }).click();
+  // the closing dialog still holds a "Saturday" for the length of its exit animation
+  await expect(editRecurring).toBeHidden();
   await expect(recurringRow(dialog, "Saturday")).toContainText("Every first");
   await expect(dialog.getByText("There are in total 13 holidays")).toBeVisible();
 
@@ -335,6 +337,8 @@ async function deleteFromMenu(page: Page, menuButton: Locator) {
 }
 
 async function addHoliday(page: Page, dialog: Locator, date: string, description: string) {
+  // a dialog that is closing keeps its own "Add Holiday" button until its exit animation ends
+  await expect(page.getByRole("dialog")).toHaveCount(1);
   await dialog.getByRole("button", { name: "Add Holiday" }).click();
   const modal = page.getByRole("dialog", { name: "Add Holiday" });
   await modal.getByRole("combobox").fill(date);
