@@ -7,7 +7,8 @@ from helpdesk.api.setup import complete_setup, is_setup_pending
 from helpdesk.patches.mark_existing_sites_set_up import execute as mark_existing_sites
 from helpdesk.setup.welcome_ticket import AUTHOR_EMAIl
 from helpdesk.test_utils import (
-    as_non_v2_site,
+    as_self_hosted_site,
+    as_v1_site,
     as_v2_site,
     create_agent,
     make_ticket,
@@ -25,8 +26,16 @@ class TestSetup(IntegrationTestCase):
         with as_v2_site():
             self.assertTrue(is_setup_pending())
 
-    def test_not_pending_off_v2_site(self) -> None:
-        with as_non_v2_site():
+    def test_pending_for_system_manager_on_v1_site(self) -> None:
+        with as_v1_site():
+            self.assertTrue(is_setup_pending())
+
+    def test_not_pending_for_agent_on_v1_site(self) -> None:
+        with as_v1_site(), self.set_user(self.agent):
+            self.assertFalse(is_setup_pending())
+
+    def test_not_pending_on_self_hosted_site(self) -> None:
+        with as_self_hosted_site():
             self.assertFalse(is_setup_pending())
 
     def test_not_pending_once_complete(self) -> None:
@@ -53,7 +62,7 @@ class TestSetup(IntegrationTestCase):
     def test_complete_returns_welcome_ticket(self) -> None:
         frappe.db.delete("HD Ticket", {"raised_by": AUTHOR_EMAIl})
         welcome = make_ticket(raised_by=AUTHOR_EMAIl).name
-        with as_non_v2_site():
+        with as_self_hosted_site():
             self.assertEqual(complete_setup(), welcome)
 
     def test_agent_cannot_complete_setup(self) -> None:
