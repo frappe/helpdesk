@@ -12,6 +12,7 @@
 #   - Optional details after a space following the handle.
 aakvatech
 aryadharmadhikari
+barredterra
 frappe-pr-bot
 HarishChandran3304
 kaulith

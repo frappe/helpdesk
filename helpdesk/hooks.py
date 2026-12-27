@@ -77,7 +77,10 @@ website_route_rules = [
     },
 ]
 
-page_renderer = ["helpdesk.api.knowledge_base.ArticleMarkdownPage"]
+page_renderer = [
+    "helpdesk.api.knowledge_base.ArticleMarkdownPage",
+    "helpdesk.api.knowledge_base_sitemap.CrawlerPage",
+]
 
 # The old customer portal's URLs keep working through these.
 website_redirects = [
@@ -143,6 +146,13 @@ get_website_user_home_page = (
 )
 
 doc_events = {
+    "HD Article": {
+        "on_update": "helpdesk.api.knowledge_base_sitemap.clear_public_articles",
+        "on_trash": "helpdesk.api.knowledge_base_sitemap.clear_public_articles",
+    },
+    "HD Settings": {
+        "on_update": "helpdesk.api.knowledge_base_sitemap.clear_public_articles",
+    },
     "Assignment Rule": {
         "on_trash": "helpdesk.extends.assignment_rule.on_assignment_rule_trash",
         "validate": "helpdesk.extends.assignment_rule.on_assignment_rule_validate",

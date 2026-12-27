@@ -1,6 +1,8 @@
 import frappe
 from frappe import _
 from frappe.utils import strip_html
+from jinja2 import ChainableUndefined
+from jinja2.sandbox import ImmutableSandboxedEnvironment
 
 from helpdesk.api.tags import update_tags
 from helpdesk.helpdesk.doctype.hd_saved_reply.hd_saved_reply import (
@@ -27,10 +29,7 @@ def get_rendered_saved_reply(ticket_id: str, saved_reply_id: str | None = None):
     user = frappe.get_doc("User", frappe.session.user).as_dict()
     return {
         "title": saved_reply.title,
-        # Templates are authored by agents, never by customers
-        "message": frappe.render_template(  # nosemgrep
-            saved_reply.message, {**ticket.as_dict(), **user}
-        ),
+        "message": render_message(saved_reply.message, {**ticket.as_dict(), **user}),
         # Stale actions are dropped here so agents never stage one that
         # would fail after the email is already sent
         "actions": [
@@ -39,6 +38,14 @@ def get_rendered_saved_reply(ticket_id: str, saved_reply_id: str | None = None):
             if is_action_valid(action.get("action_type"), action.get("value"))
         ],
     }
+
+
+def render_message(message: str | None, context: dict) -> str:
+    """Render a saved reply with the given fields and nothing else."""
+    # Any agent can write a saved reply, and frappe.render_template would also
+    # give it frappe.db and frappe.get_all, which read without permission checks.
+    env = ImmutableSandboxedEnvironment(undefined=ChainableUndefined)
+    return env.from_string(message or "").render(context)
 
 
 def serialize_action(action: dict) -> dict:

@@ -11,7 +11,7 @@ jobs:
   build:
     name: Build
 
-    runs-on: frappe-arc
+    runs-on: ubuntu-latest
 
     permissions:
       packages: write

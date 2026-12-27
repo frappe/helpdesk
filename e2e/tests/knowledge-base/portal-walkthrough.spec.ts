@@ -820,7 +820,7 @@ test.describe("article page, public knowledge base", () => {
     const popup = context.waitForEvent("page");
     await page.getByRole("menuitem", { name: "Open in Claude" }).click();
     const claude = await popup;
-    expect(decodeURIComponent(claude.url())).toContain(`/help/articles/${article.name}.md`);
+    expect(decodeURIComponent(claude.url())).toMatch(new RegExp(`/help/articles/${article.name}-[^/]+\\.md`));
     await claude.close();
     const markdown = await page.request.get(`/help/articles/${article.name}.md`, { maxRedirects: 0 });
     expect(markdown.status()).toBe(200);

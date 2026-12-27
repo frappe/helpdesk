@@ -10,7 +10,7 @@ on:
 jobs:
   commit-lint:
     name: Semantic Commits
-    runs-on: frappe-arc
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
         with:
@@ -28,7 +28,7 @@ jobs:
 
   linter:
     name: 'Frappe Linter'
-    runs-on: frappe-arc
+    runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
 
     steps:
@@ -38,10 +38,6 @@ jobs:
         uses: actions/setup-python@v2
         with:
           python-version: '3.14'
-
-      # pre-commit's own Node (for prettier) needs libatomic, which frappe-arc runners lack.
-      - name: Install libatomic
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libatomic1
 
       - name: Install and Run Pre-commit
         uses: pre-commit/action@v3.0.1
@@ -57,7 +53,7 @@ jobs:
 
   deps-vulnerable-check:
     name: 'Vulnerable Dependency Check'
-    runs-on: frappe-arc
+    runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v6

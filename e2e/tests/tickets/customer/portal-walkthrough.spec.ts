@@ -129,7 +129,7 @@ test.describe("conversation", () => {
 
     const quote = frame.getByText(`Quoted ${marker}`);
     await expect(quote).toBeHidden();
-    await frame.getByRole("button").filter({ hasText: "..." }).or(frame.getByText("...", { exact: true })).first().click();
+    await page.getByRole("button", { name: "Show quoted text" }).click();
     await expect(quote).toBeVisible();
   });
 

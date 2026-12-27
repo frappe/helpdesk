@@ -59,14 +59,17 @@ for (const [label, viewport] of [
     await expect(dialog.getByLabel("Search agents")).toBeVisible();
     await expect(dialog.getByText("Agents who work these hours.")).toBeVisible();
     await expect(dialog.getByRole("button", { name: `Remove ${asha.agent_name}` })).toBeVisible();
-    // the list starts under the tab bar, shows each row and its email, not the agent's id
+    // the list starts under the tab bar, shows each row with its email under the name, not the agent's id
     const region = dialog.getByRole("region", { name: "Agents" });
     const tabsBottom = (await dialog.getByRole("tablist").boundingBox())!;
     const regionTop = (await region.boundingBox())!;
     expect(regionTop.y - (tabsBottom.y + tabsBottom.height)).toBeLessThan(40);
     for (const agent of [ravi, asha]) {
       await expect(dialog.getByRole("button", { name: `Remove ${agent.agent_name}` })).toBeInViewport();
-      if (!viewport) await expect(region).toContainText(agent.email);
+      const name = region.getByText(agent.agent_name, { exact: true });
+      const email = region.getByText(agent.email, { exact: true });
+      await expect(email).toBeVisible();
+      expect((await email.boundingBox())!.y).toBeGreaterThan((await name.boundingBox())!.y);
     }
     // the adds wait for Save
     await expect(dialog.getByRole("tab", { name: /^Agents/ })).toContainText("2");

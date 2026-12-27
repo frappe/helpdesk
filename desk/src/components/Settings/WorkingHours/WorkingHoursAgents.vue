@@ -29,18 +29,20 @@
     <div v-if="rows.length || hasMore" class="-mx-2 min-h-0 overflow-y-auto">
       <template v-for="(agent, index) in rows" :key="agent.name">
         <div
-          class="grid h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-4 px-2 hover:bg-surface-sidebar md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.4fr)_auto]"
+          class="flex min-h-14 items-center gap-x-2.5 rounded-4 px-2 py-2 hover:bg-surface-sidebar"
         >
           <Avatar
             :image="agent.user_image"
             :label="agent.agent_name"
-            size="md"
+            size="xl"
           />
-          <span class="truncate text-base text-ink-gray-8">
-            {{ agent.agent_name }}
-          </span>
-          <span class="hidden truncate text-sm text-ink-gray-5 md:block">
-            {{ agent.email }}
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="truncate text-base-medium text-ink-gray-8">
+              {{ agent.agent_name }}
+            </span>
+            <span class="mt-0.5 truncate text-sm text-ink-gray-5">
+              {{ agent.email }}
+            </span>
           </span>
           <Button
             variant="ghost"
