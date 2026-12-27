@@ -138,7 +138,7 @@ export default function setup(context) {
     view.columns.wire.value.map((column) => ({
       ...column,
       // Added columns arrive as `fr`, which breaks the `auto` ID column.
-      width: typeof column.width === 'number' ? '10rem' : column.width,
+      width: typeof column.width === 'number' ? (column.key === 'customer' ? '14rem' : '10rem') : column.width,
       cell: cellFor(column),
     })),
   )
@@ -147,6 +147,9 @@ export default function setup(context) {
     // `_seen` holds User docnames, not emails.
     if (column.key === 'subject')
       return (props) => subjectCell(props, settingsUser.value.name)
+    if (column.key === 'customer')
+      return ({ item }) =>
+        textCell({ item: organizations.value.find((row) => row.name === item)?.customer_name || item })
     return CELLS[column.key] || CELLS_BY_TYPE[column.type] || textCell
   }
 

@@ -9,6 +9,7 @@ from helpdesk.overrides.email_account import is_blocked
 from helpdesk.utils import (
     CUSTOMER_PORTAL_ROOT,
     get_country_from_timezone,
+    get_customer_names,
     get_customers,
 )
 
@@ -211,8 +212,13 @@ def get_contact_info(name: str) -> dict:
 
 def get_customers_with_image(name: str) -> list[dict]:
     customers = get_customers(contact=name)
+    names = get_customer_names(customers)
     return [
-        {"name": c, "image": frappe.db.get_value("HD Customer", c, "image")}
+        {
+            "name": c,
+            "customer_name": names[c],
+            "image": frappe.db.get_value("HD Customer", c, "image"),
+        }
         for c in customers
     ]
 

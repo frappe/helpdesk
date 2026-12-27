@@ -148,6 +148,17 @@ def get_customers(user: str = "", contact: str = "", get_roles=False):
     return tuple(customers)
 
 
+def get_customer_names(customers: list[str]) -> dict[str, str]:
+    """The name to show for each customer: its title field, else its id."""
+    title_field = frappe.get_meta("HD Customer").get_title_field()
+    rows = frappe.get_all(
+        "HD Customer",
+        filters={"name": ["in", [c for c in customers if c]]},
+        fields=["name", f"{title_field} as title"],
+    )
+    return {row.name: row.title or row.name for row in rows}
+
+
 def extract_mentions(html):
     if not html:
         return []
