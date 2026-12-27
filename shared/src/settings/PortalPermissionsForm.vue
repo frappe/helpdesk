@@ -48,18 +48,15 @@ import { __ } from "../translation";
 import {
   createDocumentResource,
   createResource,
-  getCachedDocumentResource,
   SettingsRow,
   Switch,
 } from "frappe-ui";
 import { computed } from "vue";
+import { getHdSettings } from "./hdSettings";
 import SettingsFormSkeleton from "./SettingsFormSkeleton.vue";
-import { saveToggle } from "../utils";
+import { saveSetting } from "../utils";
 
-// The portal mounts all panels at once; re-creating a cached doc refetches.
-const hdSettings =
-  getCachedDocumentResource("HD Settings", "HD Settings") ||
-  createDocumentResource({ doctype: "HD Settings", name: "HD Settings" });
+const hdSettings = getHdSettings();
 
 const websiteSettings = createDocumentResource({
   doctype: "Website Settings",
@@ -150,6 +147,6 @@ const sections = computed(() => [
 ]);
 
 function save(toggle, value: boolean) {
-  saveToggle(toggle.settings, toggle.fieldname, value);
+  saveSetting(toggle.settings, toggle.fieldname, value);
 }
 </script>

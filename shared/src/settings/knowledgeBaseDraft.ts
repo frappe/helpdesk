@@ -1,11 +1,4 @@
-import {
-  call,
-  createDocumentResource,
-  createListResource,
-  createResource,
-  getCachedDocumentResource,
-  toast,
-} from "frappe-ui";
+import { call, createListResource, createResource, toast } from "frappe-ui";
 import { useDebounceFn } from "@vueuse/core";
 import { computed, effectScope, ref, shallowRef, watch } from "vue";
 import {
@@ -15,11 +8,12 @@ import {
 } from "../knowledgeBasePreview";
 import { flattenFooterColumns, nestFooterRows } from "../knowledgeBaseFooter";
 import { __ } from "../translation";
+import { getHdSettings } from "./hdSettings";
 import {
   CUSTOMER_PORTAL_ROOT,
   getErrorMessage,
   linkError,
-  saveToggle,
+  saveSetting,
 } from "../utils";
 
 type Draft = Required<KnowledgeBasePreview>;
@@ -74,10 +68,7 @@ export function useKnowledgeBaseDraft() {
 }
 
 function createDraft() {
-  // Reuse: re-creating a cached doc refetches it.
-  const settings =
-    getCachedDocumentResource("HD Settings", "HD Settings") ||
-    createDocumentResource({ doctype: "HD Settings", name: "HD Settings" });
+  const settings = getHdSettings();
   const categories = createListResource({
     doctype: "HD Article Category",
     fields: [
@@ -353,7 +344,7 @@ function createDraft() {
 
   // Saves at once, bypassing the draft.
   function setToggle(fieldname: string, value: boolean) {
-    saveToggle(settings, fieldname, value);
+    saveSetting(settings, fieldname, value);
   }
 
   function discard() {

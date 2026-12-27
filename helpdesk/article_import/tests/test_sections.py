@@ -1,0 +1,138 @@
+import frappe
+
+from helpdesk.api import article_import as api
+from helpdesk.article_import.tests.article_import_test_case import (
+    HOME,
+    ArticleImportTestCase,
+)
+from helpdesk.article_import.tests.fake_site import XML, urlset
+from helpdesk.test_utils import make_article_category
+
+RAVEN = f"{HOME}/raven"
+
+
+class TestSections(ArticleImportTestCase):
+    """An import that files each section of a website in a subcategory."""
+
+    def setUp(self):
+        super().setUp()
+        self.pages = [
+            f"{RAVEN}",
+            f"{RAVEN}/install",
+            f"{RAVEN}/channels",
+            f"{HOME}/drive/upload",
+            f"{HOME}/about",
+        ]
+        for url in self.pages:
+            self.site.page(url, "<p>Words.</p>", url.rsplit("/", 1)[-1].title())
+        self.list_pages()
+
+    def category_of(self, url: str) -> frappe._dict:
+        category = frappe.db.get_value("HD Article", self.page(url).article, "category")
+        return frappe.db.get_value(
+            "HD Article Category",
+            category,
+            ["name", "category_name", "parent_article_category"],
+            as_dict=True,
+        )
+
+    def test_each_section_gets_a_subcategory(self):
+        self.crawl()
+        raven = self.category_of(f"{RAVEN}/install")
+        self.assertEqual(
+            (raven.category_name, raven.parent_article_category),
+            ("Raven", self.category),
+        )
+        self.assertEqual(self.category_of(RAVEN).name, raven.name)
+        self.assertEqual(
+            self.category_of(f"{HOME}/drive/upload").category_name, "Drive"
+        )
+
+    def test_a_page_outside_a_section_stays_in_the_category(self):
+        self.crawl()
+        self.assertEqual(self.category_of(f"{HOME}/about").name, self.category)
+
+    def test_an_import_that_is_not_sorted_keeps_one_category(self):
+        self.article_import.db_set("group_by_section", 0)
+        self.crawl()
+        self.assertEqual(self.category_of(f"{RAVEN}/install").name, self.category)
+
+    def test_a_new_page_follows_a_renamed_subcategory(self):
+        self.crawl()
+        raven = self.category_of(f"{RAVEN}/install").name
+        frappe.db.set_value("HD Article Category", raven, "category_name", "Chat")
+        self.add_page(f"{RAVEN}/threads")
+        self.crawl()
+        self.assertEqual(self.category_of(f"{RAVEN}/threads").name, raven)
+
+    def test_a_new_page_follows_articles_moved_elsewhere(self):
+        self.crawl()
+        moved_to = make_article_category("Team chat").name
+        for url in self.pages[:3]:
+            frappe.db.set_value(
+                "HD Article", self.page(url).article, "category", moved_to
+            )
+        self.add_page(f"{RAVEN}/threads")
+        self.crawl()
+        self.assertEqual(self.category_of(f"{RAVEN}/threads").name, moved_to)
+
+    def test_a_subcategory_of_the_same_name_is_used(self):
+        existing = make_article_category("Raven", parent_article_category=self.category)
+        self.crawl()
+        self.assertEqual(self.category_of(f"{RAVEN}/install").name, existing.name)
+
+    def test_a_folder_named_general_stays_in_the_category(self):
+        self.add_page(f"{HOME}/general/faq")
+        self.crawl()
+        self.assertEqual(self.category_of(f"{HOME}/general/faq").name, self.category)
+
+    def test_sections_are_listed_before_the_import(self):
+        found = api.check_site(HOME)
+        raven, drive = found["sections"]
+        self.assertEqual(
+            raven,
+            {
+                "name": "Raven",
+                "folder": "raven",
+                "pages": 3,
+                "skip_path": "docs.example.com/raven/",
+            },
+        )
+        self.assertEqual((drive["name"], drive["pages"]), ("Drive", 1))
+        self.assertEqual((found["other_pages"], found["page_limit"]), (1, 200))
+        self.assertFalse(found["has_markdown"])
+
+    def test_the_site_is_asked_once_before_the_import(self):
+        api.check_site(HOME)
+        for index_file in ("robots.txt", "llms.txt"):
+            self.assertEqual(self.site.requested.count(f"{HOME}/{index_file}"), 1)
+
+    def test_a_section_whose_folder_the_address_encodes_is_left_out(self):
+        self.add_page(f"{HOME}/日本語/setup")
+        self.add_page(f"{HOME}/getting started/setup")
+        self.add_page(f"{HOME}/getting-help/faq")
+        sections = api.check_site(HOME)["sections"]
+        skipped = [
+            section["skip_path"]
+            for section in sections
+            if section["folder"] in ("日本語", "getting started")
+        ]
+        self.article_import.db_set("exclude_paths", "\n".join(skipped))
+        pages = self.crawl()
+        self.assertEqual(len(skipped), 2)
+        self.assertFalse([url for url in pages if url.endswith("/setup")])
+        self.assertIn(f"{HOME}/getting-help/faq", pages)
+
+    def test_a_skipped_section_is_left_out_with_its_first_page(self):
+        self.article_import.db_set("exclude_paths", "docs.example.com/raven/")
+        pages = self.crawl()
+        self.assertFalse([url for url in pages if "/raven" in url])
+        self.assertIn(f"{HOME}/drive/upload", pages)
+
+    def add_page(self, url: str):
+        self.site.page(url, "<p>Words.</p>", url.rsplit("/", 1)[-1].title())
+        self.pages.append(url)
+        self.list_pages()
+
+    def list_pages(self):
+        self.site.add(f"{HOME}/sitemap.xml", urlset(*self.pages), XML)

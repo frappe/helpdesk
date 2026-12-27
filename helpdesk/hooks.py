@@ -50,10 +50,12 @@ scheduler_events = {
     "all": [
         "helpdesk.search.build_index_if_not_exists",
         "helpdesk.search.download_corpus",
+        "helpdesk.article_import.scheduled_sync.fail_stuck_imports",
     ],
     "daily": [
         "helpdesk.helpdesk.doctype.hd_ticket.hd_ticket.close_tickets_after_n_days"
     ],
+    "hourly": ["helpdesk.article_import.scheduled_sync.sync_due_import"],
     "hourly_long": [
         "helpdesk.helpdesk.doctype.hd_ticket.hd_ticket.update_sla_status_in_ticket"
     ],
@@ -148,7 +150,10 @@ get_website_user_home_page = (
 doc_events = {
     "HD Article": {
         "on_update": "helpdesk.api.knowledge_base_sitemap.clear_public_articles",
-        "on_trash": "helpdesk.api.knowledge_base_sitemap.clear_public_articles",
+        "on_trash": [
+            "helpdesk.api.knowledge_base_sitemap.clear_public_articles",
+            "helpdesk.helpdesk.doctype.hd_article_import_page.hd_article_import_page.forget_deleted_article",
+        ],
     },
     "HD Settings": {
         "on_update": "helpdesk.api.knowledge_base_sitemap.clear_public_articles",

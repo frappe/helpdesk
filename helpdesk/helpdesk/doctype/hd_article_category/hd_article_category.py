@@ -365,7 +365,15 @@ def validate_keeps_content(
 
 
 def move_category_articles(source: str, target: str) -> None:
-    """Bulk move: per-article saves would refuse to empty `source`."""
+    """Bulk move: per-article saves would refuse to empty `source`.
+    The websites that import into `source` move too."""
+    frappe.db.set_value(
+        "HD Article Import",
+        {"category": source},
+        "category",
+        target,
+        update_modified=False,
+    )
     moved = frappe.get_all("HD Article", filters={"category": source}, pluck="name")
     if not moved:
         return

@@ -7,6 +7,7 @@ from frappe.permissions import add_permission, update_permission_property
 from helpdesk.consts import DEFAULT_ARTICLE_CATEGORY, DEFAULT_SLA
 from helpdesk.helpdesk.doctype.hd_customer.hd_customer import CUSTOMER_ROLES
 from helpdesk.helpdesk.doctype.hd_settings.helpers import clear_website_home_page
+from helpdesk.patches import set_default_crawl_limits
 from helpdesk.patches.link_sla_working_hours import make_working_hours
 from helpdesk.setup.comments import setup_comments_and_notifications
 from helpdesk.setup.default_views import add_default_views
@@ -231,6 +232,7 @@ def setup_customer_role(fresh_install=True):
         set_portal_defaults(overwrite=True)
         # Single defaults aren't stored on install; the home pages assume it
         frappe.db.set_single_value("HD Settings", "prefer_knowledge_base", 1)
+        set_default_crawl_limits.execute()
 
 
 def set_portal_defaults(overwrite=False):
