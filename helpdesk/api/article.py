@@ -66,6 +66,7 @@ def sanitize_query(query: str) -> str:
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def get_article_stats(article_name: str):
     """A knowledge base article's views, likes and dislikes.
     For anyone who may read the article."""
@@ -98,6 +99,7 @@ def get_article_stats(article_name: str):
 
 
 @frappe.whitelist()
+@frappe.read_only()
 def search(query: str) -> list:
     """Search published articles the user may read; returns up to 5 raw index hits.
     Retries with the query's noun phrases, then nouns, when there are fewer. Hits carry

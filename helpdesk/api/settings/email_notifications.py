@@ -94,6 +94,7 @@ def get_reply_via_agent_data():
 
 
 @frappe.whitelist(methods=["GET"])
+@frappe.read_only()
 def get_data(notification: str):
     """Get one notification email's settings: enabled, content and default content.
     `notification` is share_feedback, acknowledgement, reply_to_agents or

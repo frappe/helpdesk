@@ -185,6 +185,7 @@ class HDCustomer(Document):
             return None
 
     @frappe.whitelist()
+    @frappe.read_only()
     @agent_only
     def get_contacts(self):
         """The customer's contacts with their details; primary first, then managers.
@@ -367,6 +368,7 @@ class HDCustomer(Document):
         return result
 
     @frappe.whitelist()
+    @frappe.read_only()
     @agent_manager_only
     def get_pending_invites(self):
         """Pending helpdesk invitations to this customer: email, inviter, date, roles.
