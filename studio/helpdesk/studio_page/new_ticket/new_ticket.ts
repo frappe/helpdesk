@@ -10,10 +10,11 @@ export default function setup(context) {
 
   // Sent even when empty: an origin marks a portal ticket. Not `origin`: that is
   // window.origin (the site URL) whenever this script fails to load.
-  const { from, article, q, utm_source } = route?.query || {}
+  const { from, article, q, utm_source, description } = route?.query || {}
   const ticketOrigin = { from, article, q, utm_source }
   // Subject holds 140 chars; longer would block submit.
   const initialSubject = String(q || '').trim().slice(0, 140)
+  const initialDescription = String(description || '')
 
   const customActions = ref([])
   const timeFormat = computed(() => session.config.value?.time_format)
@@ -23,6 +24,7 @@ export default function setup(context) {
     isAgent: session.isAgent,
     dateFormat: session.dateFormat,
     initialSubject,
+    initialDescription,
     ticketOrigin,
     timeFormat,
     customActions,
