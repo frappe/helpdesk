@@ -34,6 +34,9 @@ export const useConfigStore = defineStore("config", () => {
   const enableCommentReactions = computed(
     () => !!parseInt(config.value.enable_comment_reactions)
   );
+  const allowResolutionWithOpenTasks = computed(
+    () => !!parseInt(config.value.allow_resolution_with_open_tasks)
+  );
 
   // Off hides the agent and working hours links in Settings.
   const agentShifts = computed(
@@ -54,6 +57,7 @@ export const useConfigStore = defineStore("config", () => {
     assignWithinTeam,
     disableGlobalScopeForSavedReplies,
     enableCommentReactions,
+    allowResolutionWithOpenTasks,
     agentShifts,
   };
 });

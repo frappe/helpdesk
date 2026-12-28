@@ -533,6 +533,7 @@ export interface HDSettings {
   updateStatusTo: string;
   autoUpdateStatus: boolean;
   isFeedbackMandatory: boolean;
+  allowResolutionWithOpenTasks: boolean;
   allowAnyoneToCreateTickets: boolean;
   defaultTicketType: string;
   skipEmailWorkflow: boolean;

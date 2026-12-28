@@ -72,6 +72,7 @@ const settingsData = ref({
   autoUpdateStatus: false,
   isFeedbackMandatory: false,
   enableCommentReactions: false,
+  allowResolutionWithOpenTasks: false,
   allowAnyoneToCreateTickets: false,
   defaultTicketType: "",
   skipEmailWorkflow: false,
@@ -118,6 +119,8 @@ const saveSettingsResource = createResource({
         auto_update_status: settingsData.value.autoUpdateStatus,
         is_feedback_mandatory: settingsData.value.isFeedbackMandatory,
         enable_comment_reactions: settingsData.value.enableCommentReactions,
+        allow_resolution_with_open_tasks:
+          settingsData.value.allowResolutionWithOpenTasks,
         allow_anyone_to_create_tickets:
           settingsData.value.allowAnyoneToCreateTickets,
         default_ticket_type: settingsData.value.defaultTicketType,
@@ -156,6 +159,9 @@ const transformData = (data: any) => {
     autoUpdateStatus: data.auto_update_status,
     isFeedbackMandatory: Boolean(data.is_feedback_mandatory),
     enableCommentReactions: Boolean(data.enable_comment_reactions),
+    allowResolutionWithOpenTasks: Boolean(
+      data.allow_resolution_with_open_tasks
+    ),
     allowAnyoneToCreateTickets: Boolean(data.allow_anyone_to_create_tickets),
     defaultTicketType: data.default_ticket_type,
     skipEmailWorkflow: Boolean(data.skip_email_workflow),
@@ -192,6 +198,7 @@ const saveSettings = async () => {
 const toggleFieldnames = {
   isFeedbackMandatory: "is_feedback_mandatory",
   enableCommentReactions: "enable_comment_reactions",
+  allowResolutionWithOpenTasks: "allow_resolution_with_open_tasks",
   disableSavedRepliesGlobalScope: "disable_saved_replies_global_scope",
   allowAnyoneToCreateTickets: "allow_anyone_to_create_tickets",
   skipEmailWorkflow: "skip_email_workflow",
