@@ -88,6 +88,11 @@ import {
 } from "vue";
 import LucideChartNoAxesColumn from "~icons/lucide/chart-no-axes-column";
 import TicketTimeline from "./timeline/TicketTimeline.vue";
+import {
+  keepActivityTab,
+  SUMMARY_TABS,
+  useTicketSummary,
+} from "./timeline/ticketSummary";
 
 const ticket = inject(TicketSymbol)!;
 
@@ -177,4 +182,15 @@ const tabs: ComputedRef<TabObject[]> = computed(() => {
 });
 
 const { activeTab, changeTabTo } = useActiveTabManager(tabs);
+
+// a click on Generate summary from another tab opens the tab that shows the card
+const summary = useTicketSummary(String(ticket.value.name));
+watch(
+  () => summary.shown,
+  () => {
+    if (SUMMARY_TABS.includes(activeTab.value)) return;
+    changeTabTo("activity");
+    keepActivityTab();
+  }
+);
 </script>

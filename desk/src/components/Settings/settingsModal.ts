@@ -59,6 +59,8 @@ import LucideBot from "~icons/lucide/bot";
 import LucideDatabase from "~icons/lucide/database";
 import LucideSlidersVertical from "~icons/lucide/sliders-vertical";
 import LucidePlug from "~icons/lucide/plug";
+import LucideSparkles from "~icons/lucide/sparkles";
+import AIFeatures from "./AIFeatures/AIFeatures.vue";
 
 export const showSettingsModal = ref(false);
 
@@ -135,6 +137,12 @@ export const tabs = computed(() => {
           icon: markRaw(LucidePlug),
           component: FlowSetup,
           condition: () => !flowOn(),
+        },
+        {
+          label: __("AI Features"),
+          icon: markRaw(LucideSparkles),
+          component: markRaw(AIFeatures),
+          condition: flowOn,
         },
         {
           label: __("Models"),

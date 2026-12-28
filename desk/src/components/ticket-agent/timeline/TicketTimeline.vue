@@ -11,7 +11,7 @@
         ref="timelineRef"
         class="px-5 pb-[calc(1.5rem+var(--composer-reserve,0px))]"
         :class="pinnedComments.length ? 'scroll-pt-14 pt-14' : 'pt-5'"
-        :activities="filtered"
+        :activities="rows"
         :loading="_loading"
         :paginate="paginate"
       >
@@ -24,6 +24,37 @@
               {{ __("No {0} yet", [tabLabel]) }}
             </p>
           </div>
+        </template>
+
+        <template #before-row="{ activity }">
+          <div
+            v-if="activity.key === notInSummaryKey"
+            role="separator"
+            :aria-label="__('Messages below are not in the summary')"
+            class="mb-4 flex items-center gap-2.5 text-sm text-ink-gray-5"
+          >
+            <span class="flex-1 border-t border-outline-gray-2" />
+            {{ __("Not in summary") }}
+            <span class="flex-1 border-t border-outline-gray-2" />
+          </div>
+        </template>
+
+        <template #item-summary>
+          <TicketSummaryCard :ticket-id="ticketId" :stale-hint="staleHint" />
+        </template>
+        <template #item-summarize>
+          <Button
+            variant="subtle"
+            icon-left="lucide-sparkles"
+            :label="__('Summarize')"
+            @click="summary.generate()"
+          />
+        </template>
+        <template #icon-summary>
+          <LucideSparkles class="size-4 text-ink-violet-6" />
+        </template>
+        <template #icon-summarize>
+          <LucideSparkles class="size-4 text-ink-violet-6" />
         </template>
 
         <!-- reuse the framework row, bolding tag names alongside the actor -->
@@ -145,6 +176,7 @@ import {
   type PinnedComment,
 } from "@/composables/useTicket";
 import { useAuthStore } from "@/stores/auth";
+import { useTicketStatusStore } from "@/stores/ticketStatus";
 import { globalStore } from "@/stores/globalStore";
 import { useUserStore } from "@/stores/user";
 import { __ } from "@/translation";
@@ -162,6 +194,7 @@ import {
   type CustomActivity,
   type EmailActivity,
   type LogActivity,
+  type VersionActivity,
 } from "@framework/ui/ActivityTimeline";
 import { Button, Dropdown, call } from "frappe-ui";
 import {
@@ -175,9 +208,12 @@ import {
   watch,
 } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import LucideSparkles from "~icons/lucide/sparkles";
 import LucideSplit from "~icons/lucide/split";
 import { glideToRow } from "./glideToRow";
 import PinnedCommentsBar from "./PinnedCommentsBar.vue";
+import TicketSummaryCard from "./TicketSummaryCard.vue";
+import { SUMMARY_TABS, useTicketSummary } from "./ticketSummary";
 import TimelineCommentRow, { CommentExtras } from "./TimelineCommentRow.vue";
 
 const props = defineProps<{
@@ -248,6 +284,96 @@ const filtered = computed(() => {
   if (props.tab === "activity") return rows;
   return rows.filter((a) => a.type === props.tab);
 });
+
+const summary = useTicketSummary(props.ticketId);
+const { getStatus } = useTicketStatusStore();
+
+// the summary is the last item on Activity and Emails; customers never see it
+const rows = computed<Array<Activity | CustomActivity>>(() => {
+  if (!summaryItem.value) return filtered.value;
+  return [
+    ...filtered.value,
+    { type: summaryItem.value, key: "summary", data: null },
+  ];
+});
+
+const summaryItem = computed(() => {
+  if (!SUMMARY_TABS.includes(props.tab)) return null;
+  if (_loading.value || !summary.enabled) return null;
+  if (summary.row) return "summary";
+  // under N emails nothing shows; the ⋯ menu can still start one
+  if (summary.emails < summary.after) return null;
+  return summary.auto ? "summary" : "summarize";
+});
+
+const feedEmails = computed(() => feed.value.filter((a) => a.type === "email"));
+
+const reopened = computed(() => {
+  const since = summary.row?.generated_on;
+  if (!since) return false;
+  const isResolved = (status?: string) =>
+    getStatus(status ?? "")?.category === "Resolved";
+  return feed.value.some(
+    (a) =>
+      a.type === "version" &&
+      (a.timestamp ?? "") > since &&
+      versionChanges(a as VersionActivity).some(
+        (c) =>
+          c.fieldname === "status" &&
+          c.type === "diff" &&
+          isResolved(c.from) &&
+          !isResolved(c.to)
+      )
+  );
+});
+
+const staleHint = computed(() => {
+  if (!summary.text) return "";
+  if (summary.mergedFrom.length)
+    return __("Emails merged in from {0}", [
+      summary.mergedFrom.map((name) => `#${name}`).join(", "),
+    ]);
+  if (summary.newEmails)
+    return summary.newEmails === 1
+      ? __("1 new message since this summary. Click to update.")
+      : __("{0} new messages since this summary. Click to update.", [
+          summary.newEmails,
+        ]);
+  return reopened.value
+    ? __("Reopened since this summary. Click to update.")
+    : "";
+});
+
+// Anchored on the last email the run read: the feed also lists automated
+// messages, which the server does not count. A merge shows no line.
+const notInSummaryKey = computed(() => {
+  if (summaryItem.value !== "summary" || summary.row?.state === "Generating")
+    return null;
+  if (!summary.text || !summary.newEmails || summary.mergedFrom.length)
+    return null;
+  const emails = feedEmails.value;
+  const last = summary.row?.last_email_read;
+  if (!last) return emails[0]?.key ?? null;
+  const read = emails.findIndex((e) => e.key === `email:${last}`);
+  // not loaded yet, or deleted: no line beats a wrong one
+  return read < 0 ? null : emails[read + 1]?.key ?? null;
+});
+
+function versionChanges(activity: VersionActivity) {
+  return activity.data.group ?? [activity.data];
+}
+
+// a new email changes the count, so "out of date" follows it
+watch(
+  () => feedEmails.value.at(-1)?.key,
+  (key, old) => old && key !== old && summary.load()
+);
+
+// this agent asked for a summary: bring the card into view
+watch(
+  () => summary.shown,
+  () => nextTick(() => timelineRef.value?.scrollToRow("summary"))
+);
 
 const emptyIcon = computed(
   () =>

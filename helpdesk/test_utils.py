@@ -1861,3 +1861,73 @@ def weekday_rows(start, end, break_start=None, break_end=None):
         }
         for workday in SHIFT_WEEKDAYS
     ]
+
+
+def make_flow_model(title: str = "Helpdesk Test Model") -> str:
+    """Insert an enabled Flow Model and return its name."""
+    return (
+        frappe.get_doc(
+            doctype="Flow Model",
+            title=title,
+            model_id="openai/gpt-4o-mini",
+            enabled=1,
+        )
+        .insert(ignore_permissions=True)
+        .name
+    )
+
+
+def flow_answer(output: str, reason: str = "done"):
+    """A FakeDaemon `answer`: one turn whose reply is `output`; reason "error" fails the run."""
+    from frappe.flow.tests.test_fake_daemon import row, text
+
+    def answer(seq, run_id, message):
+        return [
+            row(seq, "run_started", run_id=run_id),
+            row(seq + 1, "user_message", content=message),
+            row(seq + 2, "assistant_message", content=text(output)),
+            row(seq + 3, "run_ended", reason=reason),
+        ]
+
+    return answer
+
+
+def ticket_text_entry(
+    kind: str = "customer_email",
+    html: str = "Hello",
+    author: str = "John Carter",
+    **values,
+) -> dict:
+    """One plain-data entry for `helpdesk.ai.ticket_input.build_ticket_text`."""
+    return {
+        "kind": kind,
+        "author": author,
+        "date": "2025-12-05 10:00:00",
+        "html": html,
+        **values,
+    }
+
+
+def make_flow_run(agent: str, rating: str = "", comment: str | None = None) -> str:
+    """A Completed Flow Run of `agent` in a new chat owned by Administrator,
+    as a summary job leaves it. The agent needs a model."""
+    user = frappe.session.user
+    frappe.set_user("Administrator")
+    try:
+        session = frappe.get_doc(doctype="Flow Session", agent=agent).insert(
+            ignore_permissions=True
+        )
+        return (
+            frappe.get_doc(
+                doctype="Flow Run",
+                session=session.name,
+                source="Manual",
+                status="Completed",
+                feedback_rating=rating,
+                feedback_comment=comment,
+            )
+            .insert(ignore_permissions=True)
+            .name
+        )
+    finally:
+        frappe.set_user(user)

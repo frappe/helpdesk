@@ -130,6 +130,7 @@ import LucideMailWarning from "~icons/lucide/mail-warning";
 import LucideMerge from "~icons/lucide/merge";
 import { IndicatorIcon } from "../icons";
 import TicketSubjectModal from "./TicketSubjectModal.vue";
+import { summaryAction, useTicketSummary } from "./timeline/ticketSummary";
 const { isAdmin, isManager } = useAuthStore();
 const { $dialog } = globalStore();
 const showSpamDialog = ref(false);
@@ -149,6 +150,7 @@ const ticketStatusStore = useTicketStatusStore();
 const ticket = inject(TicketSymbol)!;
 const customizations = inject(CustomizationSymbol)!;
 const showSubjectDialog = ref(false);
+const summary = useTicketSummary(String(ticket.value.name));
 
 const { notifyTicketUpdate } = useNotifyTicketUpdate(ticket.value?.name);
 const statusDropdown = computed(() => {
@@ -260,6 +262,8 @@ const defaultActions = computed(() => {
       onClick: () => (showMergeModal.value = true),
     });
   }
+
+  if (summary.enabled) items.push(summaryAction(summary));
 
   // managers only, as in Suspended emails; the server refuses a ticket that received no email
   if (

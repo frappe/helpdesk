@@ -34,7 +34,17 @@ repos:
       - id: isort
         args: [--profile, black]
 
+  # never calls a model; it checks the eval result file matches the prompt
+  - repo: local
+    hooks:
+      - id: summarizer-eval-result
+        name: summarizer eval result
+        entry: python3 helpdesk/ai/summary/eval/check_result.py
+        language: system
+        files: ^helpdesk/ai/summary/prompt\.py$
+        pass_filenames: false
+
 ci:
   autoupdate_schedule: weekly
-  skip: []
+  skip: [summarizer-eval-result]
   submodules: false
