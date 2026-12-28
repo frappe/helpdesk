@@ -1,6 +1,9 @@
 name: Server
 
 on:
+  push:
+    branches:
+      - ci/test-pilot-cache-helpdesk
   pull_request:
     branches:
       - main
@@ -53,22 +56,20 @@ jobs:
           - name: Add to Hosts
             run: echo "127.0.0.1 test_site" | sudo tee -a /etc/hosts
 
-          - name: Cache pip and uv
-            uses: actions/cache@v4
-            with:
-              path: |
-                ~/.cache/pip
-                ~/.cache/uv
-              key: ${{ runner.os }}-uv-${{ hashFiles('**/*requirements.txt', '**/pyproject.toml') }}
-              restore-keys: |
-                ${{ runner.os }}-uv-
-
-          - name: Restore test timings
-            uses: actions/cache/restore@v4
-            with:
-              path: ${{ runner.temp }}/test-timings.json
-              key: helpdesk-test-timings-${{ github.run_id }}
-              restore-keys: helpdesk-test-timings-
+          - name: Compute cache keys
+            id: cache-keys
+            run: |
+              branch="${FRAPPE_BRANCH:-develop}"
+              f_sha=$(git ls-remote https://github.com/frappe/frappe "refs/heads/$branch" 2>/dev/null | awk '{print substr($1,1,12)}')
+              e_sha=$(git ls-remote https://github.com/frappe/erpnext "refs/heads/$branch" 2>/dev/null | awk '{print substr($1,1,12)}')
+              t_sha=$(git ls-remote https://github.com/frappe/telephony HEAD 2>/dev/null | awk '{print substr($1,1,12)}')
+              w_sha=$(git ls-remote https://github.com/frappe/whatsapp refs/heads/develop 2>/dev/null | awk '{print substr($1,1,12)}')
+              deps_hash=$(sha256sum pyproject.toml | awk '{print substr($1,1,16)}')
+              schema_hash=$(git ls-files -s -- 'helpdesk/**/doctype/**/*.json' 'helpdesk/patches.txt' 'helpdesk/hooks.py' 'helpdesk/setup' 'helpdesk/consts.py' 'helpdesk/integrations/whatsapp/setup.py' 'helpdesk/patches/link_sla_working_hours.py' | sha256sum | awk '{print substr($1,1,16)}')
+              echo "bench_key=helpdesk-bench-v1-${{ runner.os }}-py3.14-${f_sha}-${e_sha}-${t_sha}-${w_sha}-${deps_hash}" >> "$GITHUB_OUTPUT"
+              echo "site_key=helpdesk-site-v1-${{ runner.os }}-${f_sha}-${e_sha}-${t_sha}-${w_sha}-${schema_hash}" >> "$GITHUB_OUTPUT"
+            env:
+              FRAPPE_BRANCH: ${{ github.event.inputs.branch }}
 
       - name: Check for valid Python & Merge Conflicts
         if: github.event.pull_request.base.ref == 'develop'
@@ -79,12 +80,75 @@ jobs:
             exit 1
           fi
 
-      - name: Install
+      - parallel:
+          - name: Restore Pilot bench cache
+            id: bench-cache
+            uses: actions/cache/restore@v4
+            with:
+              path: |
+                /home/runner/pilot
+                ~/.local/share/uv/python
+                ~/.local/bin/uv
+              key: ${{ steps.cache-keys.outputs.bench_key }}
+
+          - name: Cache pip and uv
+            uses: actions/cache@v4
+            with:
+              path: |
+                ~/.cache/pip
+                ~/.cache/uv
+              key: ${{ runner.os }}-uv-${{ hashFiles('**/*requirements.txt', '**/pyproject.toml') }}
+              restore-keys: |
+                ${{ runner.os }}-uv-
+
+          - name: Restore site snapshot cache
+            id: site-cache
+            uses: actions/cache/restore@v4
+            with:
+              path: /home/runner/.cache/helpdesk-mariadb-site
+              key: ${{ steps.cache-keys.outputs.site_key }}
+
+          - name: Restore test timings
+            uses: actions/cache/restore@v4
+            with:
+              path: ${{ runner.temp }}/test-timings.json
+              key: helpdesk-test-timings-${{ github.run_id }}
+              restore-keys: helpdesk-test-timings-
+
+      - name: Prepare Pilot bench
         run: bash ${GITHUB_WORKSPACE}/.github/helpers/install.sh
         env:
           CI: "Yes"
           TYPE: server
+          INSTALL_STAGE: bench
           FRAPPE_BRANCH: ${{ github.event.inputs.branch }}
+          BENCH_HIT: ${{ steps.bench-cache.outputs.cache-hit }}
+
+      - name: Save Pilot bench cache
+        if: steps.bench-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /home/runner/pilot
+            ~/.local/share/uv/python
+            ~/.local/bin/uv
+          key: ${{ steps.cache-keys.outputs.bench_key }}
+
+      - name: Install app and create site
+        run: bash ${GITHUB_WORKSPACE}/.github/helpers/install.sh
+        env:
+          CI: "Yes"
+          TYPE: server
+          INSTALL_STAGE: site
+          FRAPPE_BRANCH: ${{ github.event.inputs.branch }}
+          SITE_HIT: ${{ steps.site-cache.outputs.cache-hit }}
+
+      - name: Save site snapshot cache
+        if: steps.site-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /home/runner/.cache/helpdesk-mariadb-site
+          key: ${{ steps.cache-keys.outputs.site_key }}
 
       - name: Run Tests
         working-directory: /home/runner/pilot/benches/frappe-bench
@@ -118,6 +182,10 @@ jobs:
         run: |
           cat "$RUNNER_TEMP/pilot.log" || true
           cat ~/pilot/benches/frappe-bench/logs/*.log || true
+
+      - name: Stop Pilot
+        if: always()
+        run: ~/pilot/bin/pilot -b frappe-bench stop || true
 
   coverage:
     name: Coverage Wrap Up
