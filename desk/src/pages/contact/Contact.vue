@@ -26,7 +26,7 @@
             <Button
               variant="subtle"
               @click="showEditDialog = true"
-              v-if="hasPermission()"
+              v-if="canWrite"
             >
               <div class="flex gap-1 items-center">
                 <LucideSquarePen class="h-4 w-4" />
@@ -36,7 +36,7 @@
             <Dropdown
               :options="dropdownActions"
               align="end"
-              v-if="hasPermission()"
+              v-if="dropdownActions.length"
             >
               <Button icon="lucide-more-horizontal" variant="subtle" />
             </Dropdown>
@@ -133,6 +133,7 @@ import {
   useContactInvite,
   useContactResetPassword,
 } from "@/composables/contact";
+import { usePermission } from "@/composables/permissions";
 import { useSenderBlock } from "@/composables/senderBlock";
 import { useScreenSize } from "@/composables/screen";
 import { __ } from "@/translation";
@@ -268,7 +269,39 @@ const invitationBadge = computed(() => {
 
 const showDeleteDialog = ref(false);
 
+const canWrite = usePermission("Contact", "write");
+const canDelete = usePermission("Contact", "delete");
+
 const dropdownActions = computed(() => {
+  const groups = [];
+  // the server lets only agent managers invite, reset passwords and block
+  if (hasPermission()) {
+    groups.push({
+      group: __("Actions"),
+      hideLabel: true,
+      options: managerActions.value,
+    });
+  }
+  if (canDelete.value) {
+    groups.push({
+      group: __("Danger"),
+      hideLabel: true,
+      options: [
+        {
+          label: __("Delete"),
+          icon: LucideTrash2,
+          theme: "red",
+          onClick: () => {
+            showDeleteDialog.value = true;
+          },
+        },
+      ],
+    });
+  }
+  return groups;
+});
+
+const managerActions = computed(() => {
   const baseActions = [];
   if (!contact.doc?.user && !invitation.value?.name) {
     baseActions.push({
@@ -313,27 +346,7 @@ const dropdownActions = computed(() => {
       onClick: () => (blocked ? unblock(email) : block(email)),
     });
   }
-  return [
-    {
-      group: __("Actions"),
-      hideLabel: true,
-      options: baseActions,
-    },
-    {
-      group: __("Danger"),
-      hideLabel: true,
-      options: [
-        {
-          label: __("Delete"),
-          icon: LucideTrash2,
-          theme: "red",
-          onClick: () => {
-            showDeleteDialog.value = true;
-          },
-        },
-      ],
-    },
-  ];
+  return baseActions;
 });
 
 const breadcrumbs = [

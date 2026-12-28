@@ -21,14 +21,18 @@
         :docInfo="customerInfo"
       >
         <template #actions>
-          <div v-if="hasPermission()" class="flex gap-2 items-center">
-            <Button variant="subtle" @click="customerDialog = true">
+          <div class="flex gap-2 items-center">
+            <Button
+              v-if="canWrite"
+              variant="subtle"
+              @click="customerDialog = true"
+            >
               <div class="flex gap-1 items-center">
                 <LucideSquarePen class="h-4 w-4" />
                 <span>{{ __("Edit") }}</span>
               </div>
             </Button>
-            <Dropdown :options="dropdownActions" align="end">
+            <Dropdown v-if="canDelete" :options="dropdownActions" align="end">
               <Button icon="lucide-more-horizontal" variant="subtle" />
             </Dropdown>
           </div>
@@ -110,6 +114,7 @@ import TicketHashIcon from "@/components/icons/TicketHashIcon.vue";
 import LayoutHeader from "@/components/LayoutHeader.vue";
 import PageInfo from "@/components/PageInfo.vue";
 import { useCustomer } from "@/composables/customer";
+import { usePermission } from "@/composables/permissions";
 import { useScreenSize } from "@/composables/screen";
 import { __ } from "@/translation";
 import { CustomerResourceSymbol } from "@/types";
@@ -160,6 +165,9 @@ const tabs = computed(() => [
 ]);
 const { doc: customer, handleDelete } = useCustomer(props.id);
 provide(CustomerResourceSymbol, customer);
+
+const canWrite = usePermission("HD Customer", "write");
+const canDelete = usePermission("HD Customer", "delete");
 
 const contactFilter = computed(() => {
   const contacts = customer.getContacts.data ?? [];

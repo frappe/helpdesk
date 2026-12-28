@@ -297,12 +297,7 @@ class HDCustomer(Document):
     def validate_contact_update_permission(self, role: str) -> None:
         if role not in CUSTOMER_ROLES:
             frappe.throw(_("Invalid role {0}").format(role))
-        roles = frappe.get_roles()
-        if "System Manager" not in roles and "Agent Manager" not in roles:
-            frappe.throw(
-                _("You do not have permission to update contacts"),
-                frappe.PermissionError,
-            )
+        self.check_permission("write")
 
     def resolve_contact_entry(self, entry: str) -> tuple[str | None, str]:
         """Resolve an entry to a (contact name, email) pair."""

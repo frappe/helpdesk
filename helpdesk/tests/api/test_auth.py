@@ -127,6 +127,14 @@ class TestConfig(IntegrationTestCase):
         with self.set_user(agent.name):
             self.assertFalse(get_config().can_edit_settings)
 
+    def test_config_has_the_permissions_on_customers_and_contacts(self) -> None:
+        agent = create_agent(unique_email("permission-agent"))
+        for doctype in ("HD Customer", "Contact"):
+            self.assertTrue(get_config().permissions[doctype]["write"])
+            with self.set_user(agent.name):
+                # an agent may edit own contacts only, which is no permission on the doctype
+                self.assertFalse(get_config().permissions[doctype]["write"])
+
 
 class TestSetUserEmailAccounts(IntegrationTestCase):
     """Agents manage links to outgoing accounts only; other links stay."""
