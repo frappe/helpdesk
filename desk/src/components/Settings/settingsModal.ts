@@ -24,7 +24,6 @@ import {
   SlidersIcon,
 } from "@/components/icons";
 import ERPNextIntegrationSettings from "@/components/erpnext-integration/ERPNextIntegrationSettings.vue";
-import { FieldDependencyIcon, PhoneIcon, SlidersIcon } from "@/components/icons";
 import TelephonyPage from "./Telephony/TelephonyPage.vue";
 import WhatsApp from "./WhatsApp/WhatsApp.vue";
 import { isWhatsAppInstalled } from "@/components/whatsapp/conversationTab";
